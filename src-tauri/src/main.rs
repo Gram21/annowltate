@@ -144,6 +144,21 @@ fn doc_links(
     Ok(app.state::<App>().engine.links(DocId(doc), page)?)
 }
 
+fn is_web_uri(uri: &str) -> bool {
+    let l = uri.to_ascii_lowercase();
+    ["http://", "https://", "mailto:"]
+        .iter()
+        .any(|s| l.starts_with(s))
+}
+
+#[tauri::command]
+fn open_uri(uri: String) -> Result<(), &'static str> {
+    if !is_web_uri(&uri) {
+        return Err("link.scheme_blocked");
+    }
+    tauri_plugin_opener::open_url(uri, None::<&str>).map_err(|_| "link.open_failed")
+}
+
 #[tauri::command]
 fn doc_close(app: AppHandle, doc: u64) {
     let state = app.state::<App>();
@@ -213,7 +228,7 @@ fn main() {
             });
         })
         .invoke_handler(tauri::generate_handler![
-            doc_open, doc_close, doc_links, app_ready
+            doc_open, doc_close, doc_links, open_uri, app_ready
         ])
         .on_window_event(|window, event| {
             if let WindowEvent::DragDrop(DragDropEvent::Drop { paths, .. }) = event {
@@ -238,4 +253,19 @@ fn main() {
         })
         .run(tauri::generate_context!())
         .expect("error while running annowltate");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_web_uri;
+
+    /// REQ-VIW-260, REQ-VIW-270
+    #[test]
+    fn only_web_schemes_open() {
+        assert!(is_web_uri("https://example.org"));
+        assert!(is_web_uri("MAILTO:a@b.c"));
+        assert!(!is_web_uri("file:///etc/passwd"));
+        assert!(!is_web_uri("javascript:alert(1)"));
+        assert!(!is_web_uri("smb://host/share"));
+    }
 }

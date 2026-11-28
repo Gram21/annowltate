@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { tileGrid, TILE_SIZE } from "../model/tiles";
 import { tileScale } from "../model/zoom";
-import { loadLinks, loadTile, useStore } from "../state/store";
+import { loadLinks, openLink, loadTile, useStore } from "../state/store";
 import type { Link } from "../model/doc";
 
 type Props = { doc: number; rev: number; page: number; width: number; height: number; zoom?: number };
@@ -62,11 +62,16 @@ function Links({ doc, rev, page, zoom }: { doc: number; rev: number; page: numbe
   }, [doc, rev, page]);
   return (
     <>
-      {links.map((l, i) =>
-        l.target.kind === "page" ? (
-          <a key={i} className="link" role="link" onClick={() => jumpTo((l.target as { page: number }).page)} style={{ left: l.x * zoom, top: l.y * zoom, width: l.width * zoom, height: l.height * zoom }} />
-        ) : null,
-      )}
+      {links.map((l, i) => (
+        <a
+          key={i}
+          className="link"
+          role="link"
+          title={l.target.kind === "uri" ? l.target.uri : undefined}
+          onClick={() => (l.target.kind === "page" ? jumpTo(l.target.page) : void openLink(l.target.uri))}
+          style={{ left: l.x * zoom, top: l.y * zoom, width: l.width * zoom, height: l.height * zoom }}
+        />
+      ))}
     </>
   );
 }

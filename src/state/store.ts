@@ -4,7 +4,7 @@ import { nextTheme, parseTheme, type Theme } from "../model/theme";
 import { clampPage, nextMode, type ViewMode } from "../model/views";
 import { emptyHistory, goBack, goForward, jump, type History } from "../model/history";
 import { DocInfo } from "../model/doc";
-import { appReady, docClose, docLinks, docOpen, fetchTile, onDoc, onReloadFailed } from "../platform/ipc";
+import { appReady, docClose, docLinks, openUri, docOpen, fetchTile, onDoc, onReloadFailed } from "../platform/ipc";
 import { addTab, closeTab, editGroup, emptyTabs, moveToGroup, newGroup, pinTab, toggleGroup, updateTab, type TabsState } from "../model/tabs";
 
 type Store = TabsState & {
@@ -100,6 +100,7 @@ export const useStore = create<Store>((set, get) => ({
 export const openDialog = () => void docOpen();
 export const loadTile = fetchTile;
 export const loadLinks = docLinks;
+export const openLink = openUri;
 
 export function closeDoc(id: number) {
   void docClose(id);
