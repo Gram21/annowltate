@@ -16,6 +16,8 @@ type Store = TabsState & {
   mode: ViewMode;
   returnMode: ViewMode;
   current: number;
+  sidebar: boolean;
+  setCurrent: (page: number) => void;
   setMode: (m: ViewMode) => void;
   openFromGrid: (page: number) => void;
   goPage: (page: number) => void;
@@ -43,6 +45,8 @@ export const useStore = create<Store>((set, get) => ({
   mode: "continuous",
   returnMode: "continuous",
   current: 0,
+  sidebar: true,
+  setCurrent: (current) => set({ current }),
   setMode: (mode) => set((s) => ({ mode, returnMode: mode === "grid" ? s.returnMode : mode })),
   openFromGrid: (page) => set((s) => ({ mode: s.returnMode, current: page })),
   goPage: (page) => {
@@ -109,6 +113,7 @@ export function run(id: string) {
     closeTab: () => s.active !== null && closeDoc(s.active),
     zoomIn: () => s.setZoom(zoomIn(s.zoom)),
     theme: s.cycleTheme,
+    sidebar: () => useStore.setState({ sidebar: !s.sidebar }),
     viewMode: () => s.setMode(nextMode(s.mode)),
     prevPage: () => s.goPage(s.current - 1),
     nextPage: () => s.goPage(s.current + 1),

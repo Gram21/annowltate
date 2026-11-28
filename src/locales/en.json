@@ -13,5 +13,7 @@
   "cmd.theme": "Switch theme",
   "cmd.viewMode": "Switch view mode",
   "cmd.prevPage": "Previous page",
-  "cmd.nextPage": "Next page"
+  "cmd.nextPage": "Next page",
+  "cmd.sidebar": "Toggle page thumbnails",
+  "empty.open": "Open PDF"
 }

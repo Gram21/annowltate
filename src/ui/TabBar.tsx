@@ -1,5 +1,6 @@
 import { translate } from "../model/i18n";
 import { closeDoc, useStore } from "../state/store";
+import { Icon } from "./icons";
 
 export function TabBar() {
   const { tabs, groups, active, locale, activate, pin, groupTab, ungroupTab, toggle, rename } = useStore();
@@ -37,9 +38,9 @@ export function TabBar() {
                 else groupTab(tab.id);
               }}
             >
-              {tab.pinned ? "📌" : tab.title}
+              <span className="title">{tab.pinned ? "📌" : tab.title}</span>
               {!tab.pinned && (
-                <button aria-label={t("tab.close")} onClick={(e) => { e.stopPropagation(); closeDoc(tab.id); }}>×</button>
+                <button className="x" aria-label={t("tab.close")} onClick={(e) => { e.stopPropagation(); closeDoc(tab.id); }}><Icon name="close" size={12} /></button>
               )}
             </span>
           </span>

@@ -11,5 +11,5 @@ test("every command has labels in all locales and a unique shortcut", () => {
   }
   const keys = all.flatMap((c) => c.keys ?? []);
   expect(new Set(keys).size).toBe(keys.length);
-  for (const id of defaultToolbar) expect(commands[id]).toBeDefined();
+  for (const id of defaultToolbar.flat().filter((i) => !i.startsWith("@"))) expect(commands[id]).toBeDefined();
 });

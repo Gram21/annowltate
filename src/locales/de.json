@@ -13,5 +13,7 @@
   "cmd.theme": "Design wechseln",
   "cmd.viewMode": "Ansicht wechseln",
   "cmd.prevPage": "Vorherige Seite",
-  "cmd.nextPage": "Nächste Seite"
+  "cmd.nextPage": "Nächste Seite",
+  "cmd.sidebar": "Seitenminiaturen ein-/ausblenden",
+  "empty.open": "PDF öffnen"
 }

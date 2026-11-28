@@ -1,14 +1,15 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { commands, defaultToolbar } from "../model/commands";
 import { commandFor } from "../model/shortcuts";
 import { translate, type Key } from "../model/i18n";
 import { run, subscribeDocs, useStore } from "../state/store";
 import { rows } from "../model/views";
 import { Page } from "./Page";
+import { Icon } from "./icons";
 import { TabBar } from "./TabBar";
 
 export function App() {
-  const { active, docs, locale, zoom, stale, theme, mode, current, openFromGrid } = useStore();
+  const { active, docs, locale, zoom, stale, theme, mode, current, sidebar, openFromGrid, setCurrent, goPage } = useStore();
   const t = (k: Key) => translate(locale, k);
 
   useEffect(subscribeDocs, []);
@@ -31,38 +32,100 @@ export function App() {
   }, []);
 
   const doc = active === null ? undefined : docs[active];
+  const count = doc?.pages.length ?? 0;
+  const [draft, setDraft] = useState<string | null>(null);
+
+  const onScroll = (e: React.UIEvent<HTMLElement>) => {
+    if (mode === "grid" || !doc) return;
+    const top = e.currentTarget.getBoundingClientRect().top + 40;
+    let best = 0;
+    for (let i = 0; i < count; i++) {
+      const r = document.getElementById(`page-${i}`)?.getBoundingClientRect();
+      if (r && r.bottom > top) {
+        best = i;
+        break;
+      }
+    }
+    if (best !== current) setCurrent(best);
+  };
+
+  const widget = (id: string) =>
+    id === "@page" ? (
+      <span key={id} className="pager">
+        <input
+          aria-label={t("cmd.nextPage")}
+          disabled={!doc}
+          value={draft ?? (doc ? String(current + 1) : "")}
+          onChange={(e) => setDraft(e.target.value)}
+          onBlur={() => setDraft(null)}
+          onKeyDown={(e) => {
+            if (e.key !== "Enter") return;
+            const n = parseInt(draft ?? "", 10);
+            if (!Number.isNaN(n)) goPage(n - 1);
+            setDraft(null);
+            e.currentTarget.blur();
+          }}
+        />
+        <span className="total">/ {count || "–"}</span>
+      </span>
+    ) : (
+      <span key={id} className="zoom">{Math.round(zoom * 100)}%</span>
+    );
 
   return (
     <div className="app">
-      <header className="toolbar">
-        {defaultToolbar.map((id) => (
-          <button key={id} title={t(commands[id]!.label)} onClick={() => run(id)}>
-            {commands[id]!.icon ?? t(commands[id]!.label)}
-          </button>
-        ))}
-        <span>{Math.round(zoom * 100)}%</span>
-      </header>
       <TabBar />
+      <header className="toolbar">
+        {defaultToolbar.map((group, g) => (
+          <div key={g} className="group">
+            {group.map((id) =>
+              id.startsWith("@") ? (
+                widget(id)
+              ) : (
+                <button key={id} className="icon" title={t(commands[id]!.label)} aria-label={t(commands[id]!.label)} disabled={id !== "open" && id !== "theme" && !doc} onClick={() => run(id)}>
+                  <Icon name={commands[id]!.icon ?? "plus"} />
+                </button>
+              ),
+            )}
+          </div>
+        ))}
+      </header>
       {doc && stale[doc.id] && <div className="banner" role="status">{t("error.reload")}</div>}
-      <main className="view">
-        {doc ? (
-          rows(mode, doc.pages.length, current, false).map((row, r) => (
-            <div key={r} className={mode === "grid" ? "grid" : "row"}>
-              {row.map((i) => {
-                const p = doc.pages[i]!;
-                const page = <Page key={`${doc.id}-${i}`} doc={doc.id} rev={doc.rev} page={i} width={p.width} height={p.height} zoom={mode === "grid" ? 0.25 : undefined} />;
-                return mode === "grid" ? (
-                  <button key={i} className="thumb" onClick={() => openFromGrid(i)}>{page}</button>
-                ) : (
-                  page
-                );
-              })}
-            </div>
-          ))
-        ) : (
-          <p>{t("empty.hint")}</p>
+      <div className="body">
+        {doc && sidebar && (
+          <aside className="sidebar">
+            {doc.pages.map((p, i) => (
+              <button key={`${doc.id}-${i}`} className={i === current ? "thumb sel" : "thumb"} onClick={() => goPage(i)}>
+                <Page doc={doc.id} rev={doc.rev} page={i} width={p.width} height={p.height} zoom={120 / p.width} />
+                <span>{i + 1}</span>
+              </button>
+            ))}
+          </aside>
         )}
-      </main>
+        <main className="view" onScroll={onScroll}>
+          {doc ? (
+            rows(mode, count, current, false).map((row, r) => (
+              <div key={r} className={mode === "grid" ? "grid" : "row"}>
+                {row.map((i) => {
+                  const p = doc.pages[i]!;
+                  const page = <Page key={`${doc.id}-${i}`} doc={doc.id} rev={doc.rev} page={i} width={p.width} height={p.height} zoom={mode === "grid" ? 0.25 : undefined} />;
+                  return mode === "grid" ? (
+                    <button key={i} className="thumb" onClick={() => openFromGrid(i)}>{page}</button>
+                  ) : (
+                    page
+                  );
+                })}
+              </div>
+            ))
+          ) : (
+            <div className="empty">
+              <img src="/logo-mark.svg" alt="" width="96" height="96" />
+              <p>{t("empty.hint")}</p>
+              <button className="primary" onClick={() => run("open")}>{t("empty.open")}</button>
+            </div>
+          )}
+        </main>
+      </div>
     </div>
   );
 }
