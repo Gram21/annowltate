@@ -1,5 +1,8 @@
-import { expect, test } from "vitest";
-import { addTab, closeTab, emptyTabs } from "./tabs";
+import { describe, expect, test } from "vitest";
+import { addTab, closeTab, editGroup, emptyTabs, groupTabIds, moveTab, moveToGroup, newGroup, pinTab, reopenClosed, toggleGroup, type TabsState } from "./tabs";
+
+const three = (): TabsState => [1, 2, 3].reduce((s, id) => addTab(s, { id, title: `t${id}` }), emptyTabs);
+const ids = (s: TabsState) => s.tabs.map((t) => t.id);
 
 test("closing active tab activates neighbour, last close clears", () => {
   let s = addTab(addTab(emptyTabs, { id: 1, title: "a" }), { id: 2, title: "b" });
@@ -8,4 +11,45 @@ test("closing active tab activates neighbour, last close clears", () => {
   expect(s.active).toBe(1);
   s = closeTab(s, 1);
   expect(s.active).toBeNull();
+});
+
+test("REQ-TAB-50 move tab", () => {
+  expect(ids(moveTab(three(), 3, 0))).toEqual([3, 1, 2]);
+});
+
+test("REQ-TAB-60 pinned tabs stay left", () => {
+  const s = pinTab(three(), 3, true);
+  expect(ids(s)).toEqual([3, 1, 2]);
+  expect(ids(moveTab(s, 1, 0))[0]).toBe(3);
+});
+
+test("REQ-TAB-70 reopen closed tab at old position", () => {
+  const s = reopenClosed(closeTab(three(), 2));
+  expect(ids(s)).toEqual([1, 2, 3]);
+  expect(s.active).toBe(2);
+});
+
+describe("groups", () => {
+  const grouped = () => newGroup(three(), [1, 2], { id: "g", name: "Papers", color: "blue" });
+
+  test("REQ-TAB-80 create and REQ-TAB-90 edit", () => {
+    const s = editGroup(grouped(), "g", { name: "X", color: "red" });
+    expect(groupTabIds(s, "g")).toEqual([1, 2]);
+    expect(s.groups[0]).toMatchObject({ name: "X", color: "red" });
+  });
+
+  test("REQ-TAB-100 collapse keeps active tab visible", () => {
+    let s = { ...grouped(), active: 1 };
+    expect(toggleGroup(s, "g").groups[0]!.collapsed).toBe(false);
+    s = { ...s, active: 3 };
+    expect(toggleGroup(s, "g").groups[0]!.collapsed).toBe(true);
+  });
+
+  test("REQ-TAB-110 move between groups, empty group disappears", () => {
+    let s = moveToGroup(grouped(), 3, "g");
+    expect(groupTabIds(s, "g")).toEqual([1, 2, 3]);
+    s = moveToGroup(moveToGroup(moveToGroup(s, 1, undefined), 2, undefined), 3, undefined);
+    expect(s.groups).toEqual([]);
+    expect(moveToGroup(s, 1, "nope")).toBe(s);
+  });
 });

@@ -3,5 +3,6 @@
   "cmd.open": "Öffnen",
   "tab.close": "Tab schließen",
   "empty.hint": "PDF öffnen oder hierher ziehen.",
-  "error.reload": "Die Datei hat sich geändert, ist aber noch nicht lesbar."
+  "error.reload": "Die Datei hat sich geändert, ist aber noch nicht lesbar.",
+  "group.rename": "Gruppe umbenennen"
 }

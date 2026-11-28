@@ -1,0 +1,50 @@
+import { translate } from "../model/i18n";
+import { closeDoc, useStore } from "../state/store";
+
+export function TabBar() {
+  const { tabs, groups, active, locale, activate, pin, groupTab, ungroupTab, toggle, rename } = useStore();
+  const t = (k: Parameters<typeof translate>[1]) => translate(locale, k);
+  const visible = tabs.filter((x) => !groups.find((g) => g.id === x.groupId)?.collapsed || x.id === active);
+
+  return (
+    <nav className="tabs">
+      {visible.map((tab, i) => {
+        const group = groups.find((g) => g.id === tab.groupId);
+        const startsGroup = group && visible[i - 1]?.groupId !== group.id;
+        return (
+          <span key={tab.id} className="tab-slot">
+            {startsGroup && (
+              <span
+                className="group-label"
+                style={{ background: group.color }}
+                onClick={() => toggle(group.id)}
+                onDoubleClick={() => {
+                  const name = prompt(t("group.rename"), group.name);
+                  if (name) rename(group.id, name);
+                }}
+              >
+                {group.name}
+              </span>
+            )}
+            <span
+              className={tab.id === active ? "tab active" : "tab"}
+              style={group ? { borderBottomColor: group.color } : undefined}
+              onClick={() => activate(tab.id)}
+              onContextMenu={(e) => {
+                e.preventDefault();
+                if (e.shiftKey) pin(tab.id, !tab.pinned);
+                else if (group) ungroupTab(tab.id);
+                else groupTab(tab.id);
+              }}
+            >
+              {tab.pinned ? "📌" : tab.title}
+              {!tab.pinned && (
+                <button aria-label={t("tab.close")} onClick={(e) => { e.stopPropagation(); closeDoc(tab.id); }}>×</button>
+              )}
+            </span>
+          </span>
+        );
+      })}
+    </nav>
+  );
+}

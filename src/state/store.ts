@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import { DocInfo } from "../model/doc";
 import { docClose, docOpen, fetchTile, onDoc } from "../platform/ipc";
-import { addTab, closeTab, emptyTabs, updateTab, type TabsState } from "../model/tabs";
+import { addTab, closeTab, editGroup, emptyTabs, moveToGroup, newGroup, pinTab, toggleGroup, updateTab, type TabsState } from "../model/tabs";
 
 type Store = TabsState & {
   docs: Record<number, DocInfo>;
@@ -9,7 +9,14 @@ type Store = TabsState & {
   upsert: (info: DocInfo, isNew: boolean) => void;
   close: (id: number) => void;
   activate: (id: number) => void;
+  pin: (id: number, pinned: boolean) => void;
+  groupTab: (id: number) => void;
+  ungroupTab: (id: number) => void;
+  toggle: (groupId: string) => void;
+  rename: (groupId: string, name: string) => void;
 };
+
+const COLORS = ["#3d7a9c", "#e8823f", "#6aa84f", "#a64d79", "#c9a227"];
 
 export const useStore = create<Store>((set) => ({
   ...emptyTabs,
@@ -26,6 +33,15 @@ export const useStore = create<Store>((set) => ({
       return { ...closeTab(s, id), docs };
     }),
   activate: (id) => set({ active: id }),
+  pin: (id, pinned) => set((s) => pinTab(s, id, pinned)),
+  groupTab: (id) =>
+    set((s) => {
+      const gid = crypto.randomUUID();
+      return newGroup(s, [id], { id: gid, name: `Group ${s.groups.length + 1}`, color: COLORS[s.groups.length % COLORS.length]! });
+    }),
+  ungroupTab: (id) => set((s) => moveToGroup(s, id, undefined)),
+  toggle: (groupId) => set((s) => toggleGroup(s, groupId)),
+  rename: (groupId, name) => set((s) => editGroup(s, groupId, { name })),
 }));
 
 export const openDialog = () => void docOpen();

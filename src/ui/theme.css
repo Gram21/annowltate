@@ -12,3 +12,6 @@ body { margin: 0; background: var(--bg); color: var(--fg); font: 14px system-ui,
 .tab.active { border-color: var(--accent2); }
 .view { flex: 1; overflow: auto; display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 12px; }
 canvas { box-shadow: 0 1px 6px #0006; background: #fff; }
+.tab-slot { display: inline-flex; align-items: center; }
+.group-label { color: #fff; padding: 2px 8px; border-radius: 10px; margin-right: 2px; cursor: pointer; font-size: 12px; }
+.tab { border-bottom-width: 2px; border-bottom-style: solid; }

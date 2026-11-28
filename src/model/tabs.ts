@@ -1,8 +1,12 @@
 export type Tab = { id: number; title: string; groupId?: string; pinned?: boolean };
 export type TabGroup = { id: string; name: string; color: string; collapsed: boolean };
-export type TabsState = { tabs: Tab[]; groups: TabGroup[]; active: number | null };
+export type ClosedTab = { tab: Tab; index: number };
+export type TabsState = { tabs: Tab[]; groups: TabGroup[]; active: number | null; closed: ClosedTab[] };
 
-export const emptyTabs: TabsState = { tabs: [], groups: [], active: null };
+export const emptyTabs: TabsState = { tabs: [], groups: [], active: null, closed: [] };
+
+const pinnedFirst = (tabs: Tab[]) => [...tabs.filter((t) => t.pinned), ...tabs.filter((t) => !t.pinned)];
+const patch = (s: TabsState, id: number, p: Partial<Tab>): TabsState => ({ ...s, tabs: s.tabs.map((t) => (t.id === id ? { ...t, ...p } : t)) });
 
 export function addTab(s: TabsState, tab: Tab): TabsState {
   return { ...s, tabs: [...s.tabs, tab], active: tab.id };
@@ -13,9 +17,59 @@ export function closeTab(s: TabsState, id: number): TabsState {
   if (i < 0) return s;
   const tabs = s.tabs.filter((t) => t.id !== id);
   const active = s.active === id ? (tabs[Math.min(i, tabs.length - 1)]?.id ?? null) : s.active;
-  return { ...s, tabs, active };
+  const groups = s.groups.filter((g) => tabs.some((t) => t.groupId === g.id));
+  return { ...s, tabs, groups, active, closed: [...s.closed, { tab: s.tabs[i]!, index: i }] };
+}
+
+export function reopenClosed(s: TabsState): TabsState {
+  const last = s.closed[s.closed.length - 1];
+  if (!last) return s;
+  const tabs = [...s.tabs];
+  tabs.splice(Math.min(last.index, tabs.length), 0, last.tab);
+  return { ...s, tabs: pinnedFirst(tabs), active: last.tab.id, closed: s.closed.slice(0, -1) };
 }
 
 export function updateTab(s: TabsState, id: number, title: string): TabsState {
-  return { ...s, tabs: s.tabs.map((t) => (t.id === id ? { ...t, title } : t)) };
+  return patch(s, id, { title });
+}
+
+export function moveTab(s: TabsState, id: number, to: number): TabsState {
+  const from = s.tabs.findIndex((t) => t.id === id);
+  if (from < 0) return s;
+  const tabs = [...s.tabs];
+  const [tab] = tabs.splice(from, 1);
+  tabs.splice(Math.max(0, Math.min(to, tabs.length)), 0, tab!);
+  return { ...s, tabs: pinnedFirst(tabs) };
+}
+
+export function pinTab(s: TabsState, id: number, pinned: boolean): TabsState {
+  return { ...patch(s, id, { pinned }), tabs: pinnedFirst(patch(s, id, { pinned }).tabs) };
+}
+
+export function newGroup(s: TabsState, ids: number[], group: Omit<TabGroup, "collapsed">): TabsState {
+  const groups = [...s.groups, { ...group, collapsed: false }];
+  return { ...s, groups, tabs: s.tabs.map((t) => (ids.includes(t.id) ? { ...t, groupId: group.id } : t)) };
+}
+
+export function moveToGroup(s: TabsState, id: number, groupId: string | undefined): TabsState {
+  if (groupId !== undefined && !s.groups.some((g) => g.id === groupId)) return s;
+  const moved = patch(s, id, { groupId });
+  return { ...moved, groups: moved.groups.filter((g) => moved.tabs.some((t) => t.groupId === g.id)) };
+}
+
+export function editGroup(s: TabsState, groupId: string, p: Partial<Pick<TabGroup, "name" | "color">>): TabsState {
+  return { ...s, groups: s.groups.map((g) => (g.id === groupId ? { ...g, ...p } : g)) };
+}
+
+export function toggleGroup(s: TabsState, groupId: string): TabsState {
+  const g = s.groups.find((x) => x.id === groupId);
+  if (!g) return s;
+  const collapsed = !g.collapsed;
+  const activeInGroup = s.tabs.find((t) => t.id === s.active)?.groupId === groupId;
+  if (collapsed && activeInGroup) return s;
+  return { ...s, groups: s.groups.map((x) => (x.id === groupId ? { ...x, collapsed } : x)) };
+}
+
+export function groupTabIds(s: TabsState, groupId: string): number[] {
+  return s.tabs.filter((t) => t.groupId === groupId).map((t) => t.id);
 }

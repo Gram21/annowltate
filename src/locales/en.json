@@ -3,5 +3,6 @@
   "cmd.open": "Open",
   "tab.close": "Close tab",
   "empty.hint": "Open a PDF or drop it here.",
-  "error.reload": "The file changed but cannot be read yet."
+  "error.reload": "The file changed but cannot be read yet.",
+  "group.rename": "Rename group"
 }
