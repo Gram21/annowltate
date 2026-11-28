@@ -1,11 +1,13 @@
 import { create } from "zustand";
 import { clampZoom, zoomIn, zoomOut } from "../model/zoom";
 import { DocInfo } from "../model/doc";
-import { docClose, docOpen, fetchTile, onDoc } from "../platform/ipc";
+import { docClose, docOpen, fetchTile, onDoc, onReloadFailed } from "../platform/ipc";
 import { addTab, closeTab, editGroup, emptyTabs, moveToGroup, newGroup, pinTab, toggleGroup, updateTab, type TabsState } from "../model/tabs";
 
 type Store = TabsState & {
   docs: Record<number, DocInfo>;
+  stale: Record<number, true>;
+  markStale: (id: number) => void;
   locale: string;
   zoom: number;
   setZoom: (z: number) => void;
@@ -24,6 +26,8 @@ const COLORS = ["#3d7a9c", "#e8823f", "#6aa84f", "#a64d79", "#c9a227"];
 export const useStore = create<Store>((set) => ({
   ...emptyTabs,
   docs: {},
+  stale: {},
+  markStale: (id) => set((s) => ({ stale: { ...s.stale, [id]: true } })),
   locale: navigator.language,
   zoom: 1,
   setZoom: (z) => set({ zoom: clampZoom(z) }),
@@ -31,6 +35,7 @@ export const useStore = create<Store>((set) => ({
     set((s) => ({
       ...(isNew ? addTab(s, { id: info.id, title: info.title }) : updateTab(s, info.id, info.title)),
       docs: { ...s.docs, [info.id]: info },
+      stale: Object.fromEntries(Object.entries(s.stale).filter(([k]) => Number(k) !== info.id)),
     })),
   close: (id) =>
     set((s) => {
@@ -60,6 +65,7 @@ export function closeDoc(id: number) {
 export function subscribeDocs(): () => void {
   const { upsert } = useStore.getState();
   const subs = [onDoc("doc:opened", (d) => upsert(d, true)), onDoc("doc:reloaded", (d) => upsert(d, false))];
+  subs.push(onReloadFailed((d) => useStore.getState().markStale(d.doc)));
   return () => subs.forEach((p) => p.then((off) => off()));
 }
 

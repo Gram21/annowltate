@@ -96,7 +96,10 @@ fn reload(app: &AppHandle, id: DocId, bytes: Vec<u8>) {
             let _ = app.emit("doc:reloaded", info);
         }
         Err(e) => {
-            let _ = app.emit("doc:reload_failed", IpcError::from(e));
+            let _ = app.emit(
+                "doc:reload_failed",
+                serde_json::json!({ "doc": id.0, "code": e.code() }),
+            );
         }
     }
 }

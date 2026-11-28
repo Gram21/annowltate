@@ -7,7 +7,7 @@ import { Page } from "./Page";
 import { TabBar } from "./TabBar";
 
 export function App() {
-  const { active, docs, locale, zoom } = useStore();
+  const { active, docs, locale, zoom, stale } = useStore();
   const t = (k: Key) => translate(locale, k);
 
   useEffect(subscribeDocs, []);
@@ -37,6 +37,7 @@ export function App() {
         <span>{Math.round(zoom * 100)}%</span>
       </header>
       <TabBar />
+      {doc && stale[doc.id] && <div className="banner" role="status">{t("error.reload")}</div>}
       <main className="view">
         {doc ? (
           doc.pages.map((p, i) => <Page key={`${doc.id}-${doc.rev}-${i}`} doc={doc.id} rev={doc.rev} page={i} width={p.width} height={p.height} />)

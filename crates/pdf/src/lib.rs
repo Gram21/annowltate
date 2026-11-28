@@ -288,4 +288,23 @@ mod tests {
         let ok = std::fs::read(root.join("fixtures/multipage.pdf")).unwrap();
         assert!(engine.open(DocId(10), 0, "ok.pdf", ok.into()).is_ok());
     }
+
+    /// REQ-LIV-70: a failed reload keeps the previous version.
+    #[test]
+    fn failed_reopen_keeps_good_version() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let engine = PdfiumEngine::new(&root.join("vendor/pdfium/current")).unwrap();
+        let good = std::fs::read(root.join("fixtures/multipage.pdf")).unwrap();
+        let pages = engine
+            .open(DocId(3), 0, "a.pdf", good.clone().into())
+            .unwrap()
+            .pages
+            .len();
+        for bad in [Vec::new(), good[..good.len() / 2].to_vec()] {
+            assert!(engine.open(DocId(3), 1, "a.pdf", bad.into()).is_err());
+            assert!(engine
+                .render_tile(DocId(3), pages as u32 - 1, 1.0, 0, 0)
+                .is_ok());
+        }
+    }
 }

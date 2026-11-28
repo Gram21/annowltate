@@ -1,12 +1,16 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { DocInfo } from "../model/doc";
+import { DocInfo, ReloadFailed } from "../model/doc";
 
 export const docOpen = () => invoke<void>("doc_open");
 export const docClose = (doc: number) => invoke<void>("doc_close", { doc });
 
 export function onDoc(event: "doc:opened" | "doc:reloaded", cb: (d: DocInfo) => void) {
   return listen<unknown>(event, (e) => cb(DocInfo.parse(e.payload)));
+}
+
+export function onReloadFailed(cb: (d: ReloadFailed) => void) {
+  return listen<unknown>("doc:reload_failed", (e) => cb(ReloadFailed.parse(e.payload)));
 }
 
 const tileBase = navigator.userAgent.includes("Windows") ? "http://owl.localhost" : "owl://localhost";
