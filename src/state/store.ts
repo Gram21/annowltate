@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { clampZoom, zoomIn, zoomOut } from "../model/zoom";
 import { nextTheme, parseTheme, type Theme } from "../model/theme";
+import { clampPage, nextMode, type ViewMode } from "../model/views";
 import { DocInfo } from "../model/doc";
 import { docClose, docOpen, fetchTile, onDoc, onReloadFailed } from "../platform/ipc";
 import { addTab, closeTab, editGroup, emptyTabs, moveToGroup, newGroup, pinTab, toggleGroup, updateTab, type TabsState } from "../model/tabs";
@@ -12,6 +13,12 @@ type Store = TabsState & {
   locale: string;
   zoom: number;
   theme: Theme;
+  mode: ViewMode;
+  returnMode: ViewMode;
+  current: number;
+  setMode: (m: ViewMode) => void;
+  openFromGrid: (page: number) => void;
+  goPage: (page: number) => void;
   cycleTheme: () => void;
   setZoom: (z: number) => void;
   upsert: (info: DocInfo, isNew: boolean) => void;
@@ -26,13 +33,25 @@ type Store = TabsState & {
 
 const COLORS = ["#3d7a9c", "#e8823f", "#6aa84f", "#a64d79", "#c9a227"];
 
-export const useStore = create<Store>((set) => ({
+export const useStore = create<Store>((set, get) => ({
   ...emptyTabs,
   docs: {},
   stale: {},
   markStale: (id) => set((s) => ({ stale: { ...s.stale, [id]: true } })),
   locale: navigator.language,
   zoom: 1,
+  mode: "continuous",
+  returnMode: "continuous",
+  current: 0,
+  setMode: (mode) => set((s) => ({ mode, returnMode: mode === "grid" ? s.returnMode : mode })),
+  openFromGrid: (page) => set((s) => ({ mode: s.returnMode, current: page })),
+  goPage: (page) => {
+    const s = get();
+    const count = s.active === null ? 0 : (s.docs[s.active]?.pages.length ?? 0);
+    const current = clampPage(page, count);
+    set({ current });
+    document.getElementById(`page-${current}`)?.scrollIntoView({ block: "start" });
+  },
   // ponytail: localStorage until the config crate stores settings; add a Rust-side settings file then
   theme: parseTheme(localStorage.getItem("theme")),
   cycleTheme: () =>
@@ -89,6 +108,9 @@ export function run(id: string) {
     closeTab: () => s.active !== null && closeDoc(s.active),
     zoomIn: () => s.setZoom(zoomIn(s.zoom)),
     theme: s.cycleTheme,
+    viewMode: () => s.setMode(nextMode(s.mode)),
+    prevPage: () => s.goPage(s.current - 1),
+    nextPage: () => s.goPage(s.current + 1),
     zoomOut: () => s.setZoom(zoomOut(s.zoom)),
     nextTab: () => go(1),
     prevTab: () => go(-1),

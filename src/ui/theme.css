@@ -14,3 +14,6 @@ canvas { box-shadow: 0 1px 6px #0006; background: #fff; }
 .group-label { color: #fff; padding: 2px 8px; border-radius: 10px; margin-right: 2px; cursor: pointer; font-size: 12px; }
 .tab { border-bottom-width: 2px; border-bottom-style: solid; }
 .banner { padding: 4px 12px; background: var(--warn-bg, #f6e3a1); color: var(--warn-fg, #4a3b00); }
+.row { display: flex; gap: 12px; justify-content: center; }
+.grid { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; }
+.thumb { padding: 0; border: 0; background: none; cursor: pointer; }

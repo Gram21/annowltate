@@ -3,11 +3,12 @@ import { commands, defaultToolbar } from "../model/commands";
 import { commandFor } from "../model/shortcuts";
 import { translate, type Key } from "../model/i18n";
 import { run, subscribeDocs, useStore } from "../state/store";
+import { rows } from "../model/views";
 import { Page } from "./Page";
 import { TabBar } from "./TabBar";
 
 export function App() {
-  const { active, docs, locale, zoom, stale, theme } = useStore();
+  const { active, docs, locale, zoom, stale, theme, mode, current, openFromGrid } = useStore();
   const t = (k: Key) => translate(locale, k);
 
   useEffect(subscribeDocs, []);
@@ -45,7 +46,19 @@ export function App() {
       {doc && stale[doc.id] && <div className="banner" role="status">{t("error.reload")}</div>}
       <main className="view">
         {doc ? (
-          doc.pages.map((p, i) => <Page key={`${doc.id}-${i}`} doc={doc.id} rev={doc.rev} page={i} width={p.width} height={p.height} />)
+          rows(mode, doc.pages.length, current, false).map((row, r) => (
+            <div key={r} className={mode === "grid" ? "grid" : "row"}>
+              {row.map((i) => {
+                const p = doc.pages[i]!;
+                const page = <Page key={`${doc.id}-${i}`} doc={doc.id} rev={doc.rev} page={i} width={p.width} height={p.height} zoom={mode === "grid" ? 0.25 : undefined} />;
+                return mode === "grid" ? (
+                  <button key={i} className="thumb" onClick={() => openFromGrid(i)}>{page}</button>
+                ) : (
+                  page
+                );
+              })}
+            </div>
+          ))
         ) : (
           <p>{t("empty.hint")}</p>
         )}

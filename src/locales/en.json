@@ -10,5 +10,8 @@
   "cmd.zoomOut": "Zoom out",
   "cmd.nextTab": "Next tab",
   "cmd.prevTab": "Previous tab",
-  "cmd.theme": "Switch theme"
+  "cmd.theme": "Switch theme",
+  "cmd.viewMode": "Switch view mode",
+  "cmd.prevPage": "Previous page",
+  "cmd.nextPage": "Next page"
 }

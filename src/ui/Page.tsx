@@ -3,14 +3,15 @@ import { tileGrid, TILE_SIZE } from "../model/tiles";
 import { tileScale } from "../model/zoom";
 import { loadTile, useStore } from "../state/store";
 
-type Props = { doc: number; rev: number; page: number; width: number; height: number };
+type Props = { doc: number; rev: number; page: number; width: number; height: number; zoom?: number };
 
-export function Page({ doc, rev, page, width, height }: Props) {
-  const zoom = useStore((s) => s.zoom);
+export function Page({ doc, rev, page, width, height, zoom: fixed }: Props) {
+  const global = useStore((s) => s.zoom);
+  const zoom = fixed ?? global;
   const scale = tileScale(zoom, window.devicePixelRatio);
   const css = zoom / scale;
   return (
-    <div style={{ position: "relative", width: width * zoom, height: height * zoom }}>
+    <div id={`page-${page}`} style={{ position: "relative", width: width * zoom, height: height * zoom }}>
       {tileGrid(width, height, scale).map(({ x, y }) => (
         <TileCanvas key={`${scale}-${x}-${y}`} {...{ doc, rev, page, scale, x, y, css }} />
       ))}
@@ -18,7 +19,7 @@ export function Page({ doc, rev, page, width, height }: Props) {
   );
 }
 
-function TileCanvas({ doc, rev, page, scale, x, y, css }: Omit<Props, "width" | "height"> & { scale: number; x: number; y: number; css: number }) {
+function TileCanvas({ doc, rev, page, scale, x, y, css }: Omit<Props, "width" | "height" | "zoom"> & { scale: number; x: number; y: number; css: number }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const [seen, setSeen] = useState(false);
   useEffect(() => {

@@ -10,5 +10,8 @@
   "cmd.zoomOut": "Verkleinern",
   "cmd.nextTab": "Nächster Tab",
   "cmd.prevTab": "Vorheriger Tab",
-  "cmd.theme": "Design wechseln"
+  "cmd.theme": "Design wechseln",
+  "cmd.viewMode": "Ansicht wechseln",
+  "cmd.prevPage": "Vorherige Seite",
+  "cmd.nextPage": "Nächste Seite"
 }
