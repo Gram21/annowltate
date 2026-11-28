@@ -74,6 +74,15 @@ pub enum LinkTarget {
     Uri { uri: String },
 }
 
+/// A search match. Rects are in PDF points from the top-left corner of the page.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct SearchHit {
+    pub page: u32,
+    pub rects: Vec<[f32; 4]>,
+}
+
+pub const SEARCH_MAX_HITS: usize = 2000;
+
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct OutlineItem {
     pub title: String,
@@ -91,6 +100,8 @@ pub trait PdfEngine: Send + Sync {
     fn links(&self, id: DocId, page: u32) -> Result<Vec<Link>>;
     /// Document outline as a tree. Empty if the document has none.
     fn outline(&self, id: DocId) -> Result<Vec<OutlineItem>>;
+    /// All matches in page order, capped at `SEARCH_MAX_HITS`. Rects are `[x, y, width, height]`.
+    fn search(&self, id: DocId, query: &str, match_case: bool) -> Result<Vec<SearchHit>>;
     fn close(&self, id: DocId);
 }
 

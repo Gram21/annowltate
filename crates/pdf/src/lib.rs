@@ -1,7 +1,7 @@
 //! pdfium adapter. One actor thread owns `Pdfium` and every loaded document.
 use annowltate_domain::{
     Bitmap, DocId, DocInfo, DomainError, Link, LinkTarget, OutlineItem, PageSize, PdfEngine,
-    Result, TILE_SIZE,
+    Result, SearchHit, SEARCH_MAX_HITS, TILE_SIZE,
 };
 use pdfium_render::prelude::*;
 use std::collections::HashMap;
@@ -35,6 +35,12 @@ enum Msg {
     Outline {
         id: DocId,
         reply: Reply<Vec<OutlineItem>>,
+    },
+    Search {
+        id: DocId,
+        query: String,
+        match_case: bool,
+        reply: Reply<Vec<SearchHit>>,
     },
     Close {
         id: DocId,
@@ -81,6 +87,14 @@ impl PdfiumEngine {
                         }
                         Msg::Outline { id, reply } => {
                             let _ = reply.send(outline(&docs, id));
+                        }
+                        Msg::Search {
+                            id,
+                            query,
+                            match_case,
+                            reply,
+                        } => {
+                            let _ = reply.send(search(&docs, id, &query, match_case));
                         }
                         Msg::Close { id } => {
                             docs.remove(&id);
@@ -154,6 +168,49 @@ fn target_page(dest: Option<PdfDestination<'_>>, action: Option<PdfAction<'_>>) 
             .and_then(|l| l.destination().ok())
             .and_then(|d| dest_index(&d)),
     }
+}
+
+fn search(
+    docs: &HashMap<DocId, PdfDocument<'_>>,
+    id: DocId,
+    query: &str,
+    match_case: bool,
+) -> Result<Vec<SearchHit>> {
+    let doc = docs.get(&id).ok_or(DomainError::UnknownDoc)?;
+    let mut out = Vec::new();
+    if query.is_empty() {
+        return Ok(out);
+    }
+    let options = PdfSearchOptions::new().match_case(match_case);
+    for (index, page) in doc.pages().iter().enumerate() {
+        let Ok(text) = page.text() else { continue };
+        let Ok(search) = text.search(query, &options) else {
+            continue;
+        };
+        let height = page.height().value;
+        for segments in search.iter(PdfSearchDirection::SearchForward) {
+            let rects = segments
+                .iter()
+                .map(|s| {
+                    let b = s.bounds();
+                    [
+                        b.left().value,
+                        height - b.top().value,
+                        b.width().value,
+                        b.height().value,
+                    ]
+                })
+                .collect();
+            out.push(SearchHit {
+                page: u32::try_from(index).unwrap_or(u32::MAX),
+                rects,
+            });
+            if out.len() >= SEARCH_MAX_HITS {
+                return Ok(out);
+            }
+        }
+    }
+    Ok(out)
 }
 
 const OUTLINE_MAX_DEPTH: usize = 16;
@@ -316,6 +373,14 @@ impl PdfEngine for PdfiumEngine {
     fn outline(&self, id: DocId) -> Result<Vec<OutlineItem>> {
         self.call(|reply| Msg::Outline { id, reply })
     }
+    fn search(&self, id: DocId, query: &str, match_case: bool) -> Result<Vec<SearchHit>> {
+        self.call(|reply| Msg::Search {
+            id,
+            query: query.to_owned(),
+            match_case,
+            reply,
+        })
+    }
     fn close(&self, id: DocId) {
         let _ = self.tx.lock().unwrap().send(Msg::Close { id });
     }
@@ -434,6 +499,23 @@ mod tests {
         let none = std::fs::read(root.join("fixtures/multipage.pdf")).unwrap();
         e.open(DocId(2), 1, "m", none.into()).unwrap();
         assert!(e.outline(DocId(2)).unwrap().is_empty());
+    }
+
+    /// REQ-VIW-320
+    #[test]
+    fn finds_text_on_pages() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let e = PdfiumEngine::new(&root.join("vendor/pdfium/current")).unwrap();
+        let bytes = std::fs::read(root.join("fixtures/multipage.pdf")).unwrap();
+        e.open(DocId(1), 1, "m", bytes.into()).unwrap();
+        let hits = e.search(DocId(1), "body text", false).unwrap();
+        assert_eq!(
+            hits.iter().map(|h| h.page).collect::<Vec<_>>(),
+            vec![1, 2, 3]
+        );
+        assert!(hits[0].rects[0][2] > 0.0);
+        assert!(e.search(DocId(1), "body text", true).unwrap().is_empty());
+        assert!(e.search(DocId(1), "", false).unwrap().is_empty());
     }
 
     /// REQ-LIV-70: a failed reload keeps the previous version.
