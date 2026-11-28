@@ -1,0 +1,218 @@
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+use annowltate_domain::{DocId, DomainError, PdfEngine, SourceFiles};
+use annowltate_pdf::PdfiumEngine;
+use annowltate_watch::{FileWatch, FsSource};
+use serde::Serialize;
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+use tauri::http::{Response, StatusCode};
+use tauri::{AppHandle, DragDropEvent, Emitter, Manager, WindowEvent};
+use tauri_plugin_dialog::DialogExt;
+
+struct DocEntry {
+    rev: u32,
+    name: String,
+    _watch: FileWatch,
+}
+
+struct App {
+    engine: Arc<PdfiumEngine>,
+    docs: Mutex<HashMap<DocId, DocEntry>>,
+    next_id: AtomicU64,
+}
+
+#[derive(Serialize, Clone)]
+struct IpcError {
+    code: &'static str,
+    detail: String,
+}
+
+impl From<DomainError> for IpcError {
+    fn from(e: DomainError) -> Self {
+        IpcError {
+            code: e.code(),
+            detail: format!("{e:?}"),
+        }
+    }
+}
+
+fn pdfium_dir(app: &AppHandle) -> PathBuf {
+    if let Ok(dir) = std::env::var("ANNOWLTATE_PDFIUM_DIR") {
+        return dir.into();
+    }
+    let bundled = app.path().resource_dir().map(|d| d.join("pdfium"));
+    match bundled {
+        Ok(d) if d.exists() => d,
+        _ => Path::new(env!("CARGO_MANIFEST_DIR")).join("../vendor/pdfium/current"),
+    }
+}
+
+/// Only entry for paths: native dialog, CLI argument, drag and drop. The WebView never sends a path.
+fn open_path(app: &AppHandle, path: PathBuf) -> Result<(), IpcError> {
+    let state = app.state::<App>();
+    let bytes = FsSource.read_all(&path)?;
+    let id = DocId(state.next_id.fetch_add(1, Ordering::Relaxed));
+    let name = path
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let info = state.engine.open(id, 0, &name, bytes.clone().into())?;
+
+    let handle = app.clone();
+    let watch = FileWatch::start(path, &bytes, Duration::from_millis(300), move |new_bytes| {
+        reload(&handle, id, new_bytes)
+    })
+    .map_err(|e| IpcError {
+        code: "file.watch_failed",
+        detail: e.to_string(),
+    })?;
+    state.docs.lock().unwrap().insert(
+        id,
+        DocEntry {
+            rev: 0,
+            name,
+            _watch: watch,
+        },
+    );
+    let _ = app.emit("doc:opened", info);
+    Ok(())
+}
+
+fn reload(app: &AppHandle, id: DocId, bytes: Vec<u8>) {
+    let state = app.state::<App>();
+    let (rev, name) = match state.docs.lock().unwrap().get(&id) {
+        Some(e) => (e.rev + 1, e.name.clone()),
+        None => return,
+    };
+    match state.engine.open(id, rev, &name, bytes.into()) {
+        Ok(info) => {
+            if let Some(e) = state.docs.lock().unwrap().get_mut(&id) {
+                e.rev = rev;
+            }
+            let _ = app.emit("doc:reloaded", info);
+        }
+        Err(e) => {
+            let _ = app.emit("doc:reload_failed", IpcError::from(e));
+        }
+    }
+}
+
+#[tauri::command]
+async fn doc_open(app: AppHandle) -> Result<(), IpcError> {
+    let picked = tauri::async_runtime::spawn_blocking({
+        let app = app.clone();
+        move || {
+            app.dialog()
+                .file()
+                .add_filter("PDF", &["pdf"])
+                .blocking_pick_file()
+        }
+    })
+    .await
+    .map_err(|e| IpcError {
+        code: "internal",
+        detail: e.to_string(),
+    })?;
+    match picked.and_then(|p| p.into_path().ok()) {
+        Some(path) => open_path(&app, path),
+        None => Ok(()),
+    }
+}
+
+#[tauri::command]
+fn doc_close(app: AppHandle, doc: u64) {
+    let state = app.state::<App>();
+    state.docs.lock().unwrap().remove(&DocId(doc));
+    state.engine.close(DocId(doc));
+}
+
+/// owl://localhost/tile/{doc}/{rev}/{page}/{scale}: body is u32 LE width, u32 LE height, then RGBA.
+fn tile(app: &AppHandle, path: &str) -> Result<Vec<u8>, StatusCode> {
+    let parts: Vec<&str> = path.trim_start_matches('/').split('/').collect();
+    let ["tile", doc, rev, page, scale] = parts[..] else {
+        return Err(StatusCode::NOT_FOUND);
+    };
+    let (doc, rev, page, scale): (u64, u32, u32, f32) = (
+        doc.parse().map_err(|_| StatusCode::BAD_REQUEST)?,
+        rev.parse().map_err(|_| StatusCode::BAD_REQUEST)?,
+        page.parse().map_err(|_| StatusCode::BAD_REQUEST)?,
+        scale.parse().map_err(|_| StatusCode::BAD_REQUEST)?,
+    );
+    if !(0.05..=16.0).contains(&scale) {
+        return Err(StatusCode::BAD_REQUEST);
+    }
+    let state = app.state::<App>();
+    match state.docs.lock().unwrap().get(&DocId(doc)) {
+        Some(e) if e.rev == rev => {}
+        _ => return Err(StatusCode::GONE),
+    }
+    let bmp = state
+        .engine
+        .render(DocId(doc), page, scale)
+        .map_err(|e| match e {
+            DomainError::PageOutOfRange => StatusCode::NOT_FOUND,
+            _ => StatusCode::INTERNAL_SERVER_ERROR,
+        })?;
+    let mut body = Vec::with_capacity(8 + bmp.rgba.len());
+    body.extend_from_slice(&bmp.width.to_le_bytes());
+    body.extend_from_slice(&bmp.height.to_le_bytes());
+    body.extend_from_slice(&bmp.rgba);
+    Ok(body)
+}
+
+fn main() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_single_instance::init(|app, args, _| {
+            if let Some(w) = app.get_webview_window("main") {
+                let _ = w.set_focus();
+            }
+            if let Some(p) = args.get(1) {
+                let _ = open_path(app, p.into());
+            }
+        }))
+        .register_asynchronous_uri_scheme_protocol("owl", |ctx, request, responder| {
+            let app = ctx.app_handle().clone();
+            let path = request.uri().path().to_string();
+            std::thread::spawn(move || {
+                let resp = match tile(&app, &path) {
+                    Ok(body) => Response::builder()
+                        .header("content-type", "application/octet-stream")
+                        .header("access-control-allow-origin", "*")
+                        .body(body),
+                    Err(code) => Response::builder().status(code).body(Vec::new()),
+                };
+                responder.respond(resp.unwrap());
+            });
+        })
+        .invoke_handler(tauri::generate_handler![doc_open, doc_close])
+        .on_window_event(|window, event| {
+            if let WindowEvent::DragDrop(DragDropEvent::Drop { paths, .. }) = event {
+                for p in paths
+                    .iter()
+                    .filter(|p| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("pdf")))
+                {
+                    let _ = open_path(window.app_handle(), p.clone());
+                }
+            }
+        })
+        .setup(|app| {
+            let engine =
+                PdfiumEngine::new(&pdfium_dir(app.handle())).map_err(|e| format!("pdfium: {e}"))?;
+            app.manage(App {
+                engine: Arc::new(engine),
+                docs: Mutex::new(HashMap::new()),
+                next_id: AtomicU64::new(1),
+            });
+            if let Some(p) = std::env::args().nth(1) {
+                let _ = open_path(app.handle(), p.into());
+            }
+            Ok(())
+        })
+        .run(tauri::generate_context!())
+        .expect("error while running annowltate");
+}
