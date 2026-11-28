@@ -1,0 +1,164 @@
+# Requirements: Tabs and Tab Groups
+
+One window holds many documents as tabs. The model follows Firefox tabs and tab groups.
+See the [index](index.md) for the glossary, fields, and fixtures.
+The per-window tab model is in the [architecture](../plan/architecture.md#14-tabs-and-windows).
+
+---
+
+## Tabs
+
+### REQ-TAB-10: Open in a tab
+- **Description:** When the user opens a document, the application shall show the document in a new tab of the active window and make that tab active.
+- **Type:** Functional (ISO 25010: Functional Suitability)
+- **Priority:** MUST
+- **Status:** Planned
+- **Verification:** E2E. `text-multipage.pdf`, `mixed-pages.pdf`.
+
+### REQ-TAB-20: Switch tabs
+- **Description:** When the user selects a tab or runs `tab.next` or `tab.prev`, the application shall show the document of that tab with its view state.
+- **Type:** Functional (ISO 25010: Usability)
+- **Priority:** MUST
+- **Status:** Planned
+- **Verification:** E2E. `text-multipage.pdf`, `mixed-pages.pdf`.
+
+### REQ-TAB-30: Same file once per window
+- **Description:** If the user opens a file that a tab of the window already shows, then the application shall activate that tab instead of a new tab.
+- **Type:** Functional (ISO 25010: Usability)
+- **Priority:** SHOULD
+- **Status:** Planned
+- **Verification:** Unit on the tab model. No fixture.
+
+### REQ-TAB-40: Close tab
+- **Description:** When the user runs `tab.close`, the application shall close the active tab and activate the tab to its right, or else the tab to its left.
+- **Type:** Functional (ISO 25010: Usability)
+- **Priority:** MUST
+- **Status:** Planned
+- **Verification:** Unit on the tab model. No fixture.
+
+### REQ-TAB-50: Reorder by drag
+- **Description:** When the user drags a tab to a new position in the tab bar, the application shall move the tab to that position.
+- **Type:** Functional (ISO 25010: Usability)
+- **Priority:** MUST
+- **Status:** Planned
+- **Verification:** E2E. `text-multipage.pdf`, `mixed-pages.pdf`.
+
+### REQ-TAB-60: Pin tab
+- **Description:** When the user runs `tab.pin`, the application shall move the tab to the pinned area at the left, show only its icon, and keep it out of `tab.close` for all tabs.
+- **Type:** Functional (ISO 25010: Usability)
+- **Priority:** SHOULD
+- **Status:** Planned
+- **Verification:** Unit on the tab model. No fixture.
+
+### REQ-TAB-70: Reopen closed tab
+- **Description:** When the user runs `tab.reopenClosed`, the application shall open the last closed tab again at its old position, group, and view state.
+- **Type:** Functional (ISO 25010: Usability)
+- **Priority:** SHOULD
+- **Status:** Planned
+- **Verification:** Unit on the tab model. No fixture.
+
+## Tab groups
+
+### REQ-TAB-80: Create group
+- **Description:** When the user runs `group.new` on one or more tabs, the application shall create a tab group with a name and a color and put the tabs into it.
+- **Type:** Functional (ISO 25010: Usability)
+- **Priority:** MUST
+- **Status:** Planned
+- **Verification:** Unit on the tab model. No fixture.
+
+### REQ-TAB-90: Name and color
+- **Description:** When the user runs `group.rename` or `group.setColor`, the application shall change the name or the color of the group label and of the group tabs.
+- **Type:** Functional (ISO 25010: Usability)
+- **Priority:** MUST
+- **Status:** Planned
+- **Verification:** E2E. `text-multipage.pdf`.
+
+### REQ-TAB-100: Collapse group
+- **Description:** When the user runs `group.collapse` or clicks the group label, the application shall hide or show the tabs of that group and keep the active tab visible.
+- **Type:** Functional (ISO 25010: Usability)
+- **Priority:** MUST
+- **Status:** Planned
+- **Verification:** Unit on the tab model. No fixture.
+
+### REQ-TAB-110: Move between groups
+- **Description:** When the user drags a tab onto a group or runs `tab.moveToGroup`, the application shall move the tab into that group, and when the user drags it out of all groups, the application shall remove it from its group.
+- **Type:** Functional (ISO 25010: Usability)
+- **Priority:** MUST
+- **Status:** Planned
+- **Verification:** E2E. `text-multipage.pdf`, `mixed-pages.pdf`.
+
+### REQ-TAB-120: Close group
+- **Description:** When the user closes a group, the application shall close all tabs of the group under the close guard of [REQ-PLT-120](platform.md#req-plt-120-close-guard).
+- **Type:** Functional (ISO 25010: Usability)
+- **Priority:** SHOULD
+- **Status:** Planned
+- **Verification:** Unit on the tab model. No fixture.
+
+## Windows
+
+### REQ-TAB-130: Detach tab
+- **Description:** When the user runs `tab.detach` or drags a tab out of the tab bar, the application shall move the tab to a new window and keep its document, edits, undo history, and view state.
+- **Type:** Functional (ISO 25010: Usability)
+- **Priority:** MUST
+- **Status:** Planned
+- **Verification:** E2E. `annotated-foreign.pdf`.
+
+### REQ-TAB-140: Move tab to another window
+- **Description:** When the user drops a tab on the tab bar of another window, the application shall move the tab to that window at the drop position.
+- **Type:** Functional (ISO 25010: Usability)
+- **Priority:** SHOULD
+- **Status:** Planned
+- **Verification:** Manual. `text-multipage.pdf`.
+
+### REQ-TAB-150: Tab indicators
+- **Description:** The application shall show in each tab the document title or file name, a dirty mark while the document is dirty, and a reload mark while a live reload runs.
+- **Type:** Functional (ISO 25010: Usability)
+- **Priority:** MUST
+- **Status:** Planned
+- **Verification:** E2E. `text-multipage.pdf`.
+
+## Session
+
+### REQ-TAB-160: Restore session
+- **Description:** When the application starts without a file argument and the session restore setting is on, the application shall restore all windows, tabs, groups, pinned tabs, and view states of the last session.
+- **Type:** Functional (ISO 25010: Usability)
+- **Priority:** MUST
+- **Status:** Planned
+- **Verification:** E2E. `text-multipage.pdf`, `mixed-pages.pdf`.
+
+### REQ-TAB-170: Missing files on restore
+- **Description:** If a file of the restored session no longer exists, then the application shall show the tab with a notice and the path and shall not stop the restore.
+- **Type:** Non-functional (ISO 25010: Reliability)
+- **Priority:** MUST
+- **Status:** Planned
+- **Verification:** Integration. No fixture.
+
+### REQ-TAB-180: Lazy load of background tabs
+- **Description:** When the application restores a session, the application shall load only the active tab of each window and load other tabs when the user selects them.
+- **Type:** Non-functional (ISO 25010: Performance Efficiency)
+- **Priority:** SHOULD
+- **Status:** Planned
+- **Verification:** Benchmark with 20 restored tabs. `large-1000p.pdf`.
+
+## Resources
+
+### REQ-TAB-190: Memory for background tabs
+- **Description:** While a tab is in the background, the application shall drop its rendered tiles before the tiles of the active tab when the tile cache reaches its limit.
+- **Type:** Non-functional (ISO 25010: Performance Efficiency)
+- **Priority:** MUST
+- **Status:** Planned
+- **Verification:** Unit on the tile cache. No fixture.
+
+### REQ-TAB-200: Live reload in background tabs
+- **Description:** While a tab is in the background, the application shall keep live reload for its document and render the new version when the user selects the tab.
+- **Type:** Functional (ISO 25010: Functional Suitability)
+- **Priority:** MUST
+- **Status:** Planned
+- **Verification:** Integration. `latex/` rebuild script.
+
+### REQ-TAB-210: One watcher per document
+- **Description:** If two tabs in any windows show the same file, then the application shall use one file watcher and one loaded document for both tabs.
+- **Type:** Non-functional (ISO 25010: Performance Efficiency)
+- **Priority:** SHOULD
+- **Status:** Planned
+- **Verification:** Unit on the document registry. No fixture.

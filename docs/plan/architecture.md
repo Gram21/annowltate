@@ -1,0 +1,323 @@
+# Architecture
+
+Target architecture for annowltate. Fixed inputs: Tauri 2, Rust core, React 19, TypeScript, zustand, zod, Vite, Vitest, pdfium-render, lopdf.
+The generated C4 diagrams live in `docs/architecture/c4.md` ([living-architecture.md](living-architecture.md)).
+This file explains the decisions behind them.
+
+## 1. Layers and dependency rule
+
+Dependencies point inward. Adapters depend on the domain. The domain depends on no adapter.
+
+```mermaid
+flowchart LR
+  subgraph WebView
+    ui --> state --> platform --> model
+    ui --> model
+    state --> model
+  end
+  subgraph Rust
+    app[src-tauri: annowltate] --> pdf & watch & ocr & sign & config & synctex & print & domain
+    pdf[annowltate-pdf] --> domain[annowltate-domain]
+    watch[annowltate-watch] --> domain
+    ocr[annowltate-ocr] --> domain
+    sign[annowltate-sign] --> domain
+    config[annowltate-config] --> domain
+    synctex[annowltate-synctex] --> domain
+    print[annowltate-print] --> domain
+  end
+  platform -. IPC and owl:// protocol .-> app
+```
+
+### Rust crates
+
+| Crate | Role | Main dependencies | Must not depend on |
+|---|---|---|---|
+| `annowltate-domain` | Entities, edit commands, undo log, use cases, port traits (including `SignatureProvider` without an implementation in v1), error codes, document registry by `DocId` | `serde`, `thiserror` | Every other crate, `tauri`, any FFI crate |
+| `annowltate-pdf` | Ports `PdfEngine` (pdfium-render) and `PdfWriter` (lopdf). Appearance streams, byte-range-aware incremental save, redaction, PDF/A fix-up, print file | `pdfium-render`, `lopdf` | Other adapters, `tauri` |
+| `annowltate-watch` | Port `SourceFiles`: read-and-close, atomic write, change detection | `notify`, `notify-debouncer-full`, `blake3` | Other adapters, `tauri` |
+| `annowltate-ocr` | Port `Ocr`: bitmap in, words with boxes out | Tesseract binding ([technology-choices.md](technology-choices.md#hard-features)) | Other adapters, `tauri` |
+| `annowltate-sign` | Port `SignatureCleaner`: background removal, crop, recolor | `image`, `imageproc` | Other adapters, `tauri` |
+| `annowltate-config` | Port `SettingsStore`: settings, profiles, signature library files, session file, JSON Schema | `serde_json`, `schemars` | Other adapters, `tauri` |
+| `annowltate-synctex` | Port `SourceMap`: SyncTeX bytes in, forward and inverse queries out | SyncTeX parser ([technology-choices.md](technology-choices.md#synctex)), `flate2` | Other adapters, `tauri` |
+| `annowltate-print` | Port `Printer`: show the native print dialog and print a print file. One module per OS behind `cfg(target_os)` | `objc2-pdf-kit` (macOS), `windows` (Windows), `gtk` (Linux) ([technology-choices.md](technology-choices.md#print)) | Other adapters |
+| `src-tauri` (package `annowltate`) | Composition root. Tauri setup, IPC handlers, `owl://` protocol, menu, authz session, actor wiring, CLI parse, editor process start | all crates, `tauri`, plugins | Nothing above it |
+
+Use cases live in `annowltate-domain::usecase`. They call ports only. Tests run them with in-memory fakes.
+A later PAdES crate (for example `annowltate-pades`) implements `SignatureProvider` and needs no change in other crates ([section 17](#17-signature-extension-point)).
+
+### Frontend layers (`src/`)
+
+| Layer | Content | May import |
+|---|---|---|
+| `model` | Types, zod schemas, pure functions: page layout, zoom math, history, command registry | nothing |
+| `platform` | The only code that imports `@tauri-apps/*`. IPC calls, event subscriptions, tile fetches | `model` |
+| `state` | zustand stores per window: tabs and groups, document per tab, view per tab, tools, settings | `platform`, `model` |
+| `ui` | React components. No IPC | `state`, `model` |
+
+## 2. IPC mapped to use cases
+
+Command names use `snake_case` like SaiLoR. The frontend never sends a file path for reading or writing. It sends a `DocId` (random 128-bit token) or asks the core to show a native dialog.
+
+| IPC command or event | Use case | Requirements |
+|---|---|---|
+| `doc_open { path? }` (no path: core shows dialog). Returns the existing `DocId` if the file is open. | `OpenDocument` | VIW-10--80, LIV-10, TAB-10, TAB-30, TAB-210 |
+| `doc_close { doc }` (drops one tab reference. The core unloads at zero.) | `CloseDocument` | PLT-120, TAB-40, TAB-120 |
+| `window_open { tabs }`, `tab_transfer { doc, view, window, index }`, event `tab:received` | `MoveTab` | TAB-130, TAB-140 |
+| `session_get`, `session_set { session }` (debounced 1 s) | `ManageSession` | TAB-160--180 |
+| `doc_info { doc }`: pages, sizes, labels, outline, links, metadata | `DescribeDocument` | VIW-100, VIW-220--300, MET-10--30 |
+| `owl://localhost/tile/{doc}/{rev}/{page}/{scale}/{x}/{y}` | `RenderTile` | VIW-90, VIW-140, NFR-30 |
+| `page_text { doc, page }`: glyph runs with boxes | `ExtractText` | VIW-310, ANN-10--30 |
+| `doc_search { doc, query }` plus event `search:hit` | `SearchText` | VIW-320, PGE-220 |
+| `link_open { doc, link }` (link id, never a URL) | `OpenLink` | VIW-250--270 |
+| `edit_apply { doc, edit }` | `ApplyEdit` | ANN, FRM, SIG-90--110, PGE-10--140, PGE-200--230, MET-40 |
+| `print { doc, pages? }` (no pages: all pages) | `PrintDocument` | VIW-360--380 |
+| `synctex_inverse { doc, page, x, y }` | `InverseSearch` | SYN-50--80, SYN-100--130 |
+| CLI `--synctex-forward` and second-instance argv, event `synctex:target { doc, page, rects }` | `ForwardSearch` | SYN-10--40, SYN-90--130 |
+| `edit_undo`, `edit_redo` | `Undo`, `Redo` | ANN-190, FRM-180, PGE-140 |
+| `doc_save`, `doc_save_as` | `SaveDocument` | PLT-70--100, SIG-130, MET-50--60 |
+| `redact_apply { doc, sanitize }` | `ApplyRedaction` | PGE-240--310 |
+| `pages_merge`, `pages_split`, `pages_extract` | `MergeFiles`, `SplitFile`, `ExtractPages` | PGE-70--100 |
+| `ocr_start`, `ocr_cancel`, event `ocr:progress` | `RunOcr` | OCR-10--100 |
+| `sig_import`, `sig_list`, `sig_preview`, `sig_save`, `sig_delete` | `ManageSignatures` | SIG-10--80 |
+| `pdfa_check`, `pdfa_convert` | `CheckPdfA`, `ConvertPdfA` | PDA-10--70 |
+| `settings_get`, `settings_set`, `profile_*` | `ManageSettings` | CFG-100--180, SYN-60, SYN-70 |
+| `live_set { doc, on }` | `ToggleLiveReload` | LIV-110 |
+| events `doc:changed`, `doc:reloaded`, `doc:reload_failed`, `doc:conflict` (sent to every window with a tab of the document) | `WatchSource` | LIV-30--100, TAB-200 |
+| `update_check`, `update_download`, `update_install` | `Update` | PLT-50--60 |
+
+## 3. Rendering
+
+Decision: pdfium renders bitmaps in Rust. The WebView draws them on `<canvas>`.
+
+| Option | Verdict | Reason |
+|---|---|---|
+| pdf.js in the WebView (SaiLoR) | Rejected | Two PDF engines would disagree on text, forms, and annotation geometry. pdf.js also needs the file bytes in the WebView. |
+| pdfium tiles over IPC JSON | Rejected | Base64 adds 33 % size and JSON parse time. |
+| pdfium tiles over the `owl://` custom protocol | **Chosen** | Binary response, no encoding step, cancellable `fetch`. Tile URLs contain `rev`, so a reload never shows stale tiles. |
+
+Details:
+
+1. Tile size 512 × 512 device pixels. Scale = zoom × devicePixelRatio, capped at 16.
+2. Body: raw RGBA (pdfium-render reverses BGRA during render). The frontend builds `ImageData` and calls `createImageBitmap`.
+3. M1 spike: measure raw RGBA against PNG (fast compression) and lossless WebP. Pick the fastest that meets REQ-NFR-30.
+4. Text layer: `page_text` returns glyph runs with boxes. The UI draws transparent spans for selection and copy.
+5. Search runs in Rust through the pdfium text API and returns rectangles.
+6. Pages render without JavaScript. Use the non-V8 pdfium build.
+
+### Annotations during editing
+
+pdfium renders page content and annotations that the app cannot edit.
+The UI draws editable annotations as SVG from the domain model.
+The SVG overlay is UI only. The saved file contains standard ISO 32000 annotations with `/AP` streams and no overlay state (REQ-ANN-200--270).
+Any viewer, and pdfium without the overlay, shows the saved file the same way. The conformance tests check this ([testing.md](testing.md#annotation-conformance)).
+
+1. On load, the core sets the `Hidden` flag on editable annotations in the pdfium in-memory copy only. Editable subtypes: `Highlight`, `Underline`, `StrikeOut`, `Text`, `FreeText`, `Square`, `Circle`, `Ink`, `Stamp` (signature images), `Redact`.
+2. Unsaved edits never reach pdfium. Page operations change the page list only, so tiles still come from the source page (rotation via CSS transform).
+3. Save writes the edits with lopdf and reloads pdfium from the new bytes.
+
+UNVERIFIED: a public pdfium-render API to set annotation flags. Fallback: set `/F` with lopdf on a copy of the bytes before pdfium loads them.
+
+## 4. Annotation and document model
+
+```text
+Document { id: DocId, rev: u32, source: SourceRef, pages: Vec<PageRef>, annots: Map<AnnotId, Annotation>,
+           fields: Map<FieldName, FieldValue>, meta: Metadata, marks: Vec<RedactionMark>, log: EditLog }
+PageRef  { origin: DocId, index: u32, rotation: Quarter, blank: Option<Size> }
+Annotation { id: AnnotId (PDF /NM, UUID if missing), page: PageKey, kind: Kind, color: Rgb (/C), opacity: f32 (/CA),
+             author: String (/T), contents: String (/Contents), created, modified (/M), flags: u32 (/F),
+             popup: Option<PopupRect> (/Popup), reply_to: Option<AnnotId> (/IRT), origin: Own | Foreign(ObjRef) }
+Kind = Markup { sub: Highlight | Underline | StrikeOut, quads: Vec<Quad> } | Note { at: Point, icon }
+     | FreeText { rect, text, font_size, text_color, border } | Shape { sub: Square | Circle, rect, stroke, fill, width }
+     | Ink { paths } | SignatureStamp { rect, image: ImageRef }
+SignatureField { name: FieldName, page: PageKey, rect, state: Unsigned | Signed { byte_range: [u64; 4], sub_filter, revision: u32 },
+                 origin: Own | Foreign(ObjRef) }
+```
+
+Rules:
+
+| Rule | Reason |
+|---|---|
+| Coordinates are PDF user space of the unrotated page | One conversion point in `model` for screen space |
+| Foreign annotations keep `ObjRef` and are rewritten only when edited | REQ-ANN-180 |
+| `Stamp` with image XObject for signatures | REQ-SIG-110. Other viewers show it. |
+| Appearance streams generated by `annowltate-pdf` for every own annotation and every changed field | REQ-ANN-150, ANN-220, FRM-50, FRM-170 |
+| Edited foreign annotations keep all keys that the edit does not change | REQ-ANN-180 |
+| Form save writes `/V` and `/AP`. It clears `/NeedAppearances` after all fields have `/AP`. | REQ-FRM-190, FRM-200 |
+| Signed fields are read only. Their byte ranges must stay a prefix of the saved file. | REQ-SIG-130 |
+| FreeText uses a bundled subset font (DejaVu Sans, license check pending) for non-WinAnsi text | REQ-FRM-110 |
+
+## 5. Save strategy
+
+| Edit type | Save mode | Writer |
+|---|---|---|
+| Annotations, form values, metadata, signature stamps, OCR text layer | Incremental save | lopdf `IncrementalDocument` (VERIFIED in lopdf 0.47.0) |
+| Page operations, merge, split, extract | Full rewrite | lopdf with `prune_objects` |
+| Redaction | Full rewrite, no earlier revisions | lopdf, then a raw byte check in tests |
+| PDF/A conversion | Full rewrite to a new file | lopdf |
+
+pdfium-render does not expose incremental save (`FPDF_INCREMENTAL` is a TODO in `document.rs`). pdfium writes nothing in this design.
+
+If the document has a digital signature, only incremental saves are allowed without a warning (REQ-SIG-130).
+
+Atomic write in `annowltate-watch`:
+
+1. Write bytes to `.{name}.owl-{pid}-{rand}.tmp` in the target folder.
+2. Copy the permission bits of the old file.
+3. Call `File::sync_all` and close the file.
+4. Rename over the target. On Windows `std::fs::rename` uses `MoveFileExW` with replace.
+5. On Unix, open the folder and call `sync_all`.
+6. On Windows, if rename fails with a sharing or access error, retry with backoff for 2 s (REQ-PLT-100).
+7. Store `(len, mtime, blake3)` of the written bytes as the own-write stamp (REQ-LIV-120).
+
+Caution: rename replaces the inode. Hard links, macOS Finder tags, and Windows ACL changes on the old file are lost. [ASSUMPTIONS.md](../../ASSUMPTIONS.md) records this.
+
+## 6. Reload detection
+
+| Step | Action |
+|---|---|
+| Watch | `notify` watcher on the parent folder, non-recursive. Filter by file name. This catches in-place writes and rename-replace. |
+| Debounce | `notify-debouncer-full` with the settle interval (default 300 ms) |
+| Stat | Compare `len` and `mtime` with the last stamp. Equal: stop. |
+| Read | Open, read all bytes, close. Stat again. Changed during read: wait for the next event. |
+| Hash | `blake3` of the bytes. Equal to the current or own-write hash: update stamp, stop (REQ-LIV-90, 120). |
+| Check | Header `%PDF-`, `%%EOF` in the last 1024 bytes, pdfium load succeeds |
+| Swap | New `rev`. Emit `doc:reloaded`. The frontend keeps view state (REQ-LIV-50, 60). |
+| Fail | Keep the good version. Emit `doc:reload_failed`. Retry on the next event and after 2 × settle interval, up to 30 s. |
+| Dirty | Do not swap. Emit `doc:conflict` (REQ-LIV-100). |
+| Fallback | If the watcher fails to start, poll `stat` every 1 s (REQ-LIV-130). |
+
+Documents live in memory as `Arc<[u8]>`. pdfium loads them with `load_pdf_from_byte_vec`. No file handle stays open (REQ-LIV-10).
+Assumption to verify in M1: a directory watch on Windows does not block writes, renames, or deletes of files in that folder.
+
+## 7. Threading
+
+| Thread | Owns | Notes |
+|---|---|---|
+| Main (Tauri) | Windows, menus, dialogs | Never blocks on PDF work |
+| Tokio runtime | Async IPC handlers, use case orchestration | Blocking work goes to `spawn_blocking` |
+| Render actor (1 OS thread) | `Pdfium` and all loaded documents | pdfium-render `thread_safe` uses a global mutex. One owner thread avoids lock contention. Priority queue: visible tiles, then prefetch, then thumbnails. Requests carry a viewport generation. Old generations drop. |
+| Watcher | `notify` internal thread | Sends to a tokio channel |
+| OCR pool | `max(1, cores / 2)` workers, one Tesseract instance each | Gets 300 dpi bitmaps from the render actor (REQ-OCR-80) |
+
+If the render actor panics, the core catches it, restarts the actor, and reloads documents from their in-memory bytes.
+
+## 8. Caching
+
+| Cache | Where | Budget | Key |
+|---|---|---|---|
+| Tile bitmaps | Frontend LRU of `ImageBitmap` | 256 MB per window. Background tabs drop first (REQ-TAB-190). | URL (contains `rev`) |
+| Thumbnails | Frontend LRU | 64 MB | `doc`, `rev`, `page` |
+| Text layers | Rust, per document | Unbounded per `rev`, dropped on reload | `page` |
+| Parsed documents | Render actor | Documents of open tabs. Pdfium handles of the 8 least recently used background documents close. Their bytes stay. | `DocId` |
+
+No Rust tile cache. pdfium renders one tile in tens of milliseconds (estimate, UNVERIFIED). Add a cache only if benchmarks miss REQ-NFR-30.
+
+## 9. Undo and redo
+
+1. `EditLog` in `annowltate-domain` holds commands with `apply` and `invert`. Limit 200 steps.
+2. The log is the single source of truth. The frontend mirrors `canUndo`, `canRedo`, and `dirty` from the `doc:changed` event.
+3. `dirty` = log position differs from the saved position.
+4. Save keeps the log. Undo after save makes the document dirty again.
+5. `redact_apply`, `pdfa_convert`, merge, split, and extract write new files. They are not in the log.
+
+## 10. Security
+
+| Control | Design | Requirement |
+|---|---|---|
+| Path authorization | `Session` per app, like SaiLoR `authz.rs`. Paths enter only from dialog, drop, CLI argument, second-instance argv, recent-files entry, or the session file. | NFR-120 |
+| Editor command | The core starts the editor with `std::process::Command` and no shell. `%f` is the absolute path of an existing file, so it never starts with `-`. The WebView sends only `DocId` and a point. | SYN-80 |
+| No paths from the WebView | Frontend holds `DocId`, `LinkId`, `SignatureId` tokens | NFR-120 |
+| Capabilities | One capability file. Only app commands, `dialog`, `updater`. No `fs`, no `shell`, no `opener` in the WebView. | NFR-140 |
+| Links | `link_open` checks the scheme in Rust (`http`, `https`, `mailto`) | VIW-270 |
+| Protocol | `owl://` serves tiles by `DocId` only. Rejects scale above 16 and tile size above 1024. | NFR-120 |
+| CSP | In `tauri.conf.json` `app.security.csp` (SaiLoR uses a meta tag): `default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; connect-src ipc: http://ipc.localhost owl: http://owl.localhost; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'` | NFR-130 |
+| Hardening | `freezePrototype: true`, `withGlobalTauri: false`, no remote URLs | NFR-130 |
+| Document code | Non-V8 pdfium build. No form JavaScript. Launch actions ignored. | NFR-100, 110 |
+| Updates | minisign updater key. Release job rejects a placeholder key (SaiLoR pattern). | NFR-160 |
+
+## 11. Error model
+
+| Level | Form |
+|---|---|
+| Crates | `thiserror` enum per crate |
+| Domain | `DomainError` with a stable code, for example `pdf.password_required`, `file.locked`, `pdfa.font_not_embedded` |
+| IPC | `{ code, params, detail? }`. `params` fill i18n placeholders. `detail` is technical text for the details view. |
+| Frontend | zod parses the error. The UI shows `t('error.' + code, params)`. The i18n parity test covers all codes. Unknown code: generic text plus detail. |
+| Panics | No panic crosses FFI or IPC. `catch_unwind` in the render actor and OCR workers. |
+| Logs | `tauri-plugin-log` to the app log folder. No document content in logs. |
+
+## 12. Boundary enforcement
+
+All checks run in CI and fail the build.
+
+| Check | Tool | Rule |
+|---|---|---|
+| Crate edges | `scripts/arch/c4.mjs --check` with `cargo metadata` | Every workspace edge is in `architecture/model.yaml` `allowed` |
+| Domain purity | same script | `annowltate-domain` external dependencies are a subset of `[serde, thiserror]` |
+| Single file access point | `clippy.toml` `disallowed-methods` for `std::fs::File::open`, `std::fs::read`, `std::fs::write`, `std::fs::OpenOptions::open` | Allowed only in `annowltate-watch::io` with `#[allow]` (REQ-LIV-10) |
+| Lints | `cargo clippy --workspace -- -D warnings` | as SaiLoR |
+| Licenses, bans, sources, advisories | `cargo-deny` | Allow list in [ci-cd.md](ci-cd.md#license-gate) |
+| Frontend layers | `dependency-cruiser` | Layer table above. `@tauri-apps/*` only in `src/platform`. No cycles. |
+| Frontend lint | ESLint flat config with `typescript-eslint` and `react-hooks` | No boundary rules here, dependency-cruiser owns them |
+
+Not used: `eslint-plugin-boundaries` duplicates dependency-cruiser. `cargo-modules` adds nothing while each crate has one layer. Add it if `annowltate-pdf` grows internal layers.
+
+## 14. Tabs and windows
+
+Every window is one WebView with its own `state`. The core holds documents by `DocId` and does not know tabs.
+
+| Part | Where | Content |
+|---|---|---|
+| Tab model | `model/tabs.ts` | Pure functions on `{ tabs, groups, active, closed }`. `Tab { id, doc, group?, pinned, view }`. `Group { id, name, color, collapsed }`. Unit tests cover REQ-TAB-30--120. |
+| Tab store | `state/tabs.ts` | zustand store per window. Calls `session_set` on change. |
+| Document registry | `annowltate-domain` | `DocId` to `{ bytes, rev, log, path, refs }`. `doc_open` of an open path adds a reference (REQ-TAB-210). |
+| Watcher | `annowltate-watch` | One subscription per `DocId`, not per tab. Events go to each window that has a tab of the document. |
+| Detach | `window_open` | The core creates a window and sends `tab:received` with `DocId` and view state. Edits and undo stay in the core, so nothing is copied. |
+| Session | `annowltate-config` | `session.json` with windows, tabs, groups, views, and paths. The core authorizes restored paths. |
+
+Background tabs load lazily on restore (REQ-TAB-180). The render actor serves the active tab of the focused window first.
+
+## 15. Print
+
+Decision: print a temporary flattened PDF through native OS code. The WebView print path is the fallback.
+
+1. `PrintDocument` builds the print file: lopdf writes the current edits to bytes in memory, pdfium flattens annotations and form fields, and the result goes to a temporary file in the OS temp folder.
+2. `Printer` shows the native dialog and prints the file. The dialog owns printer, page range, copies, scale, and duplex.
+3. The core deletes the print file after the job is queued and at exit.
+
+| OS | Module | Method |
+|---|---|---|
+| macOS | `annowltate-print::macos` | PDFKit `PDFDocument` from the print file, `printOperationForPrintInfo:scalingMode:autoRotate:`, run modal for the window. Vector output. |
+| Windows | `annowltate-print::windows` | `PrintDlgEx`, then pdfium renders each page as a bitmap at printer resolution in bands and sends it to the printer `HDC`. Raster output. |
+| Linux | `annowltate-print::linux` | `gtk::PrintOperation` shows the GTK print dialog. Its `draw-page` handler paints pdfium bitmaps at printer resolution on the cairo context. Raster output. |
+| Fallback | `src-tauri` | wry `WebView::print()` on a print-only page of tile images. One code path, raster output, less control over page range. |
+
+Estimate: 300--500 lines per OS module (UNVERIFIED). The M2 spike confirms each OS path ([roadmap.md](roadmap.md#m2-navigation-tabs-and-view-modes)).
+
+## 16. SyncTeX
+
+| Step | Forward search | Inverse search |
+|---|---|---|
+| Input | CLI `--synctex-forward tex:line:col pdf`, also through `tauri-plugin-single-instance` | Ctrl or Cmd click, `synctex_inverse { doc, page, x, y }` |
+| Read | `SourceFiles` reads `<name>.synctex.gz` or `<name>.synctex` next to the PDF and closes it | same |
+| Query | `SourceMap::forward(tex, line, col)` returns page and boxes | `SourceMap::inverse(page, point)` returns file, line, column |
+| Result | Open or activate the tab. Emit `synctex:target`. | Start the editor command from the settings |
+
+The parsed map is cached per `DocId` and `rev`. A live reload drops it (REQ-SYN-120). `SourceMap` takes bytes, so the rule "file access only in `annowltate-watch::io`" holds.
+
+## 17. Signature extension point
+
+PAdES signing is out of scope for v1. These parts keep it possible without a redesign.
+
+| Part | v1 content | Later PAdES crate |
+|---|---|---|
+| `SignatureField` in the model | Read signed and unsigned fields. Show signer state as unknown. | Fill `Signed` from the CMS data |
+| Port `SignatureProvider` in the domain | Trait only: `fn sign(&self, signed_bytes: &[&[u8]], field: &SignatureField) -> Result<Vec<u8>, DomainError>` returns DER CMS | Implements it with a CMS library and a key store |
+| `PdfWriter::save_incremental` | Appends one revision. Never changes earlier bytes. Returns the offset of each written object. | Writes a `/Sig` dictionary with a fixed-size `/Contents` placeholder and a fixed-width `/ByteRange`, patches `/ByteRange`, calls the provider, writes the hex CMS into the placeholder |
+| Save check | Earlier signed byte ranges stay a prefix of the output (REQ-SIG-130) | Same check for the new signature |
+
+UNVERIFIED: lopdf `IncrementalDocument` reports object offsets. Fallback: find the unique placeholder by a byte search after the write.
+
+## 18. Logo
+
+The logo files are `assets/logo.svg` and `assets/logo-mark.svg`. Icons for the bundles are generated from `logo-mark.svg` with `tauri icon` in M0.

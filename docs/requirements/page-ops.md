@@ -1,0 +1,192 @@
+# Requirements: Page Operations and Redaction
+
+Reorder, delete, insert, merge, split, extract, rotate, and redact.
+See the [index](index.md) for the glossary, fields, and fixtures.
+
+---
+
+## Page operations
+
+### REQ-PGE-10: Select pages
+- **Description:** The application shall let the user select several pages in grid mode and in the thumbnail panel with Ctrl or Cmd click and Shift click.
+- **Type:** Functional (ISO 25010: Usability)
+- **Priority:** MUST
+- **Status:** Planned
+- **Verification:** E2E. `text-multipage.pdf`.
+
+### REQ-PGE-20: Reorder by drag and drop
+- **Description:** When the user drags selected pages to a new position in grid mode, the application shall move the pages to that position.
+- **Type:** Functional (ISO 25010: Functional Suitability)
+- **Priority:** MUST
+- **Status:** Planned
+- **Verification:** E2E. `text-multipage.pdf`.
+
+### REQ-PGE-30: Move by command
+- **Description:** When the user runs `page.moveTo` with a target position, the application shall move the selected pages to that position.
+- **Type:** Functional (ISO 25010: Usability)
+- **Priority:** SHOULD
+- **Status:** Planned
+- **Verification:** Unit. No fixture.
+
+### REQ-PGE-40: Delete pages
+- **Description:** When the user runs `page.delete`, the application shall remove the selected pages.
+- **Type:** Functional (ISO 25010: Functional Suitability)
+- **Priority:** MUST
+- **Status:** Planned
+- **Verification:** Integration. `text-multipage.pdf`.
+
+### REQ-PGE-50: Insert blank page
+- **Description:** When the user runs `page.insertBlank`, the application shall insert an empty page with the size of the adjacent page before or after the current page.
+- **Type:** Functional (ISO 25010: Functional Suitability)
+- **Priority:** MUST
+- **Status:** Planned
+- **Verification:** Integration. `mixed-pages.pdf`.
+
+### REQ-PGE-60: Insert from another PDF
+- **Description:** When the user runs `page.insertFromFile` and selects a PDF and a page range, the application shall insert those pages at the chosen position.
+- **Type:** Functional (ISO 25010: Functional Suitability)
+- **Priority:** MUST
+- **Status:** Planned
+- **Verification:** Integration. `text-multipage.pdf`, `mixed-pages.pdf`.
+
+### REQ-PGE-70: Merge files
+- **Description:** When the user runs `file.merge` with an ordered list of PDF files, the application shall create a new document with all pages in that order.
+- **Type:** Functional (ISO 25010: Functional Suitability)
+- **Priority:** MUST
+- **Status:** Planned
+- **Verification:** Integration. `text-multipage.pdf`, `acroform.pdf`.
+
+### REQ-PGE-80: Split by ranges
+- **Description:** When the user runs `file.split` with page ranges, the application shall write one file per range.
+- **Type:** Functional (ISO 25010: Functional Suitability)
+- **Priority:** MUST
+- **Status:** Planned
+- **Verification:** Integration. `text-multipage.pdf`.
+
+### REQ-PGE-90: Split every N pages
+- **Description:** When the user runs `file.split` with a page count N, the application shall write one file for each block of N pages.
+- **Type:** Functional (ISO 25010: Functional Suitability)
+- **Priority:** SHOULD
+- **Status:** Planned
+- **Verification:** Unit. No fixture.
+
+### REQ-PGE-100: Extract pages
+- **Description:** When the user runs `page.extract`, the application shall write the selected pages to a new file and keep the current document unchanged.
+- **Type:** Functional (ISO 25010: Functional Suitability)
+- **Priority:** MUST
+- **Status:** Planned
+- **Verification:** Integration. `text-multipage.pdf`.
+
+### REQ-PGE-110: Rotate pages
+- **Description:** When the user runs `page.rotateLeft` or `page.rotateRight`, the application shall rotate the selected pages by 90 degrees.
+- **Type:** Functional (ISO 25010: Functional Suitability)
+- **Priority:** MUST
+- **Status:** Planned
+- **Verification:** Golden. `mixed-pages.pdf`.
+
+### REQ-PGE-120: Keep page content intact
+- **Description:** When the application moves, inserts, merges, splits, or extracts pages, the application shall keep the annotations and form fields of each page.
+- **Type:** Non-functional (ISO 25010: Reliability)
+- **Priority:** MUST
+- **Status:** Planned
+- **Verification:** Integration. `annotated-foreign.pdf`, `acroform.pdf`.
+
+### REQ-PGE-130: Dangling links and outline entries
+- **Description:** When the application removes a page, the application shall remove links and outline entries that point to that page.
+- **Type:** Non-functional (ISO 25010: Reliability)
+- **Priority:** MUST
+- **Status:** Planned
+- **Verification:** Integration with `qpdf --check`. `text-multipage.pdf`.
+
+### REQ-PGE-140: Undo and redo
+- **Description:** When the user runs `edit.undo` or `edit.redo`, the application shall revert or repeat the last unsaved page operation.
+- **Type:** Functional (ISO 25010: Functional Suitability)
+- **Priority:** MUST
+- **Status:** Planned
+- **Verification:** Unit. No fixture.
+
+## Redaction
+
+### REQ-PGE-200: Mark area
+- **Description:** When the user runs `redact.markArea` and drags on a page, the application shall create a redaction mark for that area.
+- **Type:** Functional (ISO 25010: Functional Suitability)
+- **Priority:** MUST
+- **Status:** Planned
+- **Verification:** E2E. `redact-secrets.pdf`.
+
+### REQ-PGE-210: Mark text
+- **Description:** When the user selects text and runs `redact.markText`, the application shall create redaction marks for the selected text.
+- **Type:** Functional (ISO 25010: Functional Suitability)
+- **Priority:** MUST
+- **Status:** Planned
+- **Verification:** E2E. `redact-secrets.pdf`.
+
+### REQ-PGE-220: Mark search matches
+- **Description:** When the user runs `redact.markMatches` with a search term, the application shall create a redaction mark for every match in the document.
+- **Type:** Functional (ISO 25010: Functional Suitability)
+- **Priority:** SHOULD
+- **Status:** Planned
+- **Verification:** Integration. `redact-secrets.pdf`.
+
+### REQ-PGE-230: Review marks
+- **Description:** While redaction marks exist, the application shall show them as outlines and let the user move, resize, and delete them.
+- **Type:** Functional (ISO 25010: Usability)
+- **Priority:** MUST
+- **Status:** Planned
+- **Verification:** E2E. `redact-secrets.pdf`.
+
+### REQ-PGE-240: Confirm before applying
+- **Description:** When the user runs `redact.apply`, the application shall warn that the removal is permanent and ask for a target file, with a new file name as default.
+- **Type:** Non-functional (ISO 25010: Security)
+- **Priority:** MUST
+- **Status:** Planned
+- **Verification:** E2E. `redact-secrets.pdf`.
+
+### REQ-PGE-250: Remove text under marks
+- **Description:** When the application applies redaction, the application shall remove every glyph whose bounds intersect a redaction mark from the page content.
+- **Type:** Non-functional (ISO 25010: Security)
+- **Priority:** MUST
+- **Status:** Planned
+- **Verification:** Integration with text extraction and a raw byte search of the decompressed file. `redact-secrets.pdf`.
+
+### REQ-PGE-260: Remove graphics under marks
+- **Description:** When the application applies redaction, the application shall remove vector paths that intersect a redaction mark and set image pixels inside the mark to the fill color.
+- **Type:** Non-functional (ISO 25010: Security)
+- **Priority:** MUST
+- **Status:** Planned
+- **Verification:** Integration. `redact-secrets.pdf`.
+
+### REQ-PGE-270: Remove annotations and fields under marks
+- **Description:** When the application applies redaction, the application shall remove annotations and form fields that intersect a redaction mark.
+- **Type:** Non-functional (ISO 25010: Security)
+- **Priority:** MUST
+- **Status:** Planned
+- **Verification:** Integration. `redact-secrets.pdf`.
+
+### REQ-PGE-280: Fill marked areas
+- **Description:** When the application applies redaction, the application shall paint each redaction mark with the fill color, black by default.
+- **Type:** Functional (ISO 25010: Functional Suitability)
+- **Priority:** MUST
+- **Status:** Planned
+- **Verification:** Golden. `redact-secrets.pdf`.
+
+### REQ-PGE-290: No earlier revisions
+- **Description:** When the application applies redaction, the application shall write the result as a full rewrite without earlier revisions and without unreferenced objects.
+- **Type:** Non-functional (ISO 25010: Security)
+- **Priority:** MUST
+- **Status:** Planned
+- **Verification:** Integration with a raw byte search. `redact-secrets.pdf`, `incremental-revisions.pdf`.
+
+### REQ-PGE-300: Sanitize option
+- **Description:** Where the user selects `redact.sanitize`, the application shall also remove document metadata, embedded files, and JavaScript.
+- **Type:** Non-functional (ISO 25010: Security)
+- **Priority:** SHOULD
+- **Status:** Planned
+- **Verification:** Integration. `redact-secrets.pdf`.
+
+### REQ-PGE-310: Raster fallback
+- **Description:** If the application cannot remove content under a mark exactly, then the application shall replace that page with a raster image of the redacted page and report the page number.
+- **Type:** Non-functional (ISO 25010: Security)
+- **Priority:** SHOULD
+- **Status:** Planned
+- **Verification:** Integration. `redact-secrets.pdf`.

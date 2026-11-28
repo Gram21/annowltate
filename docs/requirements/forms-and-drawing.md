@@ -1,0 +1,154 @@
+# Requirements: Forms and Drawing
+
+AcroForm filling, free text boxes, rectangles, and ellipses.
+See the [index](index.md) for the glossary, fields, and fixtures.
+
+---
+
+## Forms
+
+### REQ-FRM-10: Fill text fields
+- **Description:** When the user types into a text field of an AcroForm, the application shall set the value of that field.
+- **Type:** Functional (ISO 25010: Functional Suitability)
+- **Priority:** MUST
+- **Status:** Planned
+- **Verification:** E2E. `acroform.pdf`.
+
+### REQ-FRM-20: Check boxes and radio buttons
+- **Description:** When the user activates a check box or a radio button, the application shall toggle the check box or select the radio button and clear the other buttons of its group.
+- **Type:** Functional (ISO 25010: Functional Suitability)
+- **Priority:** MUST
+- **Status:** Planned
+- **Verification:** E2E. `acroform.pdf`.
+
+### REQ-FRM-30: Choice fields
+- **Description:** When the user picks an option in a combo box or a list box, the application shall set the value of that field.
+- **Type:** Functional (ISO 25010: Functional Suitability)
+- **Priority:** MUST
+- **Status:** Planned
+- **Verification:** E2E. `acroform.pdf`.
+
+### REQ-FRM-40: Tab order
+- **Description:** When the user presses Tab in a form field, the application shall move the focus to the next field in the tab order of the page.
+- **Type:** Functional (ISO 25010: Usability)
+- **Priority:** SHOULD
+- **Status:** Planned
+- **Verification:** E2E. `acroform.pdf`.
+
+### REQ-FRM-50: Visible values in other viewers
+- **Description:** When the application saves form values, the application shall write `/V` and a new normal appearance stream `/AP /N` for each changed field.
+- **Type:** Non-functional (ISO 25010: Compatibility)
+- **Priority:** MUST
+- **Status:** Planned
+- **Verification:** Integration with a pdf.js render. `acroform.pdf`.
+
+### REQ-FRM-60: XFA notice
+- **Description:** If a document contains an XFA form, then the application shall show a notice that XFA forms are not supported.
+- **Type:** Functional (ISO 25010: Functional Suitability)
+- **Priority:** MUST
+- **Status:** Planned
+- **Verification:** Integration. `xfa-stub.pdf`.
+
+### REQ-FRM-70: Reset form
+- **Description:** When the user runs `form.reset`, the application shall set every field to its default value.
+- **Type:** Functional (ISO 25010: Functional Suitability)
+- **Priority:** COULD
+- **Status:** Planned
+- **Verification:** Integration. `acroform.pdf`.
+
+### REQ-FRM-80: Flatten form
+- **Description:** When the user runs `form.flatten`, the application shall draw each field appearance into the page content and remove the fields.
+- **Type:** Functional (ISO 25010: Functional Suitability)
+- **Priority:** COULD
+- **Status:** Planned
+- **Verification:** Golden. `acroform.pdf`.
+
+## Free text
+
+### REQ-FRM-90: Create free text
+- **Description:** When the user runs `draw.text` and clicks on a page, the application shall create a free text box at that point and start text entry.
+- **Type:** Functional (ISO 25010: Functional Suitability)
+- **Priority:** MUST
+- **Status:** Planned
+- **Verification:** E2E. `text-multipage.pdf`.
+
+### REQ-FRM-100: Free text style
+- **Description:** The application shall let the user set font size, text color, and border color of a free text box.
+- **Type:** Functional (ISO 25010: Functional Suitability)
+- **Priority:** MUST
+- **Status:** Planned
+- **Verification:** Integration. `text-multipage.pdf`.
+
+### REQ-FRM-110: German characters in free text
+- **Description:** The application shall show and save free text with the characters of the German alphabet, including umlauts and ß.
+- **Type:** Functional (ISO 25010: Functional Suitability)
+- **Priority:** MUST
+- **Status:** Planned
+- **Verification:** Golden. `text-multipage.pdf`.
+
+## Shapes
+
+### REQ-FRM-120: Rectangle
+- **Description:** When the user runs `draw.rect` and drags on a page, the application shall create a rectangle that spans the drag area.
+- **Type:** Functional (ISO 25010: Functional Suitability)
+- **Priority:** MUST
+- **Status:** Planned
+- **Verification:** E2E. `text-multipage.pdf`.
+
+### REQ-FRM-130: Ellipse
+- **Description:** When the user runs `draw.ellipse` and drags on a page, the application shall create an ellipse inside the drag area.
+- **Type:** Functional (ISO 25010: Functional Suitability)
+- **Priority:** MUST
+- **Status:** Planned
+- **Verification:** E2E. `text-multipage.pdf`.
+
+### REQ-FRM-140: Shape style
+- **Description:** The application shall let the user set stroke color, fill color or no fill, stroke width, and opacity of a shape.
+- **Type:** Functional (ISO 25010: Functional Suitability)
+- **Priority:** MUST
+- **Status:** Planned
+- **Verification:** Golden. `text-multipage.pdf`.
+
+### REQ-FRM-150: Move, resize, delete
+- **Description:** The application shall let the user move, resize, and delete free text boxes and shapes.
+- **Type:** Functional (ISO 25010: Functional Suitability)
+- **Priority:** MUST
+- **Status:** Planned
+- **Verification:** E2E. `annotated-foreign.pdf`.
+
+### REQ-FRM-160: Freehand ink
+- **Description:** When the user runs `draw.ink` and drags on a page, the application shall create an ink annotation along the pointer path.
+- **Type:** Functional (ISO 25010: Functional Suitability)
+- **Priority:** COULD
+- **Status:** Planned
+- **Verification:** Integration. `text-multipage.pdf`.
+
+### REQ-FRM-170: Standard objects
+- **Description:** The application shall save free text boxes and shapes as `FreeText`, `Square`, and `Circle` annotations with appearance streams.
+- **Type:** Non-functional (ISO 25010: Compatibility)
+- **Priority:** MUST
+- **Status:** Planned
+- **Verification:** Integration with `qpdf --check` and a pdf.js render. `text-multipage.pdf`.
+
+### REQ-FRM-180: Undo and redo
+- **Description:** When the user runs `edit.undo` or `edit.redo`, the application shall revert or repeat the last form or drawing edit.
+- **Type:** Functional (ISO 25010: Functional Suitability)
+- **Priority:** MUST
+- **Status:** Planned
+- **Verification:** Unit. No fixture.
+
+## AcroForm conformance
+
+### REQ-FRM-190: NeedAppearances handling
+- **Description:** If the AcroForm dictionary sets `/NeedAppearances true`, then the application shall build appearance streams for all fields on load for display and write appearance streams for all fields on save.
+- **Type:** Non-functional (ISO 25010: Compatibility)
+- **Priority:** MUST
+- **Status:** Planned
+- **Verification:** Integration with a `pdftoppm` render of the saved file. `acroform-needappearances.pdf`.
+
+### REQ-FRM-200: Clear NeedAppearances after save
+- **Description:** When the application has written appearance streams for all fields, the application shall remove `/NeedAppearances` or set it to `false`.
+- **Type:** Non-functional (ISO 25010: Compatibility)
+- **Priority:** SHOULD
+- **Status:** Planned
+- **Verification:** Unit. `acroform-needappearances.pdf`.

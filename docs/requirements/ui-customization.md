@@ -1,0 +1,146 @@
+# Requirements: Theme, Language, Toolbar, Menu and Profiles
+
+See the [index](index.md) for the glossary, fields, and fixtures.
+
+---
+
+## Theme
+
+### REQ-CFG-10: Light and dark theme
+- **Description:** The application shall offer a light theme and a dark theme for all windows and dialogs.
+- **Type:** Functional (ISO 25010: Usability)
+- **Priority:** MUST
+- **Status:** Planned
+- **Verification:** E2E. No fixture.
+
+### REQ-CFG-20: Follow the operating system
+- **Description:** While the theme setting is `system`, the application shall use the theme of the operating system and follow its changes at run time.
+- **Type:** Functional (ISO 25010: Usability)
+- **Priority:** MUST
+- **Status:** Planned
+- **Verification:** Unit. No fixture.
+
+### REQ-CFG-30: Dark page rendering
+- **Description:** Where the user turns on `view.invertPages`, the application shall show pages with inverted lightness and keep image hues.
+- **Type:** Functional (ISO 25010: Usability)
+- **Priority:** SHOULD
+- **Status:** Planned
+- **Verification:** Golden. `text-multipage.pdf`.
+
+## Language
+
+### REQ-CFG-40: English and German
+- **Description:** The application shall show all user interface text in English or German.
+- **Type:** Functional (ISO 25010: Usability)
+- **Priority:** MUST
+- **Status:** Planned
+- **Verification:** Unit (locale key parity). No fixture.
+
+### REQ-CFG-50: Default language
+- **Description:** When no language is stored, the application shall use the language of the operating system if it is supported and English otherwise.
+- **Type:** Functional (ISO 25010: Usability)
+- **Priority:** SHOULD
+- **Status:** Planned
+- **Verification:** Unit. No fixture.
+
+### REQ-CFG-60: Native menu language
+- **Description:** When the user changes the language, the application shall rebuild the native menu in that language without a restart.
+- **Type:** Functional (ISO 25010: Usability)
+- **Priority:** MUST
+- **Status:** Planned
+- **Verification:** E2E. No fixture.
+
+### REQ-CFG-70: Add a language
+- **Description:** The application shall support a new language after a developer adds one locale file and one entry in the language list.
+- **Type:** Non-functional (ISO 25010: Maintainability)
+- **Priority:** MUST
+- **Status:** Planned
+- **Verification:** Inspection of `docs/translations.md` steps. Unit test with a stub locale.
+
+### REQ-CFG-80: Complete locales
+- **Description:** If a locale file lacks a key, has an extra key, has an empty value, or has different placeholders than English, then the build shall fail.
+- **Type:** Non-functional (ISO 25010: Maintainability)
+- **Priority:** MUST
+- **Status:** Planned
+- **Verification:** Unit. No fixture.
+
+### REQ-CFG-90: Localized numbers and dates
+- **Description:** The application shall format numbers and dates with the active user interface language.
+- **Type:** Functional (ISO 25010: Usability)
+- **Priority:** SHOULD
+- **Status:** Planned
+- **Verification:** Unit. No fixture.
+
+## Toolbar, menu and shortcuts
+
+### REQ-CFG-100: Configure toolbar
+- **Description:** The application shall let the user add, remove, and reorder commands and separators in the toolbar.
+- **Type:** Functional (ISO 25010: Usability)
+- **Priority:** MUST
+- **Status:** Planned
+- **Verification:** E2E. No fixture.
+
+### REQ-CFG-110: Configure menu
+- **Description:** The application shall let the user hide, show, and reorder commands within each top-level menu.
+- **Type:** Functional (ISO 25010: Usability)
+- **Priority:** MUST
+- **Status:** Planned
+- **Verification:** E2E. No fixture.
+
+### REQ-CFG-120: Configure shortcuts
+- **Description:** The application shall let the user assign a keyboard shortcut to any command and reject a shortcut that another command in the same profile uses.
+- **Type:** Functional (ISO 25010: Usability)
+- **Priority:** SHOULD
+- **Status:** Planned
+- **Verification:** Unit. No fixture.
+
+### REQ-CFG-125: Tab and print commands
+- **Description:** The application shall register the commands `tab.new`, `tab.close`, `tab.reopenClosed`, `tab.next`, `tab.prev`, `tab.pin`, `tab.detach`, `tab.moveToGroup`, `group.new`, `group.rename`, `group.setColor`, `group.collapse`, `file.print`, `file.printSelection`, `synctex.inverseAtCursor`, and `synctex.setEditor` in the command registry, so that the user can place them in the toolbar, menu, and shortcuts.
+- **Type:** Functional (ISO 25010: Usability)
+- **Priority:** MUST
+- **Status:** Planned
+- **Verification:** Unit on the command registry. No fixture.
+
+## Profiles
+
+### REQ-CFG-130: Several profiles
+- **Description:** The application shall store several profiles and let the user switch the active profile without a restart.
+- **Type:** Functional (ISO 25010: Usability)
+- **Priority:** MUST
+- **Status:** Planned
+- **Verification:** E2E. No fixture.
+
+### REQ-CFG-140: Built-in profiles
+- **Description:** The application shall provide the built-in profiles `Reader`, `Annotate`, and `Edit`, which the user can copy but not change or delete.
+- **Type:** Functional (ISO 25010: Usability)
+- **Priority:** SHOULD
+- **Status:** Planned
+- **Verification:** Unit. No fixture.
+
+### REQ-CFG-150: Export and import profiles
+- **Description:** The application shall export a profile to a JSON file and import a profile from a JSON file.
+- **Type:** Functional (ISO 25010: Portability)
+- **Priority:** SHOULD
+- **Status:** Planned
+- **Verification:** Unit. No fixture.
+
+### REQ-CFG-160: Reject invalid profiles
+- **Description:** If an imported or stored profile fails schema validation or names an unknown command, then the application shall reject it with an error and keep the active profile.
+- **Type:** Non-functional (ISO 25010: Reliability)
+- **Priority:** MUST
+- **Status:** Planned
+- **Verification:** Unit. No fixture.
+
+### REQ-CFG-170: Reset to defaults
+- **Description:** When the user runs `settings.reset`, the application shall restore default settings and the built-in profiles and keep the signature library.
+- **Type:** Functional (ISO 25010: Usability)
+- **Priority:** SHOULD
+- **Status:** Planned
+- **Verification:** Unit. No fixture.
+
+### REQ-CFG-180: Persist settings
+- **Description:** The application shall keep settings and profiles between sessions.
+- **Type:** Functional (ISO 25010: Functional Suitability)
+- **Priority:** MUST
+- **Status:** Planned
+- **Verification:** E2E. No fixture.

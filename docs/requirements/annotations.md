@@ -1,0 +1,213 @@
+# Requirements: Annotations
+
+Markup on text, comments, and sticky notes.
+All saved annotations are standard ISO 32000 annotations, so other viewers show and edit them.
+The SVG overlay during editing is UI only. The saved result never depends on the overlay.
+See the [index](index.md) for the glossary, fields, and fixtures.
+
+---
+
+## Markup
+
+### REQ-ANN-10: Highlight selected text
+- **Description:** When the user selects text and runs `annot.highlight`, the application shall create a highlight annotation that covers the selected text.
+- **Type:** Functional (ISO 25010: Functional Suitability)
+- **Priority:** MUST
+- **Status:** Planned
+- **Verification:** E2E. `text-multipage.pdf`.
+
+### REQ-ANN-20: Underline and strikeout
+- **Description:** When the user selects text and runs `annot.underline` or `annot.strikeout`, the application shall create the matching markup annotation.
+- **Type:** Functional (ISO 25010: Functional Suitability)
+- **Priority:** SHOULD
+- **Status:** Planned
+- **Verification:** Integration. `text-multipage.pdf`.
+
+### REQ-ANN-30: Markup across lines and pages
+- **Description:** When a text selection spans several lines, the application shall cover each line with its own area, and when it spans several pages, the application shall create one annotation per page.
+- **Type:** Functional (ISO 25010: Functional Suitability)
+- **Priority:** MUST
+- **Status:** Planned
+- **Verification:** Unit. `text-multipage.pdf`.
+
+## Colors
+
+### REQ-ANN-40: Color palette
+- **Description:** The application shall offer a palette of at least six markup colors and use yellow as the default.
+- **Type:** Functional (ISO 25010: Functional Suitability)
+- **Priority:** MUST
+- **Status:** Planned
+- **Verification:** Unit. No fixture.
+
+### REQ-ANN-50: Change color
+- **Description:** When the user picks a color for a selected annotation, the application shall change the color of that annotation.
+- **Type:** Functional (ISO 25010: Functional Suitability)
+- **Priority:** MUST
+- **Status:** Planned
+- **Verification:** E2E. `annotated-foreign.pdf`.
+
+### REQ-ANN-60: Custom color
+- **Description:** The application shall let the user add a color by RGB value to the palette.
+- **Type:** Functional (ISO 25010: Functional Suitability)
+- **Priority:** COULD
+- **Status:** Planned
+- **Verification:** Unit. No fixture.
+
+## Comments and notes
+
+### REQ-ANN-70: Comment on markup
+- **Description:** When the user adds or edits the comment of a markup annotation, the application shall store the text as the comment of that annotation.
+- **Type:** Functional (ISO 25010: Functional Suitability)
+- **Priority:** MUST
+- **Status:** Planned
+- **Verification:** Integration. `text-multipage.pdf`.
+
+### REQ-ANN-80: Create sticky note
+- **Description:** When the user runs `annot.note` and clicks on a page, the application shall create a sticky note at that point and open its comment for editing.
+- **Type:** Functional (ISO 25010: Functional Suitability)
+- **Priority:** MUST
+- **Status:** Planned
+- **Verification:** E2E. `text-multipage.pdf`.
+
+### REQ-ANN-90: Move sticky note
+- **Description:** When the user drags a sticky note, the application shall move the note to the drop point on the same page.
+- **Type:** Functional (ISO 25010: Functional Suitability)
+- **Priority:** SHOULD
+- **Status:** Planned
+- **Verification:** E2E. `text-multipage.pdf`.
+
+### REQ-ANN-100: Delete annotation
+- **Description:** When the user deletes a selected annotation, the application shall remove the annotation and its popup.
+- **Type:** Functional (ISO 25010: Functional Suitability)
+- **Priority:** MUST
+- **Status:** Planned
+- **Verification:** Integration. `annotated-foreign.pdf`.
+
+### REQ-ANN-110: Author and dates
+- **Description:** When the application creates or changes an annotation, the application shall write the author name from the settings and the creation or modification date.
+- **Type:** Functional (ISO 25010: Functional Suitability)
+- **Priority:** SHOULD
+- **Status:** Planned
+- **Verification:** Unit. No fixture.
+
+## Annotation list
+
+### REQ-ANN-120: Annotation list
+- **Description:** The application shall list all annotations of the document with page, type, color, covered text, and comment.
+- **Type:** Functional (ISO 25010: Functional Suitability)
+- **Priority:** SHOULD
+- **Status:** Planned
+- **Verification:** E2E. `annotated-foreign.pdf`.
+
+### REQ-ANN-130: Jump to annotation
+- **Description:** When the user selects an entry in the annotation list, the application shall show and select that annotation on its page.
+- **Type:** Functional (ISO 25010: Usability)
+- **Priority:** SHOULD
+- **Status:** Planned
+- **Verification:** E2E. `annotated-foreign.pdf`.
+
+### REQ-ANN-140: Export annotations as text
+- **Description:** When the user runs `annot.exportMarkdown`, the application shall write a Markdown file with page, covered text, and comment of each annotation.
+- **Type:** Functional (ISO 25010: Functional Suitability)
+- **Priority:** COULD
+- **Status:** Planned
+- **Verification:** Unit. `annotated-foreign.pdf`.
+
+## Interoperability
+
+### REQ-ANN-150: Standard annotation objects
+- **Description:** The application shall save each annotation as an ISO 32000 annotation of the matching subtype with an appearance stream.
+- **Type:** Non-functional (ISO 25010: Compatibility)
+- **Priority:** MUST
+- **Status:** Planned
+- **Verification:** Integration with `qpdf --check` and a pdf.js render. `text-multipage.pdf`.
+
+### REQ-ANN-160: Show foreign annotations
+- **Description:** The application shall show annotations that other tools created, including subtypes that the application cannot edit.
+- **Type:** Non-functional (ISO 25010: Compatibility)
+- **Priority:** MUST
+- **Status:** Planned
+- **Verification:** Golden. `annotated-foreign.pdf`.
+
+### REQ-ANN-170: Edit foreign annotations
+- **Description:** The application shall let the user change color, comment, and position of foreign annotations of the subtypes `Highlight`, `Underline`, `StrikeOut`, `Text`, `FreeText`, `Square`, and `Circle`.
+- **Type:** Non-functional (ISO 25010: Compatibility)
+- **Priority:** SHOULD
+- **Status:** Planned
+- **Verification:** Integration. `annotated-foreign.pdf`.
+
+### REQ-ANN-180: Preserve unsupported annotations
+- **Description:** When the application saves a document, the application shall keep the dictionary entries and streams of every annotation that the user did not change byte for byte, including subtypes and keys that the application does not know.
+- **Type:** Non-functional (ISO 25010: Reliability)
+- **Priority:** MUST
+- **Status:** Planned
+- **Verification:** Integration with a byte compare of unchanged objects. `annotated-foreign.pdf`, `annotated-acrobat.pdf`.
+
+### REQ-ANN-190: Undo and redo
+- **Description:** When the user runs `edit.undo` or `edit.redo`, the application shall revert or repeat the last annotation edit.
+- **Type:** Functional (ISO 25010: Functional Suitability)
+- **Priority:** MUST
+- **Status:** Planned
+- **Verification:** Unit. No fixture.
+
+## ISO 32000 conformance
+
+These rules apply to every annotation that the application writes.
+They also apply to the form fields in [forms and drawing](forms-and-drawing.md) and the stamps in [signatures](signatures.md).
+The test plan is in [testing](../plan/testing.md#annotation-conformance).
+
+### REQ-ANN-200: Standard annotation dictionary
+- **Description:** When the application writes an annotation, the application shall write a dictionary that conforms to ISO 32000-1 (PDF 1.7) and ISO 32000-2 (PDF 2.0) with `/Type /Annot`, the matching `/Subtype`, `/Rect`, `/C`, `/CA`, `/Contents`, `/T`, `/NM`, `/M`, and `/F`.
+- **Type:** Non-functional (ISO 25010: Compatibility)
+- **Priority:** MUST
+- **Status:** Planned
+- **Verification:** External with `qpdf --check` and veraPDF, plus a unit test of the written dictionary. `text-multipage.pdf`.
+
+### REQ-ANN-210: QuadPoints for text markup
+- **Description:** When the application writes a `Highlight`, `Underline`, `StrikeOut`, or `Squiggly` annotation, the application shall write `/QuadPoints` with one quadrilateral per covered line in the order that ISO 32000 specifies.
+- **Type:** Non-functional (ISO 25010: Compatibility)
+- **Priority:** MUST
+- **Status:** Planned
+- **Verification:** Unit. `text-multipage.pdf`, `mixed-pages.pdf`.
+
+### REQ-ANN-220: Appearance stream for every annotation
+- **Description:** When the application writes or changes an annotation, the application shall write a normal appearance stream `/AP /N` that shows the annotation without the annotation dictionary.
+- **Type:** Non-functional (ISO 25010: Compatibility)
+- **Priority:** MUST
+- **Status:** Planned
+- **Verification:** External render compare with poppler `pdftoppm`, mutool, and pdf.js. `text-multipage.pdf`.
+
+### REQ-ANN-230: Popup for notes
+- **Description:** When the application writes a sticky note or a markup annotation with a comment, the application shall write a `Popup` annotation and link it with `/Popup` and `/Parent`.
+- **Type:** Non-functional (ISO 25010: Compatibility)
+- **Priority:** MUST
+- **Status:** Planned
+- **Verification:** Unit. `text-multipage.pdf`.
+
+### REQ-ANN-240: Replies with IRT
+- **Description:** When the user replies to a comment, the application shall write the reply as a `Text` annotation with `/IRT` set to the parent annotation and `/RT /R`.
+- **Type:** Functional (ISO 25010: Functional Suitability)
+- **Priority:** MUST
+- **Status:** Planned
+- **Verification:** Integration with a round trip through pdf.js. `annotated-acrobat.pdf`.
+
+### REQ-ANN-250: No sidecar storage
+- **Description:** The application shall store all annotations inside the PDF file and shall not need a sidecar file or a private database to show them.
+- **Type:** Non-functional (ISO 25010: Compatibility)
+- **Priority:** MUST
+- **Status:** Planned
+- **Verification:** External render with `pdftoppm` of the saved file alone in an empty folder. `text-multipage.pdf`.
+
+### REQ-ANN-260: Read annotations from other tools
+- **Description:** The application shall show and list the annotations that Adobe Acrobat, Apple Preview, Okular, Foxit, and Zotero write, including replies and popups.
+- **Type:** Non-functional (ISO 25010: Compatibility)
+- **Priority:** MUST
+- **Status:** Planned
+- **Verification:** Golden. `annotated-acrobat.pdf`, `annotated-preview.pdf`, `annotated-okular.pdf`, `annotated-foxit.pdf`, `annotated-zotero.pdf`.
+
+### REQ-ANN-270: Overlay is UI only
+- **Description:** When the application saves a document, the application shall write the result as standard annotations and shall not write any state that only the editing overlay can read.
+- **Type:** Non-functional (ISO 25010: Compatibility)
+- **Priority:** MUST
+- **Status:** Planned
+- **Verification:** Integration with a render compare of the saved file in pdfium without the overlay. `text-multipage.pdf`.

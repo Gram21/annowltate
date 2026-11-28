@@ -1,0 +1,199 @@
+# Testing
+
+Test levels, fixtures, and benchmarks. Requirement `Verification` fields name a method from [index.md](../requirements/index.md#fields). This file defines how each method runs.
+
+## Test levels
+
+| Method | Tool | Where | Runs in |
+|---|---|---|---|
+| Unit (Rust) | `cargo test` | `#[cfg(test)]` modules, domain use cases with in-memory fakes | `rust` job |
+| Unit (TS) | `vitest` | `src/**/*.test.ts` for `model` and `state` | `build` job |
+| Property | `proptest` (license MIT OR Apache-2.0, UNVERIFIED) | Domain crate | `rust` job |
+| Integration | `cargo test --test '*'` against the real pdfium binary and real files | `crates/*/tests/` | `rust` job on Linux, `integration` job on all 5 targets |
+| Golden | Integration test with image compare | `crates/annowltate-pdf/tests/golden/` | `rust` job, Linux x64 only |
+| E2E | WebdriverIO 10.2.0 plus `tauri-driver` 2.2.0 | `e2e/` | `e2e` job on Linux and Windows |
+| E2E smoke (macOS) | Probe build like SaiLoR: the app runs a scripted session and writes a report | `e2e/probe/` | `e2e-macos` job |
+| Benchmark | `criterion` (license MIT OR Apache-2.0, UNVERIFIED) for Rust. Timed probe runs for app start and first page. | `crates/*/benches/`, `e2e/probe/` | Manual on the reference machine. CI runs them without thresholds to catch crashes. |
+| External | qpdf 12.4.2, veraPDF 1.31.246 | `scripts/check-outputs.sh` | `outputs` job |
+| External (conformance) | pdfium, MuPDF `mutool`, pdf.js, poppler `pdftoppm` as separate processes | `scripts/conformance/` | `conformance` job, Linux x64 |
+| Inspection | Review checklist in the pull request template | `.github/pull_request_template.md` | Review |
+| Manual | Scripted steps in `docs/release-checklist.md` | | Before each release |
+
+## Property tests
+
+| Property | Crate |
+|---|---|
+| Page operations: any sequence followed by its inverse sequence gives the original page list | `annowltate-domain` |
+| Annotation round trip: write with lopdf, read back, compare model | `annowltate-pdf` |
+| Save then reload gives the same model and the same text per page | `annowltate-pdf` |
+| Path authorization: no path outside the session set passes, including `..`, symlinks, and case variants | `src-tauri` |
+| Undo log: `apply` then `invert` restores the document for every edit type | `annowltate-domain` |
+
+## Live reload tests
+
+The `latex/` fixture contains `main.tex` and `rebuild.py`. The script simulates a LaTeX rebuild without a TeX installation.
+
+| Mode | Behavior | Requirements |
+|---|---|---|
+| `in-place` | Open the PDF, write 3 chunks with 50 ms pauses, close | LIV-20, LIV-30, LIV-70 |
+| `truncate` | Truncate to 0 bytes, wait 200 ms, write the full file | LIV-70 |
+| `rename` | Write a temp file, rename over the PDF | LIV-80 |
+
+Each mode runs 50 times while the document is open. The test fails if a write fails or if the final view shows other content than the last version.
+The tests run on all 5 targets. Windows is the critical target.
+
+## Golden images
+
+| Rule | Value |
+|---|---|
+| Render DPI | 96 |
+| Compare | Per-pixel difference in RGB. Fail if more than 0.1 % of pixels differ by more than 16 of 255. |
+| Platform | Linux x64 only, with the pinned pdfium version from `pdfium.lock` |
+| Update | `make golden-update` writes new references. Review the diff images before commit. |
+| Storage | PNG files in `crates/annowltate-pdf/tests/golden/ref/`. Diff images are CI artifacts only. |
+
+## Output checks
+
+Every test that writes a PDF stores it in `target/test-outputs/`. The `outputs` job then runs:
+
+1. `qpdf --check` on every file (REQ-NFR-90).
+2. veraPDF on every file whose name starts with `pdfa-` (REQ-PDA-20, REQ-PDA-40).
+3. The redaction check on every file whose name starts with `redacted-` (REQ-PGE-250--290):
+   1. Extract text with pdfium and with `qpdf --qdf` plus a raw byte search.
+   2. Search for each secret string from `redact-secrets.pdf` in plain, hex, and UTF-16BE forms.
+   3. Fail on any match.
+
+## Annotation conformance
+
+The `conformance` CI job checks REQ-ANN-200--270, REQ-FRM-50, REQ-FRM-190, and REQ-NFR-240.
+Reference tools run as separate processes in CI only. The app never links or ships them ([technology-choices.md](technology-choices.md#build-and-release-tools)).
+
+Round-trip matrix. Each row is one test. The writer creates the file, and the reader checks it.
+
+| Writer | Reader | Check |
+|---|---|---|
+| annowltate | pdfium (without the overlay) | Golden render of the saved file |
+| annowltate | MuPDF `mutool draw` | Render compare against the pdfium render |
+| annowltate | pdf.js | Render compare and annotation list compare (`getAnnotations`) |
+| annowltate | poppler `pdftoppm` | Render compare. A pixel diff above the golden threshold fails. |
+| annowltate | `mutool show`, `qpdf --json` | Keys `/Subtype`, `/QuadPoints`, `/C`, `/CA`, `/Contents`, `/T`, `/NM`, `/M`, `/F`, `/AP`, `/Popup`, `/IRT` present and typed per ISO 32000 |
+| annowltate | `qpdf --check`, veraPDF (PDF/A files only) | No error |
+| foreign fixtures | annowltate | Annotation list matches `qpdf --json`. Render matches the golden image. |
+| foreign fixtures | annowltate, then save without edits | Unchanged annotation objects are byte equal (REQ-ANN-180) |
+| foreign fixtures | annowltate edit, then pdf.js and `mutool` | Edited annotation shows the new color and comment. Other annotations stay unchanged. |
+
+Rules:
+
+1. The render compare uses the golden thresholds above at 96 dpi.
+2. The test for REQ-ANN-250 copies the saved file alone into an empty folder before the render.
+3. Tool versions come from the pinned CI image. The job prints them in its log.
+
+### Acrobat checklist
+
+Run this checklist before each release with the free Adobe Acrobat Reader on macOS or Windows. Record the result in `docs/release-checklist.md`.
+
+1. Open the conformance output files of the release build.
+2. Check that each highlight, underline, strikeout, note, free text, and shape shows with the right color and opacity.
+3. Open each comment. Check the author, date, and text.
+4. Check that replies show under their parent comment.
+5. Add a reply in Acrobat and save the file.
+6. Open the file in annowltate. Check that the reply shows.
+7. Open `acroform.pdf` after a save in annowltate. Check that all field values show without a click.
+8. Close an unchanged file. Check that Acrobat does not ask to save.
+
+## SyncTeX tests
+
+The fixture `fixtures/synctex/` holds `main.tex`, `chapter.tex` (included with a relative path), `main.pdf`, and `main.synctex.gz`.
+`scripts/fixtures/synctex.sh` makes them with `pdflatex -synctex=1`. CI does not run TeX. The files are committed with their SHA-256.
+
+| Test | Method | Requirements |
+|---|---|---|
+| Forward query for 10 known lines gives the expected page and box | Unit on `SourceMap` | SYN-10, SYN-40 |
+| Inverse query for the same boxes gives the same lines | Unit on `SourceMap` | SYN-50 |
+| `chapter.tex` resolves from `./chapter.tex` and `sub/../chapter.tex` | Unit | SYN-100 |
+| Plain `.synctex` and `.synctex.gz` give the same results | Integration | SYN-90 |
+| A truncated copy gives a notice, not a crash | Unit | SYN-130 |
+| An editor stub writes its arguments to a file. A file name with `;`, `$()`, and spaces stays one argument. | E2E | SYN-50, SYN-80 |
+
+## Print tests
+
+| Test | Method | Requirements |
+|---|---|---|
+| The print file has annotations and form values flattened. A `pdftoppm` render of the print file matches the app render. | Integration | VIW-370 |
+| The page list for a selection keeps the order and drops duplicates | Unit | VIW-380 |
+| The native dialog shows and prints to a PDF printer on each OS | Manual | VIW-360 |
+
+## Tab tests
+
+`model/tabs.ts` has unit tests for open, close, reorder, pin, groups, collapse, move, and reopen (REQ-TAB-30--120).
+E2E covers drag, detach, and session restore on Linux and Windows.
+The tile cache test fills 256 MB with a background tab and checks that its tiles drop first (REQ-TAB-190).
+
+## Fuzzing
+
+`cargo-fuzz` (license UNVERIFIED) targets the load path: bytes in, `DescribeDocument` out.
+The seed corpus is `fixtures/pdf/` plus `broken-xref.pdf`. CI runs 5 minutes per week. Crashes become regression fixtures in `fixtures/pdf/malformed/`.
+
+## Fixture corpus
+
+All fixtures live in `fixtures/pdf/` unless noted. Scripts in `scripts/fixtures/` create them with reportlab 5.1.2 (BSD) and qpdf 12.4.2 (Apache-2.0).
+Generated files are committed with `fixtures/SHA256SUMS`. `make fixtures-check` regenerates them and compares hashes.
+Caution: reportlab output may differ between versions. Pin reportlab in `scripts/fixtures/requirements.txt`.
+
+| File | Content | Source | Used by |
+|---|---|---|---|
+| `text-multipage.pdf` | 30 pages, A4. English and German text with umlauts and `ß`. Outline with 2 levels. Internal links, web links, page labels (`i`--`iv`, then `1`--`26`). | Generated | Most VIW, CFG, PLT tests |
+| `mixed-pages.pdf` | A4 portrait, Letter, A3 landscape, one page with `/Rotate 90` | Generated | VIW-100, PGE-110, PGE-120 |
+| `latex/` | `main.tex`, a prebuilt `main.pdf` in 2 versions, `rebuild.py` with 3 modes | Generated | LIV tests, NFR-40 |
+| `annotated-foreign.pdf` | `Highlight`, `Text`, `FreeText`, `Square`, `Circle`, `Ink`, `Link`, and one `FileAttachment` (unsupported). Author `Other`. | Generated, then annotations added with qpdf JSON | ANN-160--180, PLT-70--100 |
+| `acroform.pdf` | Text field, multiline field, checkbox, radio group, combo box, list box, one unsigned signature field | Generated (reportlab AcroForm) | FRM-10--80 |
+| `xfa-stub.pdf` | AcroForm with a synthetic `/XFA` entry | Generated | FRM-60 |
+| `signed.pdf` | One PAdES digital signature | Generated with pyHanko (license UNVERIFIED). If the license fails, use a self-made test certificate and a short Rust test helper. | SIG-130 |
+| `scanned-en-de.pdf` | 2 scanned pages, 300 dpi, English and German text, no text layer | Rendered from `text-multipage.pdf` page text, printed and scanned once. Committed. | OCR tests |
+| `scanned-en-de.txt` | Ground truth text for `scanned-en-de.pdf` | Hand-checked | OCR-50 |
+| `signature-photo.jpg` | Phone photo of a pen signature on paper, uneven light | Own photo of a fake signature. Committed. | SIG-10--50 |
+| `signature-photo.mask.png` | Ground truth ink mask for `signature-photo.jpg` | Hand-made | SIG-20 |
+| `metadata.pdf` | Info dictionary and XMP with different titles and authors | Generated | MET tests |
+| `encrypted.pdf` | AES-256, user password `annowltate` | qpdf `--encrypt` | VIW-70 |
+| `large-1000p.pdf` | 1,000 pages, text and vector graphics | Generated in CI. Not committed. | NFR-20, NFR-30, NFR-50 |
+| `broken-xref.pdf` | Valid content with a damaged cross-reference table | `text-multipage.pdf` with offsets changed by script | VIW-80, NFR-80 |
+| `redact-secrets.pdf` | The secret `SECRET-4711` in page text, a vector path, an image, an annotation, metadata, and an earlier incremental revision | Generated, then incremental update with qpdf | PGE-200--310 |
+| `pdfa-candidate-embedded.pdf` | All fonts embedded, no transparency | Generated | PDA-10--60 |
+| `pdfa-candidate-unembedded.pdf` | Standard 14 font not embedded, transparency group, document JavaScript | Generated | PDA-10, PDA-40, PDA-50 |
+| `incremental-revisions.pdf` | 3 incremental updates | Generated, then qpdf | ANN-180, SIG-130 |
+| `javascript-launch.pdf` | `OpenAction` JavaScript, a `Launch` action, an `http` URI, a `file://` URI | Generated | VIW-270, NFR-100, NFR-110 |
+| `annotated-acrobat.pdf` | Highlight with popup, reply chain with `/IRT`, sticky note, ink, stamp | Made once in Adobe Acrobat by hand. Source note in `fixtures/pdf/SOURCES.md`. License UNVERIFIED. | ANN-180, ANN-240, ANN-260 |
+| `annotated-preview.pdf` | Highlight, underline, note, shapes from Apple Preview | Made once in Preview by hand | ANN-260 |
+| `annotated-okular.pdf` | Highlight, note, inline note, ink from Okular | Made once in Okular by hand | ANN-260 |
+| `annotated-foxit.pdf` | Highlight with reply, typewriter text, shapes from Foxit PDF Reader | Made once in Foxit by hand. License UNVERIFIED. | ANN-260 |
+| `annotated-zotero.pdf` | Highlights and notes from the Zotero PDF reader after "Export PDF" | Made once in Zotero by hand | ANN-260 |
+| `acroform-needappearances.pdf` | `acroform.pdf` with `/NeedAppearances true` and no field `/AP` | Generated, qpdf | FRM-190, FRM-200 |
+
+External corpora (veraPDF corpus CC BY 4.0, pdf.js test files with per-file licenses UNVERIFIED) are not committed. A weekly CI job may download the veraPDF corpus for extra PDF/A checks.
+
+## Benchmarks
+
+### Reference machine
+
+| Property | Value |
+|---|---|
+| Device | MacBook Air M1, 8 GB RAM, macOS 15 |
+| Power | On mains power, no other apps open |
+| Build | Release build of the tagged version |
+| Runs | 10 runs. Report the median. The first run is a warm-up and is dropped. |
+
+The M1 Air is a low-end Apple silicon device in 2026. A second reference (Windows x64, 4 cores, 8 GB) is an open item in [ASSUMPTIONS.md](../../ASSUMPTIONS.md).
+
+### Measurements
+
+| Requirement | Metric | Method |
+|---|---|---|
+| NFR-10 | Process start to first window paint | Probe build writes timestamps |
+| NFR-20 | `doc_open` call to first tile drawn | Probe build, `text-multipage.pdf`, `large-1000p.pdf` |
+| NFR-30 | Scroll end to all visible tiles at full scale | Probe build scrolls to 20 random pages in `large-1000p.pdf` |
+| NFR-40 | File change event to reloaded tile drawn | `latex/` rebuild, 100-page version |
+| NFR-50 | Peak resident memory | `/usr/bin/time -l` during the NFR-30 run |
+| NFR-60 | Installer size | `tauri-build` job reports file sizes |
+| Render core | Tiles per second at zoom 100 % and 400 % | `criterion` in `annowltate-pdf` |
+
+Results go to `docs/benchmarks/<version>.md`. A regression above 20 % against the last release blocks the release.

@@ -1,0 +1,389 @@
+# Requirements: Viewing, Navigation and Live Reload
+
+Viewing is the main use case. A typical user reads a PDF that LaTeX rebuilds many times per hour.
+Tabs and tab groups are in [tabs.md](tabs.md). SyncTeX is in [synctex.md](synctex.md).
+See the [index](index.md) for the glossary, fields, and fixtures.
+
+---
+
+## Open and render
+
+### REQ-VIW-10: Open via native dialog
+- **Description:** When the user runs the command `file.open`, the application shall show a native file dialog filtered to PDF files and open the selected file.
+- **Type:** Functional (ISO 25010: Functional Suitability)
+- **Priority:** MUST
+- **Status:** Planned
+- **Verification:** E2E. `text-multipage.pdf`.
+
+### REQ-VIW-20: Open via drag and drop
+- **Description:** When the user drops a PDF file on a window, the application shall open that file.
+- **Type:** Functional (ISO 25010: Functional Suitability)
+- **Priority:** SHOULD
+- **Status:** Planned
+- **Verification:** Manual. `text-multipage.pdf`.
+
+### REQ-VIW-30: Open via command-line argument
+- **Description:** When the application starts with a PDF path as argument, the application shall open that file.
+- **Type:** Functional (ISO 25010: Functional Suitability)
+- **Priority:** MUST
+- **Status:** Planned
+- **Verification:** E2E. `text-multipage.pdf`.
+
+### REQ-VIW-40: Register as PDF handler
+- **Description:** Where the user enables the option during installation, the application shall register itself as a handler for the `.pdf` file type.
+- **Type:** Functional (ISO 25010: Compatibility)
+- **Priority:** SHOULD
+- **Status:** Planned
+- **Verification:** Manual. `text-multipage.pdf`.
+
+### REQ-VIW-50: Forward files to the running instance
+- **Description:** When a second instance starts with a PDF path, the application shall open the file in the running instance and end the second instance.
+- **Type:** Functional (ISO 25010: Functional Suitability)
+- **Priority:** SHOULD
+- **Status:** Planned
+- **Verification:** E2E. `text-multipage.pdf`.
+
+### REQ-VIW-60: One window per document
+- **Description:** The application shall show each open document in its own window.
+- **Type:** Functional (ISO 25010: Functional Suitability)
+- **Priority:** MUST
+- **Status:** Dropped
+- **Verification:** None. One window now holds many documents as tabs. [REQ-TAB-10](tabs.md#req-tab-10-open-in-a-tab) replaces this requirement.
+
+### REQ-VIW-70: Password-protected documents
+- **Description:** When the user opens a document that requires a user password, the application shall ask for the password and open the document after a correct entry.
+- **Type:** Functional (ISO 25010: Functional Suitability)
+- **Priority:** MUST
+- **Status:** Planned
+- **Verification:** Integration. `encrypted.pdf`.
+
+### REQ-VIW-80: Unreadable documents
+- **Description:** If the application cannot parse a file, then the application shall show an error with the file name and the reason and keep other windows open.
+- **Type:** Non-functional (ISO 25010: Reliability)
+- **Priority:** MUST
+- **Status:** Planned
+- **Verification:** Integration. `broken-xref.pdf`.
+
+### REQ-VIW-90: Render fidelity
+- **Description:** The application shall render each page so that its difference to the stored reference image stays below the golden-image threshold.
+- **Type:** Functional (ISO 25010: Functional Suitability)
+- **Priority:** MUST
+- **Status:** Planned
+- **Verification:** Golden. `text-multipage.pdf`, `mixed-pages.pdf`, `annotated-foreign.pdf`.
+
+### REQ-VIW-100: Page sizes and page rotation
+- **Description:** The application shall show each page in its own size and with its `/Rotate` value applied.
+- **Type:** Functional (ISO 25010: Functional Suitability)
+- **Priority:** MUST
+- **Status:** Planned
+- **Verification:** Golden. `mixed-pages.pdf`.
+
+## Zoom
+
+### REQ-VIW-110: Zoom steps
+- **Description:** When the user runs `view.zoomIn` or `view.zoomOut`, the application shall change the zoom to the next step in the range 10--1600 %.
+- **Type:** Functional (ISO 25010: Functional Suitability)
+- **Priority:** MUST
+- **Status:** Planned
+- **Verification:** Unit. No fixture.
+
+### REQ-VIW-120: Fit width and fit page
+- **Description:** When the user runs `view.fitWidth` or `view.fitPage`, the application shall set the zoom so that the current page fills the window width or the full window.
+- **Type:** Functional (ISO 25010: Functional Suitability)
+- **Priority:** MUST
+- **Status:** Planned
+- **Verification:** E2E. `mixed-pages.pdf`.
+
+### REQ-VIW-130: Zoom at pointer
+- **Description:** When the user zooms with Ctrl or Cmd plus mouse wheel or with a pinch gesture, the application shall keep the document point under the pointer at the same screen position.
+- **Type:** Functional (ISO 25010: Usability)
+- **Priority:** SHOULD
+- **Status:** Planned
+- **Verification:** Unit. No fixture.
+
+### REQ-VIW-140: Sharp text at every zoom
+- **Description:** When the zoom changes, the application shall re-render visible pages at the device pixel ratio of the new zoom.
+- **Type:** Functional (ISO 25010: Functional Suitability)
+- **Priority:** MUST
+- **Status:** Planned
+- **Verification:** Golden. `text-multipage.pdf`.
+
+## View modes
+
+### REQ-VIW-150: Continuous vertical mode
+- **Description:** While the view mode is `continuous`, the application shall show all pages in one vertical scroll area.
+- **Type:** Functional (ISO 25010: Functional Suitability)
+- **Priority:** MUST
+- **Status:** Planned
+- **Verification:** E2E. `text-multipage.pdf`.
+
+### REQ-VIW-160: Single page mode
+- **Description:** While the view mode is `single`, the application shall show one page at a time.
+- **Type:** Functional (ISO 25010: Functional Suitability)
+- **Priority:** MUST
+- **Status:** Planned
+- **Verification:** E2E. `text-multipage.pdf`.
+
+### REQ-VIW-170: Scroll past the page end in single page mode
+- **Description:** While the view mode is `single`, when the user scrolls down past the bottom edge of the page, the application shall show the top of the next page.
+- **Type:** Functional (ISO 25010: Usability)
+- **Priority:** MUST
+- **Status:** Planned
+- **Verification:** E2E. `text-multipage.pdf`.
+
+### REQ-VIW-175: Scroll past the page start in single page mode
+- **Description:** While the view mode is `single`, when the user scrolls up past the top edge of the page, the application shall show the bottom of the previous page.
+- **Type:** Functional (ISO 25010: Usability)
+- **Priority:** MUST
+- **Status:** Planned
+- **Verification:** E2E. `text-multipage.pdf`.
+
+### REQ-VIW-180: Side-by-side mode
+- **Description:** While the view mode is `spread`, the application shall show two pages next to each other.
+- **Type:** Functional (ISO 25010: Functional Suitability)
+- **Priority:** MUST
+- **Status:** Planned
+- **Verification:** E2E. `text-multipage.pdf`.
+
+### REQ-VIW-190: Cover page in side-by-side mode
+- **Description:** Where the option `spread.coverPage` is on, the application shall show the first page alone and pair the following pages as even-odd.
+- **Type:** Functional (ISO 25010: Functional Suitability)
+- **Priority:** SHOULD
+- **Status:** Planned
+- **Verification:** Unit. No fixture.
+
+### REQ-VIW-200: Grid mode
+- **Description:** While the view mode is `grid`, the application shall show page thumbnails in rows that fill the window width.
+- **Type:** Functional (ISO 25010: Functional Suitability)
+- **Priority:** MUST
+- **Status:** Planned
+- **Verification:** E2E. `text-multipage.pdf`.
+
+### REQ-VIW-210: Open a page from the grid
+- **Description:** When the user activates a thumbnail in grid mode, the application shall switch to the previous view mode and show that page.
+- **Type:** Functional (ISO 25010: Usability)
+- **Priority:** MUST
+- **Status:** Planned
+- **Verification:** E2E. `text-multipage.pdf`.
+
+## Navigation
+
+### REQ-VIW-220: Page indicator
+- **Description:** The application shall show the current page number and the total page count.
+- **Type:** Functional (ISO 25010: Functional Suitability)
+- **Priority:** MUST
+- **Status:** Planned
+- **Verification:** E2E. `text-multipage.pdf`.
+
+### REQ-VIW-230: Go to page
+- **Description:** When the user enters a page number or a page label, the application shall show that page.
+- **Type:** Functional (ISO 25010: Functional Suitability)
+- **Priority:** MUST
+- **Status:** Planned
+- **Verification:** E2E. `text-multipage.pdf`.
+
+### REQ-VIW-240: Next, previous, first, last page
+- **Description:** When the user runs `nav.next`, `nav.prev`, `nav.first`, or `nav.last`, the application shall show the matching page.
+- **Type:** Functional (ISO 25010: Functional Suitability)
+- **Priority:** MUST
+- **Status:** Planned
+- **Verification:** Unit. No fixture.
+
+### REQ-VIW-250: Internal links
+- **Description:** When the user activates a link to a destination in the same document, the application shall show the destination page and position.
+- **Type:** Functional (ISO 25010: Functional Suitability)
+- **Priority:** MUST
+- **Status:** Planned
+- **Verification:** E2E. `text-multipage.pdf`.
+
+### REQ-VIW-260: Web links
+- **Description:** When the user activates a link with the scheme `http`, `https`, or `mailto`, the application shall open the target with the default handler of the operating system.
+- **Type:** Functional (ISO 25010: Functional Suitability)
+- **Priority:** MUST
+- **Status:** Planned
+- **Verification:** Integration. `javascript-launch.pdf`.
+
+### REQ-VIW-270: Block other link schemes
+- **Description:** If a link uses a scheme other than `http`, `https`, or `mailto`, then the application shall not open the target and shall show the target as text.
+- **Type:** Non-functional (ISO 25010: Security)
+- **Priority:** MUST
+- **Status:** Planned
+- **Verification:** Unit. `javascript-launch.pdf`.
+
+### REQ-VIW-280: Link target preview
+- **Description:** While the pointer rests on a link, the application shall show the link target.
+- **Type:** Functional (ISO 25010: Usability)
+- **Priority:** SHOULD
+- **Status:** Planned
+- **Verification:** E2E. `text-multipage.pdf`.
+
+### REQ-VIW-290: Back and forward history
+- **Description:** When the user runs `nav.back` or `nav.forward`, the application shall return to the view position before or after the last jump by link, outline, go-to-page, or search.
+- **Type:** Functional (ISO 25010: Functional Suitability)
+- **Priority:** MUST
+- **Status:** Planned
+- **Verification:** Unit. No fixture.
+
+### REQ-VIW-300: Outline panel
+- **Description:** Where the document has an outline, the application shall show the outline as a tree and show the destination of a selected entry.
+- **Type:** Functional (ISO 25010: Functional Suitability)
+- **Priority:** SHOULD
+- **Status:** Planned
+- **Verification:** E2E. `text-multipage.pdf`.
+
+## Text
+
+### REQ-VIW-310: Select and copy text
+- **Description:** When the user selects text on a page and runs `edit.copy`, the application shall put the selected text in reading order on the clipboard.
+- **Type:** Functional (ISO 25010: Functional Suitability)
+- **Priority:** MUST
+- **Status:** Planned
+- **Verification:** E2E. `text-multipage.pdf`.
+
+### REQ-VIW-320: Search text
+- **Description:** When the user searches for a term, the application shall mark all matches in the document and show the first match after the current position.
+- **Type:** Functional (ISO 25010: Functional Suitability)
+- **Priority:** MUST
+- **Status:** Planned
+- **Verification:** Integration. `text-multipage.pdf`.
+
+### REQ-VIW-330: Next and previous match
+- **Description:** When the user runs `search.next` or `search.prev`, the application shall show the next or previous match and wrap at the document end.
+- **Type:** Functional (ISO 25010: Functional Suitability)
+- **Priority:** MUST
+- **Status:** Planned
+- **Verification:** Unit. No fixture.
+
+## Session
+
+### REQ-VIW-340: Restore view state per file
+- **Description:** When the user opens a file again, the application shall restore the last view state of that file.
+- **Type:** Functional (ISO 25010: Usability)
+- **Priority:** SHOULD
+- **Status:** Planned
+- **Verification:** E2E. `text-multipage.pdf`.
+
+### REQ-VIW-350: Recent files
+- **Description:** The application shall list the ten most recently opened files and open a file when the user selects it.
+- **Type:** Functional (ISO 25010: Usability)
+- **Priority:** SHOULD
+- **Status:** Planned
+- **Verification:** Unit. No fixture.
+
+---
+
+## Print
+
+### REQ-VIW-360: Print
+- **Description:** When the user runs `file.print`, the application shall open the native print dialog of the operating system, which offers printer, page range, copies, scale or fit, and duplex.
+- **Type:** Functional (ISO 25010: Functional Suitability)
+- **Priority:** MUST
+- **Status:** Planned
+- **Verification:** Manual on macOS, Windows, and Linux. `text-multipage.pdf`.
+
+### REQ-VIW-370: Print annotations and form values
+- **Description:** When the application prints a document, the application shall print the annotations, form values, and unsaved edits as they appear on screen.
+- **Type:** Functional (ISO 25010: Functional Suitability)
+- **Priority:** MUST
+- **Status:** Planned
+- **Verification:** Integration with a `pdftoppm` render of the flattened print file. `acroform.pdf`.
+
+### REQ-VIW-380: Print selected pages
+- **Description:** When the user runs `file.printSelection` with pages selected in the thumbnail panel, the application shall print only the selected pages.
+- **Type:** Functional (ISO 25010: Functional Suitability)
+- **Priority:** MUST
+- **Status:** Planned
+- **Verification:** Unit of the print page list. `mixed-pages.pdf`.
+
+## Live reload
+
+### REQ-LIV-10: No held handle
+- **Description:** The application shall close every handle on a source file before the read or write that opened it returns.
+- **Type:** Non-functional (ISO 25010: Compatibility)
+- **Priority:** MUST
+- **Status:** Planned
+- **Verification:** Integration on Windows, macOS, Linux. `latex/` rebuild script.
+
+### REQ-LIV-20: External writes succeed
+- **Description:** While a document is open, the application shall not prevent another process from writing, truncating, replacing, renaming, or deleting the source file.
+- **Type:** Non-functional (ISO 25010: Compatibility)
+- **Priority:** MUST
+- **Status:** Planned
+- **Verification:** Integration on Windows, macOS, Linux. `latex/` rebuild script.
+
+### REQ-LIV-30: Reload after change
+- **Description:** When the source file content changes and then stays unchanged for the settle interval, the application shall reload the document within 1 s.
+- **Type:** Functional (ISO 25010: Functional Suitability)
+- **Priority:** MUST
+- **Status:** Planned
+- **Verification:** Integration. `latex/` rebuild script.
+
+### REQ-LIV-40: Configurable settle interval
+- **Description:** The application shall let the user set the settle interval between 100 ms and 5000 ms.
+- **Type:** Functional (ISO 25010: Functional Suitability)
+- **Priority:** SHOULD
+- **Status:** Planned
+- **Verification:** Unit. No fixture.
+
+### REQ-LIV-50: Keep view state on reload
+- **Description:** When the application reloads a document, the application shall keep the page, zoom, view mode, and scroll offset within the page.
+- **Type:** Functional (ISO 25010: Usability)
+- **Priority:** MUST
+- **Status:** Planned
+- **Verification:** E2E. `latex/` rebuild script.
+
+### REQ-LIV-60: Fewer pages after reload
+- **Description:** If the reloaded document has fewer pages than the current page number, then the application shall show the last page.
+- **Type:** Functional (ISO 25010: Reliability)
+- **Priority:** MUST
+- **Status:** Planned
+- **Verification:** Unit. No fixture.
+
+### REQ-LIV-70: Keep the good version during a rebuild
+- **Description:** If the source file is missing, empty, or not parseable at reload time, then the application shall keep the good version on screen, show a status message, and retry on the next change.
+- **Type:** Non-functional (ISO 25010: Reliability)
+- **Priority:** MUST
+- **Status:** Planned
+- **Verification:** Integration. `latex/` rebuild script in truncate mode.
+
+### REQ-LIV-80: Replace by rename
+- **Description:** When another process replaces the source file by rename, the application shall reload the document the same way as after an in-place write.
+- **Type:** Functional (ISO 25010: Functional Suitability)
+- **Priority:** MUST
+- **Status:** Planned
+- **Verification:** Integration. `latex/` rebuild script in rename mode.
+
+### REQ-LIV-90: Ignore unchanged content
+- **Description:** If the source file changes its timestamp but not its content, then the application shall not reload the document.
+- **Type:** Non-functional (ISO 25010: Performance Efficiency)
+- **Priority:** SHOULD
+- **Status:** Planned
+- **Verification:** Integration. `text-multipage.pdf`.
+
+### REQ-LIV-100: Protect edits from reload
+- **Description:** If the source file changes while the document is dirty, then the application shall not reload and shall ask the user to reload, save as a new file, or keep the edits.
+- **Type:** Non-functional (ISO 25010: Reliability)
+- **Priority:** MUST
+- **Status:** Planned
+- **Verification:** E2E. `latex/` rebuild script.
+
+### REQ-LIV-110: Turn live reload off
+- **Description:** When the user turns live reload off for a window, the application shall stop reloading that document until the user turns it on.
+- **Type:** Functional (ISO 25010: Functional Suitability)
+- **Priority:** SHOULD
+- **Status:** Planned
+- **Verification:** Unit. No fixture.
+
+### REQ-LIV-120: Ignore own saves
+- **Description:** When the application saves a document, the application shall not treat the resulting file change as an external change.
+- **Type:** Functional (ISO 25010: Functional Suitability)
+- **Priority:** MUST
+- **Status:** Planned
+- **Verification:** Integration. `annotated-foreign.pdf`.
+
+### REQ-LIV-130: Polling fallback
+- **Description:** If the operating system cannot report changes for the folder of the source file, then the application shall check the file every second.
+- **Type:** Non-functional (ISO 25010: Reliability)
+- **Priority:** SHOULD
+- **Status:** Planned
+- **Verification:** Integration with the native watcher disabled. `latex/` rebuild script.
