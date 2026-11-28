@@ -1,9 +1,16 @@
 import type { Key } from "./i18n";
 
-export type Command = { id: string; label: Key };
+export type Command = { id: string; label: Key; icon?: string; keys?: string[] };
 
-export const commands: Record<string, Command> = {
-  open: { id: "open", label: "cmd.open" },
-};
+const list: Command[] = [
+  { id: "open", label: "cmd.open", keys: ["mod+o"] },
+  { id: "closeTab", label: "cmd.closeTab", keys: ["mod+w"] },
+  { id: "zoomIn", label: "cmd.zoomIn", icon: "+", keys: ["mod+=", "mod++"] },
+  { id: "zoomOut", label: "cmd.zoomOut", icon: "−", keys: ["mod+-"] },
+  { id: "nextTab", label: "cmd.nextTab" },
+  { id: "prevTab", label: "cmd.prevTab" },
+];
 
-export const defaultToolbar: string[] = ["open"];
+export const commands: Record<string, Command> = Object.fromEntries(list.map((c) => [c.id, c]));
+
+export const defaultToolbar: string[] = ["open", "zoomOut", "zoomIn"];

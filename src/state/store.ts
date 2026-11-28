@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import { clampZoom } from "../model/zoom";
+import { clampZoom, zoomIn, zoomOut } from "../model/zoom";
 import { DocInfo } from "../model/doc";
 import { docClose, docOpen, fetchTile, onDoc } from "../platform/ipc";
 import { addTab, closeTab, editGroup, emptyTabs, moveToGroup, newGroup, pinTab, toggleGroup, updateTab, type TabsState } from "../model/tabs";
@@ -61,4 +61,19 @@ export function subscribeDocs(): () => void {
   const { upsert } = useStore.getState();
   const subs = [onDoc("doc:opened", (d) => upsert(d, true)), onDoc("doc:reloaded", (d) => upsert(d, false))];
   return () => subs.forEach((p) => p.then((off) => off()));
+}
+
+export function run(id: string) {
+  const s = useStore.getState();
+  const i = s.tabs.findIndex((x) => x.id === s.active);
+  const go = (d: number) => s.tabs.length && s.activate(s.tabs[(i + d + s.tabs.length) % s.tabs.length]!.id);
+  const actions: Record<string, () => void> = {
+    open: openDialog,
+    closeTab: () => s.active !== null && closeDoc(s.active),
+    zoomIn: () => s.setZoom(zoomIn(s.zoom)),
+    zoomOut: () => s.setZoom(zoomOut(s.zoom)),
+    nextTab: () => go(1),
+    prevTab: () => go(-1),
+  };
+  actions[id]?.();
 }

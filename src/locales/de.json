@@ -4,5 +4,10 @@
   "tab.close": "Tab schließen",
   "empty.hint": "PDF öffnen oder hierher ziehen.",
   "error.reload": "Die Datei hat sich geändert, ist aber noch nicht lesbar.",
-  "group.rename": "Gruppe umbenennen"
+  "group.rename": "Gruppe umbenennen",
+  "cmd.closeTab": "Tab schließen",
+  "cmd.zoomIn": "Vergrößern",
+  "cmd.zoomOut": "Verkleinern",
+  "cmd.nextTab": "Nächster Tab",
+  "cmd.prevTab": "Vorheriger Tab"
 }

@@ -1,12 +1,10 @@
+import { commands } from "./commands";
+
 export type KeyEventLike = { key: string; ctrlKey: boolean; metaKey: boolean; shiftKey: boolean; altKey: boolean };
 
-const bindings: Record<string, string> = {
-  "mod+o": "open",
-  "mod+w": "closeTab",
-  "mod+=": "zoomIn",
-  "mod++": "zoomIn",
-  "mod+-": "zoomOut",
-};
+const bindings: Record<string, string> = Object.fromEntries(
+  Object.values(commands).flatMap((c) => (c.keys ?? []).map((k) => [k, c.id])),
+);
 
 export function commandFor(e: KeyEventLike, mac: boolean): string | undefined {
   if (e.ctrlKey && e.key === "Tab") return e.shiftKey ? "prevTab" : "nextTab";
