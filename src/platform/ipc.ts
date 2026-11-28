@@ -1,0 +1,20 @@
+import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
+import { DocInfo } from "../model/doc";
+
+export const docOpen = () => invoke<void>("doc_open");
+export const docClose = (doc: number) => invoke<void>("doc_close", { doc });
+
+export function onDoc(event: "doc:opened" | "doc:reloaded", cb: (d: DocInfo) => void) {
+  return listen<unknown>(event, (e) => cb(DocInfo.parse(e.payload)));
+}
+
+const tileBase = navigator.userAgent.includes("Windows") ? "http://owl.localhost" : "owl://localhost";
+
+export async function fetchTile(doc: number, rev: number, page: number, scale: number): Promise<ImageData | null> {
+  const res = await fetch(`${tileBase}/tile/${doc}/${rev}/${page}/${scale}`);
+  if (!res.ok) return null;
+  const buf = await res.arrayBuffer();
+  const [w, h] = new Uint32Array(buf.slice(0, 8));
+  return new ImageData(new Uint8ClampedArray(buf, 8), w!, h!);
+}

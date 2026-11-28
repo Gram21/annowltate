@@ -1,0 +1,7 @@
+{
+  "app.name": "annowltate",
+  "cmd.open": "Open",
+  "tab.close": "Close tab",
+  "empty.hint": "Open a PDF or drop it here.",
+  "error.reload": "The file changed but cannot be read yet."
+}

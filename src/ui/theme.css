@@ -1,0 +1,14 @@
+:root {
+  --bg: #f4f6f8; --fg: #14202b; --panel: #ffffff; --accent: #3d7a9c; --accent2: #e8823f;
+  color-scheme: light dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #14202b; --fg: #e8eef3; --panel: #1d2c3a; --accent: #8fbde3; }
+}
+body { margin: 0; background: var(--bg); color: var(--fg); font: 14px system-ui, sans-serif; }
+.app { display: flex; flex-direction: column; height: 100vh; }
+.toolbar, .tabs { display: flex; gap: 4px; padding: 4px 8px; background: var(--panel); }
+.tab { padding: 4px 8px; cursor: pointer; border-bottom: 2px solid transparent; }
+.tab.active { border-color: var(--accent2); }
+.view { flex: 1; overflow: auto; display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 12px; }
+canvas { box-shadow: 0 1px 6px #0006; background: #fff; }
