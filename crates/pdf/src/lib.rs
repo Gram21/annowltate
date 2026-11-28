@@ -223,9 +223,7 @@ fn links(docs: &HashMap<DocId, PdfDocument<'_>>, id: DocId, page: u32) -> Result
         } else {
             let index = target_page(link.destination(), action);
             match index {
-                Some(p) => LinkTarget::Page {
-                    page: u32::try_from(p).unwrap_or(0),
-                },
+                Some(page) => LinkTarget::Page { page },
                 None => continue,
             }
         };
