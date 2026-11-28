@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 300" role="img" aria-label="annowltate">
+  <title>annowltate</title>
+  <g>
+  
+  <path d="M40 40 L105 70 Q120 58 135 70 L200 40 L210 120 L215 220 Q215 270 120 275 Q25 270 25 220 L30 120 Z" fill="#8fbde3"/>
+  <path d="M40 40 L105 70 Q120 58 135 70 L200 40 L172 84 L68 84 Z" fill="#3d7a9c"/>
+  <path d="M120 92 L134 122 L120 150 L106 122 Z" fill="#f8ecd3"/>
+  <circle cx="82" cy="108" r="40" fill="#fff" stroke="#14202b" stroke-width="9"/>
+  <circle cx="158" cy="108" r="40" fill="#fff" stroke="#14202b" stroke-width="9"/>
+  <path d="M122 106 H118" stroke="#14202b" stroke-width="9"/>
+  <circle cx="82" cy="108" r="15" fill="#14202b"/>
+  <circle cx="158" cy="108" r="15" fill="#14202b"/>
+  <circle cx="87" cy="102" r="4.5" fill="#fff"/>
+  <circle cx="163" cy="102" r="4.5" fill="#fff"/>
+  <path d="M108 132 L132 132 L120 160 Z" fill="#f5b36b"/>
+  <path d="M62 170 L168 170 L172 262 L58 262 Z" fill="#f8ecd3" stroke="#14202b" stroke-width="6" stroke-linejoin="round"/>
+  <rect x="74" y="186" width="84" height="14" rx="3" fill="#f5c542" opacity=".85"/>
+  <path d="M76 190 H154 M76 214 H150 M76 230 H130 M76 246 H144" stroke="#14202b" stroke-width="5" stroke-linecap="round" opacity=".65"/>
+  <path d="M30 150 Q10 200 40 250 Q70 235 78 190 Q70 150 30 150 Z" fill="#3d7a9c"/>
+  <path d="M210 150 Q230 200 200 250 Q170 235 162 190 Q170 150 210 150 Z" fill="#3d7a9c"/>
+  <path d="M92 275 l-8 18 h28 l-4 -18 Z M148 275 l8 18 h-28 l4 -18 Z" fill="#3d7a9c"/>
+</g>
+  <text x="260" y="190" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="110" font-weight="700" letter-spacing="-2"><tspan fill="#3d7a9c">ann</tspan><tspan fill="#e8823f">owl</tspan><tspan fill="#3d7a9c">tate</tspan></text>
+</svg>
