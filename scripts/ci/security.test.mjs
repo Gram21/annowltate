@@ -33,3 +33,10 @@ test("REQ-NFR-150 no telemetry dependency in the web app", () => {
   const deps = Object.keys({ ...pkg.dependencies, ...pkg.devDependencies }).join();
   expect(deps).not.toMatch(/sentry|analytics|telemetry|posthog|mixpanel/i);
 });
+
+test("REQ-NFR-130 frontend models load with a frozen Object.prototype", async () => {
+  expect(conf.app.security.freezePrototype).toBe(true);
+  const { execFileSync } = await import("node:child_process");
+  const code = `Object.freeze(Object.prototype); const z = (await import("zod")).z; z.object({a: z.string()}).parse({a: "x"});`;
+  expect(() => execFileSync("node", ["--input-type=module", "-e", code], { stdio: "pipe" })).not.toThrow();
+});
