@@ -11,7 +11,7 @@ export function Page({ doc, rev, page, width, height, zoom: fixed }: Props) {
   const scale = tileScale(zoom, window.devicePixelRatio);
   const css = zoom / scale;
   return (
-    <div id={`page-${page}`} style={{ position: "relative", width: width * zoom, height: height * zoom }}>
+    <div id={`page-${page}`} className="page" style={{ position: "relative", width: width * zoom, height: height * zoom }}>
       {tileGrid(width, height, scale).map(({ x, y }) => (
         <TileCanvas key={`${scale}-${x}-${y}`} {...{ doc, rev, page, scale, x, y, css }} />
       ))}
