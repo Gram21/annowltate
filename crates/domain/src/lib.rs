@@ -57,12 +57,31 @@ pub struct Bitmap {
     pub rgba: Vec<u8>,
 }
 
+/// A link on a page. `x`, `y` are in PDF points from the top-left corner of the page.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Link {
+    pub x: f32,
+    pub y: f32,
+    pub width: f32,
+    pub height: f32,
+    pub target: LinkTarget,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum LinkTarget {
+    Page { page: u32 },
+    Uri { uri: String },
+}
+
 /// Port: parse and render PDF documents. Implemented in `annowltate-pdf`.
 pub trait PdfEngine: Send + Sync {
     fn open(&self, id: DocId, rev: u32, name: &str, bytes: Arc<[u8]>) -> Result<DocInfo>;
     fn render(&self, id: DocId, page: u32, scale: f32) -> Result<Bitmap>;
     /// Render tile `(x, y)` of the page at `scale`. Tiles are `TILE_SIZE` px squares; edge tiles are smaller.
     fn render_tile(&self, id: DocId, page: u32, scale: f32, x: u32, y: u32) -> Result<Bitmap>;
+    /// Links of one page. Only page jumps and http, https or mailto URIs are returned.
+    fn links(&self, id: DocId, page: u32) -> Result<Vec<Link>>;
     fn close(&self, id: DocId);
 }
 

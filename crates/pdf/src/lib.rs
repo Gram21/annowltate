@@ -1,6 +1,6 @@
 //! pdfium adapter. One actor thread owns `Pdfium` and every loaded document.
 use annowltate_domain::{
-    Bitmap, DocId, DocInfo, DomainError, PageSize, PdfEngine, Result, TILE_SIZE,
+    Bitmap, DocId, DocInfo, DomainError, Link, LinkTarget, PageSize, PdfEngine, Result, TILE_SIZE,
 };
 use pdfium_render::prelude::*;
 use std::collections::HashMap;
@@ -25,6 +25,11 @@ enum Msg {
         scale: f32,
         tile: Option<(u32, u32)>,
         reply: Reply<Bitmap>,
+    },
+    Links {
+        id: DocId,
+        page: u32,
+        reply: Reply<Vec<Link>>,
     },
     Close {
         id: DocId,
@@ -65,6 +70,9 @@ impl PdfiumEngine {
                             reply,
                         } => {
                             let _ = reply.send(render(&docs, id, page, scale, tile));
+                        }
+                        Msg::Links { id, page, reply } => {
+                            let _ = reply.send(links(&docs, id, page));
                         }
                         Msg::Close { id } => {
                             docs.remove(&id);
@@ -125,6 +133,52 @@ fn open<'a>(
         title,
         pages,
     })
+}
+
+fn links(docs: &HashMap<DocId, PdfDocument<'_>>, id: DocId, page: u32) -> Result<Vec<Link>> {
+    let doc = docs.get(&id).ok_or(DomainError::UnknownDoc)?;
+    let page = doc
+        .pages()
+        .get(i32::try_from(page).map_err(|_| DomainError::PageOutOfRange)?)
+        .map_err(|_| DomainError::PageOutOfRange)?;
+    let height = page.height().value;
+    let mut out = Vec::new();
+    for link in page.links().iter() {
+        let Ok(rect) = link.rect() else { continue };
+        let action = link.action();
+        let uri = action
+            .as_ref()
+            .and_then(|a| a.as_uri_action())
+            .and_then(|u| u.uri().ok());
+        let target = if let Some(uri) = uri {
+            let lower = uri.to_ascii_lowercase();
+            if !["http://", "https://", "mailto:"].iter().any(|s| lower.starts_with(s)) {
+                continue;
+            }
+            LinkTarget::Uri { uri }
+        } else {
+            let index = match link.destination() {
+                Some(d) => d.page_index().ok(),
+                None => action
+                    .as_ref()
+                    .and_then(|a| a.as_local_destination_action())
+                    .and_then(|l| l.destination().ok())
+                    .and_then(|d| d.page_index().ok()),
+            };
+            match index {
+                Some(p) => LinkTarget::Page { page: u32::try_from(p).unwrap_or(0) },
+                None => continue,
+            }
+        };
+        out.push(Link {
+            x: rect.left().value,
+            y: height - rect.top().value,
+            width: rect.width().value,
+            height: rect.height().value,
+            target,
+        });
+    }
+    Ok(out)
 }
 
 fn render(
@@ -198,6 +252,9 @@ impl PdfEngine for PdfiumEngine {
             tile: Some((x, y)),
             reply,
         })
+    }
+    fn links(&self, id: DocId, page: u32) -> Result<Vec<Link>> {
+        self.call(|reply| Msg::Links { id, page, reply })
     }
     fn close(&self, id: DocId) {
         let _ = self.tx.lock().unwrap().send(Msg::Close { id });
@@ -287,6 +344,16 @@ mod tests {
         let _ = engine.open(DocId(9), 0, "bad.pdf", bytes.into());
         let ok = std::fs::read(root.join("fixtures/multipage.pdf")).unwrap();
         assert!(engine.open(DocId(10), 0, "ok.pdf", ok.into()).is_ok());
+    }
+
+    #[test]
+    fn extracts_internal_link() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let e = PdfiumEngine::new(&root.join("vendor/pdfium/current")).unwrap();
+        let bytes = std::fs::read(root.join("fixtures/multipage.pdf")).unwrap();
+        e.open(DocId(1), 1, "m", bytes.into()).unwrap();
+        let links = e.links(DocId(1), 0).unwrap();
+        assert!(links.iter().any(|l| l.target == LinkTarget::Page { page: 2 } && l.width > 0.0));
     }
 
     /// REQ-LIV-70: a failed reload keeps the previous version.
