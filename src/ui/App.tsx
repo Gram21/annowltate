@@ -7,10 +7,15 @@ import { Page } from "./Page";
 import { TabBar } from "./TabBar";
 
 export function App() {
-  const { active, docs, locale, zoom, stale } = useStore();
+  const { active, docs, locale, zoom, stale, theme } = useStore();
   const t = (k: Key) => translate(locale, k);
 
   useEffect(subscribeDocs, []);
+  useEffect(() => {
+    const root = document.documentElement;
+    if (theme === "system") root.removeAttribute("data-theme");
+    else root.dataset.theme = theme;
+  }, [theme]);
 
   useEffect(() => {
     const mac = /Mac/i.test(navigator.platform);

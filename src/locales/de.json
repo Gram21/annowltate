@@ -9,5 +9,6 @@
   "cmd.zoomIn": "Vergrößern",
   "cmd.zoomOut": "Verkleinern",
   "cmd.nextTab": "Nächster Tab",
-  "cmd.prevTab": "Vorheriger Tab"
+  "cmd.prevTab": "Vorheriger Tab",
+  "cmd.theme": "Design wechseln"
 }

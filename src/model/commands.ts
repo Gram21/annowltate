@@ -7,10 +7,11 @@ const list: Command[] = [
   { id: "closeTab", label: "cmd.closeTab", keys: ["mod+w"] },
   { id: "zoomIn", label: "cmd.zoomIn", icon: "+", keys: ["mod+=", "mod++"] },
   { id: "zoomOut", label: "cmd.zoomOut", icon: "−", keys: ["mod+-"] },
+  { id: "theme", label: "cmd.theme", icon: "◐" },
   { id: "nextTab", label: "cmd.nextTab" },
   { id: "prevTab", label: "cmd.prevTab" },
 ];
 
 export const commands: Record<string, Command> = Object.fromEntries(list.map((c) => [c.id, c]));
 
-export const defaultToolbar: string[] = ["open", "zoomOut", "zoomIn"];
+export const defaultToolbar: string[] = ["open", "zoomOut", "zoomIn", "theme"];

@@ -9,5 +9,6 @@
   "cmd.zoomIn": "Zoom in",
   "cmd.zoomOut": "Zoom out",
   "cmd.nextTab": "Next tab",
-  "cmd.prevTab": "Previous tab"
+  "cmd.prevTab": "Previous tab",
+  "cmd.theme": "Switch theme"
 }

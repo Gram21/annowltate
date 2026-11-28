@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { clampZoom, zoomIn, zoomOut } from "../model/zoom";
+import { nextTheme, parseTheme, type Theme } from "../model/theme";
 import { DocInfo } from "../model/doc";
 import { docClose, docOpen, fetchTile, onDoc, onReloadFailed } from "../platform/ipc";
 import { addTab, closeTab, editGroup, emptyTabs, moveToGroup, newGroup, pinTab, toggleGroup, updateTab, type TabsState } from "../model/tabs";
@@ -10,6 +11,8 @@ type Store = TabsState & {
   markStale: (id: number) => void;
   locale: string;
   zoom: number;
+  theme: Theme;
+  cycleTheme: () => void;
   setZoom: (z: number) => void;
   upsert: (info: DocInfo, isNew: boolean) => void;
   close: (id: number) => void;
@@ -30,6 +33,14 @@ export const useStore = create<Store>((set) => ({
   markStale: (id) => set((s) => ({ stale: { ...s.stale, [id]: true } })),
   locale: navigator.language,
   zoom: 1,
+  // ponytail: localStorage until the config crate stores settings; add a Rust-side settings file then
+  theme: parseTheme(localStorage.getItem("theme")),
+  cycleTheme: () =>
+    set((s) => {
+      const theme = nextTheme(s.theme);
+      localStorage.setItem("theme", theme);
+      return { theme };
+    }),
   setZoom: (z) => set({ zoom: clampZoom(z) }),
   upsert: (info, isNew) =>
     set((s) => ({
@@ -77,6 +88,7 @@ export function run(id: string) {
     open: openDialog,
     closeTab: () => s.active !== null && closeDoc(s.active),
     zoomIn: () => s.setZoom(zoomIn(s.zoom)),
+    theme: s.cycleTheme,
     zoomOut: () => s.setZoom(zoomOut(s.zoom)),
     nextTab: () => go(1),
     prevTab: () => go(-1),
