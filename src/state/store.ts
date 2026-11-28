@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { clampZoom } from "../model/zoom";
 import { DocInfo } from "../model/doc";
 import { docClose, docOpen, fetchTile, onDoc } from "../platform/ipc";
 import { addTab, closeTab, editGroup, emptyTabs, moveToGroup, newGroup, pinTab, toggleGroup, updateTab, type TabsState } from "../model/tabs";
@@ -6,6 +7,8 @@ import { addTab, closeTab, editGroup, emptyTabs, moveToGroup, newGroup, pinTab, 
 type Store = TabsState & {
   docs: Record<number, DocInfo>;
   locale: string;
+  zoom: number;
+  setZoom: (z: number) => void;
   upsert: (info: DocInfo, isNew: boolean) => void;
   close: (id: number) => void;
   activate: (id: number) => void;
@@ -22,6 +25,8 @@ export const useStore = create<Store>((set) => ({
   ...emptyTabs,
   docs: {},
   locale: navigator.language,
+  zoom: 1,
+  setZoom: (z) => set({ zoom: clampZoom(z) }),
   upsert: (info, isNew) =>
     set((s) => ({
       ...(isNew ? addTab(s, { id: info.id, title: info.title }) : updateTab(s, info.id, info.title)),

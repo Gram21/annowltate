@@ -1,12 +1,13 @@
 import { useEffect } from "react";
 import { commands, defaultToolbar } from "../model/commands";
+import { zoomIn, zoomOut } from "../model/zoom";
 import { translate, type Key } from "../model/i18n";
 import { openDialog, subscribeDocs, useStore } from "../state/store";
 import { Page } from "./Page";
 import { TabBar } from "./TabBar";
 
 export function App() {
-  const { active, docs, locale } = useStore();
+  const { active, docs, locale, zoom, setZoom } = useStore();
   const t = (k: Key) => translate(locale, k);
 
   useEffect(subscribeDocs, []);
@@ -20,6 +21,9 @@ export function App() {
         {defaultToolbar.map((id) => (
           <button key={id} onClick={actions[id]}>{t(commands[id]!.label)}</button>
         ))}
+        <button onClick={() => setZoom(zoomOut(zoom))}>−</button>
+        <span>{Math.round(zoom * 100)}%</span>
+        <button onClick={() => setZoom(zoomIn(zoom))}>+</button>
       </header>
       <TabBar />
       <main className="view">

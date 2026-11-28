@@ -1,0 +1,15 @@
+import { expect, test } from "vitest";
+import { MAX_ZOOM, MIN_ZOOM, fitWidth, tileScale, zoomIn, zoomOut } from "./zoom";
+
+test("REQ-VIW zoom steps are clamped", () => {
+  expect(zoomIn(1)).toBe(1.25);
+  expect(zoomIn(MAX_ZOOM)).toBe(MAX_ZOOM);
+  expect(zoomOut(MIN_ZOOM)).toBe(MIN_ZOOM);
+  expect(zoomOut(zoomIn(1))).toBeCloseTo(1);
+});
+test("fit width and tile scale", () => {
+  expect(fitWidth(600, 300)).toBe(2);
+  expect(fitWidth(10, 1000)).toBe(MIN_ZOOM);
+  expect(tileScale(1.333, 2)).toBe(2.67);
+  expect(tileScale(8, 2)).toBe(4);
+});

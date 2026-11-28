@@ -1,9 +1,11 @@
 import { useEffect, useRef } from "react";
-import { loadTile } from "../state/store";
+import { tileScale } from "../model/zoom";
+import { loadTile, useStore } from "../state/store";
 
 export function Page({ doc, rev, page, width, height }: { doc: number; rev: number; page: number; width: number; height: number }) {
   const ref = useRef<HTMLCanvasElement>(null);
-  const scale = 1.5;
+  const zoom = useStore((s) => s.zoom);
+  const scale = tileScale(zoom, window.devicePixelRatio);
   useEffect(() => {
     let live = true;
     loadTile(doc, rev, page, scale).then((img) => {
@@ -16,6 +18,6 @@ export function Page({ doc, rev, page, width, height }: { doc: number; rev: numb
     return () => {
       live = false;
     };
-  }, [doc, rev, page]);
-  return <canvas ref={ref} style={{ width: width * scale, height: height * scale, maxWidth: "100%" }} />;
+  }, [doc, rev, page, scale]);
+  return <canvas ref={ref} style={{ width: width * zoom, height: height * zoom }} />;
 }
