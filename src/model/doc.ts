@@ -25,5 +25,7 @@ export const OutlineItem: z.ZodType<OutlineItem> = z.lazy(() =>
   z.object({ title: z.string(), page: z.number().nullable(), children: z.array(OutlineItem) }),
 );
 
+export const SearchHit = z.object({ page: z.number(), rects: z.array(z.tuple([z.number(), z.number(), z.number(), z.number()])) });
+
 export const ReloadFailed = z.object({ doc: z.number(), code: z.string() });
 export type ReloadFailed = z.infer<typeof ReloadFailed>;

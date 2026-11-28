@@ -1,12 +1,14 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { z } from "zod";
-import { DocInfo, Link, OutlineItem, ReloadFailed } from "../model/doc";
+import { DocInfo, Link, OutlineItem, SearchHit, ReloadFailed } from "../model/doc";
 
 export const docOpen = () => invoke<void>("doc_open");
 export const appReady = () => invoke<void>("app_ready");
 export const docLinks = async (doc: number, page: number) => z.array(Link).parse(await invoke("doc_links", { doc, page }));
 export const docOutline = async (doc: number) => z.array(OutlineItem).parse(await invoke("doc_outline", { doc }));
+export const docSearch = async (doc: number, query: string, matchCase: boolean) =>
+  z.array(SearchHit).parse(await invoke("doc_search", { doc, query, matchCase }));
 export const openUri = (uri: string) => invoke<void>("open_uri", { uri });
 export const docClose = (doc: number) => invoke<void>("doc_close", { doc });
 

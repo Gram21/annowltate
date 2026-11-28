@@ -65,3 +65,8 @@ button.icon:disabled { color: var(--muted); opacity: 0.45; cursor: default; }
 .outline button:disabled { color: var(--muted); }
 .muted { color: var(--muted); padding: 8px; }
 .sidebar.outline-panel { width: 240px; }
+
+.mark { position: absolute; pointer-events: none; background: color-mix(in srgb, #ffd000 45%, transparent); mix-blend-mode: multiply; }
+.mark.cur { background: color-mix(in srgb, #ff8a00 60%, transparent); outline: 1px solid #ff8a00; }
+.findbar { display: flex; align-items: center; gap: 10px; padding: 6px 12px; background: var(--bar); border-bottom: 1px solid var(--line); color: var(--muted); }
+.findbar input { width: 260px; padding: 4px 10px; border-radius: 6px; border: 1px solid var(--line); background: var(--canvas); color: var(--fg); font: inherit; }

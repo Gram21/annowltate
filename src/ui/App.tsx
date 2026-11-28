@@ -4,13 +4,14 @@ import { commandFor } from "../model/shortcuts";
 import { translate, type Key } from "../model/i18n";
 import { run, subscribeDocs, useStore } from "../state/store";
 import { rows } from "../model/views";
+import { FindBar } from "./FindBar";
 import { Outline } from "./Outline";
 import { Page } from "./Page";
 import { Icon } from "./icons";
 import { TabBar } from "./TabBar";
 
 export function App() {
-  const { active, docs, locale, zoom, stale, theme, mode, current, sidebar, panel, openFromGrid, setCurrent, goPage } = useStore();
+  const { active, docs, locale, zoom, stale, theme, mode, current, sidebar, panel, findOpen, openFromGrid, setCurrent, goPage } = useStore();
   const t = (k: Key) => translate(locale, k);
 
   useEffect(subscribeDocs, []);
@@ -91,6 +92,7 @@ export function App() {
         ))}
       </header>
       <TabBar />
+      {doc && findOpen && <FindBar placeholder={t("find.placeholder")} />}
       {doc && stale[doc.id] && <div className="banner" role="status">{t("error.reload")}</div>}
       <div className="body">
         {doc && sidebar && (

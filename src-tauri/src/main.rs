@@ -165,6 +165,19 @@ fn doc_outline(app: AppHandle, doc: u64) -> Result<Vec<annowltate_domain::Outlin
 }
 
 #[tauri::command]
+fn doc_search(
+    app: AppHandle,
+    doc: u64,
+    query: String,
+    match_case: bool,
+) -> Result<Vec<annowltate_domain::SearchHit>, IpcError> {
+    Ok(app
+        .state::<App>()
+        .engine
+        .search(DocId(doc), &query, match_case)?)
+}
+
+#[tauri::command]
 fn doc_close(app: AppHandle, doc: u64) {
     let state = app.state::<App>();
     state.docs.lock().unwrap().remove(&DocId(doc));
@@ -237,6 +250,7 @@ fn main() {
             doc_close,
             doc_links,
             doc_outline,
+            doc_search,
             open_uri,
             app_ready
         ])

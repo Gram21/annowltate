@@ -17,6 +17,7 @@ export function Page({ doc, rev, page, width, height, zoom: fixed }: Props) {
         <TileCanvas key={`${scale}-${x}-${y}`} {...{ doc, rev, page, scale, x, y, css }} />
       ))}
       {fixed === undefined && <Links {...{ doc, rev, page, zoom }} />}
+      {fixed === undefined && <Marks {...{ doc, page, zoom }} />}
     </div>
   );
 }
@@ -72,6 +73,22 @@ function Links({ doc, rev, page, zoom }: { doc: number; rev: number; page: numbe
           style={{ left: l.x * zoom, top: l.y * zoom, width: l.width * zoom, height: l.height * zoom }}
         />
       ))}
+    </>
+  );
+}
+
+function Marks({ doc, page, zoom }: { doc: number; page: number; zoom: number }) {
+  const find = useStore((s) => s.find);
+  if (!find || find.doc !== doc) return null;
+  return (
+    <>
+      {find.hits.flatMap((h, hi) =>
+        h.page !== page
+          ? []
+          : h.rects.map(([x, y, w, ht], i) => (
+              <span key={`${hi}-${i}`} className={hi === find.index ? "mark cur" : "mark"} style={{ left: x * zoom, top: y * zoom, width: w * zoom, height: ht * zoom }} />
+            )),
+      )}
     </>
   );
 }

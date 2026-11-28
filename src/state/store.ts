@@ -3,8 +3,9 @@ import { clampZoom, zoomIn, zoomOut } from "../model/zoom";
 import { nextTheme, parseTheme, type Theme } from "../model/theme";
 import { clampPage, nextMode, type ViewMode } from "../model/views";
 import { emptyHistory, goBack, goForward, jump, type History } from "../model/history";
+import { firstFrom, wrapIndex, type Hit } from "../model/search";
 import { DocInfo } from "../model/doc";
-import { appReady, docClose, docLinks, docOutline, openUri, docOpen, fetchTile, onDoc, onReloadFailed } from "../platform/ipc";
+import { appReady, docClose, docLinks, docOutline, docSearch, openUri, docOpen, fetchTile, onDoc, onReloadFailed } from "../platform/ipc";
 import { addTab, closeTab, editGroup, emptyTabs, moveToGroup, newGroup, pinTab, toggleGroup, updateTab, type TabsState } from "../model/tabs";
 
 type Store = TabsState & {
@@ -23,6 +24,8 @@ type Store = TabsState & {
   openFromGrid: (page: number) => void;
   goPage: (page: number) => void;
   panel: "thumbs" | "outline";
+  find: { doc: number; query: string; hits: Hit[]; index: number } | null;
+  findOpen: boolean;
   history: History;
   jumpTo: (page: number) => void;
   cycleTheme: () => void;
@@ -54,6 +57,8 @@ export const useStore = create<Store>((set, get) => ({
   setMode: (mode) => set((s) => ({ mode, returnMode: mode === "grid" ? s.returnMode : mode })),
   openFromGrid: (page) => set((s) => ({ mode: s.returnMode, current: page })),
   panel: "thumbs",
+  find: null,
+  findOpen: false,
   history: emptyHistory,
   jumpTo: (page) => {
     const from = get().current;
@@ -105,6 +110,27 @@ export const loadLinks = docLinks;
 export const openLink = openUri;
 export const loadOutline = docOutline;
 
+let findSeq = 0;
+export async function runSearch(query: string) {
+  const s = useStore.getState();
+  const doc = s.active;
+  const seq = ++findSeq;
+  if (doc === null || query === "") return useStore.setState({ find: null });
+  const hits = await docSearch(doc, query, false).catch(() => [] as Hit[]);
+  if (seq !== findSeq) return;
+  const index = firstFrom(hits, useStore.getState().current);
+  useStore.setState({ find: { doc, query, hits, index } });
+  if (index >= 0) useStore.getState().goPage(hits[index]!.page);
+}
+
+export function stepHit(d: 1 | -1) {
+  const f = useStore.getState().find;
+  if (!f || f.hits.length === 0) return;
+  const index = wrapIndex(f.index, f.hits.length, d);
+  useStore.setState({ find: { ...f, index } });
+  useStore.getState().goPage(f.hits[index]!.page);
+}
+
 export function closeDoc(id: number) {
   void docClose(id);
   useStore.getState().close(id);
@@ -127,6 +153,9 @@ export function run(id: string) {
     closeTab: () => s.active !== null && closeDoc(s.active),
     zoomIn: () => s.setZoom(zoomIn(s.zoom)),
     theme: s.cycleTheme,
+    find: () => useStore.setState({ findOpen: true }),
+    findNext: () => stepHit(1),
+    findPrev: () => stepHit(-1),
     outline: () => useStore.setState({ sidebar: true, panel: s.panel === "outline" && s.sidebar ? "thumbs" : "outline" }),
     sidebar: () => useStore.setState({ sidebar: !s.sidebar }),
     viewMode: () => s.setMode(nextMode(s.mode)),
