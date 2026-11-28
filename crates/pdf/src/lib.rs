@@ -1,5 +1,7 @@
 //! pdfium adapter. One actor thread owns `Pdfium` and every loaded document.
-use annowltate_domain::{Bitmap, DocId, DocInfo, DomainError, PageSize, PdfEngine, Result};
+use annowltate_domain::{
+    Bitmap, DocId, DocInfo, DomainError, PageSize, PdfEngine, Result, TILE_SIZE,
+};
 use pdfium_render::prelude::*;
 use std::collections::HashMap;
 use std::path::Path;
@@ -21,6 +23,7 @@ enum Msg {
         id: DocId,
         page: u32,
         scale: f32,
+        tile: Option<(u32, u32)>,
         reply: Reply<Bitmap>,
     },
     Close {
@@ -58,9 +61,10 @@ impl PdfiumEngine {
                             id,
                             page,
                             scale,
+                            tile,
                             reply,
                         } => {
-                            let _ = reply.send(render(&docs, id, page, scale));
+                            let _ = reply.send(render(&docs, id, page, scale, tile));
                         }
                         Msg::Close { id } => {
                             docs.remove(&id);
@@ -128,20 +132,38 @@ fn render(
     id: DocId,
     page: u32,
     scale: f32,
+    tile: Option<(u32, u32)>,
 ) -> Result<Bitmap> {
     let doc = docs.get(&id).ok_or(DomainError::UnknownDoc)?;
     let page = doc
         .pages()
         .get(i32::try_from(page).map_err(|_| DomainError::PageOutOfRange)?)
         .map_err(|_| DomainError::PageOutOfRange)?;
-    let bmp = page
-        .render_with_config(
-            &PdfRenderConfig::new()
-                .scale_page_by_factor(scale)
-                .set_format(PdfBitmapFormat::BGRA)
-                .render_form_data(true),
-        )
-        .map_err(|e| DomainError::PdfInvalid(e.to_string()))?;
+    let config = PdfRenderConfig::new()
+        .set_format(PdfBitmapFormat::BGRA)
+        .render_form_data(true);
+    let bmp = match tile {
+        None => page.render_with_config(&config.scale_page_by_factor(scale)),
+        Some((x, y)) => {
+            let full_w = (page.width().value * scale).round().max(1.0) as u32;
+            let full_h = (page.height().value * scale).round().max(1.0) as u32;
+            let (ox, oy) = (x * TILE_SIZE, y * TILE_SIZE);
+            if ox >= full_w || oy >= full_h {
+                return Err(DomainError::PageOutOfRange);
+            }
+            let (w, h) = ((full_w - ox).min(TILE_SIZE), (full_h - oy).min(TILE_SIZE));
+            let mut bmp = PdfBitmap::empty(w as i32, h as i32, PdfBitmapFormat::BGRA)
+                .map_err(|e| DomainError::PdfInvalid(e.to_string()))?;
+            page.render_into_bitmap_with_config(
+                &mut bmp,
+                &config
+                    .set_target_size(full_w as i32, full_h as i32)
+                    .set_origin(-(ox as i32), -(oy as i32)),
+            )
+            .map(|()| bmp)
+        }
+    }
+    .map_err(|e| DomainError::PdfInvalid(e.to_string()))?;
     Ok(Bitmap {
         width: bmp.width() as u32,
         height: bmp.height() as u32,
@@ -164,6 +186,16 @@ impl PdfEngine for PdfiumEngine {
             id,
             page,
             scale,
+            tile: None,
+            reply,
+        })
+    }
+    fn render_tile(&self, id: DocId, page: u32, scale: f32, x: u32, y: u32) -> Result<Bitmap> {
+        self.call(|reply| Msg::Render {
+            id,
+            page,
+            scale,
+            tile: Some((x, y)),
             reply,
         })
     }
@@ -175,6 +207,12 @@ impl PdfEngine for PdfiumEngine {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Tile and whole-page output differ slightly because the page size is rounded to whole pixels.
+    fn assert_close(a: &[u8], b: &[u8]) {
+        let sum: u32 = a.iter().zip(b).map(|(x, y)| x.abs_diff(*y) as u32).sum();
+        assert!(sum / (a.len() as u32) < 4, "mean diff too large");
+    }
 
     #[test]
     fn opens_and_renders_fixture() {
@@ -189,6 +227,30 @@ mod tests {
         let bmp = engine.render(DocId(1), 0, 1.0).unwrap();
         assert_eq!(bmp.rgba.len(), (bmp.width * bmp.height * 4) as usize);
         assert!(bmp.rgba.iter().any(|&b| b != 255), "page not blank");
+        let tile = engine.render_tile(DocId(1), 0, 1.0, 0, 0).unwrap();
+        let (w, h) = (
+            tile.width.min(bmp.width) as usize,
+            tile.height.min(bmp.height) as usize,
+        );
+        for row in 0..h {
+            let (a, b) = (row * tile.width as usize * 4, row * bmp.width as usize * 4);
+            assert_close(&tile.rgba[a..a + w * 4], &bmp.rgba[b..b + w * 4]);
+        }
+        let big = engine.render(DocId(1), 0, 3.0).unwrap();
+        let t = engine.render_tile(DocId(1), 0, 3.0, 1, 1).unwrap();
+        assert_eq!(t.width, (big.width - TILE_SIZE).min(TILE_SIZE));
+        for row in 0..t.height as usize {
+            let a = row * t.width as usize * 4;
+            let b = ((TILE_SIZE as usize + row) * big.width as usize + TILE_SIZE as usize) * 4;
+            assert_close(
+                &t.rgba[a..a + t.width as usize * 4],
+                &big.rgba[b..b + t.width as usize * 4],
+            );
+        }
+        assert!(matches!(
+            engine.render_tile(DocId(1), 0, 1.0, 99, 0),
+            Err(DomainError::PageOutOfRange)
+        ));
         assert!(matches!(
             engine.render(DocId(1), 999, 1.0),
             Err(DomainError::PageOutOfRange)

@@ -11,5 +11,5 @@ test("fit width and tile scale", () => {
   expect(fitWidth(600, 300)).toBe(2);
   expect(fitWidth(10, 1000)).toBe(MIN_ZOOM);
   expect(tileScale(1.333, 2)).toBe(2.67);
-  expect(tileScale(8, 2)).toBe(4);
+  expect(tileScale(8, 3)).toBe(16);
 });

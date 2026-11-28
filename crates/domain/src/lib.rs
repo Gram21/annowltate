@@ -48,6 +48,8 @@ pub struct DocInfo {
     pub pages: Vec<PageSize>,
 }
 
+pub const TILE_SIZE: u32 = 512;
+
 /// Raw RGBA bitmap, row-major, top-down.
 pub struct Bitmap {
     pub width: u32,
@@ -59,6 +61,8 @@ pub struct Bitmap {
 pub trait PdfEngine: Send + Sync {
     fn open(&self, id: DocId, rev: u32, name: &str, bytes: Arc<[u8]>) -> Result<DocInfo>;
     fn render(&self, id: DocId, page: u32, scale: f32) -> Result<Bitmap>;
+    /// Render tile `(x, y)` of the page at `scale`. Tiles are `TILE_SIZE` px squares; edge tiles are smaller.
+    fn render_tile(&self, id: DocId, page: u32, scale: f32, x: u32, y: u32) -> Result<Bitmap>;
     fn close(&self, id: DocId);
 }
 

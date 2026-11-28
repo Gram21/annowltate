@@ -130,17 +130,19 @@ fn doc_close(app: AppHandle, doc: u64) {
     state.engine.close(DocId(doc));
 }
 
-/// owl://localhost/tile/{doc}/{rev}/{page}/{scale}: body is u32 LE width, u32 LE height, then RGBA.
+/// owl://localhost/tile/{doc}/{rev}/{page}/{scale}/{x}/{y}: body is u32 LE width, u32 LE height, then RGBA.
 fn tile(app: &AppHandle, path: &str) -> Result<Vec<u8>, StatusCode> {
     let parts: Vec<&str> = path.trim_start_matches('/').split('/').collect();
-    let ["tile", doc, rev, page, scale] = parts[..] else {
+    let ["tile", doc, rev, page, scale, x, y] = parts[..] else {
         return Err(StatusCode::NOT_FOUND);
     };
-    let (doc, rev, page, scale): (u64, u32, u32, f32) = (
+    let (doc, rev, page, scale, x, y): (u64, u32, u32, f32, u32, u32) = (
         doc.parse().map_err(|_| StatusCode::BAD_REQUEST)?,
         rev.parse().map_err(|_| StatusCode::BAD_REQUEST)?,
         page.parse().map_err(|_| StatusCode::BAD_REQUEST)?,
         scale.parse().map_err(|_| StatusCode::BAD_REQUEST)?,
+        x.parse().map_err(|_| StatusCode::BAD_REQUEST)?,
+        y.parse().map_err(|_| StatusCode::BAD_REQUEST)?,
     );
     if !(0.05..=16.0).contains(&scale) {
         return Err(StatusCode::BAD_REQUEST);
@@ -152,7 +154,7 @@ fn tile(app: &AppHandle, path: &str) -> Result<Vec<u8>, StatusCode> {
     }
     let bmp = state
         .engine
-        .render(DocId(doc), page, scale)
+        .render_tile(DocId(doc), page, scale, x, y)
         .map_err(|e| match e {
             DomainError::PageOutOfRange => StatusCode::NOT_FOUND,
             _ => StatusCode::INTERNAL_SERVER_ERROR,

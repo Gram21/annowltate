@@ -11,8 +11,8 @@ export function onDoc(event: "doc:opened" | "doc:reloaded", cb: (d: DocInfo) => 
 
 const tileBase = navigator.userAgent.includes("Windows") ? "http://owl.localhost" : "owl://localhost";
 
-export async function fetchTile(doc: number, rev: number, page: number, scale: number): Promise<ImageData | null> {
-  const res = await fetch(`${tileBase}/tile/${doc}/${rev}/${page}/${scale}`);
+export async function fetchTile(doc: number, rev: number, page: number, scale: number, x: number, y: number): Promise<ImageData | null> {
+  const res = await fetch(`${tileBase}/tile/${doc}/${rev}/${page}/${scale}/${x}/${y}`);
   if (!res.ok) return null;
   const buf = await res.arrayBuffer();
   const [w, h] = new Uint32Array(buf.slice(0, 8));
