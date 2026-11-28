@@ -1,0 +1,38 @@
+.DEFAULT_GOAL := help
+.PHONY: setup graph help install pdfium dev build test lint ci arch
+
+help: ## Show this help
+	@awk 'BEGIN{FS=":.*## "} /^[a-zA-Z_-]+:.*## /{printf "  %-12s %s\n",$$1,$$2}' $(MAKEFILE_LIST)
+
+install: ## Install Node dependencies
+	npm ci
+
+pdfium: ## Download the pinned pdfium build
+	scripts/pdfium/fetch.sh
+
+dev: pdfium ## Start the desktop app with hot reload
+	npx tauri dev
+
+build: pdfium ## Build the release installer for this OS
+	npx tauri build
+
+test: pdfium ## Run Rust and frontend unit tests
+	scripts/ci/test.sh
+	npm test
+
+lint: ## Run rustfmt and clippy
+	scripts/ci/rust.sh
+
+arch: ## Regenerate the C4 diagrams
+	node scripts/arch/c4.mjs
+
+ci: ## Run the frontend, lint and test checks
+	scripts/ci/web.sh
+	scripts/ci/rust.sh
+	scripts/ci/test.sh
+
+setup: ## Install graphify hooks if graphify is on PATH
+	@command -v graphify >/dev/null && graphify hook install || echo "Install: uv tool install --python 3.12 graphifyy==0.9.105"
+
+graph: ## Rebuild the code graph
+	graphify update .

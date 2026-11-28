@@ -1,0 +1,128 @@
+name: Release
+
+# A v* tag builds installers on every OS and attaches them to a DRAFT release.
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  GH_REPO: ${{ github.repository }}
+  GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    outputs:
+      id: ${{ steps.draft.outputs.id }}
+      tag: ${{ steps.tag.outputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Check version
+        id: tag
+        run: |
+          VERSION=$(jq -r .version package.json)
+          TAG="v$VERSION"
+          if [ "$GITHUB_REF_TYPE" = tag ] && [ "$GITHUB_REF_NAME" != "$TAG" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match package.json version (expected $TAG)"; exit 1
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+      - name: Find or create draft release
+        id: draft
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          if json=$(gh release view "$TAG" --json databaseId,isDraft 2>/dev/null); then
+            if [ "$(jq -r .isDraft <<<"$json")" != true ]; then
+              echo "::error::Release $TAG is already published"; exit 1
+            fi
+          else
+            gh release create "$TAG" --draft --target "$GITHUB_SHA" --title "annowltate $TAG" --notes "Release notes: replace before publishing."
+            json=$(gh release view "$TAG" --json databaseId,isDraft)
+          fi
+          echo "id=$(jq -r .databaseId <<<"$json")" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: release
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-15, target: aarch64-apple-darwin, pdfium: mac-arm64 }
+          - { os: macos-15, target: x86_64-apple-darwin, pdfium: mac-x64 }
+          - { os: windows-latest, target: x86_64-pc-windows-msvc, pdfium: win-x64 }
+          - { os: ubuntu-22.04, target: x86_64-unknown-linux-gnu, pdfium: linux-x64 }
+          - { os: ubuntu-22.04-arm, target: aarch64-unknown-linux-gnu, pdfium: linux-arm64 }
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: 24
+          cache: npm
+      - name: Install Linux dependencies
+        if: runner.os == 'Linux'
+        run: scripts/ci/linux-deps.sh
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+        with:
+          toolchain: stable
+          targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          key: ${{ matrix.target }}
+      - run: npm ci
+      - name: Fetch pinned pdfium for the target
+        run: scripts/pdfium/fetch.sh "${{ matrix.pdfium }}"
+      - uses: tauri-apps/tauri-action@1deb371b0cd8bd54025b384f1cd735e725c4060f # v1
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          releaseId: ${{ needs.release.outputs.id }}
+          tauriScript: npx tauri
+          args: --target ${{ matrix.target }}
+
+  checksums:
+    needs: [release, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: 24
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+        with:
+          toolchain: stable
+      - uses: taiki-e/install-action@fe3acb53a98b62c772db35de75ce0e4595e7ca8c # v2
+        with:
+          tool: cargo-cyclonedx
+      - name: Upload SBOMs and SHA256SUMS.txt
+        env:
+          TAG: ${{ needs.release.outputs.tag }}
+        run: |
+          mkdir assets
+          gh release download "$TAG" --dir assets --pattern '*' --skip-existing
+          scripts/ci/sbom.sh assets
+          cd assets
+          rm -f SHA256SUMS.txt
+          sha256sum -- * > SHA256SUMS.txt
+          gh release upload "$TAG" SHA256SUMS.txt sbom-npm.cdx.json sbom-rust.cdx.json --clobber
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: assets/*
