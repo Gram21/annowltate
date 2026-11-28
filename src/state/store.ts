@@ -3,7 +3,7 @@ import { clampZoom, zoomIn, zoomOut } from "../model/zoom";
 import { nextTheme, parseTheme, type Theme } from "../model/theme";
 import { clampPage, nextMode, type ViewMode } from "../model/views";
 import { DocInfo } from "../model/doc";
-import { docClose, docOpen, fetchTile, onDoc, onReloadFailed } from "../platform/ipc";
+import { appReady, docClose, docOpen, fetchTile, onDoc, onReloadFailed } from "../platform/ipc";
 import { addTab, closeTab, editGroup, emptyTabs, moveToGroup, newGroup, pinTab, toggleGroup, updateTab, type TabsState } from "../model/tabs";
 
 type Store = TabsState & {
@@ -96,6 +96,7 @@ export function subscribeDocs(): () => void {
   const { upsert } = useStore.getState();
   const subs = [onDoc("doc:opened", (d) => upsert(d, true)), onDoc("doc:reloaded", (d) => upsert(d, false))];
   subs.push(onReloadFailed((d) => useStore.getState().markStale(d.doc)));
+  void Promise.all(subs).then(appReady);
   return () => subs.forEach((p) => p.then((off) => off()));
 }
 

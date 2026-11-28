@@ -23,6 +23,7 @@ struct App {
     engine: Arc<PdfiumEngine>,
     docs: Mutex<HashMap<DocId, DocEntry>>,
     next_id: AtomicU64,
+    startup: Mutex<Option<PathBuf>>,
 }
 
 #[derive(Serialize, Clone)]
@@ -127,6 +128,14 @@ async fn doc_open(app: AppHandle) -> Result<(), IpcError> {
 }
 
 #[tauri::command]
+fn app_ready(app: AppHandle) {
+    let path = app.state::<App>().startup.lock().unwrap().take();
+    if let Some(p) = path {
+        let _ = open_path(&app, p);
+    }
+}
+
+#[tauri::command]
 fn doc_close(app: AppHandle, doc: u64) {
     let state = app.state::<App>();
     state.docs.lock().unwrap().remove(&DocId(doc));
@@ -194,7 +203,7 @@ fn main() {
                 responder.respond(resp.unwrap());
             });
         })
-        .invoke_handler(tauri::generate_handler![doc_open, doc_close])
+        .invoke_handler(tauri::generate_handler![doc_open, doc_close, app_ready])
         .on_window_event(|window, event| {
             if let WindowEvent::DragDrop(DragDropEvent::Drop { paths, .. }) = event {
                 for p in paths
@@ -212,10 +221,8 @@ fn main() {
                 engine: Arc::new(engine),
                 docs: Mutex::new(HashMap::new()),
                 next_id: AtomicU64::new(1),
+                startup: Mutex::new(std::env::args().nth(1).map(PathBuf::from)),
             });
-            if let Some(p) = std::env::args().nth(1) {
-                let _ = open_path(app.handle(), p.into());
-            }
             Ok(())
         })
         .run(tauri::generate_context!())
