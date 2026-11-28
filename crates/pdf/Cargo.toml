@@ -1,0 +1,9 @@
+[package]
+name = "annowltate-pdf"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+annowltate-domain = { path = "../domain" }
+pdfium-render = { version = "0.9.6", default-features = false, features = ["pdfium_8125", "thread_safe"] }

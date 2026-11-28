@@ -1,0 +1,149 @@
+//! File access and change detection. The only crate that touches `std::fs`.
+//! No handle stays open: files are read fully, then closed (REQ-LIV-10).
+use annowltate_domain::{DomainError, Result, SourceFiles};
+use notify::{RecommendedWatcher, RecursiveMode};
+use notify_debouncer_full::{new_debouncer, DebounceEventResult, Debouncer, RecommendedCache};
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+pub struct FsSource;
+
+impl SourceFiles for FsSource {
+    #[allow(clippy::disallowed_methods)]
+    fn read_all(&self, path: &Path) -> Result<Vec<u8>> {
+        std::fs::read(path).map_err(|e| DomainError::FileUnreadable(e.to_string()))
+    }
+}
+
+/// Write via temp file in the same folder, fsync, then rename over the target.
+#[allow(clippy::disallowed_methods)]
+pub fn atomic_write(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    let dir = path.parent().unwrap_or(Path::new("."));
+    let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("out");
+    let tmp = dir.join(format!(".{name}.owl-{}.tmp", std::process::id()));
+    let mut f = std::fs::File::create(&tmp)?;
+    if let Ok(meta) = std::fs::metadata(path) {
+        let _ = f.set_permissions(meta.permissions());
+    }
+    f.write_all(bytes)?;
+    f.sync_all()?;
+    drop(f);
+    // ponytail: no retry on Windows sharing errors (REQ-PLT-100), add with backoff in M1
+    std::fs::rename(&tmp, path).inspect_err(|_| {
+        let _ = std::fs::remove_file(&tmp);
+    })?;
+    #[cfg(unix)]
+    std::fs::File::open(dir)?.sync_all()?;
+    Ok(())
+}
+
+pub fn looks_like_pdf(bytes: &[u8]) -> bool {
+    let tail = &bytes[bytes.len().saturating_sub(1024)..];
+    bytes.starts_with(b"%PDF-") && tail.windows(5).any(|w| w == b"%%EOF")
+}
+
+/// Watches one file. Calls `on_change` with new bytes when content differs from the last seen hash.
+pub struct FileWatch {
+    _debouncer: Debouncer<RecommendedWatcher, RecommendedCache>,
+    last: Arc<Mutex<blake3::Hash>>,
+}
+
+impl FileWatch {
+    pub fn start(
+        path: PathBuf,
+        initial: &[u8],
+        settle: Duration,
+        on_change: impl Fn(Vec<u8>) + Send + 'static,
+    ) -> notify::Result<Self> {
+        let last = Arc::new(Mutex::new(blake3::hash(initial)));
+        let dir = path.parent().unwrap_or(Path::new(".")).to_path_buf();
+        let (p, l) = (path, last.clone());
+        let mut debouncer = new_debouncer(settle, None, move |res: DebounceEventResult| {
+            let Ok(events) = res else { return };
+            if !events
+                .iter()
+                .any(|e| e.paths.iter().any(|x| x.file_name() == p.file_name()))
+            {
+                return;
+            }
+            // ponytail: bounded retry covers writers that finish late; no poll fallback yet (REQ-LIV-130)
+            for _ in 0..10 {
+                if let Ok(bytes) = FsSource.read_all(&p) {
+                    if looks_like_pdf(&bytes) {
+                        let h = blake3::hash(&bytes);
+                        let mut last = l.lock().unwrap();
+                        if *last != h {
+                            *last = h;
+                            drop(last);
+                            on_change(bytes);
+                        }
+                        return;
+                    }
+                }
+                std::thread::sleep(Duration::from_millis(200));
+            }
+        })?;
+        debouncer.watch(&dir, RecursiveMode::NonRecursive)?;
+        Ok(Self {
+            _debouncer: debouncer,
+            last,
+        })
+    }
+
+    /// Record bytes the app wrote itself so the watcher ignores them (REQ-LIV-120).
+    pub fn mark_own_write(&self, bytes: &[u8]) {
+        *self.last.lock().unwrap() = blake3::hash(bytes);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::mpsc::channel;
+
+    fn pdf(tag: &str) -> Vec<u8> {
+        format!("%PDF-1.4\n{tag}\n%%EOF\n").into_bytes()
+    }
+
+    #[test]
+    fn detects_in_place_and_rename_writes_and_ignores_own_and_identical() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("a.pdf");
+        atomic_write(&path, &pdf("v1")).unwrap();
+        let (tx, rx) = channel();
+        let w = FileWatch::start(
+            path.clone(),
+            &pdf("v1"),
+            Duration::from_millis(100),
+            move |b| tx.send(b).unwrap(),
+        )
+        .unwrap();
+
+        std::fs::write(&path, pdf("v2")).unwrap();
+        assert_eq!(rx.recv_timeout(Duration::from_secs(5)).unwrap(), pdf("v2"));
+
+        atomic_write(&path, &pdf("v3")).unwrap();
+        assert_eq!(rx.recv_timeout(Duration::from_secs(5)).unwrap(), pdf("v3"));
+
+        std::fs::write(&path, pdf("v3")).unwrap();
+        assert!(
+            rx.recv_timeout(Duration::from_millis(800)).is_err(),
+            "identical content must not reload"
+        );
+
+        w.mark_own_write(&pdf("v4"));
+        atomic_write(&path, &pdf("v4")).unwrap();
+        assert!(
+            rx.recv_timeout(Duration::from_millis(800)).is_err(),
+            "own write must not reload"
+        );
+    }
+
+    #[test]
+    fn rejects_truncated_pdf() {
+        assert!(!looks_like_pdf(b"%PDF-1.4\npartial"));
+        assert!(looks_like_pdf(&pdf("x")));
+    }
+}
