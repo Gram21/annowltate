@@ -1,0 +1,7 @@
+disallowed-methods = [
+  { path = "std::fs::read", reason = "file access only in annowltate-watch (REQ-LIV-10)" },
+  { path = "std::fs::write", reason = "file access only in annowltate-watch" },
+  { path = "std::fs::File::open", reason = "file access only in annowltate-watch" },
+  { path = "std::fs::File::create", reason = "file access only in annowltate-watch" },
+  { path = "std::fs::OpenOptions::open", reason = "file access only in annowltate-watch" },
+]
