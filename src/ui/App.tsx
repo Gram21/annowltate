@@ -1,8 +1,9 @@
 import { useEffect } from "react";
 import { commands, defaultToolbar } from "../model/commands";
 import { zoomIn, zoomOut } from "../model/zoom";
+import { commandFor } from "../model/shortcuts";
 import { translate, type Key } from "../model/i18n";
-import { openDialog, subscribeDocs, useStore } from "../state/store";
+import { closeDoc, openDialog, subscribeDocs, useStore } from "../state/store";
 import { Page } from "./Page";
 import { TabBar } from "./TabBar";
 
@@ -11,6 +12,26 @@ export function App() {
   const t = (k: Key) => translate(locale, k);
 
   useEffect(subscribeDocs, []);
+
+  useEffect(() => {
+    const mac = /Mac/i.test(navigator.platform);
+    const onKey = (e: KeyboardEvent) => {
+      const cmd = commandFor(e, mac);
+      if (!cmd) return;
+      const s = useStore.getState();
+      const i = s.tabs.findIndex((x) => x.id === s.active);
+      const go = (d: number) => s.tabs.length && s.activate(s.tabs[(i + d + s.tabs.length) % s.tabs.length]!.id);
+      e.preventDefault();
+      if (cmd === "open") openDialog();
+      else if (cmd === "closeTab") s.active !== null && closeDoc(s.active);
+      else if (cmd === "zoomIn") s.setZoom(zoomIn(s.zoom));
+      else if (cmd === "zoomOut") s.setZoom(zoomOut(s.zoom));
+      else if (cmd === "nextTab") go(1);
+      else if (cmd === "prevTab") go(-1);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
   const doc = active === null ? undefined : docs[active];
   const actions: Record<string, () => void> = { open: openDialog };
