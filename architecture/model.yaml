@@ -1,0 +1,38 @@
+system: { id: annowltate, name: annowltate, description: PDF reader and editor }
+people:
+  - { id: user, name: User, description: "Reads, annotates and edits PDFs" }
+external:
+  - { id: fs, name: File system, description: "Source PDFs and settings" }
+  - { id: latex, name: LaTeX toolchain, description: "Rewrites source PDFs" }
+  - { id: github, name: GitHub Releases, description: "Update manifest and installers" }
+  - { id: browser, name: Web browser, description: "Opens web links" }
+containers:
+  - { id: webview, name: WebView UI, tech: "React 19, TypeScript" }
+  - { id: core, name: Rust core, tech: "Tauri 2, pdfium, lopdf" }
+components:
+  webview:
+    - { id: ui, source: "src/ui" }
+    - { id: state, source: "src/state" }
+    - { id: platform, source: "src/platform" }
+    - { id: model, source: "src/model" }
+  core:
+    - { id: app, source: "crate:annowltate" }
+    - { id: domain, source: "crate:annowltate-domain" }
+    - { id: pdf, source: "crate:annowltate-pdf" }
+    - { id: watch, source: "crate:annowltate-watch" }
+allowed:
+  - [ui, state]
+  - [ui, model]
+  - [state, platform]
+  - [state, model]
+  - [platform, model]
+  - [app, "*"]
+  - [pdf, domain]
+  - [watch, domain]
+relations:
+  - [user, webview, Uses]
+  - [platform, app, "IPC and owl:// protocol"]
+  - [watch, fs, "Reads, writes, watches"]
+  - [latex, fs, "Writes PDFs"]
+  - [app, github, "Checks for updates"]
+  - [app, browser, "Opens web links"]

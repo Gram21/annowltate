@@ -1,0 +1,31 @@
+import { expect, test } from "vitest";
+import { derive, render, splice } from "./c4.mjs";
+
+const model = {
+  system: { name: "s", description: "d" }, people: [{ id: "user", name: "U" }], external: [], containers: [{ id: "core", name: "C", tech: "t" }],
+  components: { core: [{ id: "app", source: "crate:a" }, { id: "domain", source: "crate:d" }, { id: "pdf", source: "crate:p" }] },
+  allowed: [["app", "*"], ["pdf", "domain"]], relations: [],
+};
+const crate = (name, deps = [], externalDeps = []) => ({ name, deps, externalDeps });
+const none = { folders: [], edges: [] };
+
+test("clean graph passes", () => {
+  expect(derive(model, [crate("a", ["p"]), crate("d"), crate("p", ["d"])], none).errors).toEqual([]);
+});
+test("forbidden edge", () => {
+  expect(derive(model, [crate("a"), crate("d", ["p"]), crate("p")], none).errors[0]).toMatch(/edge: domain -> pdf/);
+});
+test("uncovered crate and ghost component", () => {
+  const e = derive(model, [crate("a"), crate("d"), crate("x")], none).errors.join();
+  expect(e).toMatch(/coverage: crate x/);
+  expect(e).toMatch(/ghost: component pdf/);
+});
+test("domain purity", () => {
+  expect(derive(model, [crate("annowltate-domain", [], ["tokio"])], none).errors.join()).toMatch(/domain purity/);
+});
+test("render is stable and splice keeps outside text", () => {
+  const body = render(model, [["app", "pdf"]]);
+  expect(render(model, [["app", "pdf"]])).toBe(body);
+  const doc = splice("head\n", body);
+  expect(splice(doc, body)).toBe(doc);
+});
