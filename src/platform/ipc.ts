@@ -1,9 +1,11 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { DocInfo, ReloadFailed } from "../model/doc";
+import { z } from "zod";
+import { DocInfo, Link, ReloadFailed } from "../model/doc";
 
 export const docOpen = () => invoke<void>("doc_open");
 export const appReady = () => invoke<void>("app_ready");
+export const docLinks = async (doc: number, page: number) => z.array(Link).parse(await invoke("doc_links", { doc, page }));
 export const docClose = (doc: number) => invoke<void>("doc_close", { doc });
 
 export function onDoc(event: "doc:opened" | "doc:reloaded", cb: (d: DocInfo) => void) {

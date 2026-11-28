@@ -152,7 +152,10 @@ fn links(docs: &HashMap<DocId, PdfDocument<'_>>, id: DocId, page: u32) -> Result
             .and_then(|u| u.uri().ok());
         let target = if let Some(uri) = uri {
             let lower = uri.to_ascii_lowercase();
-            if !["http://", "https://", "mailto:"].iter().any(|s| lower.starts_with(s)) {
+            if !["http://", "https://", "mailto:"]
+                .iter()
+                .any(|s| lower.starts_with(s))
+            {
                 continue;
             }
             LinkTarget::Uri { uri }
@@ -166,7 +169,9 @@ fn links(docs: &HashMap<DocId, PdfDocument<'_>>, id: DocId, page: u32) -> Result
                     .and_then(|d| d.page_index().ok()),
             };
             match index {
-                Some(p) => LinkTarget::Page { page: u32::try_from(p).unwrap_or(0) },
+                Some(p) => LinkTarget::Page {
+                    page: u32::try_from(p).unwrap_or(0),
+                },
                 None => continue,
             }
         };
@@ -353,7 +358,9 @@ mod tests {
         let bytes = std::fs::read(root.join("fixtures/multipage.pdf")).unwrap();
         e.open(DocId(1), 1, "m", bytes.into()).unwrap();
         let links = e.links(DocId(1), 0).unwrap();
-        assert!(links.iter().any(|l| l.target == LinkTarget::Page { page: 2 } && l.width > 0.0));
+        assert!(links
+            .iter()
+            .any(|l| l.target == LinkTarget::Page { page: 2 } && l.width > 0.0));
     }
 
     /// REQ-LIV-70: a failed reload keeps the previous version.

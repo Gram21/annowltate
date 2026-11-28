@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { tileGrid, TILE_SIZE } from "../model/tiles";
 import { tileScale } from "../model/zoom";
-import { loadTile, useStore } from "../state/store";
+import { loadLinks, loadTile, useStore } from "../state/store";
+import type { Link } from "../model/doc";
 
 type Props = { doc: number; rev: number; page: number; width: number; height: number; zoom?: number };
 
@@ -15,6 +16,7 @@ export function Page({ doc, rev, page, width, height, zoom: fixed }: Props) {
       {tileGrid(width, height, scale).map(({ x, y }) => (
         <TileCanvas key={`${scale}-${x}-${y}`} {...{ doc, rev, page, scale, x, y, css }} />
       ))}
+      {fixed === undefined && <Links {...{ doc, rev, page, zoom }} />}
     </div>
   );
 }
@@ -46,4 +48,25 @@ function TileCanvas({ doc, rev, page, scale, x, y, css }: Omit<Props, "width" | 
     };
   }, [seen, doc, rev, page, scale, x, y, css]);
   return <canvas ref={ref} style={{ position: "absolute", left: x * TILE_SIZE * css, top: y * TILE_SIZE * css }} />;
+}
+
+function Links({ doc, rev, page, zoom }: { doc: number; rev: number; page: number; zoom: number }) {
+  const [links, setLinks] = useState<Link[]>([]);
+  const jumpTo = useStore((s) => s.jumpTo);
+  useEffect(() => {
+    let live = true;
+    loadLinks(doc, page).then((l) => live && setLinks(l), () => live && setLinks([]));
+    return () => {
+      live = false;
+    };
+  }, [doc, rev, page]);
+  return (
+    <>
+      {links.map((l, i) =>
+        l.target.kind === "page" ? (
+          <a key={i} className="link" role="link" onClick={() => jumpTo((l.target as { page: number }).page)} style={{ left: l.x * zoom, top: l.y * zoom, width: l.width * zoom, height: l.height * zoom }} />
+        ) : null,
+      )}
+    </>
+  );
 }

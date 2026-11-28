@@ -136,6 +136,15 @@ fn app_ready(app: AppHandle) {
 }
 
 #[tauri::command]
+fn doc_links(
+    app: AppHandle,
+    doc: u64,
+    page: u32,
+) -> Result<Vec<annowltate_domain::Link>, IpcError> {
+    Ok(app.state::<App>().engine.links(DocId(doc), page)?)
+}
+
+#[tauri::command]
 fn doc_close(app: AppHandle, doc: u64) {
     let state = app.state::<App>();
     state.docs.lock().unwrap().remove(&DocId(doc));
@@ -203,7 +212,9 @@ fn main() {
                 responder.respond(resp.unwrap());
             });
         })
-        .invoke_handler(tauri::generate_handler![doc_open, doc_close, app_ready])
+        .invoke_handler(tauri::generate_handler![
+            doc_open, doc_close, doc_links, app_ready
+        ])
         .on_window_event(|window, event| {
             if let WindowEvent::DragDrop(DragDropEvent::Drop { paths, .. }) = event {
                 for p in paths

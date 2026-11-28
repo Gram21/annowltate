@@ -8,5 +8,17 @@ export const DocInfo = z.object({
 });
 export type DocInfo = z.infer<typeof DocInfo>;
 
+export const Link = z.object({
+  x: z.number(),
+  y: z.number(),
+  width: z.number(),
+  height: z.number(),
+  target: z.discriminatedUnion("kind", [
+    z.object({ kind: z.literal("page"), page: z.number() }),
+    z.object({ kind: z.literal("uri"), uri: z.string() }),
+  ]),
+});
+export type Link = z.infer<typeof Link>;
+
 export const ReloadFailed = z.object({ doc: z.number(), code: z.string() });
 export type ReloadFailed = z.infer<typeof ReloadFailed>;

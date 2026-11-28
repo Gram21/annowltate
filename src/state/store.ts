@@ -2,8 +2,9 @@ import { create } from "zustand";
 import { clampZoom, zoomIn, zoomOut } from "../model/zoom";
 import { nextTheme, parseTheme, type Theme } from "../model/theme";
 import { clampPage, nextMode, type ViewMode } from "../model/views";
+import { emptyHistory, goBack, goForward, jump, type History } from "../model/history";
 import { DocInfo } from "../model/doc";
-import { appReady, docClose, docOpen, fetchTile, onDoc, onReloadFailed } from "../platform/ipc";
+import { appReady, docClose, docLinks, docOpen, fetchTile, onDoc, onReloadFailed } from "../platform/ipc";
 import { addTab, closeTab, editGroup, emptyTabs, moveToGroup, newGroup, pinTab, toggleGroup, updateTab, type TabsState } from "../model/tabs";
 
 type Store = TabsState & {
@@ -21,6 +22,8 @@ type Store = TabsState & {
   setMode: (m: ViewMode) => void;
   openFromGrid: (page: number) => void;
   goPage: (page: number) => void;
+  history: History;
+  jumpTo: (page: number) => void;
   cycleTheme: () => void;
   setZoom: (z: number) => void;
   upsert: (info: DocInfo, isNew: boolean) => void;
@@ -49,6 +52,12 @@ export const useStore = create<Store>((set, get) => ({
   setCurrent: (current) => set({ current }),
   setMode: (mode) => set((s) => ({ mode, returnMode: mode === "grid" ? s.returnMode : mode })),
   openFromGrid: (page) => set((s) => ({ mode: s.returnMode, current: page })),
+  history: emptyHistory,
+  jumpTo: (page) => {
+    const from = get().current;
+    get().goPage(page);
+    set((s) => ({ history: jump(s.history, from, s.current) }));
+  },
   goPage: (page) => {
     const s = get();
     const count = s.active === null ? 0 : (s.docs[s.active]?.pages.length ?? 0);
@@ -90,6 +99,7 @@ export const useStore = create<Store>((set, get) => ({
 
 export const openDialog = () => void docOpen();
 export const loadTile = fetchTile;
+export const loadLinks = docLinks;
 
 export function closeDoc(id: number) {
   void docClose(id);
@@ -115,6 +125,14 @@ export function run(id: string) {
     theme: s.cycleTheme,
     sidebar: () => useStore.setState({ sidebar: !s.sidebar }),
     viewMode: () => s.setMode(nextMode(s.mode)),
+    back: () => {
+      const r = goBack(s.history, s.current);
+      if (r) { s.goPage(r.page); useStore.setState({ history: r.h }); }
+    },
+    forward: () => {
+      const r = goForward(s.history, s.current);
+      if (r) { s.goPage(r.page); useStore.setState({ history: r.h }); }
+    },
     prevPage: () => s.goPage(s.current - 1),
     nextPage: () => s.goPage(s.current + 1),
     zoomOut: () => s.setZoom(zoomOut(s.zoom)),
