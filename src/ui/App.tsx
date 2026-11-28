@@ -40,7 +40,7 @@ export function App() {
       {doc && stale[doc.id] && <div className="banner" role="status">{t("error.reload")}</div>}
       <main className="view">
         {doc ? (
-          doc.pages.map((p, i) => <Page key={`${doc.id}-${doc.rev}-${i}`} doc={doc.id} rev={doc.rev} page={i} width={p.width} height={p.height} />)
+          doc.pages.map((p, i) => <Page key={`${doc.id}-${i}`} doc={doc.id} rev={doc.rev} page={i} width={p.width} height={p.height} />)
         ) : (
           <p>{t("empty.hint")}</p>
         )}
