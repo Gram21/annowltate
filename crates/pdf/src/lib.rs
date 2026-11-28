@@ -261,4 +261,31 @@ mod tests {
             Err(DomainError::PdfInvalid(_))
         ));
     }
+
+    /// REQ-NFR-80, REQ-NFR-100, REQ-NFR-110: hostile actions are inert and do not stop the engine.
+    #[test]
+    fn opens_document_with_javascript_and_launch_actions() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let engine = PdfiumEngine::new(&root.join("vendor/pdfium/current")).unwrap();
+        let bytes = std::fs::read(root.join("fixtures/javascript-launch.pdf")).unwrap();
+        let info = engine.open(DocId(7), 0, "js.pdf", bytes.into()).unwrap();
+        assert_eq!(info.pages.len(), 1);
+        assert!(engine.render(DocId(7), 0, 1.0).is_ok());
+        assert!(engine.render_tile(DocId(7), 0, 1.0, 0, 0).is_ok());
+    }
+
+    #[test]
+    fn malformed_input_is_an_error_not_a_crash() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let engine = PdfiumEngine::new(&root.join("vendor/pdfium/current")).unwrap();
+        let mut bytes = std::fs::read(root.join("fixtures/multipage.pdf")).unwrap();
+        for cut in [0, 5, bytes.len() / 2, bytes.len() - 20] {
+            let _ = engine.open(DocId(9), 0, "bad.pdf", bytes[..cut].to_vec().into());
+        }
+        let n = bytes.len();
+        bytes[n / 3..n / 3 + 200].fill(0xff);
+        let _ = engine.open(DocId(9), 0, "bad.pdf", bytes.into());
+        let ok = std::fs::read(root.join("fixtures/multipage.pdf")).unwrap();
+        assert!(engine.open(DocId(10), 0, "ok.pdf", ok.into()).is_ok());
+    }
 }
