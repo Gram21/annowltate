@@ -1,6 +1,7 @@
 //! pdfium adapter. One actor thread owns `Pdfium` and every loaded document.
 use annowltate_domain::{
-    Bitmap, DocId, DocInfo, DomainError, Link, LinkTarget, PageSize, PdfEngine, Result, TILE_SIZE,
+    Bitmap, DocId, DocInfo, DomainError, Link, LinkTarget, OutlineItem, PageSize, PdfEngine,
+    Result, TILE_SIZE,
 };
 use pdfium_render::prelude::*;
 use std::collections::HashMap;
@@ -30,6 +31,10 @@ enum Msg {
         id: DocId,
         page: u32,
         reply: Reply<Vec<Link>>,
+    },
+    Outline {
+        id: DocId,
+        reply: Reply<Vec<OutlineItem>>,
     },
     Close {
         id: DocId,
@@ -73,6 +78,9 @@ impl PdfiumEngine {
                         }
                         Msg::Links { id, page, reply } => {
                             let _ = reply.send(links(&docs, id, page));
+                        }
+                        Msg::Outline { id, reply } => {
+                            let _ = reply.send(outline(&docs, id));
                         }
                         Msg::Close { id } => {
                             docs.remove(&id);
@@ -135,6 +143,59 @@ fn open<'a>(
     })
 }
 
+fn target_page(dest: Option<PdfDestination<'_>>, action: Option<PdfAction<'_>>) -> Option<u32> {
+    let dest_index =
+        |d: &PdfDestination<'_>| d.page_index().ok().and_then(|p| u32::try_from(p).ok());
+    match dest {
+        Some(d) => dest_index(&d),
+        None => action
+            .as_ref()
+            .and_then(|a| a.as_local_destination_action())
+            .and_then(|l| l.destination().ok())
+            .and_then(|d| dest_index(&d)),
+    }
+}
+
+const OUTLINE_MAX_DEPTH: usize = 16;
+const OUTLINE_MAX_NODES: usize = 5000;
+
+fn outline(docs: &HashMap<DocId, PdfDocument<'_>>, id: DocId) -> Result<Vec<OutlineItem>> {
+    let doc = docs.get(&id).ok_or(DomainError::UnknownDoc)?;
+    let mut budget = OUTLINE_MAX_NODES;
+    Ok(match doc.bookmarks().root() {
+        Some(first) => outline_level(Some(first), 0, &mut budget),
+        None => Vec::new(),
+    })
+}
+
+fn outline_level(
+    first: Option<PdfBookmark<'_>>,
+    depth: usize,
+    budget: &mut usize,
+) -> Vec<OutlineItem> {
+    let mut out = Vec::new();
+    let mut cur = first;
+    while let Some(b) = cur {
+        if *budget == 0 {
+            break;
+        }
+        *budget -= 1;
+        let page = target_page(b.destination(), b.action());
+        let children = if depth < OUTLINE_MAX_DEPTH {
+            outline_level(b.first_child(), depth + 1, budget)
+        } else {
+            Vec::new()
+        };
+        out.push(OutlineItem {
+            title: b.title().unwrap_or_default(),
+            page,
+            children,
+        });
+        cur = b.next_sibling();
+    }
+    out
+}
+
 fn links(docs: &HashMap<DocId, PdfDocument<'_>>, id: DocId, page: u32) -> Result<Vec<Link>> {
     let doc = docs.get(&id).ok_or(DomainError::UnknownDoc)?;
     let page = doc
@@ -160,14 +221,7 @@ fn links(docs: &HashMap<DocId, PdfDocument<'_>>, id: DocId, page: u32) -> Result
             }
             LinkTarget::Uri { uri }
         } else {
-            let index = match link.destination() {
-                Some(d) => d.page_index().ok(),
-                None => action
-                    .as_ref()
-                    .and_then(|a| a.as_local_destination_action())
-                    .and_then(|l| l.destination().ok())
-                    .and_then(|d| d.page_index().ok()),
-            };
+            let index = target_page(link.destination(), action);
             match index {
                 Some(p) => LinkTarget::Page {
                     page: u32::try_from(p).unwrap_or(0),
@@ -260,6 +314,9 @@ impl PdfEngine for PdfiumEngine {
     }
     fn links(&self, id: DocId, page: u32) -> Result<Vec<Link>> {
         self.call(|reply| Msg::Links { id, page, reply })
+    }
+    fn outline(&self, id: DocId) -> Result<Vec<OutlineItem>> {
+        self.call(|reply| Msg::Outline { id, reply })
     }
     fn close(&self, id: DocId) {
         let _ = self.tx.lock().unwrap().send(Msg::Close { id });
@@ -361,6 +418,24 @@ mod tests {
         assert!(links
             .iter()
             .any(|l| l.target == LinkTarget::Page { page: 2 } && l.width > 0.0));
+    }
+
+    /// REQ-VIW-300
+    #[test]
+    fn extracts_outline_tree() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let e = PdfiumEngine::new(&root.join("vendor/pdfium/current")).unwrap();
+        let bytes = std::fs::read(root.join("fixtures/outline.pdf")).unwrap();
+        e.open(DocId(1), 1, "o", bytes.into()).unwrap();
+        let o = e.outline(DocId(1)).unwrap();
+        assert_eq!(o.len(), 2);
+        assert_eq!((o[0].title.as_str(), o[0].page), ("Chapter 1", Some(0)));
+        assert_eq!((o[1].title.as_str(), o[1].page), ("Chapter 2", Some(1)));
+        assert_eq!(o[0].children.len(), 1);
+        assert_eq!(o[0].children[0].page, Some(1));
+        let none = std::fs::read(root.join("fixtures/multipage.pdf")).unwrap();
+        e.open(DocId(2), 1, "m", none.into()).unwrap();
+        assert!(e.outline(DocId(2)).unwrap().is_empty());
     }
 
     /// REQ-LIV-70: a failed reload keeps the previous version.

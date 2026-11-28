@@ -74,6 +74,13 @@ pub enum LinkTarget {
     Uri { uri: String },
 }
 
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct OutlineItem {
+    pub title: String,
+    pub page: Option<u32>,
+    pub children: Vec<OutlineItem>,
+}
+
 /// Port: parse and render PDF documents. Implemented in `annowltate-pdf`.
 pub trait PdfEngine: Send + Sync {
     fn open(&self, id: DocId, rev: u32, name: &str, bytes: Arc<[u8]>) -> Result<DocInfo>;
@@ -82,6 +89,8 @@ pub trait PdfEngine: Send + Sync {
     fn render_tile(&self, id: DocId, page: u32, scale: f32, x: u32, y: u32) -> Result<Bitmap>;
     /// Links of one page. Only page jumps and http, https or mailto URIs are returned.
     fn links(&self, id: DocId, page: u32) -> Result<Vec<Link>>;
+    /// Document outline as a tree. Empty if the document has none.
+    fn outline(&self, id: DocId) -> Result<Vec<OutlineItem>>;
     fn close(&self, id: DocId);
 }
 
