@@ -12,6 +12,7 @@ const list: Command[] = [
   { id: "nextPage", label: "cmd.nextPage", icon: "down", keys: ["mod+arrowdown"] },
   { id: "back", label: "cmd.back", icon: "back", keys: ["mod+["] },
   { id: "forward", label: "cmd.forward", icon: "forward", keys: ["mod+]"] },
+  { id: "outline", label: "cmd.outline", icon: "outline" },
   { id: "theme", label: "cmd.theme", icon: "theme" },
   { id: "sidebar", label: "cmd.sidebar", icon: "sidebar", keys: ["mod+b"] },
   { id: "nextTab", label: "cmd.nextTab" },
@@ -21,7 +22,7 @@ const list: Command[] = [
 export const commands: Record<string, Command> = Object.fromEntries(list.map((c) => [c.id, c]));
 
 export const defaultToolbar: string[][] = [
-  ["open", "sidebar"],
+  ["open", "sidebar", "outline"],
   ["back", "forward"],
   ["prevPage", "@page", "nextPage"],
   ["zoomOut", "@zoom", "zoomIn"],

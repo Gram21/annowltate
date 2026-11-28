@@ -56,3 +56,12 @@ button.icon:disabled { color: var(--muted); opacity: 0.45; cursor: default; }
 
 .link { position: absolute; cursor: pointer; border-radius: 2px; }
 .link:hover { background: color-mix(in srgb, var(--accent) 18%, transparent); outline: 1px solid var(--accent); }
+
+.sidebar.outline-panel { align-items: stretch; padding: 8px; gap: 0; }
+.outline { list-style: none; margin: 0; padding: 0; }
+.outline .outline { padding-left: 14px; }
+.outline button { display: block; background: none; border: 0; font: inherit; font-size: 13px; cursor: pointer; width: 100%; text-align: left; padding: 4px 8px; border-radius: 6px; color: var(--fg); }
+.outline button:hover:not(:disabled) { background: var(--hover); }
+.outline button:disabled { color: var(--muted); }
+.muted { color: var(--muted); padding: 8px; }
+.sidebar.outline-panel { width: 240px; }

@@ -20,5 +20,10 @@ export const Link = z.object({
 });
 export type Link = z.infer<typeof Link>;
 
+export type OutlineItem = { title: string; page: number | null; children: OutlineItem[] };
+export const OutlineItem: z.ZodType<OutlineItem> = z.lazy(() =>
+  z.object({ title: z.string(), page: z.number().nullable(), children: z.array(OutlineItem) }),
+);
+
 export const ReloadFailed = z.object({ doc: z.number(), code: z.string() });
 export type ReloadFailed = z.infer<typeof ReloadFailed>;

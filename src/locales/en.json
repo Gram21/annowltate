@@ -12,10 +12,12 @@
   "cmd.prevTab": "Previous tab",
   "cmd.theme": "Switch theme",
   "cmd.viewMode": "Switch view mode",
+  "cmd.outline": "Outline",
   "cmd.back": "Back",
   "cmd.forward": "Forward",
   "cmd.prevPage": "Previous page",
   "cmd.nextPage": "Next page",
   "cmd.sidebar": "Toggle page thumbnails",
+  "outline.none": "No outline",
   "empty.open": "Open PDF"
 }

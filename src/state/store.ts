@@ -4,7 +4,7 @@ import { nextTheme, parseTheme, type Theme } from "../model/theme";
 import { clampPage, nextMode, type ViewMode } from "../model/views";
 import { emptyHistory, goBack, goForward, jump, type History } from "../model/history";
 import { DocInfo } from "../model/doc";
-import { appReady, docClose, docLinks, openUri, docOpen, fetchTile, onDoc, onReloadFailed } from "../platform/ipc";
+import { appReady, docClose, docLinks, docOutline, openUri, docOpen, fetchTile, onDoc, onReloadFailed } from "../platform/ipc";
 import { addTab, closeTab, editGroup, emptyTabs, moveToGroup, newGroup, pinTab, toggleGroup, updateTab, type TabsState } from "../model/tabs";
 
 type Store = TabsState & {
@@ -22,6 +22,7 @@ type Store = TabsState & {
   setMode: (m: ViewMode) => void;
   openFromGrid: (page: number) => void;
   goPage: (page: number) => void;
+  panel: "thumbs" | "outline";
   history: History;
   jumpTo: (page: number) => void;
   cycleTheme: () => void;
@@ -52,6 +53,7 @@ export const useStore = create<Store>((set, get) => ({
   setCurrent: (current) => set({ current }),
   setMode: (mode) => set((s) => ({ mode, returnMode: mode === "grid" ? s.returnMode : mode })),
   openFromGrid: (page) => set((s) => ({ mode: s.returnMode, current: page })),
+  panel: "thumbs",
   history: emptyHistory,
   jumpTo: (page) => {
     const from = get().current;
@@ -101,6 +103,7 @@ export const openDialog = () => void docOpen();
 export const loadTile = fetchTile;
 export const loadLinks = docLinks;
 export const openLink = openUri;
+export const loadOutline = docOutline;
 
 export function closeDoc(id: number) {
   void docClose(id);
@@ -124,6 +127,7 @@ export function run(id: string) {
     closeTab: () => s.active !== null && closeDoc(s.active),
     zoomIn: () => s.setZoom(zoomIn(s.zoom)),
     theme: s.cycleTheme,
+    outline: () => useStore.setState({ sidebar: true, panel: s.panel === "outline" && s.sidebar ? "thumbs" : "outline" }),
     sidebar: () => useStore.setState({ sidebar: !s.sidebar }),
     viewMode: () => s.setMode(nextMode(s.mode)),
     back: () => {

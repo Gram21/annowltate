@@ -12,10 +12,12 @@
   "cmd.prevTab": "Vorheriger Tab",
   "cmd.theme": "Design wechseln",
   "cmd.viewMode": "Ansicht wechseln",
+  "cmd.outline": "Gliederung",
   "cmd.back": "Zurück",
   "cmd.forward": "Vorwärts",
   "cmd.prevPage": "Vorherige Seite",
   "cmd.nextPage": "Nächste Seite",
   "cmd.sidebar": "Seitenminiaturen ein-/ausblenden",
+  "outline.none": "Keine Gliederung",
   "empty.open": "PDF öffnen"
 }

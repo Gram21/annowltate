@@ -160,6 +160,11 @@ fn open_uri(uri: String) -> Result<(), &'static str> {
 }
 
 #[tauri::command]
+fn doc_outline(app: AppHandle, doc: u64) -> Result<Vec<annowltate_domain::OutlineItem>, IpcError> {
+    Ok(app.state::<App>().engine.outline(DocId(doc))?)
+}
+
+#[tauri::command]
 fn doc_close(app: AppHandle, doc: u64) {
     let state = app.state::<App>();
     state.docs.lock().unwrap().remove(&DocId(doc));
@@ -228,7 +233,12 @@ fn main() {
             });
         })
         .invoke_handler(tauri::generate_handler![
-            doc_open, doc_close, doc_links, open_uri, app_ready
+            doc_open,
+            doc_close,
+            doc_links,
+            doc_outline,
+            open_uri,
+            app_ready
         ])
         .on_window_event(|window, event| {
             if let WindowEvent::DragDrop(DragDropEvent::Drop { paths, .. }) = event {

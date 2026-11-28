@@ -4,12 +4,13 @@ import { commandFor } from "../model/shortcuts";
 import { translate, type Key } from "../model/i18n";
 import { run, subscribeDocs, useStore } from "../state/store";
 import { rows } from "../model/views";
+import { Outline } from "./Outline";
 import { Page } from "./Page";
 import { Icon } from "./icons";
 import { TabBar } from "./TabBar";
 
 export function App() {
-  const { active, docs, locale, zoom, stale, theme, mode, current, sidebar, openFromGrid, setCurrent, goPage } = useStore();
+  const { active, docs, locale, zoom, stale, theme, mode, current, sidebar, panel, openFromGrid, setCurrent, goPage } = useStore();
   const t = (k: Key) => translate(locale, k);
 
   useEffect(subscribeDocs, []);
@@ -93,8 +94,8 @@ export function App() {
       {doc && stale[doc.id] && <div className="banner" role="status">{t("error.reload")}</div>}
       <div className="body">
         {doc && sidebar && (
-          <aside className="sidebar">
-            {doc.pages.map((p, i) => (
+          <aside className={panel === "outline" ? "sidebar outline-panel" : "sidebar"}>
+            {panel === "outline" ? <Outline doc={doc.id} rev={doc.rev} empty={t("outline.none")} /> : doc.pages.map((p, i) => (
               <button key={`${doc.id}-${i}`} className={i === current ? "thumb sel" : "thumb"} onClick={() => goPage(i)}>
                 <Page doc={doc.id} rev={doc.rev} page={i} width={p.width} height={p.height} zoom={120 / p.width} />
                 <span>{i + 1}</span>
