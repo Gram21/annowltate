@@ -75,7 +75,6 @@ export function App() {
 
   return (
     <div className="app">
-      <TabBar />
       <header className="toolbar">
         {defaultToolbar.map((group, g) => (
           <div key={g} className="group">
@@ -91,6 +90,7 @@ export function App() {
           </div>
         ))}
       </header>
+      <TabBar />
       {doc && stale[doc.id] && <div className="banner" role="status">{t("error.reload")}</div>}
       <div className="body">
         {doc && sidebar && (

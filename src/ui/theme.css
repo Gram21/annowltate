@@ -17,11 +17,11 @@
 body { margin: 0; background: var(--canvas); color: var(--fg); font: 13px system-ui, sans-serif; }
 .app { display: flex; flex-direction: column; height: 100vh; }
 
-.tabs { display: flex; align-items: flex-end; gap: 2px; padding: 6px 8px 0; background: var(--chrome); min-height: 34px; overflow-x: auto; }
+.tabs { display: flex; align-items: flex-end; gap: 2px; padding: 4px 8px 0; background: var(--chrome); border-bottom: 1px solid var(--line); min-height: 34px; overflow-x: auto; }
 .tab-slot { display: inline-flex; align-items: center; }
-.tab { display: inline-flex; align-items: center; gap: 6px; max-width: 220px; padding: 6px 8px 6px 12px; border-radius: 8px 8px 0 0; color: var(--muted); cursor: pointer; border-bottom: 2px solid transparent; }
+.tab { display: inline-flex; align-items: center; gap: 6px; max-width: 220px; padding: 6px 8px 6px 12px; border-radius: 8px 8px 0 0; color: var(--muted); cursor: pointer; border-top: 2px solid transparent; }
 .tab:hover { background: var(--hover); }
-.tab.active { background: var(--bar); color: var(--fg); border-bottom-color: var(--accent2); }
+.tab.active { background: var(--canvas); color: var(--fg); border-top-color: var(--accent2); margin-bottom: -1px; }
 .tab .title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tab .x { display: inline-flex; padding: 3px; border: 0; border-radius: 50%; background: none; color: inherit; cursor: pointer; }
 .tab .x:hover { background: var(--line); }
