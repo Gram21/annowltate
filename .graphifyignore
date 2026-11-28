@@ -1,0 +1,7 @@
+fixtures/
+target/
+node_modules/
+dist/
+vendor/
+src-tauri/gen/
+docs/benchmarks/
