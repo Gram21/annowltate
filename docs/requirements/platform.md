@@ -99,9 +99,9 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Description:** When the user runs `help.about`, the application shall show the logo, version, license GPL-3.0-only, source code link, and third-party notices.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** MUST
-- **Status:** Planned
+- **Status:** Implemented
 - **Verification:** E2E. No fixture.
-- **Gap:** The dialog shows name, version, and license. It lacks the logo, the source code link, and third-party notices.
+- **Gap:** Unit tests cover the dialog. The E2E run did not run. The notices list covers bundled tools only, not Cargo or npm dependencies.
 
 ### REQ-PLT-140: Window state
 - **Description:** When the user opens a window, the application shall restore the size and position of the last window.
