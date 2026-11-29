@@ -770,6 +770,17 @@ async fn doc_stamp_image(
 }
 
 #[tauri::command]
+fn doc_metadata(app: AppHandle, doc: u64) -> Result<[String; 4], IpcError> {
+    let bytes = app.state::<App>().engine.save(DocId(doc))?;
+    Ok(annowltate_pdf::metadata(&bytes)?)
+}
+
+#[tauri::command]
+fn doc_set_metadata(app: AppHandle, doc: u64, values: [String; 4]) -> Result<(), IpcError> {
+    edit_bytes(&app, doc, |b| annowltate_pdf::set_metadata(b, &values))
+}
+
+#[tauri::command]
 fn doc_annotation_remove(
     app: AppHandle,
     doc: u64,
@@ -893,6 +904,8 @@ fn main() {
             doc_annotate,
             doc_annotation_remove,
             doc_stamp_image,
+            doc_metadata,
+            doc_set_metadata,
             doc_undo,
             doc_redo,
             doc_save,

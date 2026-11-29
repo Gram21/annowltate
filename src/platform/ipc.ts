@@ -13,6 +13,8 @@ export type AnnotationSpec = { kind: string; rect: number[]; points: number[][];
 export const docAnnotate = (doc: number, page: number, spec: AnnotationSpec) => invoke<void>("doc_annotate", { doc, page, spec });
 export const docAnnotationRemove = (doc: number, page: number, x: number, y: number) => invoke<void>("doc_annotation_remove", { doc, page, x, y });
 export const docStampImage = (doc: number, page: number, rect: number[]) => invoke<boolean>("doc_stamp_image", { doc, page, rect });
+export const docMetadata = (doc: number) => invoke<string[]>("doc_metadata", { doc });
+export const docSetMetadata = (doc: number, values: string[]) => invoke<void>("doc_set_metadata", { doc, values });
 export const docText = (doc: number, page: number, region: number[]) => invoke<string>("doc_text", { doc, page, region });
 export const docPageEdit = (doc: number, pages: number[], edit: "rotateCw" | "rotateCcw") => invoke<void>("doc_page_edit", { doc, pages, edit });
 export const docPagesDelete = (doc: number, pages: number[]) => invoke<void>("doc_pages_delete", { doc, pages });

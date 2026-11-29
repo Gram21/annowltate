@@ -5,8 +5,10 @@ use annowltate_domain::{
 };
 use pdfium_render::prelude::*;
 mod annots;
+mod meta;
 mod pages;
 pub use annots::{add as add_annotation, add_image, remove_at as remove_annotation_at, Shape};
+pub use meta::{metadata, set_metadata};
 pub use pages::{insert, moved_order, page_count, rebuild};
 use std::collections::HashMap;
 use std::path::Path;
@@ -1107,5 +1109,23 @@ mod tests {
             .is_some());
         assert!(add_image(&multi, 1, [0.0, 0.0, 10.0, 10.0], b"nope").is_err());
         assert!(add_image(&multi, 9, [0.0, 0.0, 10.0, 10.0], &png).is_err());
+    }
+
+    /// REQ-MET-10
+    #[test]
+    fn metadata_round_trips_with_unicode() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let multi = std::fs::read(root.join("fixtures/multipage.pdf")).unwrap();
+        let v = [
+            "Größe".to_string(),
+            "A".to_string(),
+            String::new(),
+            "x, y".to_string(),
+        ];
+        let out = set_metadata(&multi, &v).unwrap();
+        assert_eq!(metadata(&out).unwrap(), v);
+        let cleared = set_metadata(&out, &Default::default()).unwrap();
+        assert_eq!(metadata(&cleared).unwrap(), <[String; 4]>::default());
+        assert_eq!(page_count(&out).unwrap(), 4);
     }
 }

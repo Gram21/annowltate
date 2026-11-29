@@ -7,6 +7,7 @@ import { rows } from "../model/views";
 import { FindBar } from "./FindBar";
 import { Outline } from "./Outline";
 import { Page } from "./Page";
+import { Meta } from "./Meta";
 import { Print } from "./Print";
 import { Icon } from "./icons";
 import { TabBar } from "./TabBar";
@@ -84,6 +85,7 @@ export function App() {
   return (
     <div className="app">
       <Print />
+      <Meta />
       <header className="toolbar">
         {defaultToolbar.map((group, g) => (
           <div key={g} className="group">

@@ -30,6 +30,7 @@ const paths: Record<string, string> = {
   ink: "M4 18c3-8 5-8 6-3s3 4 5-3l5-7",
   note: "M5 4h14v12h-6l-4 4v-4H5z",
   freetext: "M5 6V4h14v2M12 4v16M9 20h6",
+  info: "M12 3a9 9 0 100 18 9 9 0 000-18zM12 11v6M12 7.5h.01",
   image: "M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M15 9h.01",
   eraser: "M4 16l8-9 8 8-4 4H9zM9 20h11M8 11l8 8",
   close: "M6 6l12 12M18 6L6 18",
