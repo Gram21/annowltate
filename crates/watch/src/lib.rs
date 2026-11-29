@@ -57,6 +57,26 @@ impl SettingsStore for JsonSettings {
     }
 }
 
+const LOCK_RETRY: Duration = if cfg!(windows) {
+    Duration::from_secs(2)
+} else {
+    Duration::ZERO
+};
+
+fn retry_for<T>(
+    budget: Duration,
+    step: Duration,
+    mut op: impl FnMut() -> std::io::Result<T>,
+) -> std::io::Result<T> {
+    let start = std::time::Instant::now();
+    loop {
+        match op() {
+            Err(_) if start.elapsed() < budget => std::thread::sleep(step),
+            done => return done,
+        }
+    }
+}
+
 /// Write via temp file in the same folder, fsync, then rename over the target.
 #[allow(clippy::disallowed_methods)]
 pub fn atomic_write(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
@@ -70,8 +90,10 @@ pub fn atomic_write(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     f.write_all(bytes)?;
     f.sync_all()?;
     drop(f);
-    // ponytail: no retry on Windows sharing errors (REQ-PLT-100), add with backoff in M1
-    std::fs::rename(&tmp, path).inspect_err(|_| {
+    retry_for(LOCK_RETRY, Duration::from_millis(50), || {
+        std::fs::rename(&tmp, path)
+    })
+    .inspect_err(|_| {
         let _ = std::fs::remove_file(&tmp);
     })?;
     #[cfg(unix)]
@@ -161,6 +183,53 @@ mod tests {
             .set_modified(std::time::SystemTime::now() + Duration::from_secs(60))
             .unwrap();
         assert_eq!(synctex_file(&pdf), Some(plain));
+    }
+
+    /// REQ-PLT-100: a blocked target is retried for the budget, then the error is returned.
+    #[test]
+    fn retry_for_retries_until_success_or_budget() {
+        let mut calls = 0;
+        let ok = retry_for(Duration::from_secs(2), Duration::from_millis(1), || {
+            calls += 1;
+            if calls < 3 {
+                Err(std::io::Error::from(std::io::ErrorKind::PermissionDenied))
+            } else {
+                Ok(calls)
+            }
+        });
+        assert_eq!(ok.unwrap(), 3);
+
+        let start = std::time::Instant::now();
+        let err = retry_for::<()>(
+            Duration::from_millis(100),
+            Duration::from_millis(10),
+            || Err(std::io::Error::from(std::io::ErrorKind::PermissionDenied)),
+        );
+        assert!(err.is_err());
+        assert!(start.elapsed() >= Duration::from_millis(100));
+    }
+
+    /// REQ-PLT-90: a successful write replaces the content and leaves no temp file.
+    #[test]
+    fn atomic_write_replaces_content_without_leftovers() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("a.pdf");
+        atomic_write(&path, &pdf("old")).unwrap();
+        atomic_write(&path, &pdf("new")).unwrap();
+        assert_eq!(std::fs::read(&path).unwrap(), pdf("new"));
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
+    }
+
+    /// REQ-PLT-90: if the final rename fails, the target is untouched and the temp file is removed.
+    #[test]
+    fn atomic_write_failure_keeps_target_and_removes_temp() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("target");
+        std::fs::create_dir(&path).unwrap();
+        std::fs::write(path.join("keep"), b"old").unwrap();
+        assert!(atomic_write(&path, &pdf("new")).is_err());
+        assert_eq!(std::fs::read(path.join("keep")).unwrap(), b"old");
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
     }
 
     fn pdf(tag: &str) -> Vec<u8> {
