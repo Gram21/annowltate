@@ -3,7 +3,7 @@ import { closeDoc, useStore } from "../state/store";
 import { Icon } from "./icons";
 
 export function TabBar() {
-  const { tabs, groups, active, locale, activate, pin, groupTab, ungroupTab, toggle, rename } = useStore();
+  const { dirty, tabs, groups, active, locale, activate, pin, groupTab, ungroupTab, toggle, rename } = useStore();
   const t = (k: Parameters<typeof translate>[1]) => translate(locale, k);
   const visible = tabs.filter((x) => !groups.find((g) => g.id === x.groupId)?.collapsed || x.id === active);
 
@@ -38,7 +38,7 @@ export function TabBar() {
                 else groupTab(tab.id);
               }}
             >
-              <span className="title">{tab.pinned ? "📌" : tab.title}</span>
+              <span className="title">{tab.pinned ? "📌" : `${dirty[tab.id] ? "● " : ""}${tab.title}`}</span>
               {!tab.pinned && (
                 <button className="x" aria-label={t("tab.close")} onClick={(e) => { e.stopPropagation(); closeDoc(tab.id); }}><Icon name="close" size={12} /></button>
               )}

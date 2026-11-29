@@ -21,7 +21,17 @@ export const recentOpen = (index: number) => invoke<void>("recent_open", { index
 export const docView = async (doc: number) => z.tuple([z.number(), z.number()]).nullable().parse(await invoke("doc_view", { doc }));
 export const docSetView = (doc: number, page: number, zoom: number) => invoke<void>("doc_set_view", { doc, page, zoom });
 export const tabReopen = () => invoke<void>("tab_reopen");
-export const docClose = (doc: number) => invoke<void>("doc_close", { doc });
+export const docClose = (doc: number, message: string, labels: string[]) => invoke<boolean>("doc_close", { doc, message, labels });
+export const docSave = (doc: number) => invoke<void>("doc_save", { doc });
+export const docSaveAs = (doc: number) => invoke<boolean>("doc_save_as", { doc });
+export const docRedo = (doc: number) => invoke<void>("doc_redo", { doc });
+export const appQuit = () => invoke<void>("app_quit");
+
+const DocFlag = z.object({ doc: z.number() });
+const Dirty = DocFlag.extend({ dirty: z.boolean() });
+export const onDirty = (cb: (d: { doc: number; dirty: boolean }) => void) => listen<unknown>("doc:dirty", (e) => cb(Dirty.parse(e.payload)));
+export const onConflict = (cb: (doc: number) => void) => listen<unknown>("doc:conflict", (e) => cb(DocFlag.parse(e.payload).doc));
+export const onCloseRequested = (cb: () => void) => listen<unknown>("app:close_requested", () => cb());
 
 export function onDoc(event: "doc:opened" | "doc:reloaded", cb: (d: DocInfo) => void) {
   return listen<unknown>(event, (e) => cb(DocInfo.parse(e.payload)));

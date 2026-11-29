@@ -12,7 +12,7 @@ import { Icon } from "./icons";
 import { TabBar } from "./TabBar";
 
 export function App() {
-  const { tool, active, docs, locale, zoom, stale, theme, mode, current, sidebar, panel, findOpen, openFromGrid, setCurrent, goPage } = useStore();
+  const { tool, active, docs, locale, zoom, stale, conflict, theme, mode, current, sidebar, panel, findOpen, openFromGrid, setCurrent, goPage } = useStore();
   const t = (k: Key) => translate(locale, k);
 
   useEffect(subscribeDocs, []);
@@ -99,6 +99,7 @@ export function App() {
       </header>
       <TabBar />
       {doc && findOpen && <FindBar placeholder={t("find.placeholder")} />}
+      {doc && conflict[doc.id] && <div className="banner" role="alert">{t("error.conflict")}</div>}
       {doc && stale[doc.id] && <div className="banner" role="status">{t("error.reload")}</div>}
       <div className="body">
         {doc && sidebar && (

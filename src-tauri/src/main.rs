@@ -13,7 +13,10 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tauri::http::{Response, StatusCode};
 use tauri::{AppHandle, DragDropEvent, Emitter, Manager, WindowEvent};
-use tauri_plugin_dialog::DialogExt;
+use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogResult};
+
+mod edits;
+use edits::Edits;
 
 struct DocEntry {
     rev: u32,
@@ -29,7 +32,7 @@ struct App {
     startup: Mutex<Option<PathBuf>>,
     settings: Mutex<Settings>,
     closed: Mutex<Vec<PathBuf>>,
-    undo: Mutex<HashMap<DocId, Vec<Vec<u8>>>>,
+    edits: Mutex<HashMap<DocId, Edits>>,
     own_writes: Mutex<HashMap<DocId, u64>>,
     store: JsonSettings,
 }
@@ -83,7 +86,17 @@ fn open_path(app: &AppHandle, path: PathBuf) -> Result<(), IpcError> {
         if state.own_writes.lock().unwrap().get(&id) == Some(&fingerprint(&new_bytes)) {
             return;
         }
-        state.undo.lock().unwrap().remove(&id);
+        let dirty = state
+            .edits
+            .lock()
+            .unwrap()
+            .get(&id)
+            .is_some_and(Edits::dirty);
+        if dirty {
+            let _ = handle.emit("doc:conflict", serde_json::json!({ "doc": id.0 }));
+            return;
+        }
+        state.edits.lock().unwrap().remove(&id);
         reload(&handle, id, new_bytes)
     })
     .map_err(|e| IpcError {
@@ -242,8 +255,6 @@ fn doc_outline(app: AppHandle, doc: u64) -> Result<Vec<annowltate_domain::Outlin
     Ok(app.state::<App>().engine.outline(DocId(doc))?)
 }
 
-const UNDO_MAX: usize = 10;
-
 fn fingerprint(bytes: &[u8]) -> u64 {
     use std::hash::{Hash, Hasher};
     let mut h = std::collections::hash_map::DefaultHasher::new();
@@ -272,6 +283,11 @@ fn doc_text(app: AppHandle, doc: u64, page: u32, region: [f32; 4]) -> Result<Str
 }
 
 #[tauri::command]
+fn app_quit(app: AppHandle) {
+    app.exit(0);
+}
+
+#[tauri::command]
 fn app_print(window: tauri::WebviewWindow) -> Result<(), IpcError> {
     window.print().map_err(|e| IpcError {
         code: "print.failed",
@@ -279,28 +295,157 @@ fn app_print(window: tauri::WebviewWindow) -> Result<(), IpcError> {
     })
 }
 
-#[tauri::command]
-fn doc_undo(app: AppHandle, doc: u64) -> Result<(), IpcError> {
-    let state = app.state::<App>();
-    let Some(prev) = state
-        .undo
+fn emit_dirty(app: &AppHandle, id: DocId) {
+    let dirty = app
+        .state::<App>()
+        .edits
         .lock()
         .unwrap()
-        .get_mut(&DocId(doc))
-        .and_then(Vec::pop)
-    else {
-        return Ok(());
+        .get(&id)
+        .is_some_and(Edits::dirty);
+    let _ = app.emit(
+        "doc:dirty",
+        serde_json::json!({ "doc": id.0, "dirty": dirty }),
+    );
+}
+
+fn step(app: &AppHandle, doc: u64, undo: bool) -> Result<(), IpcError> {
+    let state = app.state::<App>();
+    let id = DocId(doc);
+    let current = state.engine.save(id)?;
+    let next = {
+        let mut all = state.edits.lock().unwrap();
+        let edits = all.entry(id).or_default();
+        if undo {
+            edits.undo(current)
+        } else {
+            edits.redo(current)
+        }
     };
+    if let Some(bytes) = next {
+        reload(app, id, bytes);
+        emit_dirty(app, id);
+    }
+    Ok(())
+}
+
+#[tauri::command]
+fn doc_undo(app: AppHandle, doc: u64) -> Result<(), IpcError> {
+    step(&app, doc, true)
+}
+
+#[tauri::command]
+fn doc_redo(app: AppHandle, doc: u64) -> Result<(), IpcError> {
+    step(&app, doc, false)
+}
+
+fn save_doc(app: &AppHandle, id: DocId) -> Result<(), IpcError> {
+    let state = app.state::<App>();
     let path = state
         .docs
         .lock()
         .unwrap()
-        .get(&DocId(doc))
+        .get(&id)
         .map(|e| e.path.clone())
         .ok_or(DomainError::UnknownDoc)?;
-    write_file(&app, DocId(doc), &path, &prev)?;
-    reload(&app, DocId(doc), prev);
+    let bytes = state.engine.save(id)?;
+    write_file(app, id, &path, &bytes)?;
+    state
+        .edits
+        .lock()
+        .unwrap()
+        .entry(id)
+        .or_default()
+        .mark_saved();
+    emit_dirty(app, id);
     Ok(())
+}
+
+#[tauri::command]
+fn doc_save(app: AppHandle, doc: u64) -> Result<(), IpcError> {
+    save_doc(&app, DocId(doc))
+}
+
+#[tauri::command]
+async fn doc_save_as(app: AppHandle, doc: u64) -> Result<bool, IpcError> {
+    let picked = tauri::async_runtime::spawn_blocking({
+        let app = app.clone();
+        move || {
+            app.dialog()
+                .file()
+                .add_filter("PDF", &["pdf"])
+                .blocking_save_file()
+        }
+    })
+    .await
+    .map_err(|e| IpcError {
+        code: "dialog.failed",
+        detail: e.to_string(),
+    })?;
+    let Some(path) = picked.and_then(|p| p.into_path().ok()) else {
+        return Ok(false);
+    };
+    let bytes = app.state::<App>().engine.save(DocId(doc))?;
+    annowltate_watch::atomic_write(&path, &bytes).map_err(|e| IpcError {
+        code: "file_unwritable",
+        detail: e.to_string(),
+    })?;
+    open_path(&app, path)?;
+    discard_doc(&app, DocId(doc));
+    Ok(true)
+}
+
+fn discard_doc(app: &AppHandle, id: DocId) {
+    let state = app.state::<App>();
+    state.edits.lock().unwrap().remove(&id);
+    state.own_writes.lock().unwrap().remove(&id);
+    if let Some(entry) = state.docs.lock().unwrap().remove(&id) {
+        state.closed.lock().unwrap().push(entry.path);
+    }
+    state.engine.close(id);
+}
+
+fn ask_unsaved(app: &AppHandle, message: String, labels: [String; 3]) -> MessageDialogResult {
+    let [save, discard, cancel] = labels;
+    app.dialog()
+        .message(message)
+        .buttons(MessageDialogButtons::YesNoCancelCustom(
+            save, discard, cancel,
+        ))
+        .blocking_show_with_result()
+}
+
+#[tauri::command]
+async fn doc_close(
+    app: AppHandle,
+    doc: u64,
+    message: String,
+    labels: [String; 3],
+) -> Result<bool, IpcError> {
+    let id = DocId(doc);
+    let dirty = app
+        .state::<App>()
+        .edits
+        .lock()
+        .unwrap()
+        .get(&id)
+        .is_some_and(Edits::dirty);
+    if dirty {
+        let a = app.clone();
+        let answer = tauri::async_runtime::spawn_blocking(move || ask_unsaved(&a, message, labels))
+            .await
+            .map_err(|e| IpcError {
+                code: "dialog.failed",
+                detail: e.to_string(),
+            })?;
+        match answer {
+            MessageDialogResult::Yes => save_doc(&app, id)?,
+            MessageDialogResult::No => {}
+            _ => return Ok(false),
+        }
+    }
+    discard_doc(&app, id);
+    Ok(true)
 }
 
 fn edit_doc(
@@ -309,28 +454,21 @@ fn edit_doc(
     change: impl FnOnce(&PdfiumEngine) -> Result<bool, DomainError>,
 ) -> Result<(), IpcError> {
     let state = app.state::<App>();
-    let path = state
-        .docs
-        .lock()
-        .unwrap()
-        .get(&DocId(doc))
-        .map(|e| e.path.clone())
-        .ok_or(DomainError::UnknownDoc)?;
-    let before = state.engine.save(DocId(doc))?;
+    let id = DocId(doc);
+    let before = state.engine.save(id)?;
     if !change(&state.engine)? {
         return Ok(());
     }
-    let bytes = state.engine.save(DocId(doc))?;
-    write_file(app, DocId(doc), &path, &bytes)?;
-    {
-        let mut undo = state.undo.lock().unwrap();
-        let stack = undo.entry(DocId(doc)).or_default();
-        stack.push(before);
-        if stack.len() > UNDO_MAX {
-            stack.remove(0);
-        }
-    }
-    reload(app, DocId(doc), bytes);
+    let bytes = state.engine.save(id)?;
+    state
+        .edits
+        .lock()
+        .unwrap()
+        .entry(id)
+        .or_default()
+        .record(before);
+    reload(app, id, bytes);
+    emit_dirty(app, id);
     Ok(())
 }
 
@@ -378,16 +516,6 @@ fn doc_search(
 fn tab_reopen(app: AppHandle) -> Result<(), IpcError> {
     let path = app.state::<App>().closed.lock().unwrap().pop();
     path.map_or(Ok(()), |p| open_path(&app, p))
-}
-
-#[tauri::command]
-fn doc_close(app: AppHandle, doc: u64) {
-    let state = app.state::<App>();
-    state.undo.lock().unwrap().remove(&DocId(doc));
-    if let Some(entry) = state.docs.lock().unwrap().remove(&DocId(doc)) {
-        state.closed.lock().unwrap().push(entry.path);
-    }
-    state.engine.close(DocId(doc));
 }
 
 /// owl://localhost/tile/{doc}/{rev}/{page}/{scale}/{x}/{y}: body is u32 LE width, u32 LE height, then RGBA.
@@ -458,8 +586,12 @@ fn main() {
             doc_outline,
             doc_markup,
             doc_undo,
+            doc_redo,
+            doc_save,
+            doc_save_as,
             doc_text,
             app_print,
+            app_quit,
             doc_page_edit,
             tab_reopen,
             recent_list,
@@ -471,6 +603,19 @@ fn main() {
             app_ready
         ])
         .on_window_event(|window, event| {
+            if let WindowEvent::CloseRequested { api, .. } = event {
+                let dirty = window
+                    .state::<App>()
+                    .edits
+                    .lock()
+                    .unwrap()
+                    .values()
+                    .any(Edits::dirty);
+                if dirty {
+                    api.prevent_close();
+                    let _ = window.emit("app:close_requested", ());
+                }
+            }
             if let WindowEvent::DragDrop(DragDropEvent::Drop { paths, .. }) = event {
                 for p in paths
                     .iter()
@@ -492,7 +637,7 @@ fn main() {
             app.manage(App {
                 settings: Mutex::new(store.load()),
                 closed: Mutex::new(Vec::new()),
-                undo: Mutex::new(HashMap::new()),
+                edits: Mutex::new(HashMap::new()),
                 own_writes: Mutex::new(HashMap::new()),
                 store,
                 engine: Arc::new(engine),

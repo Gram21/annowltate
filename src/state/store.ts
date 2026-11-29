@@ -5,13 +5,16 @@ import { clampPage, nextMode, type ViewMode } from "../model/views";
 import { emptyHistory, goBack, goForward, jump, type History } from "../model/history";
 import { firstFrom, wrapIndex, type Hit } from "../model/search";
 import { markupColor, toggleTool, type Tool } from "../model/markup";
+import { translate, type Key } from "../model/i18n";
 import { DocInfo } from "../model/doc";
-import { appPrint, docPageEdit, docText, docUndo, docMarkup, tabReopen, recentList, recentOpen, appReady, docSetView, docView, docClose, docLinks, docOutline, docSearch, openUri, docOpen, fetchTile, onDoc, onReloadFailed } from "../platform/ipc";
+import { appQuit, docRedo, docSave, docSaveAs, onCloseRequested, onConflict, onDirty, appPrint, docPageEdit, docText, docUndo, docMarkup, tabReopen, recentList, recentOpen, appReady, docSetView, docView, docClose, docLinks, docOutline, docSearch, openUri, docOpen, fetchTile, onDoc, onReloadFailed } from "../platform/ipc";
 import { addTab, closeTab, editGroup, emptyTabs, moveToGroup, newGroup, pinTab, toggleGroup, updateTab, type TabsState } from "../model/tabs";
 
 type Store = TabsState & {
   docs: Record<number, DocInfo>;
   stale: Record<number, true>;
+  dirty: Record<number, true>;
+  conflict: Record<number, true>;
   markStale: (id: number) => void;
   locale: string;
   zoom: number;
@@ -49,6 +52,8 @@ export const useStore = create<Store>((set, get) => ({
   ...emptyTabs,
   docs: {},
   stale: {},
+  dirty: {},
+  conflict: {},
   markStale: (id) => set((s) => ({ stale: { ...s.stale, [id]: true } })),
   locale: navigator.language,
   zoom: 1,
@@ -144,9 +149,21 @@ export function stepHit(d: 1 | -1) {
   useStore.getState().goPage(f.hits[index]!.page);
 }
 
-export function closeDoc(id: number) {
-  void docClose(id);
-  useStore.getState().close(id);
+export async function closeDoc(id: number): Promise<boolean> {
+  const l = useStore.getState().locale;
+  const t = (k: Key) => translate(l, k);
+  const ok = await docClose(id, t("unsaved.message"), [t("unsaved.save"), t("unsaved.discard"), t("unsaved.cancel")]).catch(() => false);
+  if (ok) useStore.getState().close(id);
+  return ok;
+}
+
+async function closeAll() {
+  for (const tab of [...useStore.getState().tabs]) {
+    if (!useStore.getState().dirty[tab.id]) continue;
+    useStore.getState().activate(tab.id);
+    if (!(await closeDoc(tab.id))) return;
+  }
+  await appQuit();
 }
 
 export function subscribeDocs(): () => void {
@@ -158,6 +175,11 @@ export function subscribeDocs(): () => void {
     setTimeout(() => useStore.getState().goPage(v[0]), 150);
   };
   const subs = [onDoc("doc:opened", (d) => { upsert(d, true); void restore(d.id); }), onDoc("doc:reloaded", (d) => upsert(d, false))];
+  const flag = (key: "dirty" | "conflict", doc: number, on: boolean) =>
+    useStore.setState((st) => ({ [key]: on ? { ...st[key], [doc]: true } : Object.fromEntries(Object.entries(st[key]).filter(([k]) => Number(k) !== doc)) }));
+  subs.push(onDirty((d) => { flag("dirty", d.doc, d.dirty); if (!d.dirty) flag("conflict", d.doc, false); }));
+  subs.push(onConflict((doc) => flag("conflict", doc, true)));
+  subs.push(onCloseRequested(() => void closeAll()));
   subs.push(onReloadFailed((d) => useStore.getState().markStale(d.doc)));
   void Promise.all(subs).then(appReady);
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -187,6 +209,9 @@ export function run(id: string) {
     rotateCcw: () => s.active !== null && void docPageEdit(s.active, s.current, "rotateCcw"),
     deletePage: () => s.active !== null && void docPageEdit(s.active, s.current, "delete").catch(() => undefined),
     print: () => s.active !== null && useStore.setState({ printing: true }),
+    save: () => s.active !== null && void docSave(s.active),
+    saveAs: () => s.active !== null && void docSaveAs(s.active).then((ok) => ok && closeDoc(s.active!)),
+    redo: () => s.active !== null && void docRedo(s.active),
     undo: () => s.active !== null && void docUndo(s.active),
     reopenTab: () => void tabReopen(),
     closeTab: () => s.active !== null && closeDoc(s.active),
