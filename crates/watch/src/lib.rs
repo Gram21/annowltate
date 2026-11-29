@@ -53,8 +53,23 @@ impl SettingsStore for JsonSettings {
         }
         let bytes = serde_json::to_vec_pretty(settings)
             .map_err(|e| DomainError::FileUnreadable(e.to_string()))?;
+        #[cfg(unix)]
+        owner_only(&self.0).map_err(|e| DomainError::FileUnreadable(e.to_string()))?;
         atomic_write(&self.0, &bytes).map_err(|e| DomainError::FileUnreadable(e.to_string()))
     }
+}
+
+#[cfg(unix)]
+#[allow(clippy::disallowed_methods)]
+fn owner_only(path: &Path) -> std::io::Result<()> {
+    use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+    std::fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .mode(0o600)
+        .open(path)?;
+    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600))
 }
 
 /// Write via temp file in the same folder, fsync, then rename over the target.
@@ -227,6 +242,39 @@ mod settings_tests {
         assert_eq!(store.load(), s);
         atomic_write(&store.0, b"{not json").unwrap();
         assert_eq!(store.load(), Settings::default());
+    }
+
+    /// REQ-SIG-60, REQ-SIG-70
+    #[test]
+    fn signature_library_persists_and_deletion_removes_the_data() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = JsonSettings(dir.path().join("settings.json"));
+        let mut s = Settings {
+            signatures: vec!["SIGDATA1".into(), "SIGDATA2".into()],
+            ..Settings::default()
+        };
+        store.save(&s).unwrap();
+        assert_eq!(store.load().signatures, s.signatures);
+        s.signatures.remove(0);
+        store.save(&s).unwrap();
+        let raw = String::from_utf8(FsSource.read_all(&store.0).unwrap()).unwrap();
+        assert!(!raw.contains("SIGDATA1") && raw.contains("SIGDATA2"));
+    }
+
+    /// REQ-SIG-80
+    #[cfg(unix)]
+    #[test]
+    #[allow(clippy::disallowed_methods)]
+    fn settings_file_is_readable_by_the_owner_only() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let store = JsonSettings(dir.path().join("sub/settings.json"));
+        store.save(&Settings::default()).unwrap();
+        let mode = |p: &Path| std::fs::metadata(p).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode(&store.0), 0o600);
+        std::fs::set_permissions(&store.0, std::fs::Permissions::from_mode(0o644)).unwrap();
+        store.save(&Settings::default()).unwrap();
+        assert_eq!(mode(&store.0), 0o600);
     }
 
     /// REQ-TAB-160
