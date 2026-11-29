@@ -68,6 +68,14 @@ describe("StylePanel", () => {
     expect(fillSwatches().length).toBe(styleColors.length + 1);
   });
 
+  it("REQ-FRM-100 sets and clears the free text border color", () => {
+    const swatches = screen.getAllByRole("button", { name: new RegExp(`^${t("style.border")} \\d`) });
+    fireEvent.click(swatches[1]!);
+    expect(useStore.getState().style.border).toEqual(styleColors[1]);
+    fireEvent.click(screen.getByRole("button", { name: t("style.noBorder") }));
+    expect(useStore.getState().style.border).toBeNull();
+  });
+
   it("REQ-FRM-100 sets and clears the free text font size", () => {
     const size = screen.getByLabelText(t("style.fontSize"));
     fireEvent.change(size, { target: { value: "18" } });

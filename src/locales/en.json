@@ -137,6 +137,8 @@
   "style.color": "Color",
   "style.fill": "Fill color",
   "style.noFill": "No fill",
+  "style.border": "Border color",
+  "style.noBorder": "No border",
   "style.width": "Line width",
   "style.opacity": "Opacity",
   "style.custom": "Custom color",

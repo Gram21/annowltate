@@ -17,7 +17,7 @@ export const NOTE_SIZE = 24;
 export const wantsText = (t: ShapeKind) => t === "note" || t === "freetext";
 export type Pt = { x: number; y: number };
 
-export type AnnotationStyle = { rgb: [number, number, number] | null; fill?: [number, number, number] | null; width: number; opacity: number; fontSize?: number };
+export type AnnotationStyle = { rgb: [number, number, number] | null; fill?: [number, number, number] | null; width: number; opacity: number; fontSize?: number; border?: [number, number, number] | null };
 export const defaultStyle: AnnotationStyle = { rgb: null, width: 2, opacity: 1 };
 export const styleColors: [number, number, number][] = [
   [255, 235, 0],

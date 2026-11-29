@@ -137,6 +137,8 @@
   "style.color": "Farbe",
   "style.fill": "Füllfarbe",
   "style.noFill": "Keine Füllung",
+  "style.border": "Rahmenfarbe",
+  "style.noBorder": "Kein Rahmen",
   "style.width": "Linienstärke",
   "style.opacity": "Deckkraft",
   "style.custom": "Eigene Farbe",

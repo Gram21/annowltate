@@ -1876,7 +1876,7 @@ mod tests {
         };
         let before = rect(&last(&with));
         assert!(
-            restyle_annotation_at(&with, 1, 5.0, 5.0, None, None, 4.0, 0.5, None)
+            restyle_annotation_at(&with, 1, 5.0, 5.0, None, None, 4.0, 0.5, None, None)
                 .unwrap()
                 .is_none()
         );
@@ -1889,6 +1889,7 @@ mod tests {
             None,
             4.0,
             0.5,
+            None,
             None,
         )
         .unwrap()
