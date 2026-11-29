@@ -1152,6 +1152,34 @@ async fn doc_pages_insert_files(app: AppHandle, doc: u64, at: u32) -> Result<boo
 }
 
 #[tauri::command]
+async fn files_merge(app: AppHandle) -> Result<bool, IpcError> {
+    let picked = on_dialog(&app, |a| pdf_dialog(&a).blocking_pick_files()).await?;
+    let paths: Vec<PathBuf> = picked
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|p| p.into_path().ok())
+        .collect();
+    if paths.is_empty() {
+        return Ok(false);
+    }
+    let Some(target) = on_dialog(&app, |a| pdf_dialog(&a).blocking_save_file())
+        .await?
+        .and_then(|p| p.into_path().ok())
+    else {
+        return Ok(false);
+    };
+    let files = paths
+        .iter()
+        .map(|p| FsSource.read_all(p))
+        .collect::<Result<Vec<_>, _>>()?;
+    let refs: Vec<&[u8]> = files.iter().map(Vec::as_slice).collect();
+    let out = annowltate_pdf::merge(&refs)?;
+    write_new(&target, &out)?;
+    let _ = open_new(&app, target);
+    Ok(true)
+}
+
+#[tauri::command]
 async fn doc_pages_extract(app: AppHandle, doc: u64, pages: Vec<u32>) -> Result<bool, IpcError> {
     let picked = on_dialog(&app, |a| pdf_dialog(&a).blocking_save_file()).await?;
     let Some(path) = picked.and_then(|p| p.into_path().ok()) else {
@@ -1857,6 +1885,7 @@ fn main() {
             doc_pages_move,
             doc_pages_insert_blank,
             doc_pages_insert_files,
+            files_merge,
             doc_pages_extract,
             doc_pages_split,
             tab_reopen,

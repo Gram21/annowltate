@@ -75,8 +75,8 @@ const annotateToolbar = [
 const editToolbar = [
   ["open", "save", "file.print"],
   ["undo", "redo"],
-  ["rotateCcw", "rotateCw", "deletePage", "movePageUp", "movePageDown"],
-  ["insertBlank", "insertPages", "mergeFiles", "extractPages", "splitDoc"],
+  ["rotateCcw", "rotateCw", "deletePage", "movePageUp", "movePageDown", "movePageTo"],
+  ["insertBlank", "insertPages", "mergeFiles", "extractPages", "splitDoc", "splitEvery"],
   ["prevPage", "@page", "nextPage"],
   ["zoomOut", "@zoom", "zoomIn"],
 ];

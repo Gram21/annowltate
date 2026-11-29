@@ -8,6 +8,10 @@ const ipc = vi.hoisted(() => ({
   appQuit: vi.fn(() => Promise.resolve()),
   sigList: vi.fn(() => Promise.resolve([])),
   appReady: vi.fn(() => Promise.resolve(null)),
+  docPagesMove: vi.fn(() => Promise.resolve()),
+  docPagesSplit: vi.fn(() => Promise.resolve(true)),
+  docPagesInsertFiles: vi.fn(() => Promise.resolve(true)),
+  filesMerge: vi.fn(() => Promise.resolve(true)),
 }));
 const handlers = vi.hoisted(() => new Map<string, (e: { payload: unknown }) => void>());
 vi.mock("../platform/ipc", async (orig) => ({ ...(await orig<object>()), ...ipc }));
@@ -81,4 +85,30 @@ test("REQ-PLT-110 the dirty event marks and unmarks the tab", () => {
   expect(store.useStore.getState().dirty[2]).toBe(true);
   handlers.get("doc:dirty")!({ payload: { doc: 2, dirty: false } });
   expect(store.useStore.getState().dirty[2]).toBeUndefined();
+});
+
+test("REQ-PGE-30 page.moveTo asks for a position and moves the selected pages there", () => {
+  store.useStore.getState().upsert({ id: 1, rev: 0, title: "a", pages: Array.from({ length: 6 }, () => ({ width: 1, height: 1 })) }, true);
+  store.useStore.setState({ active: 1, picked: { pages: [4, 5], anchor: 4 }, current: 4 });
+  store.run("movePageTo");
+  expect(store.useStore.getState().pageAsk).toBe("movePageTo");
+  store.applyPageAsk(2);
+  expect(ipc.docPagesMove).toHaveBeenCalledWith(1, [4, 5], 1);
+  expect(store.useStore.getState().pageAsk).toBeNull();
+  store.applyPageAsk(0);
+  expect(ipc.docPagesMove).toHaveBeenCalledTimes(1);
+});
+
+test("REQ-PGE-90 file.split asks for N and writes one block per N pages", () => {
+  store.useStore.getState().upsert({ id: 1, rev: 0, title: "a", pages: Array.from({ length: 5 }, () => ({ width: 1, height: 1 })) }, true);
+  store.useStore.setState({ active: 1 });
+  store.run("splitEvery");
+  store.applyPageAsk(2);
+  expect(ipc.docPagesSplit).toHaveBeenCalledWith(1, [[0, 1], [2, 3], [4]]);
+});
+
+test("REQ-PGE-70 file.merge creates a new document and does not append to the open one", () => {
+  store.run("mergeFiles");
+  expect(ipc.filesMerge).toHaveBeenCalledTimes(1);
+  expect(ipc.docPagesInsertFiles).not.toHaveBeenCalled();
 });

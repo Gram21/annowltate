@@ -8,8 +8,8 @@ import { markupColor, shapeKinds, shapeColor, isShape, toggleTool, defaultStyle,
 import { translate, type Key } from "../model/i18n";
 import { defaultSettings, exportProfile, parseSettings, type Profile, type Settings } from "../model/profiles";
 import { DocInfo, type AnnotationItem } from "../model/doc";
-import { dropSlot, emptyPick, pick, splitGroups, target, type Pick } from "../model/pages";
-import { appQuit, appPrintAsk, docRedo, docSave, docSaveAs, onCloseRequested, onConflict, onDirty, appPrint, docAnnotate, docAnnotationRemove, docAnnotationMove, docAnnotationResize, docAnnotationStyle, docSigned, docOcr, ocrCancel, onOcrProgress, sigList, sigAdd, sigRemove, docPlaceSignature, docMetadata, docSetMetadata, docRedact, docFormFields, docFormSet, docFormReset, docFormFlatten, type AnnotationSpec, docPageEdit, docPagesDelete, docPagesMove, docPagesInsertBlank, docPagesInsertFiles, docPagesExtract, docPagesSplit, docText, docUndo, docMarkup, tabReopen, recentList, recentOpen, appReady, docSetView, docView, docClose, docLinks, docOutline, docSearch, openUri, docOpen, docUnlock, tabLoad, tabRelocate, fetchTile, onDoc, onReloadFailed, onPasswordRequired, onOpenFailed, onFocusDoc, sessionSave, sessionRestoreGet, sessionRestoreSet, type SessionRestored, type SessionSave } from "../platform/ipc";
+import { dropSlot, emptyPick, moveSlot, pick, splitEvery, splitGroups, target, type Pick } from "../model/pages";
+import { appQuit, appPrintAsk, docRedo, docSave, docSaveAs, onCloseRequested, onConflict, onDirty, appPrint, docAnnotate, docAnnotationRemove, docAnnotationMove, docAnnotationResize, docAnnotationStyle, docSigned, docOcr, ocrCancel, onOcrProgress, sigList, sigAdd, sigRemove, docPlaceSignature, docMetadata, docSetMetadata, docRedact, docFormFields, docFormSet, docFormReset, docFormFlatten, type AnnotationSpec, docPageEdit, docPagesDelete, docPagesMove, docPagesInsertBlank, docPagesInsertFiles, docPagesExtract, docPagesSplit, filesMerge, docText, docUndo, docMarkup, tabReopen, recentList, recentOpen, appReady, docSetView, docView, docClose, docLinks, docOutline, docSearch, openUri, docOpen, docUnlock, tabLoad, tabRelocate, fetchTile, onDoc, onReloadFailed, onPasswordRequired, onOpenFailed, onFocusDoc, sessionSave, sessionRestoreGet, sessionRestoreSet, type SessionRestored, type SessionSave } from "../platform/ipc";
 import { docPdfaCheck, docPdfaConvert, type PdfaBlocker } from "../platform/ipc";
 import { docAnnotations, docAnnotationDelete, docAnnotationContents } from "../platform/ipc";
 import { settingsExport, onSynctexTarget, onSynctexError, synctexInverse, synctexEditorGet, synctexEditorSet, type SyncTarget } from "../platform/ipc";
@@ -66,6 +66,7 @@ type Store = TabsState & {
   printPages: number[] | null;
   pdfa: Pdfa | null;
   flattenAsk: number | null;
+  pageAsk: "movePageTo" | "splitEvery" | null;
   redactAsk: RedactAsk | null;
   redactNotice: number | null;
   find: { doc: number; query: string; hits: Hit[]; index: number } | null;
@@ -159,6 +160,7 @@ export const useStore = create<Store>((set, get) => ({
   printPages: null,
   pdfa: null,
   flattenAsk: null,
+  pageAsk: null,
   redactAsk: null,
   redactNotice: null,
   find: null,
@@ -273,6 +275,17 @@ export const resetForm = (doc: number) => void docFormReset(doc).catch(() => und
 export function flattenForm(doc: number) {
   useStore.setState({ flattenAsk: null });
   void docFormFlatten(doc).catch(() => undefined);
+}
+export function applyPageAsk(value: number) {
+  const s = useStore.getState();
+  useStore.setState({ pageAsk: null });
+  if (s.active === null || !Number.isInteger(value) || value < 1) return;
+  const count = s.docs[s.active]?.pages.length ?? 0;
+  if (s.pageAsk === "splitEvery") return void docPagesSplit(s.active, splitEvery(count, value)).catch(() => undefined);
+  const moving = target(s.picked.pages, s.current);
+  const first = moveSlot(count, moving.length, value);
+  useStore.setState({ picked: { pages: moving.map((_, i) => first + i), anchor: first }, current: first });
+  return void docPagesMove(s.active, moving, first).catch(() => undefined);
 }
 export type RedactAsk = { doc: number; page: number; rect: number[]; sanitize: boolean };
 export function redact(doc: number, page: number, rect: number[]) {
@@ -586,7 +599,9 @@ export function run(id: string) {
     movePageDown: () => s.active !== null && void movePicked(1),
     insertBlank: () => s.active !== null && void docPagesInsertBlank(s.active, s.current + 1).catch(() => undefined),
     insertPages: () => s.active !== null && void docPagesInsertFiles(s.active, s.current + 1).catch(() => undefined),
-    mergeFiles: () => s.active !== null && void docPagesInsertFiles(s.active, s.docs[s.active]?.pages.length ?? 0).catch(() => undefined),
+    mergeFiles: () => void filesMerge().catch(() => undefined),
+    movePageTo: () => s.active !== null && useStore.setState({ pageAsk: "movePageTo" }),
+    splitEvery: () => s.active !== null && useStore.setState({ pageAsk: "splitEvery" }),
     extractPages: () => s.active !== null && void docPagesExtract(s.active, target(s.picked.pages, s.current)).catch(() => undefined),
     splitDoc: () => s.active !== null && void docPagesSplit(s.active, splitGroups(s.docs[s.active]?.pages.length ?? 0, s.picked.pages)).catch(() => undefined),
     "file.print": () => printWith(s.picked.pages.length > 1 ? s.picked.pages : null),
