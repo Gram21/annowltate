@@ -1,6 +1,8 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-use annowltate_domain::{DocId, DomainError, PdfEngine, Settings, SettingsStore, SourceFiles};
+use annowltate_domain::{
+    DocId, DomainError, MarkupKind, PdfEngine, Settings, SettingsStore, SourceFiles,
+};
 use annowltate_pdf::PdfiumEngine;
 use annowltate_watch::{FileWatch, FsSource, JsonSettings};
 use serde::Serialize;
@@ -234,6 +236,39 @@ fn doc_outline(app: AppHandle, doc: u64) -> Result<Vec<annowltate_domain::Outlin
 }
 
 #[tauri::command]
+fn doc_markup(
+    app: AppHandle,
+    doc: u64,
+    page: u32,
+    kind: MarkupKind,
+    region: [f32; 4],
+    rgb: [u8; 3],
+) -> Result<(), IpcError> {
+    let state = app.state::<App>();
+    let path = state
+        .docs
+        .lock()
+        .unwrap()
+        .get(&DocId(doc))
+        .map(|e| e.path.clone())
+        .ok_or(DomainError::UnknownDoc)?;
+    let rects = state.engine.snap_text(DocId(doc), page, region)?;
+    if rects.is_empty() {
+        return Ok(());
+    }
+    state
+        .engine
+        .add_markup(DocId(doc), page, kind, &rects, rgb)?;
+    let bytes = state.engine.save(DocId(doc))?;
+    annowltate_watch::atomic_write(&path, &bytes).map_err(|e| IpcError {
+        code: "file_unwritable",
+        detail: e.to_string(),
+    })?;
+    reload(&app, DocId(doc), bytes);
+    Ok(())
+}
+
+#[tauri::command]
 fn doc_search(
     app: AppHandle,
     doc: u64,
@@ -327,6 +362,7 @@ fn main() {
             doc_close,
             doc_links,
             doc_outline,
+            doc_markup,
             tab_reopen,
             recent_list,
             recent_open,

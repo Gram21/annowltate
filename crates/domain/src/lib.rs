@@ -119,6 +119,8 @@ pub trait PdfEngine: Send + Sync {
         rects: &[[f32; 4]],
         rgb: [u8; 3],
     ) -> Result<()>;
+    /// Text line rects whose characters have their center inside `rect`. Same coordinates as `add_markup`.
+    fn snap_text(&self, id: DocId, page: u32, rect: [f32; 4]) -> Result<Vec<[f32; 4]>>;
     /// Serialize the document with all edits.
     fn save(&self, id: DocId) -> Result<Vec<u8>>;
     fn close(&self, id: DocId);

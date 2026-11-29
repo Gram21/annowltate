@@ -50,6 +50,12 @@ enum Msg {
         rgb: [u8; 3],
         reply: Reply<()>,
     },
+    Snap {
+        id: DocId,
+        page: u32,
+        rect: [f32; 4],
+        reply: Reply<Vec<[f32; 4]>>,
+    },
     Save {
         id: DocId,
         reply: Reply<Vec<u8>>,
@@ -117,6 +123,14 @@ impl PdfiumEngine {
                             reply,
                         } => {
                             let _ = reply.send(markup(&docs, id, page, kind, &rects, rgb));
+                        }
+                        Msg::Snap {
+                            id,
+                            page,
+                            rect,
+                            reply,
+                        } => {
+                            let _ = reply.send(snap_text(&docs, id, page, rect));
                         }
                         Msg::Save { id, reply } => {
                             let _ = reply.send(
@@ -283,6 +297,56 @@ fn outline_level(
     out
 }
 
+fn snap_text(
+    docs: &HashMap<DocId, PdfDocument<'_>>,
+    id: DocId,
+    page: u32,
+    rect: [f32; 4],
+) -> Result<Vec<[f32; 4]>> {
+    let doc = docs.get(&id).ok_or(DomainError::UnknownDoc)?;
+    let page = doc
+        .pages()
+        .get(i32::try_from(page).map_err(|_| DomainError::PageOutOfRange)?)
+        .map_err(|_| DomainError::PageOutOfRange)?;
+    let height = page.height().value;
+    let text = page
+        .text()
+        .map_err(|e| DomainError::PdfInvalid(e.to_string()))?;
+    let (x0, x1, y0, y1) = (rect[0], rect[0] + rect[2], rect[1], rect[1] + rect[3]);
+    let mut lines: Vec<[f32; 4]> = Vec::new();
+    let mut open = false;
+    for ch in text.chars().iter() {
+        let Ok(b) = ch.loose_bounds() else {
+            open = false;
+            continue;
+        };
+        let (l, r, t, bt) = (
+            b.left().value,
+            b.right().value,
+            height - b.top().value,
+            height - b.bottom().value,
+        );
+        let (cx, cy) = ((l + r) / 2.0, (t + bt) / 2.0);
+        if r <= l || !(x0..=x1).contains(&cx) || !(y0..=y1).contains(&cy) {
+            open = false;
+            continue;
+        }
+        match lines.last_mut() {
+            Some(line) if open && (cy > line[1] && cy < line[1] + line[3]) => {
+                let right = line[0] + line[2];
+                line[0] = line[0].min(l);
+                line[2] = right.max(r) - line[0];
+                let bottom = (line[1] + line[3]).max(bt);
+                line[1] = line[1].min(t);
+                line[3] = bottom - line[1];
+            }
+            _ => lines.push([l, t, r - l, bt - t]),
+        }
+        open = true;
+    }
+    Ok(lines)
+}
+
 fn markup(
     docs: &HashMap<DocId, PdfDocument<'_>>,
     id: DocId,
@@ -303,7 +367,7 @@ fn markup(
         let (l, rt, top, bot) = (r[0], r[0] + r[2], height - r[1], height - r[1] - r[3]);
         PdfQuadPoints::new_from_values(l, top, rt, top, l, bot, rt, bot)
     };
-    let mut annots = page.annotations_mut();
+    let annots = page.annotations_mut();
     macro_rules! apply {
         ($a:expr) => {{
             let mut a = $a.map_err(bad)?;
@@ -470,6 +534,14 @@ impl PdfEngine for PdfiumEngine {
             reply,
         })
     }
+    fn snap_text(&self, id: DocId, page: u32, rect: [f32; 4]) -> Result<Vec<[f32; 4]>> {
+        self.call(|reply| Msg::Snap {
+            id,
+            page,
+            rect,
+            reply,
+        })
+    }
     fn save(&self, id: DocId) -> Result<Vec<u8>> {
         self.call(|reply| Msg::Save { id, reply })
     }
@@ -616,6 +688,25 @@ mod tests {
         assert!(hits[0].rects[0][2] > 0.0);
         assert!(e.search(DocId(1), "body text", true).unwrap().is_empty());
         assert!(e.search(DocId(1), "", false).unwrap().is_empty());
+    }
+
+    /// REQ-ANN-10, REQ-ANN-30
+    #[test]
+    fn snaps_a_drag_rect_to_text_lines() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let e = PdfiumEngine::new(&root.join("vendor/pdfium/current")).unwrap();
+        let bytes = std::fs::read(root.join("fixtures/multipage.pdf")).unwrap();
+        e.open(DocId(9), 1, "m", bytes.into()).unwrap();
+        let hit = e.search(DocId(9), "body text", false).unwrap()[0].rects[0];
+        let drag = [0.0, hit[1] - 2.0, 600.0, hit[3] + 4.0];
+        let lines = e.snap_text(DocId(9), 1, drag).unwrap();
+        assert_eq!(lines.len(), 1);
+        assert!(lines[0][2] > hit[2]);
+        assert!(lines[0][3] < 30.0);
+        assert!(e
+            .snap_text(DocId(9), 1, [0.0, 700.0, 600.0, 20.0])
+            .unwrap()
+            .is_empty());
     }
 
     /// REQ-ANN-10, REQ-ANN-20
