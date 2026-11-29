@@ -1,3 +1,4 @@
+import { scrollAfterZoom, zoomIn, zoomOut } from "../model/zoom";
 import { useEffect, useRef, useState } from "react";
 import { commands, defaultToolbar, ribbonStep, ribbonTabs } from "../model/commands";
 import { commandFor } from "../model/shortcuts";
@@ -55,6 +56,24 @@ export function App() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
+  }, []);
+  useEffect(() => {
+    const onWheel = (e: WheelEvent) => {
+      const view = document.querySelector<HTMLElement>("main.view");
+      if (!(e.ctrlKey || e.metaKey) || !view?.contains(e.target as Node)) return;
+      e.preventDefault();
+      const { zoom: from, setZoom } = useStore.getState();
+      setZoom((e.deltaY < 0 ? zoomIn : zoomOut)(from));
+      const to = useStore.getState().zoom;
+      const box = view.getBoundingClientRect();
+      const [x, y] = [e.clientX - box.left, e.clientY - box.top];
+      requestAnimationFrame(() => {
+        view.scrollLeft = scrollAfterZoom(view.scrollLeft, x, from, to);
+        view.scrollTop = scrollAfterZoom(view.scrollTop, y, from, to);
+      });
+    };
+    window.addEventListener("wheel", onWheel, { passive: false });
+    return () => window.removeEventListener("wheel", onWheel);
   }, []);
 
   const doc = active === null ? undefined : docs[active];

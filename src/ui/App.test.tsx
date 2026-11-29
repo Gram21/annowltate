@@ -57,6 +57,20 @@ describe("placeholder tab view", () => {
   });
 });
 
+describe("wheel zoom", () => {
+  it("REQ-VIW-130 Ctrl or Cmd plus wheel zooms the view and a plain wheel does not", () => {
+    showPlaceholder(false);
+    const view = document.querySelector("main.view")!;
+    act(() => useStore.setState({ zoom: 1 }));
+    fireEvent.wheel(view, { deltaY: -100 });
+    expect(useStore.getState().zoom).toBe(1);
+    fireEvent.wheel(view, { deltaY: -100, ctrlKey: true });
+    expect(useStore.getState().zoom).toBeGreaterThan(1);
+    fireEvent.wheel(view, { deltaY: 100, metaKey: true });
+    expect(useStore.getState().zoom).toBeCloseTo(1);
+  });
+});
+
 describe("theme and page rendering attributes", () => {
   const root = document.documentElement;
 
