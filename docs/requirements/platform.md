@@ -55,28 +55,28 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Description:** When the user runs `file.save`, the application shall write all edits to the source file.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** MUST
-- **Status:** Planned
+- **Status:** Implemented
 - **Verification:** Integration. `annotated-foreign.pdf`.
 
 ### REQ-PLT-80: Save as
 - **Description:** When the user runs `file.saveAs`, the application shall write the document with all edits to a new file chosen in a native dialog and show that file.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** MUST
-- **Status:** Planned
+- **Status:** Implemented
 - **Verification:** E2E. `annotated-foreign.pdf`.
 
 ### REQ-PLT-90: Atomic write
 - **Description:** If a save fails at any point, then the source file shall stay complete with either its old or its new content.
 - **Type:** Non-functional (ISO 25010: Reliability)
 - **Priority:** MUST
-- **Status:** Planned
+- **Status:** Implemented
 - **Verification:** Integration with fault injection. `annotated-foreign.pdf`.
 
 ### REQ-PLT-100: Locked target file
 - **Description:** If another process blocks the target file during a save, then the application shall retry for 2 s and then report the failure and keep the edits.
 - **Type:** Non-functional (ISO 25010: Reliability)
 - **Priority:** MUST
-- **Status:** Planned
+- **Status:** Implemented
 - **Verification:** Integration on Windows with a held exclusive handle. `annotated-foreign.pdf`.
 
 ### REQ-PLT-110: Dirty indicator
@@ -90,7 +90,7 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Description:** When the user closes a dirty tab, a window with dirty tabs, or the application, the application shall ask to save, discard, or cancel for each dirty document.
 - **Type:** Non-functional (ISO 25010: Reliability)
 - **Priority:** MUST
-- **Status:** Planned
+- **Status:** Implemented
 - **Verification:** E2E. `multipage.pdf`.
 
 ## About

@@ -2217,7 +2217,7 @@ mod tests {
         );
     }
 
-    /// REQ-MET-10
+    /// REQ-MET-10, REQ-MET-40
     #[test]
     fn metadata_round_trips_with_unicode() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
