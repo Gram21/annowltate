@@ -33,6 +33,7 @@ type Store = TabsState & {
   locale: string;
   zoom: number;
   theme: Theme;
+  invertPages: boolean;
   settings: Settings;
   settingsOpen: boolean;
   settingsFocus: "synctex" | null;
@@ -180,6 +181,7 @@ export const useStore = create<Store>((set, get) => ({
   },
   // ponytail: localStorage until the config crate stores settings; add a Rust-side settings file then
   theme: parseTheme(localStorage.getItem("theme")),
+  invertPages: localStorage.getItem("invertPages") === "1",
   settings: parseSettings(localStorage.getItem("settings")),
   settingsOpen: false,
   settingsFocus: null,
@@ -193,6 +195,11 @@ export const useStore = create<Store>((set, get) => ({
   upsert: (info, isNew) =>
     set((s) => ({
       ...(isNew && !s.tabs.some((t) => t.id === info.id) ? { ...addTab(s, { id: info.id, title: info.title }), ...switchTo(s, info.id) } : updateTab(s, info.id, info.title)),
+      ...(!isNew && info.id === s.active ? { current: clampPage(s.current, info.pages.length) } : {}),
+      ...(() => {
+        const v = s.views[info.id];
+        return !isNew && v ? { views: { ...s.views, [info.id]: { ...v, page: clampPage(v.page, info.pages.length) } } } : {};
+      })(),
       docs: { ...s.docs, [info.id]: info },
       placeholders: withoutKey(s.placeholders, info.id),
       stale: Object.fromEntries(Object.entries(s.stale).filter(([k]) => Number(k) !== info.id)),
@@ -602,6 +609,10 @@ export function run(id: string) {
     "tab.moveToGroup": () => s.active !== null && useStore.setState({ groupEdit: { mode: "move", tab: s.active } }),
     zoomIn: () => s.setZoom(zoomIn(s.zoom)),
     theme: s.cycleTheme,
+    "view.invertPages": () => {
+      localStorage.setItem("invertPages", s.invertPages ? "0" : "1");
+      useStore.setState({ invertPages: !s.invertPages });
+    },
     find: () => useStore.setState({ findOpen: true }),
     findNext: () => stepHit(1),
     findPrev: () => stepHit(-1),
