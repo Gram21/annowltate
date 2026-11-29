@@ -29,6 +29,15 @@ export function opaqueBounds(rgba: Uint8ClampedArray, width: number, height: num
   return x1 < 0 ? null : [x0, y0, x1 - x0 + 1, y1 - y0 + 1];
 }
 
+export function cropBounds(rgba: Uint8ClampedArray, width: number, height: number): [number, number, number, number] | null {
+  const b = opaqueBounds(rgba, width, height);
+  if (!b) return null;
+  const m = Math.round(width * 0.02);
+  const x0 = Math.max(0, b[0] - m), y0 = Math.max(0, b[1] - m);
+  const x1 = Math.min(width, b[0] + b[2] + m), y1 = Math.min(height, b[1] + b[3] + m);
+  return [x0, y0, x1 - x0, y1 - y0];
+}
+
 export function hexRgb(hex: string): [number, number, number] {
   const n = parseInt(hex.slice(1), 16);
   return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
