@@ -71,7 +71,7 @@ Command names use `snake_case` like SaiLoR. The frontend never sends a file path
 | CLI `--synctex-forward` and second-instance argv, event `synctex:target { doc, page, rects }` | `ForwardSearch` | SYN-10--40, SYN-90--130 |
 | `edit_undo`, `edit_redo` | `Undo`, `Redo` | ANN-190, FRM-180, PGE-140 |
 | `doc_save`, `doc_save_as` | `SaveDocument` | PLT-70--100, SIG-130, MET-50--60 |
-| `redact_apply { doc, sanitize }` | `ApplyRedaction` | PGE-240--310 |
+| `doc_redact { doc, page, rect, sanitize, confirmed }`. Returns `{ applied, raster_page }`. | `ApplyRedaction` | PGE-240--310 |
 | `pages_merge`, `pages_split`, `pages_extract` | `MergeFiles`, `SplitFile`, `ExtractPages` | PGE-70--100 |
 | `ocr_start`, `ocr_cancel`, event `ocr:progress` | `RunOcr` | OCR-10--100 |
 | `sig_import`, `sig_list`, `sig_preview`, `sig_save`, `sig_delete` | `ManageSignatures` | SIG-10--80 |
@@ -214,7 +214,8 @@ No Rust tile cache. pdfium renders one tile in tens of milliseconds (estimate, U
 2. The log is the single source of truth. The frontend mirrors `canUndo`, `canRedo`, and `dirty` from the `doc:changed` event.
 3. `dirty` = log position differs from the saved position.
 4. Save keeps the log. Undo after save makes the document dirty again.
-5. `redact_apply`, `pdfa_convert`, merge, split, and extract write new files. They are not in the log.
+5. `pdfa_convert`, merge, split, and extract write new files. They are not in the log.
+6. `doc_redact` changes the open document and records the bytes before redaction in the log. Undo restores the unredacted bytes.
 
 ## 10. Security
 
