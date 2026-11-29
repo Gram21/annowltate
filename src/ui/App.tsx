@@ -4,7 +4,7 @@ import { commands, defaultToolbar, ribbonStep, ribbonTabs } from "../model/comma
 import { commandFor } from "../model/shortcuts";
 import { activeProfile, bindingsOf } from "../model/profiles";
 import { translate, type Key } from "../model/i18n";
-import { cancelOcr, cancelRedact, confirmRedact, closeDoc, flattenForm, setRedactSanitize, loadRecent, openRecent, run, subscribeDocs, useStore } from "../state/store";
+import { keepEdits, reloadFromDisk, cancelOcr, cancelRedact, confirmRedact, closeDoc, flattenForm, setRedactSanitize, loadRecent, openRecent, run, subscribeDocs, useStore } from "../state/store";
 import { edgeStep, rows } from "../model/views";
 import { pageText, resolvePage } from "../model/labels";
 import { noticeKey } from "../model/synctex";
@@ -28,7 +28,7 @@ import { GroupDialog } from "./GroupDialog";
 const pageOps = ["movePageUp", "movePageDown", "insertBlank", "insertPages", "mergeFiles", "extractPages", "splitDoc"];
 
 export function App() {
-  const { tool, active, docs, locale, zoom, stale, conflict, theme, invertPages, settings, mode, current, sidebar, panel, findOpen, signNotice, signed, ocr, synctexNotice, openError, placeholders, relocate, openFromGrid, setCurrent, goPage, jumpTo, picked, pickPage, dropPages, ribbon, flattenAsk, redactAsk, redactNotice } = useStore();
+  const { tool, active, docs, locale, zoom, stale, conflict, liveOff, theme, invertPages, settings, mode, current, sidebar, panel, findOpen, signNotice, signed, ocr, synctexNotice, openError, placeholders, relocate, openFromGrid, setCurrent, goPage, jumpTo, picked, pickPage, dropPages, ribbon, flattenAsk, redactAsk, redactNotice } = useStore();
   const t = (k: Key) => translate(locale, k);
   const ribbonGroups = (id: string) => activeProfile(settings).ribbon?.[id] ?? ribbonTabs.find((r) => r.id === id)?.groups ?? [];
 
@@ -198,7 +198,15 @@ export function App() {
       {doc && signNotice && <div className="banner" role="status">{t("sign.notice")}<button aria-label={t("banner.dismiss")} onClick={() => useStore.setState({ signNotice: false })}>×</button></div>}
       {synctexNotice && <div className="banner" role="status">{t(noticeKey(synctexNotice.code))} {synctexNotice.detail}<button onClick={() => useStore.setState({ synctexNotice: null })}>×</button></div>}
       {openError && <div className="banner" role="alert">{t("open.failed").replace("{}", openError.name)} {t(openReasonKey(openError.code))}<button aria-label={t("banner.dismiss")} onClick={() => useStore.setState({ openError: null })}>×</button></div>}
-      {doc && conflict[doc.id] && <div className="banner" role="alert">{t("error.conflict")}</div>}
+      {doc && conflict[doc.id] && (
+        <div className="banner" role="alert">
+          {t("error.conflict")}
+          <button onClick={() => void reloadFromDisk(doc.id)}>{t("conflict.reload")}</button>
+          <button onClick={() => run("saveAs")}>{t("conflict.saveAs")}</button>
+          <button onClick={() => keepEdits(doc.id)}>{t("conflict.keep")}</button>
+        </div>
+      )}
+      {doc && liveOff[doc.id] && <div className="banner" role="status">{t("live.off")}<button onClick={() => run("liveReload")}>{t("live.turnOn")}</button></div>}
       {doc && stale[doc.id] && <div className="banner" role="status">{t("error.reload")}</div>}
       <div className="body">
         {doc && sidebar && (

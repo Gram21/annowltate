@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { translate } from "../model/i18n";
 import { defaultSettings } from "../model/profiles";
-import { saveRestoreSession, useStore } from "../state/store";
+import { saveRestoreSession, saveSettle, useStore } from "../state/store";
 import { Settings } from "./Settings";
 
 vi.mock("../state/store", async (importOriginal) => ({
@@ -12,6 +12,8 @@ vi.mock("../state/store", async (importOriginal) => ({
   saveEditorCommand: vi.fn(async () => undefined),
   loadRestoreSession: vi.fn(async () => true),
   saveRestoreSession: vi.fn(async () => undefined),
+  loadSettle: vi.fn(async () => 300),
+  saveSettle: vi.fn(async () => undefined),
 }));
 
 const t = (key: Parameters<typeof translate>[1]) => translate("en", key);
@@ -39,6 +41,20 @@ describe("Settings dialog", () => {
 
     fireEvent.click(box);
     expect(saveRestoreSession).toHaveBeenCalledWith(false);
+  });
+
+  it("REQ-LIV-40 shows the settle interval and saves a value inside 100 to 5000 ms", async () => {
+    render(<Settings />);
+    openSettings();
+    const box = (await screen.findByLabelText(t("settings.settle"))) as HTMLInputElement;
+    expect(box.value).toBe("300");
+
+    fireEvent.change(box, { target: { value: "50" } });
+    fireEvent.blur(box);
+    expect(saveSettle).toHaveBeenCalledWith(100);
+    fireEvent.change(box, { target: { value: "9000" } });
+    fireEvent.blur(box);
+    expect(saveSettle).toHaveBeenLastCalledWith(5000);
   });
 
   it("renders nothing while closed and closes with the Close button", () => {

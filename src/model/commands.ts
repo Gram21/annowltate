@@ -67,6 +67,8 @@ const list: Command[] = [
   { id: "form.flatten", label: "cmd.formFlatten", icon: "pdfaConvert" },
   { id: "outline", label: "cmd.outline", icon: "outline" },
   { id: "annotations", label: "cmd.annotations", icon: "note" },
+  { id: "copy", label: "cmd.copy" },
+  { id: "liveReload", label: "cmd.liveReload" },
   { id: "find", label: "cmd.find", icon: "search", keys: ["mod+f"] },
   { id: "findNext", label: "cmd.findNext", keys: ["mod+g"] },
   { id: "findPrev", label: "cmd.findPrev", keys: ["mod+shift+g"] },
@@ -93,8 +95,8 @@ export const defaultToolbar: string[][] = [
 
 export const defaultMenu: Record<string, string[]> = {
   file: ["open", "save", "saveAs", "file.print", "file.printSelection"],
-  edit: ["undo", "redo", "find", "findNext", "findPrev"],
-  view: ["zoomIn", "zoomOut", "viewMode", "sidebar", "outline", "annotations", "prevPage", "nextPage", "back", "forward", "view.invertPages", "theme"],
+  edit: ["undo", "redo", "copy", "find", "findNext", "findPrev"],
+  view: ["zoomIn", "zoomOut", "viewMode", "liveReload", "sidebar", "outline", "annotations", "prevPage", "nextPage", "back", "forward", "view.invertPages", "theme"],
   tab: ["tab.new", "tab.close", "tab.reopenClosed", "tab.next", "tab.prev", "tab.pin", "tab.detach", "tab.moveToGroup", "group.new", "group.rename", "group.setColor", "group.collapse"],
   tools: ["metadata", "ocr", "redact", "pdfaCheck", "pdfaConvert", "settings", "settings.reset", "synctex.inverseAtCursor", "synctex.setEditor"],
 };

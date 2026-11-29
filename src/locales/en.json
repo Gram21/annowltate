@@ -269,5 +269,13 @@
   "synctex.source_missing": "The source file in SyncTeX does not exist.",
   "synctex.editor_unset": "No editor command is set. Set synctex_editor in settings.",
   "synctex.editor_failed": "The editor command could not start.",
-  "synctex.other": "SyncTeX search failed."
+  "synctex.other": "SyncTeX search failed.",
+  "conflict.reload": "Reload from disk",
+  "conflict.saveAs": "Save as",
+  "conflict.keep": "Keep my edits",
+  "live.off": "Live reload is off for this document.",
+  "live.turnOn": "Turn on",
+  "cmd.liveReload": "Live reload on or off",
+  "cmd.copy": "Copy selected text",
+  "settings.settle": "Wait before reload after a file change, in ms (100 to 5000, applies to documents opened later)"
 }

@@ -1,6 +1,6 @@
 import { beforeAll, beforeEach, expect, test, vi } from "vitest";
 
-const ipc = vi.hoisted(() => ({ docSearch: vi.fn(), docClose: vi.fn(), settingsExport: vi.fn(), synctexInverse: vi.fn(), tabReopen: vi.fn(), tabLoad: vi.fn(), tabRelocate: vi.fn() }));
+const ipc = vi.hoisted(() => ({ docLiveSet: vi.fn(), docReloadDisk: vi.fn(), docSearch: vi.fn(), docClose: vi.fn(), settingsExport: vi.fn(), synctexInverse: vi.fn(), tabReopen: vi.fn(), tabLoad: vi.fn(), tabRelocate: vi.fn() }));
 vi.mock("../platform/ipc", async (orig) => ({ ...(await orig<object>()), ...ipc }));
 
 type Store = typeof import("./store");
@@ -263,4 +263,42 @@ test("REQ-CFG-30 view.invertPages toggles the dark page rendering", () => {
   expect(store.useStore.getState().invertPages).toBe(true);
   store.run("view.invertPages");
   expect(store.useStore.getState().invertPages).toBe(false);
+});
+
+test("REQ-LIV-100 reload from disk clears the conflict and keep my edits clears it without a reload", async () => {
+  ipc.docReloadDisk.mockResolvedValue(undefined);
+  store.useStore.setState({ conflict: { 1: true, 2: true } });
+  await store.reloadFromDisk(1);
+  expect(ipc.docReloadDisk).toHaveBeenCalledWith(1);
+  expect(store.useStore.getState().conflict).toEqual({ 2: true });
+  store.keepEdits(2);
+  expect(store.useStore.getState().conflict).toEqual({});
+  expect(ipc.docReloadDisk).toHaveBeenCalledTimes(1);
+});
+
+test("REQ-LIV-110 liveReload switches the active document off and on and keeps the state if the backend fails", async () => {
+  ipc.docLiveSet.mockReset().mockResolvedValue(undefined);
+  open(1);
+  store.run("liveReload");
+  await vi.waitFor(() => expect(store.useStore.getState().liveOff).toEqual({ 1: true }));
+  expect(ipc.docLiveSet).toHaveBeenLastCalledWith(1, false);
+  store.run("liveReload");
+  await vi.waitFor(() => expect(store.useStore.getState().liveOff).toEqual({}));
+  expect(ipc.docLiveSet).toHaveBeenLastCalledWith(1, true);
+  ipc.docLiveSet.mockRejectedValueOnce(new Error("x"));
+  store.run("liveReload");
+  await Promise.resolve();
+  await Promise.resolve();
+  expect(store.useStore.getState().liveOff).toEqual({});
+});
+
+test("REQ-VIW-310 copy puts the selected text on the clipboard", () => {
+  const writeText = vi.fn(() => Promise.resolve());
+  vi.stubGlobal("navigator", { language: "en", clipboard: { writeText } });
+  store.useStore.setState({ selectedText: "" });
+  store.run("copy");
+  expect(writeText).not.toHaveBeenCalled();
+  store.useStore.setState({ selectedText: "alpha beta" });
+  store.run("copy");
+  expect(writeText).toHaveBeenCalledWith("alpha beta");
 });

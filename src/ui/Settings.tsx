@@ -3,7 +3,7 @@ import { translate, type Key } from "../model/i18n";
 import { commands, defaultMenu, ribbonTabs } from "../model/commands";
 import { activeProfile, addIn, allProfiles, copyProfile, defaultRibbon, deleteProfile, importProfile, isBuiltin, moveIn, removeIn, saveProfile, setActive, shortcutConflicts, shortcutOf, validateProfile, type Groups, type Profile } from "../model/profiles";
 import { editorPresets, parseEditor, presetOf, type EditorPreset } from "../model/synctex";
-import { commitSettings, exportProfileFile, loadEditorCommand, loadRestoreSession, run, saveEditorCommand, saveRestoreSession, useStore } from "../state/store";
+import { commitSettings, exportProfileFile, loadEditorCommand, loadRestoreSession, loadSettle, run, saveEditorCommand, saveRestoreSession, saveSettle, useStore } from "../state/store";
 import { useDialog } from "./useDialog";
 
 type T = (k: Key) => string;
@@ -129,6 +129,7 @@ export function Settings() {
   const [editorText, setEditorText] = useState("");
   const [preset, setPreset] = useState<EditorPreset>("custom");
   const [restore, setRestore] = useState(true);
+  const [settle, setSettle] = useState(300);
   useEffect(() => {
     if (!open) return;
     void loadEditorCommand()
@@ -138,6 +139,7 @@ export function Settings() {
       })
       .catch(() => undefined);
     void loadRestoreSession().then(setRestore, () => undefined);
+    void loadSettle().then(setSettle, () => undefined);
   }, [open]);
   const close = () => {
     setError(null);
@@ -216,6 +218,22 @@ export function Settings() {
             }}
           />
           {t("settings.restoreSession")}
+        </label>
+        <label>
+          {t("settings.settle")}
+          <input
+            type="number"
+            min={100}
+            max={5000}
+            step={50}
+            value={settle}
+            onChange={(e) => setSettle(Number(e.target.value))}
+            onBlur={() => {
+              const next = Math.min(5000, Math.max(100, Math.round(settle) || 300));
+              setSettle(next);
+              void saveSettle(next).then(() => setError(null), () => setError(t("settings.restoreSaveFailed")));
+            }}
+          />
         </label>
         <label>
           <input type="checkbox" checked={settings.coverPage} onChange={(e) => commitSettings((s) => ({ ...s, coverPage: e.target.checked }))} />
