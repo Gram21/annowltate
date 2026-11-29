@@ -2,6 +2,7 @@ import { useState } from "react";
 import { translate, type Key } from "../model/i18n";
 import { activeProfile, allProfiles, copyProfile, deleteProfile, exportProfile, importProfile, isBuiltin, setActive } from "../model/profiles";
 import { commitSettings, run, useStore } from "../state/store";
+import { useDialog } from "./useDialog";
 
 export function Settings() {
   const open = useStore((s) => s.settingsOpen);
@@ -9,13 +10,14 @@ export function Settings() {
   const locale = useStore((s) => s.locale);
   const [text, setText] = useState("");
   const [error, setError] = useState<string | null>(null);
-  if (!open) return null;
-  const t = (k: Key) => translate(locale, k);
-  const active = activeProfile(settings);
   const close = () => {
     setError(null);
     useStore.setState({ settingsOpen: false });
   };
+  const root = useDialog(open, close);
+  if (!open) return null;
+  const t = (k: Key) => translate(locale, k);
+  const active = activeProfile(settings);
   const attempt = (change: () => void) => {
     try {
       change();
@@ -25,7 +27,7 @@ export function Settings() {
     }
   };
   return (
-    <div className="metabox" role="dialog" aria-label={t("cmd.settings")} onKeyDown={(e) => e.key === "Escape" && close()}>
+    <div ref={root} className="metabox" role="dialog" aria-label={t("cmd.settings")}>
       <div>
         <label>
           {t("settings.profile")}

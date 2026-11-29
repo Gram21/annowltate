@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { hexRgb, opaqueBounds, recolor, removeBackground } from "../model/signature";
 import { translate, type Key } from "../model/i18n";
 import { addSignature, pickSignature, removeSignature, useStore } from "../state/store";
+import { useDialog } from "./useDialog";
 
 const MAX_SIDE = 800;
 const prefix = "data:image/png;base64,";
@@ -115,6 +116,7 @@ export function SignAdd() {
   const [font, setFont] = useState(0);
   const canvas = useRef<HTMLCanvasElement>(null);
   const close = () => (setImg(null), setMode("image"), setText(""), useStore.setState({ signAdd: false }));
+  const root = useDialog(open, close);
   useEffect(() => {
     if (mode === "type") text.trim() ? toImage(typedCanvas(text, FONTS[font]!), setImg) : setImg(null);
     else if (mode === "draw") setImg(null);
@@ -151,14 +153,13 @@ export function SignAdd() {
   if (!open) return null;
   const t = (k: Key) => translate(locale, k);
   return (
-    <div className="metabox" role="dialog" aria-modal="true" aria-label={t("sign.add")}>
+    <div ref={root} className="metabox" role="dialog" aria-modal="true" aria-label={t("sign.add")}>
       <form
         onSubmit={(e) => {
           e.preventDefault();
           const out = render();
           if (out) addSignature(out.toDataURL("image/png").slice(prefix.length));
         }}
-        onKeyDown={(e) => e.key === "Escape" && close()}
       >
         <div role="tablist" className="actions">
           {(["image", "draw", "type"] as Mode[]).map((m) => (
