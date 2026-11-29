@@ -1,0 +1,110 @@
+// @vitest-environment jsdom
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import { translate } from "../model/i18n";
+import { defaultSettings } from "../model/profiles";
+import { useStore } from "../state/store";
+import { Settings } from "./Settings";
+
+vi.mock("../state/store", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../state/store")>()),
+  loadEditorCommand: vi.fn(async () => []),
+  saveEditorCommand: vi.fn(async () => undefined),
+}));
+
+const t = (key: Parameters<typeof translate>[1]) => translate("en", key);
+const initial = useStore.getState();
+
+const customProfile = (shortcuts: Record<string, string[]>) => ({
+  active: "Mine",
+  custom: [{ name: "Mine", toolbar: [["zoomIn", "zoomOut"]], shortcuts }],
+});
+
+const openSettings = () => act(() => useStore.setState({ settingsOpen: true }));
+
+beforeEach(() => {
+  useStore.setState(initial, true);
+  localStorage.clear();
+});
+
+describe("Settings dialog", () => {
+  it("renders nothing while closed and closes with the Close button", () => {
+    render(<Settings />);
+    expect(screen.queryByRole("dialog")).toBeNull();
+
+    openSettings();
+    expect(screen.getByRole("dialog", { name: t("cmd.settings") })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: t("settings.close") }));
+    expect(useStore.getState().settingsOpen).toBe(false);
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("REQ-NFR-210 closes on Escape and returns focus to the opening control", () => {
+    render(
+      <>
+        <button>Opener</button>
+        <Settings />
+      </>,
+    );
+    const opener = screen.getByRole("button", { name: "Opener" });
+    opener.focus();
+
+    openSettings();
+    expect(document.activeElement).toBe(screen.getByRole("dialog").querySelector("select"));
+
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+    expect(useStore.getState().settingsOpen).toBe(false);
+    expect(document.activeElement).toBe(opener);
+  });
+
+  it("REQ-NFR-210 keeps Tab and Shift+Tab inside the dialog", () => {
+    render(
+      <>
+        <Settings />
+        <button>Outside</button>
+      </>,
+    );
+    openSettings();
+    const first = screen.getByRole("dialog").querySelector("select")!;
+    const last = screen.getByRole("button", { name: t("settings.close") });
+
+    last.focus();
+    fireEvent.keyDown(last, { key: "Tab" });
+    expect(document.activeElement).toBe(first);
+
+    fireEvent.keyDown(first, { key: "Tab", shiftKey: true });
+    expect(document.activeElement).toBe(last);
+
+    screen.getByRole("button", { name: "Outside" }).focus();
+    fireEvent.keyDown(document.activeElement!, { key: "Tab" });
+    expect(document.activeElement).toBe(first);
+  });
+
+  it("REQ-CFG-120 shows a shortcut conflict and blocks save until it is resolved", () => {
+    useStore.setState({ settingsOpen: true, settings: customProfile({ zoomIn: ["mod+="], zoomOut: ["mod+-"] }) });
+    render(<Settings />);
+    const zoomOut = screen.getByLabelText(t("cmd.zoomOut"));
+    const save = screen.getByRole("button", { name: t("settings.save") });
+    expect(save.hasAttribute("disabled")).toBe(false);
+
+    fireEvent.keyDown(zoomOut, { key: "=", ctrlKey: true });
+    expect(screen.getByRole("alert").textContent).toContain(t("settings.conflict"));
+    expect(screen.getByRole("alert").textContent).toContain("mod+=");
+    expect(save.hasAttribute("disabled")).toBe(true);
+
+    fireEvent.keyDown(zoomOut, { key: "-", ctrlKey: true });
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(save.hasAttribute("disabled")).toBe(false);
+
+    fireEvent.click(save);
+    expect(useStore.getState().settings.custom[0]?.shortcuts.zoomOut).toEqual(["mod+-"]);
+  });
+
+  it("shows the read-only notice instead of the profile editor for built-in profiles", () => {
+    useStore.setState({ settingsOpen: true, settings: defaultSettings() });
+    render(<Settings />);
+    expect(screen.getByText(t("settings.readOnly"))).toBeTruthy();
+    expect(screen.queryByRole("button", { name: t("settings.save") })).toBeNull();
+  });
+});
