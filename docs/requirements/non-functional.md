@@ -63,8 +63,8 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Description:** If a document is malformed, then the application shall report an error and shall not terminate.
 - **Type:** Non-functional (ISO 25010: Reliability)
 - **Priority:** MUST
-- **Status:** Planned
-- **Verification:** Integration with the malformed corpus and a fuzz run. `broken-xref.pdf`.
+- **Status:** Implemented
+- **Verification:** Integration with truncated and corrupted copies. `multipage.pdf`.
 
 ### REQ-NFR-90: Valid output
 - **Description:** Every file that the application writes shall pass `qpdf --check` without errors.

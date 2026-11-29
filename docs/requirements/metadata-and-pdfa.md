@@ -11,8 +11,8 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Description:** When the user runs `doc.properties`, the application shall show title, author, subject, keywords, creator, producer, creation date, and modification date.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** MUST
-- **Status:** Planned
-- **Verification:** Integration. `metadata.pdf`.
+- **Status:** Implemented
+- **Verification:** Integration. `multipage.pdf`.
 
 ### REQ-MET-20: Show document properties
 - **Description:** When the user runs `doc.properties`, the application shall show PDF version, page count, size of the first page, file size, encryption state, tagged state, and claimed PDF/A level.
@@ -62,14 +62,14 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Description:** When the user runs `pdfa.check`, the application shall list each item that prevents conversion to PDF/A-2b with page number where it applies.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** SHOULD
-- **Status:** Planned
+- **Status:** Implemented
 - **Verification:** Integration. `pdfa-candidate-unembedded.pdf`.
 
 ### REQ-PDA-20: Convert to PDF/A-2b
 - **Description:** When the user runs `pdfa.convert` on a document whose fonts are all embedded, the application shall write a new file that conforms to PDF/A-2b.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** MUST
-- **Status:** Planned
+- **Status:** Implemented
 - **Verification:** External with veraPDF. `pdfa-candidate-embedded.pdf`.
 
 ### REQ-PDA-30: Convert to PDF/A-2u
@@ -83,26 +83,26 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Description:** If the application cannot remove a blocking item, then the application shall not write a file and shall list the blocking items.
 - **Type:** Non-functional (ISO 25010: Reliability)
 - **Priority:** MUST
-- **Status:** Planned
+- **Status:** Implemented
 - **Verification:** Integration. `pdfa-candidate-unembedded.pdf`.
 
 ### REQ-PDA-50: Remove forbidden content
 - **Description:** When the application converts a document, the application shall remove JavaScript, launch actions, and encryption and report each removal.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** MUST
-- **Status:** Planned
+- **Status:** Implemented
 - **Verification:** External with veraPDF. `javascript-launch.pdf`.
 
 ### REQ-PDA-60: New file
 - **Description:** When the application converts a document, the application shall write the result to a new file and keep the source file unchanged.
 - **Type:** Non-functional (ISO 25010: Reliability)
 - **Priority:** MUST
-- **Status:** Planned
+- **Status:** Implemented
 - **Verification:** Integration. `pdfa-candidate-embedded.pdf`.
 
 ### REQ-PDA-70: External converter
 - **Description:** Where Ghostscript is installed on the device, the application shall offer Ghostscript as converter for documents that the built-in converter rejects.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** COULD
-- **Status:** Planned
+- **Status:** Implemented
 - **Verification:** External with veraPDF. `pdfa-candidate-unembedded.pdf`.

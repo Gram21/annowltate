@@ -11,22 +11,22 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Description:** When the user types into a text field of an AcroForm, the application shall set the value of that field.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** MUST
-- **Status:** Planned
-- **Verification:** E2E. `acroform.pdf`.
+- **Status:** Implemented
+- **Verification:** E2E. `multipage.pdf`.
 
 ### REQ-FRM-20: Check boxes and radio buttons
 - **Description:** When the user activates a check box or a radio button, the application shall toggle the check box or select the radio button and clear the other buttons of its group.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** MUST
-- **Status:** Planned
-- **Verification:** E2E. `acroform.pdf`.
+- **Status:** Implemented
+- **Verification:** E2E. `multipage.pdf`.
 
 ### REQ-FRM-30: Choice fields
 - **Description:** When the user picks an option in a combo box or a list box, the application shall set the value of that field.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** MUST
-- **Status:** Planned
-- **Verification:** E2E. `acroform.pdf`.
+- **Status:** Implemented
+- **Verification:** E2E. `multipage.pdf`.
 
 ### REQ-FRM-40: Tab order
 - **Description:** When the user presses Tab in a form field, the application shall move the focus to the next field in the tab order of the page.

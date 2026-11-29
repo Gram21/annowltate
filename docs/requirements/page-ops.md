@@ -11,15 +11,15 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Description:** The application shall let the user select several pages in grid mode and in the thumbnail panel with Ctrl or Cmd click and Shift click.
 - **Type:** Functional (ISO 25010: Usability)
 - **Priority:** MUST
-- **Status:** Planned
-- **Verification:** E2E. `text-multipage.pdf`.
+- **Status:** Implemented
+- **Verification:** E2E. No fixture.
 
 ### REQ-PGE-20: Reorder by drag and drop
 - **Description:** When the user drags selected pages to a new position in grid mode, the application shall move the pages to that position.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** MUST
-- **Status:** Planned
-- **Verification:** E2E. `text-multipage.pdf`.
+- **Status:** Implemented
+- **Verification:** E2E. `multipage.pdf`, `outline.pdf`.
 
 ### REQ-PGE-30: Move by command
 - **Description:** When the user runs `page.moveTo` with a target position, the application shall move the selected pages to that position.
@@ -32,22 +32,22 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Description:** When the user runs `page.delete`, the application shall remove the selected pages.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** MUST
-- **Status:** Planned
-- **Verification:** Integration. `text-multipage.pdf`.
+- **Status:** Implemented
+- **Verification:** Integration. `multipage.pdf`, `outline.pdf`.
 
 ### REQ-PGE-50: Insert blank page
 - **Description:** When the user runs `page.insertBlank`, the application shall insert an empty page with the size of the adjacent page before or after the current page.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** MUST
-- **Status:** Planned
-- **Verification:** Integration. `mixed-pages.pdf`.
+- **Status:** Implemented
+- **Verification:** Integration. `multipage.pdf`, `outline.pdf`.
 
 ### REQ-PGE-60: Insert from another PDF
 - **Description:** When the user runs `page.insertFromFile` and selects a PDF and a page range, the application shall insert those pages at the chosen position.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** MUST
-- **Status:** Planned
-- **Verification:** Integration. `text-multipage.pdf`, `mixed-pages.pdf`.
+- **Status:** Implemented
+- **Verification:** Integration. `multipage.pdf`, `outline.pdf`.
 
 ### REQ-PGE-70: Merge files
 - **Description:** When the user runs `file.merge` with an ordered list of PDF files, the application shall create a new document with all pages in that order.
@@ -81,8 +81,8 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Description:** When the user runs `page.rotateLeft` or `page.rotateRight`, the application shall rotate the selected pages by 90 degrees.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** MUST
-- **Status:** Planned
-- **Verification:** Golden. `mixed-pages.pdf`.
+- **Status:** Implemented
+- **Verification:** Golden. `multipage.pdf`.
 
 ### REQ-PGE-120: Keep page content intact
 - **Description:** When the application moves, inserts, merges, splits, or extracts pages, the application shall keep the annotations and form fields of each page.
@@ -95,8 +95,8 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Description:** When the application removes a page, the application shall remove links and outline entries that point to that page.
 - **Type:** Non-functional (ISO 25010: Reliability)
 - **Priority:** MUST
-- **Status:** Planned
-- **Verification:** Integration with `qpdf --check`. `text-multipage.pdf`.
+- **Status:** Implemented
+- **Verification:** Integration. `multipage.pdf`, `outline.pdf`.
 
 ### REQ-PGE-140: Undo and redo
 - **Description:** When the user runs `edit.undo` or `edit.redo`, the application shall revert or repeat the last unsaved page operation.

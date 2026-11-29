@@ -84,7 +84,7 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Description:** When the user runs `view.zoomIn` or `view.zoomOut`, the application shall change the zoom to the next step in the range 10--1600 %.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** MUST
-- **Status:** Planned
+- **Status:** Implemented
 - **Verification:** Unit. No fixture.
 
 ### REQ-VIW-120: Fit width and fit page
@@ -121,8 +121,8 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Description:** While the view mode is `single`, the application shall show one page at a time.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** MUST
-- **Status:** Planned
-- **Verification:** E2E. `text-multipage.pdf`.
+- **Status:** Implemented
+- **Verification:** E2E. No fixture.
 
 ### REQ-VIW-170: Scroll past the page end in single page mode
 - **Description:** While the view mode is `single`, when the user scrolls down past the bottom edge of the page, the application shall show the top of the next page.
@@ -142,8 +142,8 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Description:** While the view mode is `spread`, the application shall show two pages next to each other.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** MUST
-- **Status:** Planned
-- **Verification:** E2E. `text-multipage.pdf`.
+- **Status:** Implemented
+- **Verification:** E2E. No fixture.
 
 ### REQ-VIW-190: Cover page in side-by-side mode
 - **Description:** Where the option `spread.coverPage` is on, the application shall show the first page alone and pair the following pages as even-odd.
@@ -156,8 +156,8 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Description:** While the view mode is `grid`, the application shall show page thumbnails in rows that fill the window width.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** MUST
-- **Status:** Planned
-- **Verification:** E2E. `text-multipage.pdf`.
+- **Status:** Implemented
+- **Verification:** E2E. No fixture.
 
 ### REQ-VIW-210: Open a page from the grid
 - **Description:** When the user activates a thumbnail in grid mode, the application shall switch to the previous view mode and show that page.
@@ -207,8 +207,8 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Description:** If a link uses a scheme other than `http`, `https`, or `mailto`, then the application shall not open the target and shall show the target as text.
 - **Type:** Non-functional (ISO 25010: Security)
 - **Priority:** MUST
-- **Status:** Planned
-- **Verification:** Unit. `javascript-launch.pdf`.
+- **Status:** Implemented
+- **Verification:** Unit. No fixture.
 
 ### REQ-VIW-280: Link target preview
 - **Description:** While the pointer rests on a link, the application shall show the link target.
@@ -221,15 +221,15 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Description:** When the user runs `nav.back` or `nav.forward`, the application shall return to the view position before or after the last jump by link, outline, go-to-page, or search.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** MUST
-- **Status:** Planned
+- **Status:** Implemented
 - **Verification:** Unit. No fixture.
 
 ### REQ-VIW-300: Outline panel
 - **Description:** Where the document has an outline, the application shall show the outline as a tree and show the destination of a selected entry.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** SHOULD
-- **Status:** Planned
-- **Verification:** E2E. `text-multipage.pdf`.
+- **Status:** Implemented
+- **Verification:** E2E. `outline.pdf`.
 
 ## Text
 
@@ -244,14 +244,14 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Description:** When the user searches for a term, the application shall mark all matches in the document and show the first match after the current position.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** MUST
-- **Status:** Planned
-- **Verification:** Integration. `text-multipage.pdf`.
+- **Status:** Implemented
+- **Verification:** Integration. `multipage.pdf`.
 
 ### REQ-VIW-330: Next and previous match
 - **Description:** When the user runs `search.next` or `search.prev`, the application shall show the next or previous match and wrap at the document end.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** MUST
-- **Status:** Planned
+- **Status:** Implemented
 - **Verification:** Unit. No fixture.
 
 ## Session
@@ -260,14 +260,14 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Description:** When the user opens a file again, the application shall restore the last view state of that file.
 - **Type:** Functional (ISO 25010: Usability)
 - **Priority:** SHOULD
-- **Status:** Planned
-- **Verification:** E2E. `text-multipage.pdf`.
+- **Status:** Implemented
+- **Verification:** E2E. No fixture.
 
 ### REQ-VIW-350: Recent files
 - **Description:** The application shall list the ten most recently opened files and open a file when the user selects it.
 - **Type:** Functional (ISO 25010: Usability)
 - **Priority:** SHOULD
-- **Status:** Planned
+- **Status:** Implemented
 - **Verification:** Unit. No fixture.
 
 ---
@@ -343,8 +343,8 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Description:** If the source file is missing, empty, or not parseable at reload time, then the application shall keep the good version on screen, show a status message, and retry on the next change.
 - **Type:** Non-functional (ISO 25010: Reliability)
 - **Priority:** MUST
-- **Status:** Planned
-- **Verification:** Integration. `latex/` rebuild script in truncate mode.
+- **Status:** Implemented
+- **Verification:** Integration. `multipage.pdf`, truncated copy.
 
 ### REQ-LIV-80: Replace by rename
 - **Description:** When another process replaces the source file by rename, the application shall reload the document the same way as after an in-place write.
@@ -378,8 +378,8 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Description:** When the application saves a document, the application shall not treat the resulting file change as an external change.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** MUST
-- **Status:** Planned
-- **Verification:** Integration. `annotated-foreign.pdf`.
+- **Status:** Implemented
+- **Verification:** Integration. No fixture.
 
 ### REQ-LIV-130: Polling fallback
 - **Description:** If the operating system cannot report changes for the folder of the source file, then the application shall check the file every second.

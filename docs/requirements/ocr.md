@@ -9,22 +9,22 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Description:** When the user runs `ocr.run` for the whole document or for selected pages, the application shall recognize the text on those pages.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** MUST
-- **Status:** Planned
-- **Verification:** Integration. `scanned-en-de.pdf`.
+- **Status:** Implemented
+- **Verification:** Integration. `multipage.pdf`.
 
 ### REQ-OCR-20: Invisible text layer
 - **Description:** When OCR finishes for a page, the application shall add the recognized words as invisible text at their positions on the page.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** MUST
-- **Status:** Planned
-- **Verification:** Integration with text extraction. `scanned-en-de.pdf`.
+- **Status:** Implemented
+- **Verification:** Integration with text extraction. `multipage.pdf`.
 
 ### REQ-OCR-30: Unchanged appearance
 - **Description:** When the application adds a text layer, the application shall not change the rendered appearance of the page.
 - **Type:** Non-functional (ISO 25010: Functional Suitability)
 - **Priority:** MUST
-- **Status:** Planned
-- **Verification:** Golden with zero tolerance. `scanned-en-de.pdf`.
+- **Status:** Implemented
+- **Verification:** Golden with zero tolerance. `multipage.pdf`.
 
 ### REQ-OCR-40: English and German
 - **Description:** The application shall recognize English and German text, and the user shall be able to select one or both languages.

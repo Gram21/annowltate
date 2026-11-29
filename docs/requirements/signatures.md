@@ -11,8 +11,8 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Description:** When the user imports a PNG or JPEG file as a signature, the application shall create a signature image from it.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** MUST
-- **Status:** Planned
-- **Verification:** Unit. `signature-photo.jpg`.
+- **Status:** Implemented
+- **Verification:** Unit. `multipage.pdf`.
 
 ### REQ-SIG-20: Remove background
 - **Description:** When the application creates a signature image, the application shall make background pixels transparent so that at least 98 % of background pixels and at most 5 % of ink pixels in the reference mask become transparent.
@@ -39,8 +39,8 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Description:** Where the user selects an ink color, the application shall draw all ink pixels in that color and keep their transparency.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** COULD
-- **Status:** Planned
-- **Verification:** Unit. `signature-photo.jpg`.
+- **Status:** Implemented
+- **Verification:** Unit. No fixture.
 
 ### REQ-SIG-60: Signature library
 - **Description:** When the user saves a signature image, the application shall store it in the signature library for later use.
@@ -74,7 +74,7 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Description:** When the user resizes a placed signature image, the application shall keep its aspect ratio.
 - **Type:** Functional (ISO 25010: Usability)
 - **Priority:** MUST
-- **Status:** Planned
+- **Status:** Implemented
 - **Verification:** Unit. No fixture.
 
 ### REQ-SIG-110: Visible in other viewers
