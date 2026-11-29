@@ -23,12 +23,14 @@ struct DocEntry {
     rev: u32,
     name: String,
     path: PathBuf,
+    password: Option<String>,
     _watch: FileWatch,
 }
 
 struct App {
     engine: Arc<PdfiumEngine>,
     docs: Mutex<HashMap<DocId, DocEntry>>,
+    locked: Mutex<HashMap<DocId, PathBuf>>,
     next_id: AtomicU64,
     startup: Mutex<Option<PathBuf>>,
     synctex_forward: Mutex<Option<synctex::ForwardRequest>>,
@@ -164,16 +166,53 @@ async fn doc_ocr(
     Ok(layers.len())
 }
 
-/// Only entry for paths: native dialog, CLI argument, drag and drop. The WebView never sends a path.
-fn open_path(app: &AppHandle, path: PathBuf) -> Result<(), IpcError> {
-    let state = app.state::<App>();
-    let bytes = FsSource.read_all(&path)?;
-    let id = DocId(state.next_id.fetch_add(1, Ordering::Relaxed));
-    let name = path
-        .file_name()
+fn file_name(path: &Path) -> String {
+    path.file_name()
         .map(|n| n.to_string_lossy().into_owned())
-        .unwrap_or_default();
-    let info = state.engine.open(id, 0, &name, bytes.clone().into())?;
+        .unwrap_or_default()
+}
+
+/// Only entry for paths: native dialog, CLI argument, drag and drop. The WebView never sends a path.
+/// A failed open is reported as an event, so no caller has to handle the error.
+fn open_path(app: &AppHandle, path: PathBuf) -> Result<(), IpcError> {
+    let id = DocId(app.state::<App>().next_id.fetch_add(1, Ordering::Relaxed));
+    if let Err(e) = open_doc(app, id, &path, None) {
+        report_open(app, id, path, e);
+    }
+    Ok(())
+}
+
+fn report_open(app: &AppHandle, id: DocId, path: PathBuf, e: IpcError) {
+    if e.code == DomainError::PasswordRequired.code() {
+        app.state::<App>()
+            .locked
+            .lock()
+            .unwrap()
+            .insert(id, path.clone());
+        let _ = app.emit(
+            "doc:password_required",
+            serde_json::json!({ "doc": id.0, "name": file_name(&path) }),
+        );
+    } else {
+        let _ = app.emit(
+            "doc:open_failed",
+            serde_json::json!({ "name": file_name(&path), "code": e.code }),
+        );
+    }
+}
+
+fn open_doc(
+    app: &AppHandle,
+    id: DocId,
+    path: &Path,
+    password: Option<&str>,
+) -> Result<(), IpcError> {
+    let state = app.state::<App>();
+    let bytes = FsSource.read_all(path)?;
+    let name = file_name(path);
+    let info = state
+        .engine
+        .open_with_password(id, 0, &name, bytes.clone().into(), password)?;
 
     let path_key = path.to_string_lossy().into_owned();
     {
@@ -182,24 +221,29 @@ fn open_path(app: &AppHandle, path: PathBuf) -> Result<(), IpcError> {
         let _ = state.store.save(&s);
     }
     let handle = app.clone();
-    let watch = FileWatch::start(path, &bytes, Duration::from_millis(300), move |new_bytes| {
-        let state = handle.state::<App>();
-        if state.own_writes.lock().unwrap().get(&id) == Some(&fingerprint(&new_bytes)) {
-            return;
-        }
-        let dirty = state
-            .edits
-            .lock()
-            .unwrap()
-            .get(&id)
-            .is_some_and(Edits::dirty);
-        if dirty {
-            let _ = handle.emit("doc:conflict", serde_json::json!({ "doc": id.0 }));
-            return;
-        }
-        state.edits.lock().unwrap().remove(&id);
-        reload(&handle, id, new_bytes)
-    })
+    let watch = FileWatch::start(
+        path.to_path_buf(),
+        &bytes,
+        Duration::from_millis(300),
+        move |new_bytes| {
+            let state = handle.state::<App>();
+            if state.own_writes.lock().unwrap().get(&id) == Some(&fingerprint(&new_bytes)) {
+                return;
+            }
+            let dirty = state
+                .edits
+                .lock()
+                .unwrap()
+                .get(&id)
+                .is_some_and(Edits::dirty);
+            if dirty {
+                let _ = handle.emit("doc:conflict", serde_json::json!({ "doc": id.0 }));
+                return;
+            }
+            state.edits.lock().unwrap().remove(&id);
+            reload(&handle, id, new_bytes)
+        },
+    )
     .map_err(|e| IpcError {
         code: "file.watch_failed",
         detail: e.to_string(),
@@ -210,6 +254,7 @@ fn open_path(app: &AppHandle, path: PathBuf) -> Result<(), IpcError> {
             rev: 0,
             name,
             path: path_key.into(),
+            password: password.map(str::to_owned),
             _watch: watch,
         },
     );
@@ -217,13 +262,39 @@ fn open_path(app: &AppHandle, path: PathBuf) -> Result<(), IpcError> {
     Ok(())
 }
 
+#[tauri::command]
+fn doc_unlock(app: AppHandle, doc: u64, password: String) -> Result<(), IpcError> {
+    let id = DocId(doc);
+    let path = app
+        .state::<App>()
+        .locked
+        .lock()
+        .unwrap()
+        .remove(&id)
+        .ok_or(DomainError::UnknownDoc)?;
+    match open_doc(&app, id, &path, Some(&password)) {
+        Err(e) if e.code == DomainError::PasswordRequired.code() => {
+            app.state::<App>().locked.lock().unwrap().insert(id, path);
+            Err(e)
+        }
+        Err(e) => {
+            report_open(&app, id, path, e);
+            Ok(())
+        }
+        Ok(()) => Ok(()),
+    }
+}
+
 fn reload(app: &AppHandle, id: DocId, bytes: Vec<u8>) {
     let state = app.state::<App>();
-    let (rev, name) = match state.docs.lock().unwrap().get(&id) {
-        Some(e) => (e.rev + 1, e.name.clone()),
+    let (rev, name, password) = match state.docs.lock().unwrap().get(&id) {
+        Some(e) => (e.rev + 1, e.name.clone(), e.password.clone()),
         None => return,
     };
-    match state.engine.open(id, rev, &name, bytes.into()) {
+    match state
+        .engine
+        .open_with_password(id, rev, &name, bytes.into(), password.as_deref())
+    {
         Ok(info) => {
             if let Some(e) = state.docs.lock().unwrap().get_mut(&id) {
                 e.rev = rev;
@@ -1388,6 +1459,7 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             doc_open,
+            doc_unlock,
             doc_close,
             doc_links,
             doc_outline,
@@ -1484,6 +1556,7 @@ fn main() {
                 ocr_cancel: AtomicBool::new(false),
                 engine: Arc::new(engine),
                 docs: Mutex::new(HashMap::new()),
+                locked: Mutex::new(HashMap::new()),
                 next_id: AtomicU64::new(1),
                 startup: Mutex::new(
                     std::env::args()
