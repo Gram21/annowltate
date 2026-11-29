@@ -51,8 +51,8 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Description:** While OCR runs, the application shall show the progress per page and stop after the current page when the user cancels.
 - **Type:** Functional (ISO 25010: Usability)
 - **Priority:** MUST
-- **Status:** Planned
-- **Verification:** E2E. `scanned-en-de.pdf`.
+- **Status:** Implemented
+- **Verification:** Unit. No fixture.
 
 ### REQ-OCR-80: Viewing stays responsive
 - **Description:** While OCR runs, the application shall keep scrolling and zooming in all windows responsive.
