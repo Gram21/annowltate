@@ -8,7 +8,7 @@ import { markupColor, shapeKinds, shapeColor, isShape, toggleTool, type Tool } f
 import { translate, type Key } from "../model/i18n";
 import { DocInfo } from "../model/doc";
 import { dropSlot, emptyPick, pick, splitGroups, target, type Pick } from "../model/pages";
-import { appQuit, appPrintAsk, docRedo, docSave, docSaveAs, onCloseRequested, onConflict, onDirty, appPrint, docAnnotate, docAnnotationRemove, docOcr, ocrCancel, onOcrProgress, sigList, sigAdd, sigRemove, docPlaceSignature, docMetadata, docSetMetadata, docRedact, docFormFields, docFormSet, type AnnotationSpec, docPageEdit, docPagesDelete, docPagesMove, docPagesInsertBlank, docPagesInsertFiles, docPagesExtract, docPagesSplit, docText, docUndo, docMarkup, tabReopen, recentList, recentOpen, appReady, docSetView, docView, docClose, docLinks, docOutline, docSearch, openUri, docOpen, fetchTile, onDoc, onReloadFailed } from "../platform/ipc";
+import { appQuit, appPrintAsk, docRedo, docSave, docSaveAs, onCloseRequested, onConflict, onDirty, appPrint, docAnnotate, docAnnotationRemove, docSigned, docOcr, ocrCancel, onOcrProgress, sigList, sigAdd, sigRemove, docPlaceSignature, docMetadata, docSetMetadata, docRedact, docFormFields, docFormSet, type AnnotationSpec, docPageEdit, docPagesDelete, docPagesMove, docPagesInsertBlank, docPagesInsertFiles, docPagesExtract, docPagesSplit, docText, docUndo, docMarkup, tabReopen, recentList, recentOpen, appReady, docSetView, docView, docClose, docLinks, docOutline, docSearch, openUri, docOpen, fetchTile, onDoc, onReloadFailed } from "../platform/ipc";
 import { docPdfaCheck, docPdfaConvert, type PdfaBlocker } from "../platform/ipc";
 import { addTab, closeTab, editGroup, emptyTabs, moveToGroup, newGroup, pinTab, toggleGroup, updateTab, type TabsState } from "../model/tabs";
 
@@ -44,6 +44,7 @@ type Store = TabsState & {
   signAdd: boolean;
   signNotice: boolean;
   ocr: { done: number; total: number } | null;
+  signed: Record<number, true>;
   printPages: number[] | null;
   pdfa: Pdfa | null;
   find: { doc: number; query: string; hits: Hit[]; index: number } | null;
@@ -101,6 +102,7 @@ export const useStore = create<Store>((set, get) => ({
   signAdd: false,
   signNotice: false,
   ocr: null,
+  signed: {},
   printPages: null,
   pdfa: null,
   find: null,
@@ -247,7 +249,7 @@ export function subscribeDocs(): () => void {
     useStore.getState().setZoom(v[1]);
     setTimeout(() => useStore.getState().goPage(v[0]), 150);
   };
-  const subs = [onDoc("doc:opened", (d) => { upsert(d, true); void restore(d.id); }), onDoc("doc:reloaded", (d) => upsert(d, false))];
+  const subs = [onDoc("doc:opened", (d) => { upsert(d, true); void restore(d.id); void docSigned(d.id).then((on) => on && useStore.setState((st) => ({ signed: { ...st.signed, [d.id]: true } }))).catch(() => undefined); }), onDoc("doc:reloaded", (d) => upsert(d, false))];
   const flag = (key: "dirty" | "conflict", doc: number, on: boolean) =>
     useStore.setState((st) => ({ [key]: on ? { ...st[key], [doc]: true } : Object.fromEntries(Object.entries(st[key]).filter(([k]) => Number(k) !== doc)) }));
   subs.push(onDirty((d) => { flag("dirty", d.doc, d.dirty); if (!d.dirty) flag("conflict", d.doc, false); }));

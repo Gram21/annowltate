@@ -985,6 +985,12 @@ fn doc_metadata(app: AppHandle, doc: u64) -> Result<[String; 4], IpcError> {
 }
 
 #[tauri::command]
+fn doc_signed(app: AppHandle, doc: u64) -> Result<bool, IpcError> {
+    let bytes = app.state::<App>().engine.save(DocId(doc))?;
+    Ok(annowltate_pdf::has_digital_signature(&bytes)?)
+}
+
+#[tauri::command]
 fn doc_set_metadata(app: AppHandle, doc: u64, values: [String; 4]) -> Result<(), IpcError> {
     edit_bytes(&app, doc, |b| annowltate_pdf::set_metadata(b, &values))
 }
@@ -1184,6 +1190,7 @@ fn main() {
             doc_markup,
             doc_annotate,
             doc_annotation_remove,
+            doc_signed,
             doc_ocr,
             ocr_cancel,
             sig_list,

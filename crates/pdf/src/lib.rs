@@ -15,7 +15,7 @@ pub use annots::{
     add as add_annotation, add_image, embed_image, remove_at as remove_annotation_at, Shape,
 };
 pub use forms::{fields as form_fields, set_field as set_form_field, Field as FormField};
-pub use meta::{metadata, set_metadata};
+pub use meta::{has_digital_signature, metadata, set_metadata};
 pub use ocr::add_text_layer;
 pub use pages::{insert, moved_order, page_count, rebuild};
 pub use pdfa::{check as pdfa_check, claims_pdfa, convert as pdfa_convert, srgb_icc};
@@ -1119,6 +1119,29 @@ mod tests {
             .is_some());
         assert!(add_image(&multi, 1, [0.0, 0.0, 10.0, 10.0], b"nope").is_err());
         assert!(add_image(&multi, 9, [0.0, 0.0, 10.0, 10.0], &png).is_err());
+    }
+
+    /// REQ-SIG-130
+    #[test]
+    fn detects_a_digital_signature_dictionary() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let plain = std::fs::read(root.join("fixtures/multipage.pdf")).unwrap();
+        assert!(!has_digital_signature(&plain).unwrap());
+        let mut doc = lopdf::Document::load_mem(&plain).unwrap();
+        let mut sig = lopdf::Dictionary::new();
+        sig.set("Type", lopdf::Object::Name(b"Sig".to_vec()));
+        sig.set(
+            "ByteRange",
+            lopdf::Object::Array(vec![0.into(), 10.into(), 20.into(), 30.into()]),
+        );
+        sig.set(
+            "Contents",
+            lopdf::Object::String(vec![0; 8], lopdf::StringFormat::Hexadecimal),
+        );
+        doc.add_object(lopdf::Object::Dictionary(sig));
+        let mut signed = Vec::new();
+        doc.save_to(&mut signed).unwrap();
+        assert!(has_digital_signature(&signed).unwrap());
     }
 
     /// REQ-SIG-110

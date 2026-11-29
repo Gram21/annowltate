@@ -49,6 +49,7 @@
   "cmd.ocr": "Recognize text (OCR) on scanned pages",
   "ocr.running": "Recognizing text:",
   "ocr.cancel": "Cancel",
+  "sign.signedDoc": "This document has a digital signature. Any edit rewrites the file and makes the signature invalid.",
   "meta.cancel": "Cancel",
   "cmd.redact": "Redact area (drag a box)",
   "redact.confirm": "This turns the whole page into a picture. The text under the box is removed for good. The page loses its text layer, links and annotations.",

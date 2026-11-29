@@ -49,6 +49,7 @@
   "cmd.ocr": "Text erkennen (OCR) auf gescannten Seiten",
   "ocr.running": "Texterkennung:",
   "ocr.cancel": "Abbrechen",
+  "sign.signedDoc": "Dieses Dokument hat eine digitale Signatur. Jede Änderung schreibt die Datei neu und macht die Signatur ungültig.",
   "meta.cancel": "Abbrechen",
   "cmd.redact": "Bereich schwärzen (Rahmen aufziehen)",
   "redact.confirm": "Die ganze Seite wird in ein Bild umgewandelt. Der Text unter dem Rahmen wird endgültig entfernt. Die Seite verliert Textebene, Links und Anmerkungen.",
