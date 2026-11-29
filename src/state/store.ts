@@ -6,6 +6,7 @@ import { emptyHistory, goBack, goForward, jump, type History } from "../model/hi
 import { firstFrom, wrapIndex, type Hit } from "../model/search";
 import { markupColor, shapeKinds, shapeColor, isShape, toggleTool, type Tool } from "../model/markup";
 import { translate, type Key } from "../model/i18n";
+import { defaultSettings, parseSettings, type Settings } from "../model/profiles";
 import { DocInfo } from "../model/doc";
 import { dropSlot, emptyPick, pick, splitGroups, target, type Pick } from "../model/pages";
 import { appQuit, appPrintAsk, docRedo, docSave, docSaveAs, onCloseRequested, onConflict, onDirty, appPrint, docAnnotate, docAnnotationRemove, docAnnotationMove, docAnnotationResize, docSigned, docOcr, ocrCancel, onOcrProgress, sigList, sigAdd, sigRemove, docPlaceSignature, docMetadata, docSetMetadata, docRedact, docFormFields, docFormSet, type AnnotationSpec, docPageEdit, docPagesDelete, docPagesMove, docPagesInsertBlank, docPagesInsertFiles, docPagesExtract, docPagesSplit, docText, docUndo, docMarkup, tabReopen, recentList, recentOpen, appReady, docSetView, docView, docClose, docLinks, docOutline, docSearch, openUri, docOpen, fetchTile, onDoc, onReloadFailed } from "../platform/ipc";
@@ -21,6 +22,8 @@ type Store = TabsState & {
   locale: string;
   zoom: number;
   theme: Theme;
+  settings: Settings;
+  settingsOpen: boolean;
   mode: ViewMode;
   returnMode: ViewMode;
   current: number;
@@ -122,6 +125,8 @@ export const useStore = create<Store>((set, get) => ({
   },
   // ponytail: localStorage until the config crate stores settings; add a Rust-side settings file then
   theme: parseTheme(localStorage.getItem("theme")),
+  settings: parseSettings(localStorage.getItem("settings")),
+  settingsOpen: false,
   cycleTheme: () =>
     set((s) => {
       const theme = nextTheme(s.theme);
@@ -309,6 +314,12 @@ function movePicked(delta: number) {
   return docPagesMove(s.active!, moving, dropSlot(moving, before)).catch(() => undefined);
 }
 
+export function commitSettings(change: (s: Settings) => Settings) {
+  const settings = change(useStore.getState().settings);
+  localStorage.setItem("settings", JSON.stringify(settings));
+  useStore.setState({ settings });
+}
+
 export function run(id: string) {
   const s = useStore.getState();
   const i = s.tabs.findIndex((x) => x.id === s.active);
@@ -372,6 +383,8 @@ export function run(id: string) {
     zoomOut: () => s.setZoom(zoomOut(s.zoom)),
     nextTab: () => go(1),
     prevTab: () => go(-1),
+    settings: () => useStore.setState({ settingsOpen: true }),
+    "settings.reset": () => commitSettings(() => defaultSettings()),
   };
   actions[id]?.();
 }

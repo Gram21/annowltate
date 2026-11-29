@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
-import { commands, defaultToolbar, ribbonTabs } from "../model/commands";
+import { commands, ribbonTabs } from "../model/commands";
 import { commandFor } from "../model/shortcuts";
+import { activeProfile, bindingsOf } from "../model/profiles";
 import { translate, type Key } from "../model/i18n";
 import { cancelOcr, loadRecent, openRecent, run, subscribeDocs, useStore } from "../state/store";
 import { rows } from "../model/views";
@@ -11,13 +12,14 @@ import { SignPanel, SignAdd } from "./Signatures";
 import { Meta } from "./Meta";
 import { Pdfa } from "./Pdfa";
 import { Print } from "./Print";
+import { Settings } from "./Settings";
 import { Icon } from "./icons";
 import { TabBar } from "./TabBar";
 
 const pageOps = ["movePageUp", "movePageDown", "insertBlank", "insertPages", "mergeFiles", "extractPages", "splitDoc"];
 
 export function App() {
-  const { tool, active, docs, locale, zoom, stale, conflict, theme, mode, current, sidebar, panel, findOpen, signNotice, signed, ocr, openFromGrid, setCurrent, goPage, picked, pickPage, dropPages, ribbon } = useStore();
+  const { tool, active, docs, locale, zoom, stale, conflict, theme, settings, mode, current, sidebar, panel, findOpen, signNotice, signed, ocr, openFromGrid, setCurrent, goPage, picked, pickPage, dropPages, ribbon } = useStore();
   const t = (k: Key) => translate(locale, k);
 
   useEffect(subscribeDocs, []);
@@ -34,7 +36,7 @@ export function App() {
   useEffect(() => {
     const mac = /Mac/i.test(navigator.platform);
     const onKey = (e: KeyboardEvent) => {
-      const cmd = commandFor(e, mac);
+      const cmd = commandFor(e, mac, bindingsOf(activeProfile(useStore.getState().settings)));
       if (!cmd) return;
       e.preventDefault();
       run(cmd);
@@ -89,9 +91,10 @@ export function App() {
       <Print />
       <Meta />
       <Pdfa />
+      <Settings />
       <SignAdd />
       <header className="toolbar">
-        {defaultToolbar.map((group, g) => (
+        {activeProfile(settings).toolbar.map((group, g) => (
           <div key={g} className="group">
             {group.map((id) => (id.startsWith("@") ? widget(id) : (
                 <button key={id} className="icon" aria-pressed={commands[id]!.icon && tool === id ? true : undefined} title={t(commands[id]!.label)} aria-label={t(commands[id]!.label)} disabled={id !== "open" && id !== "theme" && !doc} onClick={() => run(id)}>
