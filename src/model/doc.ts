@@ -6,6 +6,7 @@ export const DocInfo = z.object({
   title: z.string(),
   pages: z.array(z.object({ width: z.number(), height: z.number() })),
   labels: z.array(z.string()).optional(),
+  xfa: z.boolean().optional(),
 });
 export type DocInfo = z.infer<typeof DocInfo>;
 

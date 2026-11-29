@@ -46,9 +46,8 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Description:** If a document contains an XFA form, then the application shall show a notice that XFA forms are not supported.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** MUST
-- **Status:** Planned
-- **Gap:** The viewer shows no XFA notice. Only the PDF/A check detects XFA. `xfa-stub.pdf` is missing.
-- **Verification:** Integration. `xfa-stub.pdf`.
+- **Status:** Implemented
+- **Verification:** Integration. `xfa-stub.pdf`: the engine reports `DocInfo.xfa`. Unit. `App.test.tsx` shows the banner only when `xfa` is set.
 
 ### REQ-FRM-70: Reset form
 - **Description:** When the user runs `form.reset`, the application shall set every field to its default value.

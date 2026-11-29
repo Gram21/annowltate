@@ -115,3 +115,28 @@ describe("theme and page rendering attributes", () => {
     expect(root.hasAttribute("data-invert")).toBe(false);
   });
 });
+
+describe("XFA notice", () => {
+  const openDoc = (xfa: boolean) => {
+    act(() => {
+      useStore.setState({
+        tabs: [{ id: 7, title: "a.pdf" }],
+        active: 7,
+        docs: { 7: { id: 7, rev: 1, title: "a.pdf", pages: [], xfa } },
+      });
+    });
+    render(<App />);
+  };
+
+  it("REQ-FRM-60 shows a notice when the document has an XFA form", () => {
+    openDoc(true);
+
+    expect(screen.getByText(t("xfa.notice"))).toBeTruthy();
+  });
+
+  it("REQ-FRM-60 shows no XFA notice for a document without XFA", () => {
+    openDoc(false);
+
+    expect(screen.queryByText(t("xfa.notice"))).toBeNull();
+  });
+});

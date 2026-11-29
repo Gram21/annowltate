@@ -85,6 +85,7 @@
   "ocr.all": "Recognize all pages",
   "ocr.selected": "Recognize selected pages",
   "sign.signedDoc": "This document has a digital signature. Any edit rewrites the file and makes the signature invalid.",
+  "xfa.notice": "This document has an XFA form. XFA forms are not supported in this viewer.",
   "meta.cancel": "Cancel",
   "cmd.redact": "Mark area for redaction (drag a box)",
   "cmd.redactText": "Mark text for redaction (drag over text)",

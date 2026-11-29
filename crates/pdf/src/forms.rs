@@ -379,6 +379,16 @@ fn set_value(doc: &mut Document, widget: ObjectId, value: &str) -> Result<()> {
     Ok(())
 }
 
+fn acroform(doc: &Document) -> Option<&Dictionary> {
+    let root = doc.trailer.get(b"Root").ok()?.as_reference().ok()?;
+    let form = doc.get_dictionary(root).ok()?.get(b"AcroForm").ok()?;
+    doc.dereference(form).ok()?.1.as_dict().ok()
+}
+
+pub fn has_xfa(bytes: &[u8]) -> bool {
+    Document::load_mem(bytes).is_ok_and(|doc| acroform(&doc).is_some_and(|f| f.has(b"XFA")))
+}
+
 /// Sets every field to its default value (`DV`), or to empty when the field has no default.
 pub fn reset(bytes: &[u8]) -> Result<Vec<u8>> {
     let mut doc = load_editable(bytes)?;

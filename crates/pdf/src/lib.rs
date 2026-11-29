@@ -23,7 +23,7 @@ pub use annots::{
     Annot as AnnotationItem, Shape,
 };
 pub use forms::{
-    fields as form_fields, flatten as flatten_form, reset as reset_form,
+    fields as form_fields, flatten as flatten_form, has_xfa as form_has_xfa, reset as reset_form,
     set_field as set_form_field, Field as FormField,
 };
 pub use meta::{append_update, has_digital_signature, metadata, set_metadata};
@@ -243,6 +243,7 @@ fn open<'a>(
     bytes: Arc<[u8]>,
     password: Option<&str>,
 ) -> Result<DocInfo> {
+    let xfa = forms::has_xfa(&bytes);
     let doc = pdfium
         .load_pdf_from_byte_vec(bytes.to_vec(), password)
         .map_err(|e| match e {
@@ -277,6 +278,7 @@ fn open<'a>(
         title,
         pages,
         labels,
+        xfa,
     })
 }
 
@@ -2286,6 +2288,31 @@ mod tests {
         let ap = doc.dereference(n).unwrap().1.as_stream().unwrap();
         let content = String::from_utf8(ap.decompressed_content().unwrap()).unwrap();
         assert!(content.contains("(Zoe) Tj"));
+    }
+
+    fn fixture(name: &str) -> Vec<u8> {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        std::fs::read(root.join("fixtures").join(name)).unwrap()
+    }
+
+    /// REQ-FRM-60
+    #[test]
+    fn xfa_entry_is_reported_in_doc_info() {
+        assert!(form_has_xfa(&fixture("xfa-stub.pdf")));
+        assert!(!form_has_xfa(&fixture("acroform.pdf")));
+        assert!(!form_has_xfa(&fixture("multipage.pdf")));
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let e = PdfiumEngine::new(&root.join("vendor/pdfium/current")).unwrap();
+        assert!(
+            e.open(DocId(90), 1, "xfa", fixture("xfa-stub.pdf").into())
+                .unwrap()
+                .xfa
+        );
+        assert!(
+            !e.open(DocId(91), 1, "plain", fixture("acroform.pdf").into())
+                .unwrap()
+                .xfa
+        );
     }
 
     /// REQ-FRM-10, REQ-FRM-20
