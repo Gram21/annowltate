@@ -41,6 +41,7 @@ type Store = TabsState & {
   signature: number | null;
   signWidth: number;
   signAdd: boolean;
+  signNotice: boolean;
   printPages: number[] | null;
   find: { doc: number; query: string; hits: Hit[]; index: number } | null;
   findOpen: boolean;
@@ -95,6 +96,7 @@ export const useStore = create<Store>((set, get) => ({
   signature: null,
   signWidth: 150,
   signAdd: false,
+  signNotice: false,
   printPages: null,
   find: null,
   findOpen: false,
@@ -169,8 +171,10 @@ export function redact(doc: number, page: number, rect: number[]) {
   void docRedact(doc, page, rect, t("redact.confirm"), [t("redact.apply"), t("unsaved.cancel")]).catch(() => undefined);
 }
 export const eraseAt = (doc: number, page: number, x: number, y: number) => void docAnnotationRemove(doc, page, x, y).catch(() => undefined);
+let signNoticed = false;
 export const placeSignature = (doc: number, page: number, rect: number[], index: number) => {
-  useStore.setState({ tool: null });
+  useStore.setState((st) => ({ tool: null, signNotice: st.signNotice || !signNoticed }));
+  signNoticed = true;
   void docPlaceSignature(doc, page, rect, index).catch(() => undefined);
 };
 export const addSignature = (png: string) => void sigAdd(png).then((signatures) => useStore.setState({ signatures, signAdd: false })).catch(() => undefined);

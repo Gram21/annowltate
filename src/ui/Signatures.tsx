@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { removeBackground, opaqueBounds } from "../model/signature";
+import { hexRgb, opaqueBounds, recolor, removeBackground } from "../model/signature";
 import { translate, type Key } from "../model/i18n";
 import { addSignature, pickSignature, removeSignature, useStore } from "../state/store";
 
@@ -35,6 +35,8 @@ export function SignAdd() {
   const [img, setImg] = useState<HTMLImageElement | null>(null);
   const [clear, setClear] = useState(true);
   const [threshold, setThreshold] = useState(200);
+  const [ink, setInk] = useState("#000000");
+  const [tint, setTint] = useState(false);
   const canvas = useRef<HTMLCanvasElement>(null);
   const close = () => (setImg(null), useStore.setState({ signAdd: false }));
   const render = (): HTMLCanvasElement | null => {
@@ -49,6 +51,7 @@ export function SignAdd() {
     g.drawImage(img, 0, 0, w, h);
     const data = g.getImageData(0, 0, w, h);
     if (clear) removeBackground(data.data, threshold);
+    if (tint) recolor(data.data, hexRgb(ink));
     const b = (clear && opaqueBounds(data.data, w, h)) || [0, 0, w, h];
     g.putImageData(data, 0, 0);
     const out = document.createElement("canvas");
@@ -99,6 +102,11 @@ export function SignAdd() {
             <input type="range" min={60} max={250} value={threshold} onChange={(e) => setThreshold(Number(e.target.value))} />
           </label>
         )}
+        <label className="check">
+          <input type="checkbox" checked={tint} onChange={(e) => setTint(e.target.checked)} />
+          {t("sign.recolor")}
+          <input type="color" value={ink} onChange={(e) => (setInk(e.target.value), setTint(true))} />
+        </label>
         <div className="sigpreview">{img ? <canvas ref={canvas} /> : <span className="soon">{t("sign.pick")}</span>}</div>
         <div className="actions">
           <button type="button" onClick={close}>{t("meta.cancel")}</button>

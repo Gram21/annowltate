@@ -16,7 +16,7 @@ import { TabBar } from "./TabBar";
 const pageOps = ["movePageUp", "movePageDown", "insertBlank", "insertPages", "mergeFiles", "extractPages", "splitDoc"];
 
 export function App() {
-  const { tool, active, docs, locale, zoom, stale, conflict, theme, mode, current, sidebar, panel, findOpen, openFromGrid, setCurrent, goPage, picked, pickPage, dropPages, ribbon } = useStore();
+  const { tool, active, docs, locale, zoom, stale, conflict, theme, mode, current, sidebar, panel, findOpen, signNotice, openFromGrid, setCurrent, goPage, picked, pickPage, dropPages, ribbon } = useStore();
   const t = (k: Key) => translate(locale, k);
 
   useEffect(subscribeDocs, []);
@@ -119,6 +119,7 @@ export function App() {
       </div>
       <TabBar />
       {doc && findOpen && <FindBar placeholder={t("find.placeholder")} />}
+      {doc && signNotice && <div className="banner" role="status">{t("sign.notice")}<button onClick={() => useStore.setState({ signNotice: false })}>×</button></div>}
       {doc && conflict[doc.id] && <div className="banner" role="alert">{t("error.conflict")}</div>}
       {doc && stale[doc.id] && <div className="banner" role="status">{t("error.reload")}</div>}
       <div className="body">

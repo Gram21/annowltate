@@ -44,6 +44,8 @@
   "sign.removeBg": "Remove background",
   "sign.threshold": "Background threshold",
   "sign.pick": "Choose a PNG or JPEG image.",
+  "sign.recolor": "Ink color",
+  "sign.notice": "A placed signature image is not a digital signature. It does not prove who signed.",
   "meta.cancel": "Cancel",
   "cmd.redact": "Redact area (drag a box)",
   "redact.confirm": "This turns the whole page into a picture. The text under the box is removed for good. The page loses its text layer, links and annotations.",

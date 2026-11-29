@@ -44,6 +44,8 @@
   "sign.removeBg": "Hintergrund entfernen",
   "sign.threshold": "Hintergrund-Schwelle",
   "sign.pick": "Wähle ein PNG- oder JPEG-Bild.",
+  "sign.recolor": "Tintenfarbe",
+  "sign.notice": "Ein platziertes Unterschriftsbild ist keine digitale Signatur. Es belegt nicht, wer unterschrieben hat.",
   "meta.cancel": "Abbrechen",
   "cmd.redact": "Bereich schwärzen (Rahmen aufziehen)",
   "redact.confirm": "Die ganze Seite wird in ein Bild umgewandelt. Der Text unter dem Rahmen wird endgültig entfernt. Die Seite verliert Textebene, Links und Anmerkungen.",

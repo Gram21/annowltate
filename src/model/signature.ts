@@ -8,6 +8,14 @@ export function removeBackground(rgba: Uint8ClampedArray, threshold: number): vo
   }
 }
 
+export function recolor(rgba: Uint8ClampedArray, [r, g, b]: [number, number, number]): void {
+  for (let i = 0; i < rgba.length; i += 4) {
+    rgba[i] = r;
+    rgba[i + 1] = g;
+    rgba[i + 2] = b;
+  }
+}
+
 export function opaqueBounds(rgba: Uint8ClampedArray, width: number, height: number): [number, number, number, number] | null {
   let x0 = width, y0 = height, x1 = -1, y1 = -1;
   for (let y = 0; y < height; y++)
@@ -19,6 +27,15 @@ export function opaqueBounds(rgba: Uint8ClampedArray, width: number, height: num
         y1 = Math.max(y1, y);
       }
   return x1 < 0 ? null : [x0, y0, x1 - x0 + 1, y1 - y0 + 1];
+}
+
+export function hexRgb(hex: string): [number, number, number] {
+  const n = parseInt(hex.slice(1), 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+
+export function resizeKeepingAspect(width: number, dx: number, min = 30): number {
+  return Math.max(min, width + dx);
 }
 
 export function signatureRect(cx: number, cy: number, width: number, aspect: number): [number, number, number, number] {

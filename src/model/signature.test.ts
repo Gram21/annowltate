@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { opaqueBounds, removeBackground, signatureRect } from "./signature";
+import { hexRgb, opaqueBounds, recolor, removeBackground, resizeKeepingAspect, signatureRect } from "./signature";
 
 const px = (...v: number[][]) => new Uint8ClampedArray(v.flat());
 
@@ -16,6 +16,17 @@ describe("signature images (REQ-SIG-10)", () => {
     d[(1 * w + 2) * 4 + 3] = 255;
     expect(opaqueBounds(d, w, h)).toEqual([2, 1, 1, 1]);
     expect(opaqueBounds(new Uint8ClampedArray(16), 2, 2)).toBeNull();
+  });
+
+  it("recolors ink and keeps alpha (REQ-SIG-50)", () => {
+    const d = px([10, 20, 30, 77]);
+    recolor(d, hexRgb("#0000ff"));
+    expect([...d]).toEqual([0, 0, 255, 77]);
+  });
+
+  it("resizes with a lower bound (REQ-SIG-100)", () => {
+    expect(resizeKeepingAspect(100, 20)).toBe(120);
+    expect(resizeKeepingAspect(100, -90)).toBe(30);
   });
 
   it("centers the placement box on the cursor", () => {
