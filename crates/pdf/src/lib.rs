@@ -15,7 +15,10 @@ pub use annots::{
     add as add_annotation, add_image, embed_image, move_at as move_annotation_at,
     remove_at as remove_annotation_at, resize_at as resize_annotation_at, Shape,
 };
-pub use forms::{fields as form_fields, set_field as set_form_field, Field as FormField};
+pub use forms::{
+    fields as form_fields, flatten as flatten_form, reset as reset_form,
+    set_field as set_form_field, Field as FormField,
+};
 pub use meta::{has_digital_signature, metadata, set_metadata};
 pub use ocr::add_text_layer;
 pub use pages::{insert, moved_order, page_count, rebuild};
@@ -1452,6 +1455,66 @@ mod tests {
         assert!(form_fields(&none, 0).unwrap().iter().all(|f| !f.checked));
         let picked = set_form_field(&bytes, f[2].id, "M").unwrap();
         assert_eq!(form_fields(&picked, 0).unwrap()[2].value, "M");
+    }
+
+    /// REQ-FRM-70
+    #[test]
+    fn reset_restores_default_values() {
+        use lopdf::{Document, Object};
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let bytes = form_fixture(&std::fs::read(root.join("fixtures/multipage.pdf")).unwrap());
+        let f = form_fields(&bytes, 0).unwrap();
+        let filled = set_form_field(&bytes, f[0].id, "Zoë").unwrap();
+        let filled = set_form_field(&filled, f[1].id, "x").unwrap();
+        let cleared = reset_form(&filled).unwrap();
+        let g = form_fields(&cleared, 0).unwrap();
+        assert_eq!((g[0].value.as_str(), g[1].checked), ("", false));
+        let mut doc = Document::load_mem(&filled).unwrap();
+        doc.get_dictionary_mut((f[0].id, 0))
+            .unwrap()
+            .set("DV", Object::string_literal("Standard"));
+        doc.get_dictionary_mut((f[1].id, 0))
+            .unwrap()
+            .set("DV", Object::Name(b"Yes".to_vec()));
+        let mut with_defaults = Vec::new();
+        doc.save_to(&mut with_defaults).unwrap();
+        let back = form_fields(&reset_form(&with_defaults).unwrap(), 0).unwrap();
+        assert_eq!(
+            (back[0].value.as_str(), back[1].checked),
+            ("Standard", true)
+        );
+    }
+
+    /// REQ-FRM-80
+    #[test]
+    fn flatten_draws_field_appearances_and_removes_fields() {
+        use lopdf::Document;
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let e = PdfiumEngine::new(&root.join("vendor/pdfium/current")).unwrap();
+        let bytes = form_fixture(&std::fs::read(root.join("fixtures/multipage.pdf")).unwrap());
+        let f = form_fields(&bytes, 0).unwrap();
+        let filled = set_form_field(&bytes, f[0].id, "Zoë (1)").unwrap();
+        let filled = set_form_field(&filled, f[1].id, "x").unwrap();
+        let flat = flatten_form(&filled).unwrap();
+        assert!(form_fields(&flat, 0).unwrap().is_empty());
+        let doc = Document::load_mem(&flat).unwrap();
+        assert!(!doc.catalog().unwrap().has(b"AcroForm"));
+        let page = *doc.get_pages().get(&1).unwrap();
+        assert!(doc
+            .get_dictionary(page)
+            .unwrap()
+            .get(b"Annots")
+            .unwrap()
+            .as_array()
+            .unwrap()
+            .is_empty());
+        e.open(DocId(80), 1, "filled", filled.clone().into())
+            .unwrap();
+        e.open(DocId(81), 1, "flat", flat.clone().into()).unwrap();
+        assert_eq!(
+            e.render(DocId(80), 0, 1.0).unwrap().rgba,
+            e.render(DocId(81), 0, 1.0).unwrap().rgba
+        );
     }
 
     /// REQ-RED-10, REQ-RED-20

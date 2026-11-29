@@ -1,7 +1,7 @@
-use crate::annots::{escape, geometry, num, pdf_string};
+use crate::annots::{escape, geometry, num, page_resources, pdf_string};
 use crate::meta::{decode, encode};
 use annowltate_domain::{DomainError, Result};
-use lopdf::{dictionary, Document, Object, ObjectId, Stream};
+use lopdf::{dictionary, Dictionary, Document, Object, ObjectId, Stream};
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Field {
@@ -208,26 +208,46 @@ fn font_size(doc: &Document, chain: &[ObjectId]) -> f32 {
 }
 
 /// Sets a text or choice field to `value`, selects a radio button or sets a checkbox to checked when `value` is non-empty.
-pub fn set_field(bytes: &[u8], id: u32, value: &str) -> Result<Vec<u8>> {
-    let mut doc = Document::load_mem(bytes).map_err(bad)?;
+fn load_editable(bytes: &[u8]) -> Result<Document> {
+    let doc = Document::load_mem(bytes).map_err(bad)?;
     if doc.is_encrypted() {
         return Err(bad("encrypted"));
     }
+    Ok(doc)
+}
+
+fn save(mut doc: Document) -> Result<Vec<u8>> {
+    let mut out = Vec::new();
+    doc.save_to(&mut out).map_err(bad)?;
+    Ok(out)
+}
+
+fn holder_of(doc: &Document, chain: &[ObjectId], widget: ObjectId) -> ObjectId {
+    *chain
+        .iter()
+        .find(|c| {
+            doc.get_dictionary(**c)
+                .is_ok_and(|d| d.has(b"FT") || d.has(b"V"))
+        })
+        .unwrap_or(&widget)
+}
+
+pub fn set_field(bytes: &[u8], id: u32, value: &str) -> Result<Vec<u8>> {
+    let mut doc = load_editable(bytes)?;
     let widget = doc
         .objects
         .keys()
         .copied()
         .find(|k| k.0 == id)
         .ok_or_else(|| bad("unknown field"))?;
-    let chain = ancestors(&doc, widget);
-    let kind = kind_of(&doc, &chain).ok_or_else(|| bad("unsupported field"))?;
-    let holder = *chain
-        .iter()
-        .find(|c| {
-            doc.get_dictionary(**c)
-                .is_ok_and(|d| d.has(b"FT") || d.has(b"V"))
-        })
-        .unwrap_or(&widget);
+    set_value(&mut doc, widget, value)?;
+    save(doc)
+}
+
+fn set_value(doc: &mut Document, widget: ObjectId, value: &str) -> Result<()> {
+    let chain = ancestors(doc, widget);
+    let kind = kind_of(doc, &chain).ok_or_else(|| bad("unsupported field"))?;
+    let holder = holder_of(doc, &chain, widget);
     if matches!(kind, "text" | "choice") {
         let rect: Vec<f32> = doc
             .get_dictionary(widget)
@@ -239,7 +259,7 @@ pub fn set_field(bytes: &[u8], id: u32, value: &str) -> Result<Vec<u8>> {
             return Err(bad("field rect"));
         }
         let size = [(rect[2] - rect[0]).abs(), (rect[3] - rect[1]).abs()];
-        let ap = doc.add_object(text_appearance(value, size, font_size(&doc, &chain)));
+        let ap = doc.add_object(text_appearance(value, size, font_size(doc, &chain)));
         doc.get_dictionary_mut(holder)
             .map_err(bad)?
             .set("V", Object::string_literal(encode(value)));
@@ -247,7 +267,7 @@ pub fn set_field(bytes: &[u8], id: u32, value: &str) -> Result<Vec<u8>> {
             .map_err(bad)?
             .set("AP", dictionary! { "N" => ap });
     } else if kind == "radio" {
-        let own = on_state(&doc, widget).ok_or_else(|| bad("radio without on state"))?;
+        let own = on_state(doc, widget).ok_or_else(|| bad("radio without on state"))?;
         let chosen = if value.is_empty() {
             b"Off".to_vec()
         } else {
@@ -260,7 +280,7 @@ pub fn set_field(bytes: &[u8], id: u32, value: &str) -> Result<Vec<u8>> {
             .map(|k| k.iter().filter_map(|o| o.as_reference().ok()).collect())
             .unwrap_or_else(|| vec![widget]);
         for k in kids {
-            let state = match on_state(&doc, k) {
+            let state = match on_state(doc, k) {
                 Some(s) if s == chosen => s,
                 _ => b"Off".to_vec(),
             };
@@ -275,7 +295,7 @@ pub fn set_field(bytes: &[u8], id: u32, value: &str) -> Result<Vec<u8>> {
         let name = if value.is_empty() {
             b"Off".to_vec()
         } else {
-            on_state(&doc, widget).ok_or_else(|| bad("checkbox without on state"))?
+            on_state(doc, widget).ok_or_else(|| bad("checkbox without on state"))?
         };
         doc.get_dictionary_mut(holder)
             .map_err(bad)?
@@ -284,7 +304,165 @@ pub fn set_field(bytes: &[u8], id: u32, value: &str) -> Result<Vec<u8>> {
             .map_err(bad)?
             .set("AS", Object::Name(name));
     }
-    let mut out = Vec::new();
-    doc.save_to(&mut out).map_err(bad)?;
-    Ok(out)
+    Ok(())
+}
+
+/// Sets every field to its default value (`DV`), or to empty when the field has no default.
+pub fn reset(bytes: &[u8]) -> Result<Vec<u8>> {
+    let mut doc = load_editable(bytes)?;
+    let widgets: Vec<ObjectId> = doc
+        .get_pages()
+        .values()
+        .flat_map(|p| page_widgets(&doc, *p))
+        .collect();
+    for widget in widgets {
+        let chain = ancestors(&doc, widget);
+        let Some(kind) = kind_of(&doc, &chain) else {
+            continue;
+        };
+        if matches!(kind, "text" | "choice") {
+            let text = inherited(&doc, &chain, b"DV")
+                .and_then(|o| o.as_str().ok())
+                .map(decode)
+                .unwrap_or_default();
+            set_value(&mut doc, widget, &text)?;
+        } else {
+            let on = inherited(&doc, &chain, b"DV")
+                .and_then(|o| o.as_name().ok())
+                .map(<[u8]>::to_vec)
+                .unwrap_or_else(|| b"Off".to_vec());
+            let state = if on_state(&doc, widget).as_deref() == Some(on.as_slice()) {
+                on.clone()
+            } else {
+                b"Off".to_vec()
+            };
+            let holder = holder_of(&doc, &chain, widget);
+            doc.get_dictionary_mut(holder)
+                .map_err(bad)?
+                .set("V", Object::Name(on));
+            doc.get_dictionary_mut(widget)
+                .map_err(bad)?
+                .set("AS", Object::Name(state));
+        }
+    }
+    save(doc)
+}
+
+const FLAG_HIDDEN: i64 = 2;
+
+fn appearance(doc: &Document, widget: ObjectId) -> Option<(ObjectId, [f32; 6])> {
+    let d = doc.get_dictionary(widget).ok()?;
+    if d.get(b"F").ok().and_then(|o| o.as_i64().ok()).unwrap_or(0) & FLAG_HIDDEN != 0 {
+        return None;
+    }
+    let ap = doc.dereference(d.get(b"AP").ok()?).ok()?.1.as_dict().ok()?;
+    let n = ap.get(b"N").ok()?;
+    let form = match doc.dereference(n).ok()?.1 {
+        Object::Stream(_) => n.as_reference().ok()?,
+        Object::Dictionary(states) => states
+            .get(d.get(b"AS").ok()?.as_name().ok()?)
+            .ok()?
+            .as_reference()
+            .ok()?,
+        _ => return None,
+    };
+    let r: Vec<f32> = d
+        .get(b"Rect")
+        .ok()?
+        .as_array()
+        .ok()?
+        .iter()
+        .filter_map(num)
+        .collect();
+    let bbox: Vec<f32> = doc
+        .get_object(form)
+        .ok()?
+        .as_stream()
+        .ok()?
+        .dict
+        .get(b"BBox")
+        .ok()?
+        .as_array()
+        .ok()?
+        .iter()
+        .filter_map(num)
+        .collect();
+    if r.len() != 4 || bbox.len() != 4 {
+        return None;
+    }
+    let (x0, y0, x1, y1) = (
+        r[0].min(r[2]),
+        r[1].min(r[3]),
+        r[0].max(r[2]),
+        r[1].max(r[3]),
+    );
+    let (bx0, by0) = (bbox[0].min(bbox[2]), bbox[1].min(bbox[3]));
+    let (bw, bh) = ((bbox[2] - bbox[0]).abs(), (bbox[3] - bbox[1]).abs());
+    if bw == 0.0 || bh == 0.0 {
+        return None;
+    }
+    let (sx, sy) = ((x1 - x0) / bw, (y1 - y0) / bh);
+    Some((form, [sx, 0.0, 0.0, sy, x0 - bx0 * sx, y0 - by0 * sy]))
+}
+
+/// Draws each widget appearance into its page content and removes all widgets and the form dictionary.
+pub fn flatten(bytes: &[u8]) -> Result<Vec<u8>> {
+    let mut doc = load_editable(bytes)?;
+    let pages: Vec<ObjectId> = doc.get_pages().values().copied().collect();
+    for page in pages {
+        let widgets = page_widgets(&doc, page);
+        if widgets.is_empty() {
+            continue;
+        }
+        let mut resources = page_resources(&doc, page)?;
+        let mut xobjects = match resources.get(b"XObject") {
+            Ok(Object::Dictionary(d)) => d.clone(),
+            Ok(Object::Reference(r)) => doc.get_dictionary(*r).map_err(bad)?.clone(),
+            _ => Dictionary::new(),
+        };
+        let mut draws = String::new();
+        for w in &widgets {
+            if let Some((form, m)) = appearance(&doc, *w) {
+                let name = format!("AnnowltateFld{}", form.0);
+                xobjects.set(name.as_bytes().to_vec(), form);
+                draws.push_str(&format!(
+                    "q {} cm /{name} Do Q\n",
+                    m.map(|v| v.to_string()).join(" ")
+                ));
+            }
+        }
+        resources.set("XObject", xobjects);
+        let kept: Vec<Object> = doc
+            .get_dictionary(page)
+            .ok()
+            .and_then(|d| d.get(b"Annots").ok())
+            .and_then(|o| doc.dereference(o).ok())
+            .and_then(|(_, o)| o.as_array().ok())
+            .into_iter()
+            .flatten()
+            .filter(|o| !o.as_reference().is_ok_and(|r| widgets.contains(&r)))
+            .cloned()
+            .collect();
+        let body = doc.add_object(Stream::new(Dictionary::new(), draws.into_bytes()));
+        let page_dict = doc.get_dictionary_mut(page).map_err(bad)?;
+        let mut contents = match page_dict.get(b"Contents") {
+            Ok(Object::Array(a)) => a.clone(),
+            Ok(o @ Object::Reference(_)) => vec![o.clone()],
+            _ => vec![],
+        };
+        contents.push(body.into());
+        page_dict.set("Contents", contents);
+        page_dict.set("Annots", kept);
+        page_dict.set("Resources", resources);
+    }
+    let root = doc
+        .trailer
+        .get(b"Root")
+        .and_then(Object::as_reference)
+        .map_err(bad)?;
+    doc.get_dictionary_mut(root)
+        .map_err(bad)?
+        .remove(b"AcroForm");
+    doc.prune_objects();
+    save(doc)
 }

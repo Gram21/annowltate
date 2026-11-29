@@ -961,6 +961,16 @@ fn doc_form_set(app: AppHandle, doc: u64, id: u32, value: String) -> Result<(), 
 }
 
 #[tauri::command]
+fn doc_form_reset(app: AppHandle, doc: u64) -> Result<(), IpcError> {
+    edit_bytes(&app, doc, annowltate_pdf::reset_form)
+}
+
+#[tauri::command]
+fn doc_form_flatten(app: AppHandle, doc: u64) -> Result<(), IpcError> {
+    edit_bytes(&app, doc, annowltate_pdf::flatten_form)
+}
+
+#[tauri::command]
 async fn doc_redact(
     app: AppHandle,
     doc: u64,
@@ -1250,6 +1260,8 @@ fn main() {
             doc_redact,
             doc_form_fields,
             doc_form_set,
+            doc_form_reset,
+            doc_form_flatten,
             doc_set_metadata,
             doc_pdfa_check,
             doc_pdfa_convert,
