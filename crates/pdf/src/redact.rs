@@ -1,8 +1,780 @@
 use annowltate_domain::{DomainError, Result};
-use lopdf::{dictionary, Dictionary, Document, Object, ObjectId, Stream};
+use lopdf::content::{Content, Operation};
+use lopdf::{dictionary, Dictionary, Document, Object, ObjectId, Stream, StringFormat};
+use std::collections::HashMap;
+use std::rc::Rc;
 
 fn bad(e: impl ToString) -> DomainError {
     DomainError::PdfInvalid(e.to_string())
+}
+
+/// Removes the glyphs, paths, images and annotations under `rects` from one page, keeping the rest.
+/// `rects` are `[x, y, w, h]` in points from the top left of the crop box, as the page is displayed.
+/// Returns `None` when some content under a mark cannot be removed exactly. The caller then
+/// rasterizes the page with `burn` and `flatten_page`.
+pub fn remove_under_marks(bytes: &[u8], page: u32, rects: &[[f32; 4]]) -> Result<Option<Vec<u8>>> {
+    let mut doc = Document::load_mem(bytes).map_err(bad)?;
+    if doc.is_encrypted() {
+        return Err(bad("encrypted"));
+    }
+    let page_id = *doc
+        .get_pages()
+        .get(&(page.saturating_add(1)))
+        .ok_or(DomainError::PageOutOfRange)?;
+    let Some(frame) = page_frame(&doc, page_id) else {
+        return Ok(None);
+    };
+    let marks: Vec<[f32; 4]> = rects.iter().map(|r| to_user(frame, *r)).collect();
+    let content = Content::decode(&doc.get_page_content(page_id)).map_err(bad)?;
+    let Some(mut ops) = Walker::new(&doc, page_id, marks.clone()).run(&content.operations) else {
+        return Ok(None);
+    };
+    ops.extend(paint(&marks));
+    drop_annots(&mut doc, page_id, |d| {
+        d.and_then(annot_rect).is_none_or(|r| hits(r, &marks))
+    })?;
+    let mut stream = Stream::new(
+        dictionary! {},
+        Content { operations: ops }.encode().map_err(bad)?,
+    );
+    let _ = stream.compress();
+    let contents = doc.add_object(stream);
+    let page_dict = doc.get_dictionary_mut(page_id).map_err(bad)?;
+    page_dict.set("Contents", contents);
+    page_dict.remove(b"Thumb");
+    doc.prune_objects();
+    let mut out = Vec::new();
+    doc.save_to(&mut out).map_err(bad)?;
+    Ok(Some(out))
+}
+
+/// Removes JavaScript, embedded files, XMP metadata, document info and attachments from a document.
+pub fn sanitize(bytes: &[u8]) -> Result<Vec<u8>> {
+    let mut doc = Document::load_mem(bytes).map_err(bad)?;
+    if doc.is_encrypted() {
+        return Err(bad("encrypted"));
+    }
+    for page_id in doc.get_pages().into_values().collect::<Vec<_>>() {
+        drop_annots(&mut doc, page_id, |d| {
+            d.and_then(|d| d.get(b"Subtype").ok())
+                .and_then(|o| o.as_name().ok())
+                .is_some_and(|n| n == b"FileAttachment")
+        })?;
+    }
+    doc.trailer.remove(b"Info");
+    for obj in doc.objects.values_mut() {
+        match obj {
+            Object::Dictionary(d) => strip_keys(d),
+            Object::Stream(s) => strip_keys(&mut s.dict),
+            _ => {}
+        }
+    }
+    doc.prune_objects();
+    let mut out = Vec::new();
+    doc.save_to(&mut out).map_err(bad)?;
+    Ok(out)
+}
+
+const SANITIZED_KEYS: [&[u8]; 7] = [
+    b"AA",
+    b"OpenAction",
+    b"Metadata",
+    b"AF",
+    b"JS",
+    b"JavaScript",
+    b"EmbeddedFiles",
+];
+
+fn strip_keys(d: &mut Dictionary) {
+    for key in SANITIZED_KEYS {
+        d.remove(key);
+    }
+    if let Ok(Object::Dictionary(names)) = d.get_mut(b"Names") {
+        for key in SANITIZED_KEYS {
+            names.remove(key);
+        }
+    }
+}
+
+type Matrix = [f32; 6];
+
+const IDENTITY: Matrix = [1.0, 0.0, 0.0, 1.0, 0.0, 0.0];
+const UNIT: [f32; 4] = [0.0, 0.0, 1.0, 1.0];
+
+fn mul(a: Matrix, b: Matrix) -> Matrix {
+    [
+        a[0] * b[0] + a[1] * b[2],
+        a[0] * b[1] + a[1] * b[3],
+        a[2] * b[0] + a[3] * b[2],
+        a[2] * b[1] + a[3] * b[3],
+        a[4] * b[0] + a[5] * b[2] + b[4],
+        a[4] * b[1] + a[5] * b[3] + b[5],
+    ]
+}
+
+fn shift(x: f32, y: f32) -> Matrix {
+    [1.0, 0.0, 0.0, 1.0, x, y]
+}
+
+fn bbox(m: Matrix, [x0, y0, x1, y1]: [f32; 4]) -> [f32; 4] {
+    let pts = [(x0, y0), (x1, y0), (x0, y1), (x1, y1)]
+        .map(|(x, y)| (x * m[0] + y * m[2] + m[4], x * m[1] + y * m[3] + m[5]));
+    let xs = pts.map(|p| p.0);
+    let ys = pts.map(|p| p.1);
+    [
+        xs.into_iter().fold(f32::MAX, f32::min),
+        ys.into_iter().fold(f32::MAX, f32::min),
+        xs.into_iter().fold(f32::MIN, f32::max),
+        ys.into_iter().fold(f32::MIN, f32::max),
+    ]
+}
+
+fn union(a: Option<[f32; 4]>, b: [f32; 4]) -> Option<[f32; 4]> {
+    Some(match a {
+        None => b,
+        Some(a) => [
+            a[0].min(b[0]),
+            a[1].min(b[1]),
+            a[2].max(b[2]),
+            a[3].max(b[3]),
+        ],
+    })
+}
+
+fn hits(a: [f32; 4], marks: &[[f32; 4]]) -> bool {
+    marks
+        .iter()
+        .any(|m| a[0] <= m[2] && m[0] <= a[2] && a[1] <= m[3] && m[1] <= a[3])
+}
+
+fn normalized(v: [f32; 4]) -> [f32; 4] {
+    [
+        v[0].min(v[2]),
+        v[1].min(v[3]),
+        v[0].max(v[2]),
+        v[1].max(v[3]),
+    ]
+}
+
+fn to_user(frame: [f32; 4], [x, y, w, h]: [f32; 4]) -> [f32; 4] {
+    normalized([
+        frame[0] + x,
+        frame[3] - y - h,
+        frame[0] + x + w,
+        frame[3] - y,
+    ])
+}
+
+fn num(o: &Object) -> Option<f32> {
+    match o {
+        Object::Integer(i) => Some(*i as f32),
+        Object::Real(r) => Some(*r),
+        _ => None,
+    }
+}
+
+fn nums<const N: usize>(items: &[Object]) -> Option<[f32; N]> {
+    if items.len() < N {
+        return None;
+    }
+    let mut out = [0.0; N];
+    for (slot, o) in out.iter_mut().zip(items) {
+        *slot = num(o)?;
+    }
+    Some(out)
+}
+
+fn inherited<'a>(doc: &'a Document, mut dict: &'a Dictionary, key: &[u8]) -> Option<&'a Object> {
+    for _ in 0..64 {
+        if let Ok(o) = dict.get(key) {
+            return doc.dereference(o).ok().map(|(_, o)| o);
+        }
+        dict = doc
+            .get_dictionary(dict.get(b"Parent").ok()?.as_reference().ok()?)
+            .ok()?;
+    }
+    None
+}
+
+fn field<'a>(doc: &'a Document, d: &'a Dictionary, key: &[u8]) -> Option<&'a Object> {
+    doc.dereference(d.get(key).ok()?).ok().map(|(_, o)| o)
+}
+
+fn resource<'a>(
+    doc: &'a Document,
+    page: ObjectId,
+    category: &[u8],
+    name: &[u8],
+) -> Option<&'a Object> {
+    let (direct, ids) = doc.get_page_resources(page).ok()?;
+    direct
+        .into_iter()
+        .chain(ids.iter().filter_map(|id| doc.get_dictionary(*id).ok()))
+        .find_map(|res| {
+            let cat = field(doc, res, category)?.as_dict().ok()?;
+            cat.get(name).ok()
+        })
+}
+
+fn page_frame(doc: &Document, page: ObjectId) -> Option<[f32; 4]> {
+    let dict = doc.get_dictionary(page).ok()?;
+    let rotate = inherited(doc, dict, b"Rotate")
+        .and_then(|o| o.as_i64().ok())
+        .unwrap_or(0);
+    if rotate.rem_euclid(360) != 0 {
+        return None;
+    }
+    let boxed = inherited(doc, dict, b"CropBox").or_else(|| inherited(doc, dict, b"MediaBox"))?;
+    Some(normalized(nums::<4>(boxed.as_array().ok()?)?))
+}
+
+fn annot_rect(d: &Dictionary) -> Option<[f32; 4]> {
+    Some(normalized(nums::<4>(
+        d.get(b"Rect").ok()?.as_array().ok()?,
+    )?))
+}
+
+fn page_annots(doc: &Document, page: ObjectId) -> Vec<Object> {
+    doc.get_dictionary(page)
+        .ok()
+        .and_then(|p| field(doc, p, b"Annots"))
+        .and_then(|o| o.as_array().ok())
+        .cloned()
+        .unwrap_or_default()
+}
+
+fn drop_annots(
+    doc: &mut Document,
+    page: ObjectId,
+    doomed: impl Fn(Option<&Dictionary>) -> bool,
+) -> Result<()> {
+    let items = page_annots(doc, page);
+    let count = items.len();
+    let mut kept = Vec::new();
+    let mut gone = Vec::new();
+    for item in items {
+        let drop = match &item {
+            Object::Reference(id) => doomed(doc.get_dictionary(*id).ok()),
+            Object::Dictionary(d) => doomed(Some(d)),
+            _ => doomed(None),
+        };
+        match (drop, item) {
+            (false, item) => kept.push(item),
+            (true, Object::Reference(id)) => gone.push(id),
+            (true, _) => {}
+        }
+    }
+    if kept.len() == count {
+        return Ok(());
+    }
+    unlink_annots(doc, &gone);
+    doc.get_dictionary_mut(page)
+        .map_err(bad)?
+        .set("Annots", Object::Array(kept));
+    Ok(())
+}
+
+fn paint(marks: &[[f32; 4]]) -> Vec<Operation> {
+    let mut ops = vec![
+        Operation::new("q", vec![]),
+        Operation::new("rg", vec![0.into(), 0.into(), 0.into()]),
+    ];
+    for [x0, y0, x1, y1] in marks {
+        ops.push(Operation::new(
+            "re",
+            vec![
+                Object::Real(*x0),
+                Object::Real(*y0),
+                Object::Real(x1 - x0),
+                Object::Real(y1 - y0),
+            ],
+        ));
+        ops.push(Operation::new("f", vec![]));
+    }
+    ops.push(Operation::new("Q", vec![]));
+    ops
+}
+
+enum Font {
+    Simple {
+        first: u32,
+        widths: Vec<f32>,
+        missing: f32,
+    },
+    Cid {
+        widths: HashMap<u32, f32>,
+        dw: f32,
+    },
+}
+
+impl Font {
+    /// Splits a shown string into `(bytes, single_byte, width in 1/1000 em)` per glyph.
+    fn glyphs(&self, bytes: &[u8]) -> Option<Vec<(Vec<u8>, bool, f32)>> {
+        match self {
+            Font::Simple {
+                first,
+                widths,
+                missing,
+            } => Some(
+                bytes
+                    .iter()
+                    .map(|&b| {
+                        let w = u32::from(b)
+                            .checked_sub(*first)
+                            .and_then(|i| widths.get(i as usize))
+                            .copied()
+                            .unwrap_or(*missing);
+                        (vec![b], true, w)
+                    })
+                    .collect(),
+            ),
+            Font::Cid { widths, dw } => {
+                if !bytes.len().is_multiple_of(2) {
+                    return None;
+                }
+                Some(
+                    bytes
+                        .as_chunks::<2>()
+                        .0
+                        .iter()
+                        .map(|c| {
+                            let code = u32::from(u16::from_be_bytes([c[0], c[1]]));
+                            (c.to_vec(), false, widths.get(&code).copied().unwrap_or(*dw))
+                        })
+                        .collect(),
+                )
+            }
+        }
+    }
+}
+
+fn load_font(doc: &Document, dict: &Dictionary) -> Option<Font> {
+    match dict.get(b"Subtype").ok()?.as_name().ok()? {
+        b"Type1" | b"TrueType" | b"MMType1" => {
+            let widths = field(doc, dict, b"Widths")?
+                .as_array()
+                .ok()?
+                .iter()
+                .map(num)
+                .collect::<Option<Vec<f32>>>()?;
+            let first = field(doc, dict, b"FirstChar").and_then(num).unwrap_or(0.0) as u32;
+            let missing = field(doc, dict, b"FontDescriptor")
+                .and_then(|d| d.as_dict().ok())
+                .and_then(|d| field(doc, d, b"MissingWidth"))
+                .and_then(num)
+                .unwrap_or(0.0);
+            Some(Font::Simple {
+                first,
+                widths,
+                missing,
+            })
+        }
+        b"Type0" => {
+            if field(doc, dict, b"Encoding")?.as_name().ok()? != b"Identity-H" {
+                return None;
+            }
+            let descendant = field(doc, dict, b"DescendantFonts")?
+                .as_array()
+                .ok()?
+                .first()?;
+            let cid = doc.dereference(descendant).ok()?.1.as_dict().ok()?;
+            let dw = field(doc, cid, b"DW").and_then(num).unwrap_or(1000.0);
+            let widths = cid_widths(doc, field(doc, cid, b"W")?)?;
+            Some(Font::Cid { widths, dw })
+        }
+        _ => None,
+    }
+}
+
+fn cid_widths(doc: &Document, w: &Object) -> Option<HashMap<u32, f32>> {
+    let items = w.as_array().ok()?;
+    let mut out = HashMap::new();
+    let mut i = 0;
+    while i < items.len() {
+        let first = num(&items[i])? as u32;
+        let next = doc.dereference(items.get(i + 1)?).ok()?.1;
+        if let Ok(list) = next.as_array() {
+            for (k, width) in list.iter().enumerate() {
+                out.insert(first.checked_add(k as u32)?, num(width)?);
+            }
+            i += 2;
+        } else {
+            let last = num(next)? as u32;
+            let width = num(items.get(i + 2)?)?;
+            if last < first || last - first > 65_535 {
+                return None;
+            }
+            out.extend((first..=last).map(|c| (c, width)));
+            i += 3;
+        }
+    }
+    Some(out)
+}
+
+#[derive(Clone)]
+struct Gs {
+    ctm: Matrix,
+    font: Vec<u8>,
+    fs: f32,
+    tc: f32,
+    tw: f32,
+    th: f32,
+    tl: f32,
+    ts: f32,
+    tr: i64,
+}
+
+struct Walker<'a> {
+    doc: &'a Document,
+    page: ObjectId,
+    marks: Vec<[f32; 4]>,
+    fonts: HashMap<Vec<u8>, Option<Rc<Font>>>,
+    gs: Gs,
+    stack: Vec<Gs>,
+    tm: Matrix,
+    tlm: Matrix,
+    pending: Vec<Operation>,
+    path: Option<[f32; 4]>,
+    clip: bool,
+    out: Vec<Operation>,
+}
+
+fn string(bytes: Vec<u8>) -> Object {
+    Object::String(bytes, StringFormat::Literal)
+}
+
+impl<'a> Walker<'a> {
+    fn new(doc: &'a Document, page: ObjectId, marks: Vec<[f32; 4]>) -> Self {
+        Walker {
+            doc,
+            page,
+            marks,
+            fonts: HashMap::new(),
+            gs: Gs {
+                ctm: IDENTITY,
+                font: Vec::new(),
+                fs: 0.0,
+                tc: 0.0,
+                tw: 0.0,
+                th: 1.0,
+                tl: 0.0,
+                ts: 0.0,
+                tr: 0,
+            },
+            stack: Vec::new(),
+            tm: IDENTITY,
+            tlm: IDENTITY,
+            pending: Vec::new(),
+            path: None,
+            clip: false,
+            out: Vec::new(),
+        }
+    }
+
+    fn run(mut self, ops: &[Operation]) -> Option<Vec<Operation>> {
+        for op in ops {
+            self.step(op)?;
+        }
+        self.flush();
+        Some(self.out)
+    }
+
+    fn flush(&mut self) {
+        self.out.append(&mut self.pending);
+        self.path = None;
+        self.clip = false;
+    }
+
+    fn step(&mut self, op: &Operation) -> Option<()> {
+        let args = op.operands.as_slice();
+        let name = op.operator.as_str();
+        if matches!(
+            name,
+            "m" | "l"
+                | "c"
+                | "v"
+                | "y"
+                | "re"
+                | "h"
+                | "W"
+                | "W*"
+                | "n"
+                | "f"
+                | "F"
+                | "f*"
+                | "S"
+                | "s"
+                | "B"
+                | "B*"
+                | "b"
+                | "b*"
+        ) {
+            return self.path_op(op);
+        }
+        self.flush();
+        match name {
+            "q" => self.stack.push(self.gs.clone()),
+            "Q" => {
+                if let Some(gs) = self.stack.pop() {
+                    self.gs = gs;
+                }
+            }
+            "cm" => {
+                let m = nums::<6>(args)?;
+                self.gs.ctm = mul(m, self.gs.ctm);
+            }
+            "BT" => {
+                self.tm = IDENTITY;
+                self.tlm = IDENTITY;
+            }
+            "Tc" => self.gs.tc = nums::<1>(args)?[0],
+            "Tw" => self.gs.tw = nums::<1>(args)?[0],
+            "Tz" => self.gs.th = nums::<1>(args)?[0] / 100.0,
+            "TL" => self.gs.tl = nums::<1>(args)?[0],
+            "Ts" => self.gs.ts = nums::<1>(args)?[0],
+            "Tr" => self.gs.tr = args.first()?.as_i64().ok()?,
+            "Tf" => {
+                self.gs.font = args.first()?.as_name().ok()?.to_vec();
+                self.gs.fs = nums::<1>(args.get(1..)?)?[0];
+            }
+            "Td" => {
+                let [x, y] = nums::<2>(args)?;
+                self.move_line(x, y);
+            }
+            "TD" => {
+                let [x, y] = nums::<2>(args)?;
+                self.gs.tl = -y;
+                self.move_line(x, y);
+            }
+            "T*" => self.newline(),
+            "Tm" => {
+                self.tlm = nums::<6>(args)?;
+                self.tm = self.tlm;
+            }
+            "Tj" => {
+                let (items, hit) = self.show(args.first()?.as_str().ok()?)?;
+                if hit {
+                    self.push_tj(items);
+                } else {
+                    self.out.push(op.clone());
+                }
+                return Some(());
+            }
+            "TJ" => return self.tj(op),
+            "'" => {
+                self.newline();
+                let (items, hit) = self.show(args.first()?.as_str().ok()?)?;
+                if hit {
+                    self.out.push(Operation::new("T*", vec![]));
+                    self.push_tj(items);
+                } else {
+                    self.out.push(op.clone());
+                }
+                return Some(());
+            }
+            "\"" => {
+                let [aw, ac] = nums::<2>(args)?;
+                self.gs.tw = aw;
+                self.gs.tc = ac;
+                self.newline();
+                let (items, hit) = self.show(args.get(2)?.as_str().ok()?)?;
+                if hit {
+                    self.out.push(Operation::new("Tw", vec![Object::Real(aw)]));
+                    self.out.push(Operation::new("Tc", vec![Object::Real(ac)]));
+                    self.out.push(Operation::new("T*", vec![]));
+                    self.push_tj(items);
+                } else {
+                    self.out.push(op.clone());
+                }
+                return Some(());
+            }
+            "Do" => self.xobject(args.first()?.as_name().ok()?)?,
+            "BI" => {
+                if hits(bbox(self.gs.ctm, UNIT), &self.marks) {
+                    return None;
+                }
+            }
+            "sh" => {
+                if !self.marks.is_empty() {
+                    return None;
+                }
+            }
+            "gs" => self.ext_gstate(args.first()?.as_name().ok()?)?,
+            _ => {}
+        }
+        self.out.push(op.clone());
+        Some(())
+    }
+
+    fn path_op(&mut self, op: &Operation) -> Option<()> {
+        let args = op.operands.as_slice();
+        let ctm = self.gs.ctm;
+        match op.operator.as_str() {
+            "W" | "W*" => {
+                self.clip = true;
+                self.pending.push(op.clone());
+            }
+            "n" | "f" | "F" | "f*" | "S" | "s" | "B" | "B*" | "b" | "b*" => {
+                if self.path.is_some_and(|b| hits(b, &self.marks)) {
+                    if self.clip {
+                        return None;
+                    }
+                    self.pending.clear();
+                    self.out.push(Operation::new("n", vec![]));
+                } else {
+                    self.out.append(&mut self.pending);
+                    self.out.push(op.clone());
+                }
+                self.path = None;
+                self.clip = false;
+            }
+            "h" => self.pending.push(op.clone()),
+            "re" => {
+                let [x, y, w, h] = nums::<4>(args)?;
+                self.path = union(self.path, bbox(ctm, [x, y, x + w, y + h]));
+                self.pending.push(op.clone());
+            }
+            _ => {
+                let coords = args.iter().map(num).collect::<Option<Vec<f32>>>()?;
+                for p in coords.as_chunks::<2>().0 {
+                    self.path = union(self.path, bbox(ctm, [p[0], p[1], p[0], p[1]]));
+                }
+                self.pending.push(op.clone());
+            }
+        }
+        Some(())
+    }
+
+    fn move_line(&mut self, x: f32, y: f32) {
+        self.tlm = mul(shift(x, y), self.tlm);
+        self.tm = self.tlm;
+    }
+
+    fn newline(&mut self) {
+        let ty = -self.gs.tl;
+        self.move_line(0.0, ty);
+    }
+
+    fn push_tj(&mut self, items: Vec<Object>) {
+        self.out
+            .push(Operation::new("TJ", vec![Object::Array(items)]));
+    }
+
+    fn tj(&mut self, op: &Operation) -> Option<()> {
+        let Object::Array(parts) = op.operands.first()? else {
+            return None;
+        };
+        let (fs, th) = (self.gs.fs, self.gs.th);
+        let mut items = Vec::new();
+        let mut hit = false;
+        for part in parts {
+            if let Object::String(s, _) = part {
+                let (piece, h) = self.show(s)?;
+                hit |= h;
+                items.extend(piece);
+            } else {
+                let n = num(part)?;
+                self.tm = mul(shift(-n / 1000.0 * fs * th, 0.0), self.tm);
+                items.push(part.clone());
+            }
+        }
+        if hit {
+            self.push_tj(items);
+        } else {
+            self.out.push(op.clone());
+        }
+        Some(())
+    }
+
+    /// Advances the text matrix past `bytes`. Returns replacement TJ items and whether a glyph was removed.
+    fn show(&mut self, bytes: &[u8]) -> Option<(Vec<Object>, bool)> {
+        let font = self.font()?;
+        let (fs, tc, tw, th, ts, tr, ctm) = (
+            self.gs.fs,
+            self.gs.tc,
+            self.gs.tw,
+            self.gs.th,
+            self.gs.ts,
+            self.gs.tr,
+            self.gs.ctm,
+        );
+        if fs.abs() < f32::EPSILON {
+            return None;
+        }
+        let mut items = Vec::new();
+        let mut kept = Vec::new();
+        let mut hit = false;
+        for (raw, single, w) in font.glyphs(bytes)? {
+            let spacing = if single && raw[0] == 32 { tw } else { 0.0 };
+            let glyph = bbox(
+                mul(mul([fs * th, 0.0, 0.0, fs, 0.0, ts], self.tm), ctm),
+                [0.0, -0.3, w / 1000.0, 1.0],
+            );
+            if hits(glyph, &self.marks) {
+                if tr >= 4 {
+                    return None;
+                }
+                hit = true;
+                if !kept.is_empty() {
+                    items.push(string(std::mem::take(&mut kept)));
+                }
+                items.push(Object::Real(-(w + 1000.0 * (tc + spacing) / fs)));
+            } else {
+                kept.extend(raw);
+            }
+            self.tm = mul(shift((w / 1000.0 * fs + tc + spacing) * th, 0.0), self.tm);
+        }
+        if !kept.is_empty() {
+            items.push(string(kept));
+        }
+        Some((items, hit))
+    }
+
+    fn font(&mut self) -> Option<Rc<Font>> {
+        let name = self.gs.font.clone();
+        if let Some(font) = self.fonts.get(&name) {
+            return font.clone();
+        }
+        let doc = self.doc;
+        let loaded = resource(doc, self.page, b"Font", &name)
+            .and_then(|o| doc.dereference(o).ok())
+            .and_then(|(_, o)| o.as_dict().ok())
+            .and_then(|d| load_font(doc, d))
+            .map(Rc::new);
+        self.fonts.insert(name, loaded.clone());
+        loaded
+    }
+
+    fn xobject(&self, name: &[u8]) -> Option<()> {
+        let doc = self.doc;
+        let Object::Stream(stream) = resource(doc, self.page, b"XObject", name)
+            .and_then(|o| doc.dereference(o).ok())
+            .map(|(_, o)| o)?
+        else {
+            return None;
+        };
+        let region = match stream.dict.get(b"Subtype").ok()?.as_name().ok()? {
+            b"Image" => bbox(self.gs.ctm, UNIT),
+            b"Form" => {
+                let bounds = nums::<4>(field(doc, &stream.dict, b"BBox")?.as_array().ok()?)?;
+                let m = field(doc, &stream.dict, b"Matrix")
+                    .and_then(|o| o.as_array().ok())
+                    .and_then(|a| nums::<6>(a))
+                    .unwrap_or(IDENTITY);
+                bbox(mul(m, self.gs.ctm), bounds)
+            }
+            _ => return None,
+        };
+        (!hits(region, &self.marks)).then_some(())
+    }
+
+    fn ext_gstate(&self, name: &[u8]) -> Option<()> {
+        let doc = self.doc;
+        let dict = resource(doc, self.page, b"ExtGState", name)
+            .and_then(|o| doc.dereference(o).ok())
+            .and_then(|(_, o)| o.as_dict().ok())?;
+        dict.get(b"Font").is_err().then_some(())
+    }
 }
 
 /// Paints black boxes into an RGBA bitmap. Rects are `[x, y, w, h]` in points, scaled by `scale`.
@@ -116,7 +888,247 @@ fn unlink_dict(dict: &mut Dictionary, annots: &[ObjectId]) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::PdfiumEngine;
+    use annowltate_domain::{DocId, PdfEngine};
     use lopdf::Object;
+
+    const MARK: [f32; 4] = [10.0, 10.0, 180.0, 40.0];
+    const MARK_TLBR: [f32; 4] = [10.0, 10.0, 190.0, 50.0];
+    const KEEP_TLBR: [f32; 4] = [0.0, 55.0, 200.0, 100.0];
+
+    fn engine() -> PdfiumEngine {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        PdfiumEngine::new(&root.join("vendor/pdfium/current")).unwrap()
+    }
+
+    fn page_content(bytes: &[u8]) -> String {
+        let doc = Document::load_mem(bytes).unwrap();
+        let page = doc.get_pages()[&1];
+        String::from_utf8_lossy(&doc.get_page_content(page)).into_owned()
+    }
+
+    fn raw_leaks(bytes: &[u8]) -> bool {
+        needles()
+            .iter()
+            .any(|n| bytes.windows(n.len()).any(|w| w == n.as_slice()))
+    }
+
+    /// One page, 200x100 points, Helvetica as F1, plus an image XObject as Im0. Content is not compressed.
+    fn page_pdf(content: &str, widths: bool, widget: bool) -> Vec<u8> {
+        let mut doc = Document::with_version("1.7");
+        let mut font = dictionary! {
+            "Type" => "Font", "Subtype" => "Type1", "BaseFont" => "Helvetica",
+        };
+        if widths {
+            font.set("FirstChar", 32);
+            font.set("LastChar", 126);
+            font.set("Widths", vec![556.into(); 95]);
+        }
+        let font = doc.add_object(font);
+        let image = doc.add_object(Stream::new(
+            dictionary! {
+                "Type" => "XObject", "Subtype" => "Image", "Width" => 1, "Height" => 1,
+                "ColorSpace" => "DeviceGray", "BitsPerComponent" => 8,
+            },
+            vec![0u8],
+        ));
+        let contents = doc.add_object(Stream::new(dictionary! {}, content.as_bytes().to_vec()));
+        let pages = doc.new_object_id();
+        let page = doc.new_object_id();
+        let mut catalog = dictionary! { "Type" => "Catalog", "Pages" => pages };
+        let mut page_dict = dictionary! {
+            "Type" => "Page", "Parent" => pages,
+            "MediaBox" => vec![0.into(), 0.into(), 200.into(), 100.into()],
+            "Contents" => contents,
+            "Resources" => dictionary! {
+                "Font" => dictionary! { "F1" => font },
+                "XObject" => dictionary! { "Im0" => image },
+            },
+        };
+        if widget {
+            let w = doc.add_object(dictionary! {
+                "Type" => "Annot", "Subtype" => "Widget", "FT" => "Tx", "T" => Object::string_literal("f"),
+                "V" => Object::string_literal(SECRET), "Rect" => vec![10.into(), 55.into(), 190.into(), 85.into()],
+                "P" => page,
+            });
+            page_dict.set("Annots", vec![w.into()]);
+            catalog.set("AcroForm", dictionary! { "Fields" => vec![w.into()] });
+        }
+        doc.objects.insert(page, page_dict.into());
+        doc.objects.insert(
+            pages,
+            dictionary! { "Type" => "Pages", "Kids" => vec![page.into()], "Count" => 1 }.into(),
+        );
+        let catalog = doc.add_object(catalog);
+        doc.trailer.set("Root", catalog);
+        let mut out = Vec::new();
+        doc.save_to(&mut out).unwrap();
+        out
+    }
+
+    /// REQ-PGE-250: glyphs under a mark leave the saved bytes and the pdfium text; other glyphs stay.
+    #[test]
+    fn exact_removal_drops_glyphs_under_the_mark() {
+        let src = page_pdf(
+            &format!("BT /F1 24 Tf 20 60 Td ({SECRET}) Tj 0 -40 Td (keep me) Tj ET"),
+            true,
+            false,
+        );
+        let out = remove_under_marks(&src, 0, &[MARK])
+            .unwrap()
+            .expect("exact removal");
+        assert!(leaks(&src), "fixture must contain the secret");
+        assert!(!leaks(&out));
+        let e = engine();
+        e.open(DocId(80), 1, "t", out.clone().into()).unwrap();
+        assert!(e
+            .text_in(DocId(80), 0, MARK_TLBR)
+            .unwrap()
+            .trim()
+            .is_empty());
+        assert!(e.text_in(DocId(80), 0, KEEP_TLBR).unwrap().contains("keep"));
+    }
+
+    /// REQ-PGE-260: a vector path that intersects a mark is removed and the mark is painted.
+    #[test]
+    fn exact_removal_drops_paths_under_the_mark() {
+        let src = page_pdf(
+            "0 0 1 rg 30 60 20 20 re f BT /F1 24 Tf 20 20 Td (keep) Tj ET",
+            true,
+            false,
+        );
+        let out = remove_under_marks(&src, 0, &[MARK])
+            .unwrap()
+            .expect("exact removal");
+        let content = page_content(&out);
+        assert!(!content.contains("30 60 20 20 re"), "{content}");
+        assert!(content.contains("(keep) Tj"), "{content}");
+    }
+
+    /// REQ-PGE-270: an annotation and form field that intersect a mark are removed, value included.
+    #[test]
+    fn exact_removal_drops_annotations_and_fields_under_the_mark() {
+        let src = page_pdf(
+            &format!("BT /F1 24 Tf 20 60 Td ({SECRET}) Tj ET"),
+            true,
+            true,
+        );
+        assert!(leaks(&src), "fixture must contain the secret");
+        let out = remove_under_marks(&src, 0, &[MARK])
+            .unwrap()
+            .expect("exact removal");
+        assert!(!leaks(&out));
+        let doc = Document::load_mem(&out).unwrap();
+        let page = doc.get_pages()[&1];
+        assert!(doc.get_page_annotations(page).unwrap().is_empty());
+    }
+
+    /// REQ-PGE-310: content that cannot be removed exactly returns no output, so the caller rasterizes.
+    #[test]
+    fn content_without_exact_removal_falls_back_to_raster() {
+        let no_widths = page_pdf(
+            &format!("BT /F1 24 Tf 20 60 Td ({SECRET}) Tj ET"),
+            false,
+            false,
+        );
+        assert!(remove_under_marks(&no_widths, 0, &[MARK])
+            .unwrap()
+            .is_none());
+        let image = page_pdf("q 60 0 0 60 10 40 cm /Im0 Do Q", true, false);
+        assert!(remove_under_marks(&image, 0, &[MARK]).unwrap().is_none());
+    }
+
+    /// REQ-PGE-290: the output holds no bytes of an earlier revision that the redaction replaced.
+    #[test]
+    fn incremental_revision_leaves_no_earlier_bytes() {
+        let base = page_pdf(
+            &format!("BT /F1 24 Tf 20 60 Td ({SECRET}) Tj ET"),
+            true,
+            false,
+        );
+        let doc = Document::load_mem(&base).unwrap();
+        let contents = doc.get_page_contents(doc.get_pages()[&1])[0];
+        let revised = append_revision(
+            &base,
+            contents.0,
+            b"<< /Length 35 >>\nstream\nBT /F1 24 Tf 20 60 Td (keep) Tj ET\nendstream",
+        );
+        assert!(raw_leaks(&revised), "earlier revision must hold the secret");
+        let out = remove_under_marks(&revised, 0, &[MARK])
+            .unwrap()
+            .expect("exact removal");
+        assert!(!raw_leaks(&out));
+        assert!(!leaks(&out));
+    }
+
+    fn append_revision(base: &[u8], id: u32, body: &[u8]) -> Vec<u8> {
+        let text = String::from_utf8_lossy(base).into_owned();
+        let prev: usize = text
+            .rsplit("startxref")
+            .next()
+            .unwrap()
+            .trim()
+            .trim_end_matches("%%EOF")
+            .trim()
+            .parse()
+            .unwrap();
+        let doc = Document::load_mem(base).unwrap();
+        let root = doc.trailer.get(b"Root").unwrap().as_reference().unwrap();
+        let size = (doc.max_id + 1).max(id + 1);
+        let mut out = base.to_vec();
+        out.push(b'\n');
+        let offset = out.len();
+        out.extend(format!("{id} 0 obj\n").as_bytes());
+        out.extend(body);
+        out.extend(b"\nendobj\n");
+        let xref = out.len();
+        out.extend(
+            format!(
+                "xref\n{id} 1\n{offset:010} 00000 n \ntrailer\n<< /Size {size} /Root {} {} R /Prev {prev} >>\nstartxref\n{xref}\n%%EOF\n",
+                root.0, root.1
+            )
+            .as_bytes(),
+        );
+        out
+    }
+
+    /// REQ-PGE-300: sanitize removes document info, XMP, scripts, and embedded files.
+    #[test]
+    fn sanitize_removes_metadata_scripts_and_attachments() {
+        let base = page_pdf("BT /F1 24 Tf 20 20 Td (keep me) Tj ET", true, false);
+        let mut doc = Document::load_mem(&base).unwrap();
+        let info = doc.add_object(dictionary! { "Title" => Object::string_literal(SECRET) });
+        doc.trailer.set("Info", info);
+        let meta = doc.add_object(Stream::new(
+            dictionary! { "Type" => "Metadata", "Subtype" => "XML" },
+            SECRET.as_bytes().to_vec(),
+        ));
+        let script = doc.add_object(dictionary! {
+            "S" => "JavaScript", "JS" => Object::string_literal(SECRET),
+        });
+        let file = doc.add_object(
+            dictionary! { "Type" => "Filespec", "F" => Object::string_literal(SECRET) },
+        );
+        let root = doc.trailer.get(b"Root").unwrap().as_reference().unwrap();
+        let catalog = doc.get_dictionary_mut(root).unwrap();
+        catalog.set("Metadata", meta);
+        catalog.set("OpenAction", script);
+        catalog.set(
+            "Names",
+            dictionary! {
+                "JavaScript" => dictionary! { "Names" => vec![Object::string_literal("a"), script.into()] },
+                "EmbeddedFiles" => dictionary! { "Names" => vec![Object::string_literal("a"), file.into()] },
+            },
+        );
+        let mut src = Vec::new();
+        doc.save_to(&mut src).unwrap();
+        assert!(leaks(&src), "fixture must contain the secret");
+        let out = sanitize(&src).unwrap();
+        assert!(!leaks(&out));
+        let e = engine();
+        e.open(DocId(81), 1, "s", out.clone().into()).unwrap();
+        assert!(e.text_in(DocId(81), 0, KEEP_TLBR).unwrap().contains("keep"));
+    }
 
     const SECRET: &str = "SECRET-4711";
 

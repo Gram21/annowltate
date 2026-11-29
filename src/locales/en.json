@@ -75,7 +75,7 @@
   "sign.signedDoc": "This document has a digital signature. Any edit rewrites the file and makes the signature invalid.",
   "meta.cancel": "Cancel",
   "cmd.redact": "Redact area (drag a box)",
-  "redact.confirm": "This turns the whole page into a picture. The text under the box is removed for good. The page loses its text layer, links and annotations.",
+  "redact.confirm": "The content under the box is removed for good: text, vector graphics, annotations and form fields. If that content cannot be removed exactly, for example an image, the whole page becomes a picture.",
   "redact.apply": "Redact",
   "cmd.formReset": "Reset form fields to defaults",
   "cmd.formFlatten": "Flatten form fields into the page",

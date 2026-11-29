@@ -75,7 +75,7 @@
   "sign.signedDoc": "Dieses Dokument hat eine digitale Signatur. Jede Änderung schreibt die Datei neu und macht die Signatur ungültig.",
   "meta.cancel": "Abbrechen",
   "cmd.redact": "Bereich schwärzen (Rahmen aufziehen)",
-  "redact.confirm": "Die ganze Seite wird in ein Bild umgewandelt. Der Text unter dem Rahmen wird endgültig entfernt. Die Seite verliert Textebene, Links und Anmerkungen.",
+  "redact.confirm": "Der Inhalt unter dem Rahmen wird endgültig entfernt: Text, Vektorgrafik, Anmerkungen und Formularfelder. Lässt sich dieser Inhalt nicht genau entfernen, zum Beispiel bei einem Bild, wird die ganze Seite in ein Bild umgewandelt.",
   "redact.apply": "Schwärzen",
   "cmd.formReset": "Formularfelder auf Standardwerte zurücksetzen",
   "cmd.formFlatten": "Formularfelder in die Seite reduzieren",

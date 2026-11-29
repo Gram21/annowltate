@@ -146,7 +146,7 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Description:** When the application applies redaction, the application shall remove every glyph whose bounds intersect a redaction mark from the page content.
 - **Type:** Non-functional (ISO 25010: Security)
 - **Priority:** MUST
-- **Status:** Planned
+- **Status:** Implemented
 - **Verification:** Integration with text extraction and a raw byte search of the decompressed file. `redact-secrets.pdf`.
 
 ### REQ-PGE-260: Remove graphics under marks
@@ -160,7 +160,7 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Description:** When the application applies redaction, the application shall remove annotations and form fields that intersect a redaction mark.
 - **Type:** Non-functional (ISO 25010: Security)
 - **Priority:** MUST
-- **Status:** Planned
+- **Status:** Implemented
 - **Verification:** Integration. `redact-secrets.pdf`.
 
 ### REQ-PGE-280: Fill marked areas
@@ -174,7 +174,7 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Description:** When the application applies redaction, the application shall write the result as a full rewrite without earlier revisions and without unreferenced objects.
 - **Type:** Non-functional (ISO 25010: Security)
 - **Priority:** MUST
-- **Status:** Planned
+- **Status:** Implemented
 - **Verification:** Integration with a raw byte search. `redact-secrets.pdf`, `incremental-revisions.pdf`.
 
 ### REQ-PGE-300: Sanitize option

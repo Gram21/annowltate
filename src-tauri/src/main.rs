@@ -1160,6 +1160,12 @@ fn doc_form_flatten(app: AppHandle, doc: u64) -> Result<(), IpcError> {
     edit_bytes(&app, doc, annowltate_pdf::flatten_form)
 }
 
+#[derive(Serialize)]
+struct RedactReport {
+    applied: bool,
+    raster_page: Option<u32>,
+}
+
 #[tauri::command]
 async fn doc_redact(
     app: AppHandle,
@@ -1168,7 +1174,7 @@ async fn doc_redact(
     rect: [f32; 4],
     message: String,
     labels: [String; 2],
-) -> Result<bool, IpcError> {
+) -> Result<RedactReport, IpcError> {
     let [ok, cancel] = labels;
     let sure = on_dialog(&app, move |a| {
         a.dialog()
@@ -1178,15 +1184,30 @@ async fn doc_redact(
     })
     .await?;
     if !sure {
-        return Ok(false);
+        return Ok(RedactReport {
+            applied: false,
+            raster_page: None,
+        });
     }
-    const SCALE: f32 = 2.0;
-    let mut bmp = app.state::<App>().engine.render(DocId(doc), page, SCALE)?;
-    annowltate_pdf::burn(&mut bmp.rgba, bmp.width, bmp.height, SCALE, &[rect]);
-    edit_bytes(&app, doc, |b| {
-        annowltate_pdf::flatten_page(b, page, &bmp.rgba, bmp.width, bmp.height, SCALE)
-    })?;
-    Ok(true)
+    let id = DocId(doc);
+    let before = app.state::<App>().engine.save(id)?;
+    let (bytes, raster_page) = match annowltate_pdf::remove_under_marks(&before, page, &[rect])? {
+        Some(bytes) => (bytes, None),
+        None => {
+            const SCALE: f32 = 2.0;
+            let mut bmp = app.state::<App>().engine.render(id, page, SCALE)?;
+            annowltate_pdf::burn(&mut bmp.rgba, bmp.width, bmp.height, SCALE, &[rect]);
+            let bytes = annowltate_pdf::flatten_page(
+                &before, page, &bmp.rgba, bmp.width, bmp.height, SCALE,
+            )?;
+            (bytes, Some(page))
+        }
+    };
+    commit(&app, id, before, bytes);
+    Ok(RedactReport {
+        applied: true,
+        raster_page,
+    })
 }
 
 #[tauri::command]
