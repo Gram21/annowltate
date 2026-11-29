@@ -23,6 +23,7 @@
   "ribbon.organize": "Organisieren",
   "ribbon.forms": "Formulare",
   "ribbon.sign": "Signieren",
+  "ribbon.formsHint": "Klicken Sie auf ein markiertes Feld auf der Seite, um es auszufüllen.",
   "ribbon.soon": "Noch nicht verfügbar.",
   "cmd.rect": "Rechteck",
   "cmd.ellipse": "Ellipse",

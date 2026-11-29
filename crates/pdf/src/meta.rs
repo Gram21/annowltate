@@ -7,7 +7,7 @@ fn bad(e: impl ToString) -> DomainError {
     DomainError::PdfInvalid(e.to_string())
 }
 
-fn decode(raw: &[u8]) -> String {
+pub(crate) fn decode(raw: &[u8]) -> String {
     if let Some(be) = raw.strip_prefix(&[0xFE, 0xFF]) {
         let units: Vec<u16> = be
             .as_chunks::<2>()
@@ -21,7 +21,7 @@ fn decode(raw: &[u8]) -> String {
     }
 }
 
-fn encode(text: &str) -> Vec<u8> {
+pub(crate) fn encode(text: &str) -> Vec<u8> {
     if text.chars().all(|c| (c as u32) < 128) {
         return text.as_bytes().to_vec();
     }

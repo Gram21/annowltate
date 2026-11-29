@@ -8,7 +8,7 @@ import { markupColor, shapeKinds, shapeColor, isShape, toggleTool, type Tool } f
 import { translate, type Key } from "../model/i18n";
 import { DocInfo } from "../model/doc";
 import { dropSlot, emptyPick, pick, splitGroups, target, type Pick } from "../model/pages";
-import { appQuit, appPrintAsk, docRedo, docSave, docSaveAs, onCloseRequested, onConflict, onDirty, appPrint, docAnnotate, docAnnotationRemove, docStampImage, docMetadata, docSetMetadata, type AnnotationSpec, docPageEdit, docPagesDelete, docPagesMove, docPagesInsertBlank, docPagesInsertFiles, docPagesExtract, docPagesSplit, docText, docUndo, docMarkup, tabReopen, recentList, recentOpen, appReady, docSetView, docView, docClose, docLinks, docOutline, docSearch, openUri, docOpen, fetchTile, onDoc, onReloadFailed } from "../platform/ipc";
+import { appQuit, appPrintAsk, docRedo, docSave, docSaveAs, onCloseRequested, onConflict, onDirty, appPrint, docAnnotate, docAnnotationRemove, docStampImage, docMetadata, docSetMetadata, docFormFields, docFormSet, type AnnotationSpec, docPageEdit, docPagesDelete, docPagesMove, docPagesInsertBlank, docPagesInsertFiles, docPagesExtract, docPagesSplit, docText, docUndo, docMarkup, tabReopen, recentList, recentOpen, appReady, docSetView, docView, docClose, docLinks, docOutline, docSearch, openUri, docOpen, fetchTile, onDoc, onReloadFailed } from "../platform/ipc";
 import { addTab, closeTab, editGroup, emptyTabs, moveToGroup, newGroup, pinTab, toggleGroup, updateTab, type TabsState } from "../model/tabs";
 
 type Store = TabsState & {
@@ -153,6 +153,8 @@ export const saveMeta = (values: string[]) => {
   useStore.setState({ meta: null });
   if (active !== null) void docSetMetadata(active, values).catch(() => undefined);
 };
+export const loadFields = docFormFields;
+export const setField = (doc: number, id: number, value: string) => void docFormSet(doc, id, value).catch(() => undefined);
 export const eraseAt = (doc: number, page: number, x: number, y: number) => void docAnnotationRemove(doc, page, x, y).catch(() => undefined);
 export const stampImage = (doc: number, page: number, rect: number[]) => void docStampImage(doc, page, rect).catch(() => undefined);
 export function annotate(doc: number, page: number, spec: Omit<AnnotationSpec, "rgb" | "width">) {

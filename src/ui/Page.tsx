@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { tileGrid, TILE_SIZE } from "../model/tiles";
 import { tileScale } from "../model/zoom";
-import { annotate, eraseAt, stampImage, applyMarkup, loadLinks, openLink, loadTile, useStore } from "../state/store";
+import { annotate, eraseAt, loadFields, setField, stampImage, applyMarkup, loadLinks, openLink, loadTile, useStore } from "../state/store";
 import type { Link } from "../model/doc";
+import type { FormField } from "../platform/ipc";
 import { isShape, NOTE_SIZE, regionOf, toPoints, type Pt, type ShapeKind } from "../model/markup";
 
 type Props = { doc: number; rev: number; page: number; width: number; height: number; zoom?: number };
@@ -18,6 +19,7 @@ export function Page({ doc, rev, page, width, height, zoom: fixed }: Props) {
         <TileCanvas key={`${scale}-${x}-${y}`} {...{ doc, rev, page, scale, x, y, css }} />
       ))}
       {fixed === undefined && <Links {...{ doc, rev, page, zoom }} />}
+      {fixed === undefined && <Fields {...{ doc, rev, page, zoom }} />}
       {fixed === undefined && <Drag {...{ doc, page, zoom }} />}
       {fixed === undefined && <Marks {...{ doc, page, zoom }} />}
     </div>
@@ -75,6 +77,39 @@ function Links({ doc, rev, page, zoom }: { doc: number; rev: number; page: numbe
           style={{ left: l.x * zoom, top: l.y * zoom, width: l.width * zoom, height: l.height * zoom }}
         />
       ))}
+    </>
+  );
+}
+
+function Fields({ doc, rev, page, zoom }: { doc: number; rev: number; page: number; zoom: number }) {
+  const ribbon = useStore((s) => s.ribbon);
+  const [fields, setFields] = useState<FormField[]>([]);
+  useEffect(() => {
+    if (ribbon !== "forms") return setFields([]);
+    let live = true;
+    loadFields(doc, page).then((f) => live && setFields(f), () => live && setFields([]));
+    return () => {
+      live = false;
+    };
+  }, [doc, rev, page, ribbon]);
+  return (
+    <>
+      {fields.map((f) => {
+        const style = { left: f.rect[0] * zoom, top: f.rect[1] * zoom, width: f.rect[2] * zoom, height: f.rect[3] * zoom };
+        return f.kind === "checkbox" ? (
+          <input key={`${f.id}-${rev}`} type="checkbox" className="field" aria-label={f.name} style={style} defaultChecked={f.checked} onChange={(e) => setField(doc, f.id, e.target.checked ? "on" : "")} />
+        ) : (
+          <input
+            key={`${f.id}-${rev}`}
+            className="field"
+            aria-label={f.name}
+            style={{ ...style, fontSize: Math.max(8, f.rect[3] * zoom - 6) }}
+            defaultValue={f.value}
+            onBlur={(e) => e.target.value !== f.value && setField(doc, f.id, e.target.value)}
+            onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+          />
+        );
+      })}
     </>
   );
 }

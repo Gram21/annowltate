@@ -769,6 +769,37 @@ async fn doc_stamp_image(
     Ok(true)
 }
 
+#[derive(serde::Serialize)]
+struct FormFieldDto {
+    id: u32,
+    kind: &'static str,
+    name: String,
+    value: String,
+    checked: bool,
+    rect: [f32; 4],
+}
+
+#[tauri::command]
+fn doc_form_fields(app: AppHandle, doc: u64, page: u32) -> Result<Vec<FormFieldDto>, IpcError> {
+    let bytes = app.state::<App>().engine.save(DocId(doc))?;
+    Ok(annowltate_pdf::form_fields(&bytes, page)?
+        .into_iter()
+        .map(|f| FormFieldDto {
+            id: f.id,
+            kind: f.kind,
+            name: f.name,
+            value: f.value,
+            checked: f.checked,
+            rect: f.rect,
+        })
+        .collect())
+}
+
+#[tauri::command]
+fn doc_form_set(app: AppHandle, doc: u64, id: u32, value: String) -> Result<(), IpcError> {
+    edit_bytes(&app, doc, |b| annowltate_pdf::set_form_field(b, id, &value))
+}
+
 #[tauri::command]
 fn doc_metadata(app: AppHandle, doc: u64) -> Result<[String; 4], IpcError> {
     let bytes = app.state::<App>().engine.save(DocId(doc))?;
@@ -905,6 +936,8 @@ fn main() {
             doc_annotation_remove,
             doc_stamp_image,
             doc_metadata,
+            doc_form_fields,
+            doc_form_set,
             doc_set_metadata,
             doc_undo,
             doc_redo,

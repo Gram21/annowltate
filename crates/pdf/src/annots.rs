@@ -14,7 +14,7 @@ fn bad(e: impl ToString) -> DomainError {
     DomainError::PdfInvalid(e.to_string())
 }
 
-fn num(o: &Object) -> Option<f32> {
+pub(crate) fn num(o: &Object) -> Option<f32> {
     match o {
         Object::Integer(i) => Some(*i as f32),
         Object::Real(r) => Some(*r),
@@ -22,7 +22,7 @@ fn num(o: &Object) -> Option<f32> {
     }
 }
 
-struct Geometry {
+pub(crate) struct Geometry {
     x0: f32,
     y0: f32,
     w: f32,
@@ -31,6 +31,15 @@ struct Geometry {
 }
 
 impl Geometry {
+    pub(crate) fn unmap(&self, x: f32, y: f32) -> (f32, f32) {
+        match self.rotate {
+            90 => (y - self.y0, x - self.x0),
+            180 => (self.x0 + self.w - x, y - self.y0),
+            270 => (self.y0 + self.h - y, self.x0 + self.w - x),
+            _ => (x - self.x0, self.y0 + self.h - y),
+        }
+    }
+
     fn map(&self, u: f32, v: f32) -> (f32, f32) {
         match self.rotate {
             90 => (self.x0 + v, self.y0 + u),
@@ -41,7 +50,7 @@ impl Geometry {
     }
 }
 
-fn geometry(doc: &Document, page: lopdf::ObjectId) -> Result<Geometry> {
+pub(crate) fn geometry(doc: &Document, page: lopdf::ObjectId) -> Result<Geometry> {
     let mut node = page;
     let (mut media, mut rotate) = (None, None);
     for _ in 0..64 {
@@ -83,13 +92,13 @@ fn geometry(doc: &Document, page: lopdf::ObjectId) -> Result<Geometry> {
     })
 }
 
-fn pdf_string(s: &str) -> Vec<u8> {
+pub(crate) fn pdf_string(s: &str) -> Vec<u8> {
     s.chars()
         .map(|c| if (c as u32) < 256 { c as u8 } else { b'?' })
         .collect()
 }
 
-fn escape(s: &[u8]) -> Vec<u8> {
+pub(crate) fn escape(s: &[u8]) -> Vec<u8> {
     s.iter()
         .flat_map(|&b| match b {
             b'(' | b')' | b'\\' => vec![b'\\', b],

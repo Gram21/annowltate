@@ -23,6 +23,7 @@
   "ribbon.organize": "Organize",
   "ribbon.forms": "Forms",
   "ribbon.sign": "Sign",
+  "ribbon.formsHint": "Click a highlighted field on the page to fill it in.",
   "ribbon.soon": "Not available yet.",
   "cmd.rect": "Rectangle",
   "cmd.ellipse": "Ellipse",

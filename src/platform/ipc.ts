@@ -15,6 +15,9 @@ export const docAnnotationRemove = (doc: number, page: number, x: number, y: num
 export const docStampImage = (doc: number, page: number, rect: number[]) => invoke<boolean>("doc_stamp_image", { doc, page, rect });
 export const docMetadata = (doc: number) => invoke<string[]>("doc_metadata", { doc });
 export const docSetMetadata = (doc: number, values: string[]) => invoke<void>("doc_set_metadata", { doc, values });
+export type FormField = { id: number; kind: "text" | "checkbox"; name: string; value: string; checked: boolean; rect: [number, number, number, number] };
+export const docFormFields = (doc: number, page: number) => invoke<FormField[]>("doc_form_fields", { doc, page });
+export const docFormSet = (doc: number, id: number, value: string) => invoke<void>("doc_form_set", { doc, id, value });
 export const docText = (doc: number, page: number, region: number[]) => invoke<string>("doc_text", { doc, page, region });
 export const docPageEdit = (doc: number, pages: number[], edit: "rotateCw" | "rotateCcw") => invoke<void>("doc_page_edit", { doc, pages, edit });
 export const docPagesDelete = (doc: number, pages: number[]) => invoke<void>("doc_pages_delete", { doc, pages });

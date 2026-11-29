@@ -112,7 +112,7 @@ export function App() {
               ))}
           </div>
         ))}
-        {!(ribbonTabs.find((r) => r.id === ribbon) ?? ribbonTabs[0]!).groups.length && <span className="soon">{t("ribbon.soon")}</span>}
+        {!(ribbonTabs.find((r) => r.id === ribbon) ?? ribbonTabs[0]!).groups.length && <span className="soon">{t(ribbon === "forms" ? "ribbon.formsHint" : "ribbon.soon")}</span>}
       </div>
       <TabBar />
       {doc && findOpen && <FindBar placeholder={t("find.placeholder")} />}

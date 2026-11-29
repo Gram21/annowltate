@@ -5,9 +5,11 @@ use annowltate_domain::{
 };
 use pdfium_render::prelude::*;
 mod annots;
+mod forms;
 mod meta;
 mod pages;
 pub use annots::{add as add_annotation, add_image, remove_at as remove_annotation_at, Shape};
+pub use forms::{fields as form_fields, set_field as set_form_field, Field as FormField};
 pub use meta::{metadata, set_metadata};
 pub use pages::{insert, moved_order, page_count, rebuild};
 use std::collections::HashMap;
@@ -1127,5 +1129,51 @@ mod tests {
         let cleared = set_metadata(&out, &Default::default()).unwrap();
         assert_eq!(metadata(&cleared).unwrap(), <[String; 4]>::default());
         assert_eq!(page_count(&out).unwrap(), 4);
+    }
+
+    fn form_fixture(multi: &[u8]) -> Vec<u8> {
+        use lopdf::{dictionary, Document, Object};
+        let mut doc = Document::load_mem(multi).unwrap();
+        let page = *doc.get_pages().get(&1).unwrap();
+        let on = doc.add_object(lopdf::Stream::new(dictionary! { "Type" => "XObject", "Subtype" => "Form", "BBox" => vec![0.into(), 0.into(), 20.into(), 20.into()] }, b"0 0 20 20 re f".to_vec()));
+        let off = doc.add_object(lopdf::Stream::new(dictionary! { "Type" => "XObject", "Subtype" => "Form", "BBox" => vec![0.into(), 0.into(), 20.into(), 20.into()] }, Vec::new()));
+        let text = doc.add_object(dictionary! { "Type" => "Annot", "Subtype" => "Widget", "FT" => "Tx", "T" => Object::string_literal("name"), "F" => 4, "Rect" => vec![50.into(), 600.into(), 250.into(), 620.into()] });
+        let check = doc.add_object(dictionary! { "Type" => "Annot", "Subtype" => "Widget", "FT" => "Btn", "T" => Object::string_literal("ok"), "F" => 4, "AS" => "Off", "Rect" => vec![50.into(), 500.into(), 70.into(), 520.into()], "AP" => dictionary! { "N" => dictionary! { "Yes" => on, "Off" => off } } });
+        doc.get_dictionary_mut(page)
+            .unwrap()
+            .set("Annots", vec![text.into(), check.into()]);
+        let form = doc.add_object(dictionary! { "Fields" => vec![text.into(), check.into()] });
+        let root = doc.trailer.get(b"Root").unwrap().as_reference().unwrap();
+        doc.get_dictionary_mut(root).unwrap().set("AcroForm", form);
+        let mut out = Vec::new();
+        doc.save_to(&mut out).unwrap();
+        out
+    }
+
+    /// REQ-FRM-10, REQ-FRM-20
+    #[test]
+    fn lists_and_fills_text_and_checkbox_fields() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let e = PdfiumEngine::new(&root.join("vendor/pdfium/current")).unwrap();
+        let bytes = form_fixture(&std::fs::read(root.join("fixtures/multipage.pdf")).unwrap());
+        let f = form_fields(&bytes, 0).unwrap();
+        assert_eq!(
+            f.iter()
+                .map(|f| (f.kind, f.name.as_str()))
+                .collect::<Vec<_>>(),
+            [("text", "name"), ("checkbox", "ok")]
+        );
+        assert!(form_fields(&bytes, 1).unwrap().is_empty());
+        e.open(DocId(60), 1, "f", bytes.clone().into()).unwrap();
+        let plain = e.render(DocId(60), 0, 1.0).unwrap();
+        let filled = set_form_field(&bytes, f[0].id, "Zoë (1)").unwrap();
+        let filled = set_form_field(&filled, f[1].id, "x").unwrap();
+        let g = form_fields(&filled, 0).unwrap();
+        assert_eq!((g[0].value.as_str(), g[1].checked), ("Zoë (1)", true));
+        e.open(DocId(61), 1, "f", filled.clone().into()).unwrap();
+        assert_ne!(plain.rgba, e.render(DocId(61), 0, 1.0).unwrap().rgba);
+        let cleared = set_form_field(&filled, f[1].id, "").unwrap();
+        assert!(!form_fields(&cleared, 0).unwrap()[1].checked);
+        assert!(set_form_field(&bytes, 99999, "x").is_err());
     }
 }
