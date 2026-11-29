@@ -234,6 +234,9 @@ pub struct Settings {
     pub synctex_editor: Vec<String>,
     #[serde(default = "restore_default")]
     pub restore_session: bool,
+    /// Name written to `/T` of every annotation the application creates.
+    #[serde(default)]
+    pub author: String,
 }
 
 impl Default for Settings {
@@ -245,6 +248,7 @@ impl Default for Settings {
             signatures: Vec::new(),
             synctex_editor: Vec::new(),
             restore_session: true,
+            author: String::new(),
         }
     }
 }
@@ -363,6 +367,12 @@ mod settings_tests {
         s.touch("/f5.pdf");
         assert_eq!(s.recent[0].path, "/f5.pdf");
         assert_eq!(s.recent.len(), RECENT_MAX);
+    }
+
+    /// REQ-ANN-110
+    #[test]
+    fn author_defaults_to_empty() {
+        assert_eq!(Settings::default().author, "");
     }
 
     /// REQ-VIW-340

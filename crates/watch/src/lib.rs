@@ -371,6 +371,21 @@ mod settings_tests {
         assert_eq!(store.load(), Settings::default());
     }
 
+    /// REQ-ANN-110
+    #[test]
+    fn author_persists_and_old_settings_files_load_without_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = JsonSettings(dir.path().join("settings.json"));
+        atomic_write(&store.0, br#"{"recent":[]}"#).unwrap();
+        assert_eq!(store.load().author, "");
+        let s = Settings {
+            author: "Ada".into(),
+            ..Settings::default()
+        };
+        store.save(&s).unwrap();
+        assert_eq!(store.load().author, "Ada");
+    }
+
     /// REQ-SIG-60, REQ-SIG-70
     #[test]
     fn signature_library_persists_and_deletion_removes_the_data() {
