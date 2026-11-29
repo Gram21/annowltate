@@ -9,11 +9,11 @@ import { translate, type Key } from "../model/i18n";
 import { defaultSettings, parseSettings, type Settings } from "../model/profiles";
 import { DocInfo, type AnnotationItem } from "../model/doc";
 import { dropSlot, emptyPick, pick, splitGroups, target, type Pick } from "../model/pages";
-import { appQuit, appPrintAsk, docRedo, docSave, docSaveAs, onCloseRequested, onConflict, onDirty, appPrint, docAnnotate, docAnnotationRemove, docAnnotationMove, docAnnotationResize, docAnnotationStyle, docSigned, docOcr, ocrCancel, onOcrProgress, sigList, sigAdd, sigRemove, docPlaceSignature, docMetadata, docSetMetadata, docRedact, docFormFields, docFormSet, docFormReset, docFormFlatten, type AnnotationSpec, docPageEdit, docPagesDelete, docPagesMove, docPagesInsertBlank, docPagesInsertFiles, docPagesExtract, docPagesSplit, docText, docUndo, docMarkup, tabReopen, recentList, recentOpen, appReady, docSetView, docView, docClose, docLinks, docOutline, docSearch, openUri, docOpen, fetchTile, onDoc, onReloadFailed, onFocusDoc } from "../platform/ipc";
+import { appQuit, appPrintAsk, docRedo, docSave, docSaveAs, onCloseRequested, onConflict, onDirty, appPrint, docAnnotate, docAnnotationRemove, docAnnotationMove, docAnnotationResize, docAnnotationStyle, docSigned, docOcr, ocrCancel, onOcrProgress, sigList, sigAdd, sigRemove, docPlaceSignature, docMetadata, docSetMetadata, docRedact, docFormFields, docFormSet, docFormReset, docFormFlatten, type AnnotationSpec, docPageEdit, docPagesDelete, docPagesMove, docPagesInsertBlank, docPagesInsertFiles, docPagesExtract, docPagesSplit, docText, docUndo, docMarkup, tabReopen, recentList, recentOpen, appReady, docSetView, docView, docClose, docLinks, docOutline, docSearch, openUri, docOpen, fetchTile, onDoc, onReloadFailed, onFocusDoc, sessionSave, type SessionRestored, type SessionSave } from "../platform/ipc";
 import { docPdfaCheck, docPdfaConvert, type PdfaBlocker } from "../platform/ipc";
 import { docAnnotations, docAnnotationDelete, docAnnotationContents } from "../platform/ipc";
 import { onSynctexTarget, onSynctexError, synctexInverse, synctexEditorGet, synctexEditorSet, type SyncTarget } from "../platform/ipc";
-import { adjacentTab, addTab, closeTab, editGroup, emptyTabs, moveTab, moveToGroup, newGroup, pinTab, reopenTab, toggleGroup, updateTab, type TabsState } from "../model/tabs";
+import { adjacentTab, addTab, closeTab, editGroup, emptyTabs, moveTab, moveToGroup, newGroup, pinTab, placeTabs, reopenTab, toggleGroup, updateTab, type TabsState } from "../model/tabs";
 
 type Store = TabsState & {
   docs: Record<number, DocInfo>;
@@ -23,6 +23,7 @@ type Store = TabsState & {
   synctex: SyncTarget | null;
   synctexNotice: { code: string; detail: string } | null;
   markStale: (id: number) => void;
+  sessionMissing: string[];
   locale: string;
   zoom: number;
   theme: Theme;
@@ -98,6 +99,7 @@ export const useStore = create<Store>((set, get) => ({
   synctex: null,
   synctexNotice: null,
   markStale: (id) => set((s) => ({ stale: { ...s.stale, [id]: true } })),
+  sessionMissing: [],
   locale: navigator.language,
   zoom: 1,
   mode: "continuous",
@@ -318,9 +320,11 @@ export function subscribeDocs(): () => void {
   const { upsert } = useStore.getState();
   const restore = async (id: number) => {
     const v = await docView(id).catch(() => null);
-    if (!v) return;
+    if (!v || useStore.getState().active !== id) return;
     useStore.getState().setZoom(v[1]);
-    setTimeout(() => useStore.getState().goPage(v[0]), 150);
+    setTimeout(() => {
+      if (useStore.getState().active === id) useStore.getState().goPage(v[0]);
+    }, 150);
   };
   const subs = [onDoc("doc:opened", (d) => { upsert(d, true); void restore(d.id); void docSigned(d.id).then((on) => on && useStore.setState((st) => ({ signed: { ...st.signed, [d.id]: true } }))).catch(() => undefined); }), onDoc("doc:reloaded", (d) => upsert(d, false))];
   const flag = (key: "dirty" | "conflict", doc: number, on: boolean) =>
@@ -339,17 +343,62 @@ export function subscribeDocs(): () => void {
   subs.push(onSynctexError((e) => useStore.setState({ synctexNotice: e })));
   subs.push(onOcrProgress((p) => useStore.setState({ ocr: { done: p.done, total: p.total } })));
   void sigList().then((signatures) => useStore.setState({ signatures }));
-  void Promise.all(subs).then(appReady);
+  let stopped = false;
+  let unsession = () => {};
+  void Promise.all(subs)
+    .then(appReady)
+    .then((r) => {
+      if (stopped) return;
+      if (r) applySession(r);
+      unsession = subscribeSession();
+    });
+  return () => {
+    stopped = true;
+    unsession();
+    subs.forEach((p) => p.then((off) => off()));
+  };
+}
+
+function applySession(r: SessionRestored) {
+  const saved = Object.fromEntries(r.tabs.map((t) => [t.doc, { page: t.page, zoom: t.zoom }]));
+  const target = r.active ?? r.tabs.at(-1)?.doc ?? null;
+  useStore.setState((s) => {
+    const views: Record<number, { page: number; zoom: number }> = { ...s.views, ...saved };
+    const view = target === null ? undefined : views[target];
+    if (target !== null) delete views[target];
+    return {
+      ...placeTabs(s, r.tabs.map((t) => ({ id: t.doc, groupId: t.group ?? undefined, pinned: t.pinned })), r.groups),
+      active: target ?? s.active,
+      current: view?.page ?? s.current,
+      zoom: view?.zoom ?? s.zoom,
+      views,
+      sessionMissing: r.missing,
+    };
+  });
+  showCurrentLater();
+}
+
+function sessionLayout(s: Store): SessionSave {
+  return {
+    tabs: s.tabs.map((t) => {
+      const view = t.id === s.active ? { page: s.current, zoom: s.zoom } : s.views[t.id];
+      return { doc: t.id, group: t.groupId ?? null, pinned: t.pinned ?? false, page: view?.page ?? 0, zoom: view?.zoom ?? s.zoom };
+    }),
+    groups: s.groups,
+    active: s.active,
+  };
+}
+
+function subscribeSession(): () => void {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const unsave = useStore.subscribe((n, p) => {
-    if (n.active === null || n.active !== p.active || (n.current === p.current && n.zoom === p.zoom)) return;
+    if (n.tabs === p.tabs && n.groups === p.groups && n.active === p.active && n.current === p.current && n.zoom === p.zoom && n.views === p.views) return;
     clearTimeout(timer);
-    timer = setTimeout(() => void docSetView(n.active!, n.current, n.zoom), 500);
+    timer = setTimeout(() => void sessionSave(sessionLayout(useStore.getState())), 500);
   });
   return () => {
     unsave();
     clearTimeout(timer);
-    subs.forEach((p) => p.then((off) => off()));
   };
 }
 

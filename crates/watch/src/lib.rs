@@ -212,6 +212,7 @@ mod tests {
 #[cfg(test)]
 mod settings_tests {
     use super::*;
+    use annowltate_domain::{Session, SessionGroup, SessionTab};
 
     /// REQ-VIW-340
     #[test]
@@ -226,5 +227,33 @@ mod settings_tests {
         assert_eq!(store.load(), s);
         atomic_write(&store.0, b"{not json").unwrap();
         assert_eq!(store.load(), Settings::default());
+    }
+
+    /// REQ-TAB-160
+    #[test]
+    fn session_round_trips_with_groups_and_active_tab() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = JsonSettings(dir.path().join("settings.json"));
+        let s = Settings {
+            session: Session {
+                tabs: vec![SessionTab {
+                    path: "/a.pdf".into(),
+                    group: Some("g".into()),
+                    pinned: true,
+                    page: 4,
+                    zoom: 1.5,
+                }],
+                groups: vec![SessionGroup {
+                    id: "g".into(),
+                    name: "Papers".into(),
+                    color: "#3d7a9c".into(),
+                    collapsed: false,
+                }],
+                active: Some(0),
+            },
+            ..Settings::default()
+        };
+        store.save(&s).unwrap();
+        assert_eq!(store.load().session, s.session);
     }
 }

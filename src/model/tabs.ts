@@ -73,6 +73,14 @@ export function toggleGroup(s: TabsState, groupId: string): TabsState {
   return { ...s, groups: s.groups.map((x) => (x.id === groupId ? { ...x, collapsed } : x)) };
 }
 
+export type Placement = { id: number; groupId?: string; pinned: boolean };
+
+export function placeTabs(s: TabsState, placed: Placement[], groups: TabGroup[]): TabsState {
+  const at = new Map(placed.map((p) => [p.id, p]));
+  const tabs = pinnedFirst(s.tabs.map((t) => (at.has(t.id) ? { ...t, groupId: at.get(t.id)!.groupId, pinned: at.get(t.id)!.pinned } : t)));
+  return { ...s, tabs, groups: groups.filter((g) => tabs.some((t) => t.groupId === g.id)) };
+}
+
 export function groupTabIds(s: TabsState, groupId: string): number[] {
   return s.tabs.filter((t) => t.groupId === groupId).map((t) => t.id);
 }

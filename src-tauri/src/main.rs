@@ -1,11 +1,12 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use annowltate_domain::{
-    DocId, DomainError, MarkupKind, PageEdit, PdfEngine, Settings, SettingsStore, SourceFiles,
+    DocId, DomainError, MarkupKind, PageEdit, PdfEngine, Session, SessionGroup, SessionTab,
+    Settings, SettingsStore, SourceFiles,
 };
 use annowltate_pdf::PdfiumEngine;
 use annowltate_watch::{FileWatch, FsSource, JsonSettings};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -289,15 +290,118 @@ async fn doc_open(app: AppHandle) -> Result<(), IpcError> {
 }
 
 #[tauri::command]
-fn app_ready(app: AppHandle) {
+fn app_ready(app: AppHandle) -> Option<SessionRestore> {
     let forward = app.state::<App>().synctex_forward.lock().unwrap().take();
+    let forwarded = forward.is_some();
     if let Some(req) = forward {
         synctex::forward_or_notify(&app, req);
     }
     let path = app.state::<App>().startup.lock().unwrap().take();
-    if let Some(p) = path {
-        let _ = open_path(&app, p);
+    match path {
+        Some(p) => {
+            let _ = open_path(&app, p);
+            None
+        }
+        None if forwarded => None,
+        None => restore_session(&app),
     }
+}
+
+#[derive(Serialize)]
+struct RestoredTab {
+    doc: u64,
+    group: Option<String>,
+    pinned: bool,
+    page: u32,
+    zoom: f32,
+}
+
+#[derive(Serialize)]
+struct SessionRestore {
+    tabs: Vec<RestoredTab>,
+    groups: Vec<SessionGroup>,
+    active: Option<u64>,
+    missing: Vec<String>,
+}
+
+fn restore_session(app: &AppHandle) -> Option<SessionRestore> {
+    let session = app.state::<App>().settings.lock().unwrap().session.clone();
+    if session.tabs.is_empty() {
+        return None;
+    }
+    let mut restored = SessionRestore {
+        tabs: Vec::new(),
+        groups: session.groups,
+        active: None,
+        missing: Vec::new(),
+    };
+    for (i, t) in session.tabs.iter().enumerate() {
+        match open_path(app, PathBuf::from(&t.path)) {
+            Ok(id) => {
+                if session.active == Some(i) {
+                    restored.active = Some(id.0);
+                }
+                restored.tabs.push(RestoredTab {
+                    doc: id.0,
+                    group: t.group.clone(),
+                    pinned: t.pinned,
+                    page: t.page,
+                    zoom: t.zoom,
+                });
+            }
+            Err(_) => restored.missing.push(t.path.clone()),
+        }
+    }
+    Some(restored)
+}
+
+#[derive(Deserialize)]
+struct SessionTabIn {
+    doc: u64,
+    group: Option<String>,
+    pinned: bool,
+    page: u32,
+    zoom: f32,
+}
+
+#[derive(Deserialize)]
+struct SessionIn {
+    tabs: Vec<SessionTabIn>,
+    groups: Vec<SessionGroup>,
+    active: Option<u64>,
+}
+
+#[tauri::command]
+fn session_save(app: AppHandle, session: SessionIn) {
+    let state = app.state::<App>();
+    let docs = state.docs.lock().unwrap();
+    let mut settings = state.settings.lock().unwrap();
+    let mut tabs = Vec::new();
+    let mut active = None;
+    for t in session.tabs {
+        let Some(entry) = docs.get(&DocId(t.doc)) else {
+            continue;
+        };
+        let path = entry.path.to_string_lossy().into_owned();
+        let zoom = t.zoom.clamp(0.05, 16.0);
+        settings.set_view(&path, t.page, zoom);
+        if session.active == Some(t.doc) {
+            active = Some(tabs.len());
+        }
+        tabs.push(SessionTab {
+            path,
+            group: t.group,
+            pinned: t.pinned,
+            page: t.page,
+            zoom,
+        });
+    }
+    settings.session = Session {
+        tabs,
+        groups: session.groups,
+        active,
+    };
+    let _ = state.store.save(&settings);
 }
 
 #[tauri::command]
@@ -1464,6 +1568,7 @@ fn main() {
             doc_view,
             doc_set_view,
             doc_search,
+            session_save,
             synctex_inverse,
             synctex::synctex_editor_get,
             synctex::synctex_editor_set,

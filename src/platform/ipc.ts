@@ -4,7 +4,17 @@ import { z } from "zod";
 import { AnnotationItem, DocInfo, Link, OutlineItem, SearchHit, ReloadFailed } from "../model/doc";
 
 export const docOpen = () => invoke<void>("doc_open");
-export const appReady = () => invoke<void>("app_ready");
+const TabGroupIn = z.object({ id: z.string(), name: z.string(), color: z.string(), collapsed: z.boolean() });
+const SessionRestored = z.object({
+  tabs: z.array(z.object({ doc: z.number(), group: z.string().nullable(), pinned: z.boolean(), page: z.number(), zoom: z.number() })),
+  groups: z.array(TabGroupIn),
+  active: z.number().nullable(),
+  missing: z.array(z.string()),
+});
+export type SessionRestored = z.infer<typeof SessionRestored>;
+export type SessionSave = { tabs: { doc: number; group: string | null; pinned: boolean; page: number; zoom: number }[]; groups: { id: string; name: string; color: string; collapsed: boolean }[]; active: number | null };
+export const appReady = async () => SessionRestored.nullable().parse(await invoke("app_ready"));
+export const sessionSave = (session: SessionSave) => invoke<void>("session_save", { session });
 export const docLinks = async (doc: number, page: number) => z.array(Link).parse(await invoke("doc_links", { doc, page }));
 export const docOutline = async (doc: number) => z.array(OutlineItem).parse(await invoke("doc_outline", { doc }));
 export const docMarkup = (doc: number, page: number, kind: string, region: number[], rgb: number[]) =>

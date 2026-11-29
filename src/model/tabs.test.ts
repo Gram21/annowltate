@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { addTab, adjacentTab, closeTab, editGroup, emptyTabs, groupTabIds, moveTab, moveToGroup, newGroup, pinTab, reopenTab, toggleGroup, type TabsState } from "./tabs";
+import { addTab, adjacentTab, closeTab, editGroup, emptyTabs, groupTabIds, moveTab, moveToGroup, newGroup, pinTab, placeTabs, reopenTab, toggleGroup, type TabsState } from "./tabs";
 
 const three = (): TabsState => [1, 2, 3].reduce((s, id) => addTab(s, { id, title: `t${id}` }), emptyTabs);
 const ids = (s: TabsState) => s.tabs.map((t) => t.id);
@@ -52,6 +52,15 @@ test("REQ-TAB-70 reopen restores the group that closed with the tab", () => {
   expect(groupTabIds(s, "g")).toEqual([7]);
   expect(ids(reopenTab(s, 8))).toEqual([1, 7, 8]);
   expect(groupTabIds(reopenTab(s, 8), "g")).toEqual([7, 8]);
+});
+
+test("REQ-TAB-160 restored tabs get group and pinned state, pinned first, empty groups dropped", () => {
+  const groups = [{ id: "g", name: "Papers", color: "blue", collapsed: false }, { id: "h", name: "Unused", color: "red", collapsed: false }];
+  const s = placeTabs(three(), [{ id: 2, groupId: "g", pinned: false }, { id: 3, pinned: true }], groups);
+  expect(ids(s)).toEqual([3, 1, 2]);
+  expect(s.tabs[0]).toMatchObject({ id: 3, pinned: true });
+  expect(groupTabIds(s, "g")).toEqual([2]);
+  expect(s.groups).toEqual([groups[0]]);
 });
 
 describe("groups", () => {
