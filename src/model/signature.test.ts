@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { hexRgb, opaqueBounds, recolor, removeBackground, resizeKeepingAspect, signatureRect } from "./signature";
+import { cropBounds, hexRgb, opaqueBounds, recolor, removeBackground, resizeKeepingAspect, signatureRect } from "./signature";
 
 const px = (...v: number[][]) => new Uint8ClampedArray(v.flat());
 
@@ -32,5 +32,38 @@ describe("signature images (REQ-SIG-10)", () => {
   it("centers the placement box on the cursor", () => {
     expect(signatureRect(100, 50, 100, 2)).toEqual([50, 25, 100, 50]);
     expect(signatureRect(0, 0, 100, 2)).toEqual([0, 0, 100, 50]);
+  });
+
+  it("REQ-SIG-20 clears at least 98 % of background and at most 5 % of ink in a noisy photo", () => {
+    const w = 200, h = 100;
+    const d = new Uint8ClampedArray(w * h * 4);
+    const ink: boolean[] = [];
+    for (let i = 0; i < w * h; i++) {
+      const x = i % w, y = Math.floor(i / w);
+      const isInk = y > 40 && y < 60 && x > 30 && x < 170;
+      const noise = (i * 7919) % 41;
+      const v = isInk ? 20 + noise : 215 + (noise % 30);
+      d.set([v, v, v, 255], i * 4);
+      ink.push(isInk);
+    }
+    removeBackground(d, 200);
+    let bg = 0, bgClear = 0, inkTotal = 0, inkClear = 0;
+    ink.forEach((isInk, i) => {
+      const clear = d[i * 4 + 3] === 0;
+      if (isInk) (inkTotal++, clear && inkClear++);
+      else (bg++, clear && bgClear++);
+    });
+    expect(bgClear / bg).toBeGreaterThanOrEqual(0.98);
+    expect(inkClear / inkTotal).toBeLessThanOrEqual(0.05);
+  });
+
+  it("REQ-SIG-40 crops to the ink bounds plus 2 % of the image width and stays inside the image", () => {
+    const w = 100, h = 50;
+    const d = new Uint8ClampedArray(w * h * 4);
+    for (let y = 20; y < 30; y++) for (let x = 40; x < 60; x++) d[(y * w + x) * 4 + 3] = 255;
+    expect(cropBounds(d, w, h)).toEqual([38, 18, 24, 14]);
+    d[3] = 255;
+    expect(cropBounds(d, w, h)).toEqual([0, 0, 62, 32]);
+    expect(cropBounds(new Uint8ClampedArray(16), 2, 2)).toBeNull();
   });
 });

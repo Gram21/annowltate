@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { hexRgb, opaqueBounds, recolor, removeBackground } from "../model/signature";
+import { hexRgb, cropBounds, recolor, removeBackground } from "../model/signature";
 import { translate, type Key } from "../model/i18n";
 import { addSignature, pickSignature, removeSignature, useStore } from "../state/store";
 import { useDialog } from "./useDialog";
@@ -134,7 +134,7 @@ export function SignAdd() {
     const data = g.getImageData(0, 0, w, h);
     if (clear) removeBackground(data.data, threshold);
     if (tint) recolor(data.data, hexRgb(ink));
-    const b = (clear && opaqueBounds(data.data, w, h)) || [0, 0, w, h];
+    const b = (clear && cropBounds(data.data, w, h)) || [0, 0, w, h];
     g.putImageData(data, 0, 0);
     const out = document.createElement("canvas");
     out.width = b[2];
