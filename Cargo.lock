@@ -72,6 +72,7 @@ name = "annowltate"
 version = "0.0.1"
 dependencies = [
  "annowltate-domain",
+ "annowltate-ocr",
  "annowltate-pdf",
  "annowltate-watch",
  "base64 0.23.1",
@@ -93,10 +94,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "annowltate-ocr"
+version = "0.0.1"
+dependencies = [
+ "annowltate-domain",
+ "png",
+]
+
+[[package]]
 name = "annowltate-pdf"
 version = "0.0.1"
 dependencies = [
  "annowltate-domain",
+ "annowltate-ocr",
  "lopdf",
  "pdfium-render",
  "png",

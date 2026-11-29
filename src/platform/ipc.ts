@@ -12,6 +12,10 @@ export const docMarkup = (doc: number, page: number, kind: string, region: numbe
 export type AnnotationSpec = { kind: string; rect: number[]; points: number[][]; text: string; rgb: number[]; width: number };
 export const docAnnotate = (doc: number, page: number, spec: AnnotationSpec) => invoke<void>("doc_annotate", { doc, page, spec });
 export const docAnnotationRemove = (doc: number, page: number, x: number, y: number) => invoke<void>("doc_annotation_remove", { doc, page, x, y });
+export const docOcr = (doc: number, pages: number[], langs: string[]) => invoke<number>("doc_ocr", { doc, pages, langs });
+export const ocrCancel = () => invoke<void>("ocr_cancel");
+export const onOcrProgress = (cb: (p: { doc: number; done: number; total: number }) => void) =>
+  listen<{ doc: number; done: number; total: number }>("ocr:progress", (e) => cb(e.payload));
 export const sigList = () => invoke<string[]>("sig_list");
 export const sigAdd = (png: string) => invoke<string[]>("sig_add", { png });
 export const sigRemove = (index: number) => invoke<string[]>("sig_remove", { index });

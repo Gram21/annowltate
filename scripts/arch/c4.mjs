@@ -91,7 +91,7 @@ export function loadCrates(root) {
   const names = new Set(pkgs.map((p) => p.name));
   return pkgs.map((p) => ({
     name: p.name,
-    deps: p.dependencies.filter((d) => names.has(d.name)).map((d) => d.name),
+    deps: p.dependencies.filter((d) => d.kind !== "dev" && names.has(d.name)).map((d) => d.name),
     externalDeps: p.dependencies.filter((d) => d.kind !== "dev" && !names.has(d.name)).map((d) => d.name),
   }));
 }

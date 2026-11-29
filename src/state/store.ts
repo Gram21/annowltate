@@ -8,7 +8,7 @@ import { markupColor, shapeKinds, shapeColor, isShape, toggleTool, type Tool } f
 import { translate, type Key } from "../model/i18n";
 import { DocInfo } from "../model/doc";
 import { dropSlot, emptyPick, pick, splitGroups, target, type Pick } from "../model/pages";
-import { appQuit, appPrintAsk, docRedo, docSave, docSaveAs, onCloseRequested, onConflict, onDirty, appPrint, docAnnotate, docAnnotationRemove, sigList, sigAdd, sigRemove, docPlaceSignature, docMetadata, docSetMetadata, docRedact, docFormFields, docFormSet, type AnnotationSpec, docPageEdit, docPagesDelete, docPagesMove, docPagesInsertBlank, docPagesInsertFiles, docPagesExtract, docPagesSplit, docText, docUndo, docMarkup, tabReopen, recentList, recentOpen, appReady, docSetView, docView, docClose, docLinks, docOutline, docSearch, openUri, docOpen, fetchTile, onDoc, onReloadFailed } from "../platform/ipc";
+import { appQuit, appPrintAsk, docRedo, docSave, docSaveAs, onCloseRequested, onConflict, onDirty, appPrint, docAnnotate, docAnnotationRemove, docOcr, ocrCancel, onOcrProgress, sigList, sigAdd, sigRemove, docPlaceSignature, docMetadata, docSetMetadata, docRedact, docFormFields, docFormSet, type AnnotationSpec, docPageEdit, docPagesDelete, docPagesMove, docPagesInsertBlank, docPagesInsertFiles, docPagesExtract, docPagesSplit, docText, docUndo, docMarkup, tabReopen, recentList, recentOpen, appReady, docSetView, docView, docClose, docLinks, docOutline, docSearch, openUri, docOpen, fetchTile, onDoc, onReloadFailed } from "../platform/ipc";
 import { addTab, closeTab, editGroup, emptyTabs, moveToGroup, newGroup, pinTab, toggleGroup, updateTab, type TabsState } from "../model/tabs";
 
 type Store = TabsState & {
@@ -42,6 +42,7 @@ type Store = TabsState & {
   signWidth: number;
   signAdd: boolean;
   signNotice: boolean;
+  ocr: { done: number; total: number } | null;
   printPages: number[] | null;
   find: { doc: number; query: string; hits: Hit[]; index: number } | null;
   findOpen: boolean;
@@ -97,6 +98,7 @@ export const useStore = create<Store>((set, get) => ({
   signWidth: 150,
   signAdd: false,
   signNotice: false,
+  ocr: null,
   printPages: null,
   find: null,
   findOpen: false,
@@ -171,6 +173,13 @@ export function redact(doc: number, page: number, rect: number[]) {
   void docRedact(doc, page, rect, t("redact.confirm"), [t("redact.apply"), t("unsaved.cancel")]).catch(() => undefined);
 }
 export const eraseAt = (doc: number, page: number, x: number, y: number) => void docAnnotationRemove(doc, page, x, y).catch(() => undefined);
+export const cancelOcr = () => void ocrCancel();
+export function runOcr(doc: number, pageCount: number) {
+  useStore.setState({ ocr: { done: 0, total: pageCount } });
+  void docOcr(doc, Array.from({ length: pageCount }, (_, i) => i), ["eng", "deu"])
+    .catch(() => undefined)
+    .finally(() => useStore.setState({ ocr: null }));
+}
 let signNoticed = false;
 export const placeSignature = (doc: number, page: number, rect: number[], index: number) => {
   useStore.setState((st) => ({ tool: null, signNotice: st.signNotice || !signNoticed }));
@@ -242,6 +251,7 @@ export function subscribeDocs(): () => void {
   subs.push(onConflict((doc) => flag("conflict", doc, true)));
   subs.push(onCloseRequested(() => void closeAll()));
   subs.push(onReloadFailed((d) => useStore.getState().markStale(d.doc)));
+  subs.push(onOcrProgress((p) => useStore.setState({ ocr: { done: p.done, total: p.total } })));
   void sigList().then((signatures) => useStore.setState({ signatures }));
   void Promise.all(subs).then(appReady);
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -277,6 +287,7 @@ export function run(id: string) {
     open: openDialog,
     select: () => useStore.setState({ tool: toggleTool(s.tool, "select") }),
     ...Object.fromEntries(shapeKinds.map((k) => [k, () => useStore.setState({ tool: toggleTool(s.tool, k) })])),
+    ocr: () => s.active !== null && s.ocr === null && runOcr(s.active, s.docs[s.active]?.pages.length ?? 0),
     metadata: () => s.active !== null && void docMetadata(s.active).then((meta) => useStore.setState({ meta })).catch(() => undefined),
     redact: () => useStore.setState({ tool: toggleTool(s.tool, "redact") }),
     eraser: () => useStore.setState({ tool: toggleTool(s.tool, "eraser") }),

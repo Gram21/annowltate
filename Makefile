@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: setup graph help install pdfium dev build test lint ci arch
+.PHONY: setup graph help install pdfium tesseract dev build test lint ci arch
 
 help: ## Show this help
 	@awk 'BEGIN{FS=":.*## "} /^[a-zA-Z_-]+:.*## /{printf "  %-12s %s\n",$$1,$$2}' $(MAKEFILE_LIST)
@@ -10,10 +10,13 @@ install: ## Install Node dependencies
 pdfium: ## Download the pinned pdfium build
 	scripts/pdfium/fetch.sh
 
+tesseract: ## Bundle Tesseract and language data into vendor/
+	scripts/tesseract/vendor.sh
+
 dev: pdfium ## Start the desktop app with hot reload
 	npx tauri dev
 
-build: pdfium ## Build the release installer for this OS
+build: pdfium tesseract ## Build the release installer for this OS
 	npx tauri build
 
 test: pdfium ## Run Rust and frontend unit tests

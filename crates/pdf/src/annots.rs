@@ -10,7 +10,7 @@ pub enum Shape {
     FreeText(String),
 }
 
-fn bad(e: impl ToString) -> DomainError {
+pub(crate) fn bad(e: impl ToString) -> DomainError {
     DomainError::PdfInvalid(e.to_string())
 }
 
@@ -40,7 +40,7 @@ impl Geometry {
         }
     }
 
-    fn map(&self, u: f32, v: f32) -> (f32, f32) {
+    pub(crate) fn map(&self, u: f32, v: f32) -> (f32, f32) {
         match self.rotate {
             90 => (self.x0 + v, self.y0 + u),
             180 => (self.x0 + self.w - u, self.y0 + v),
@@ -393,15 +393,19 @@ pub fn embed_image(bytes: &[u8], page: u32, rect: [f32; 4], image: &[u8]) -> Res
     place_image(bytes, page, rect, image, true)
 }
 
-fn embed_form(doc: &mut Document, page_id: ObjectId, form: ObjectId, x: f32, y: f32) -> Result<()> {
+pub(crate) fn page_resources(doc: &Document, page_id: ObjectId) -> Result<Dictionary> {
     let (own, inherited) = doc.get_page_resources(page_id).map_err(bad)?;
-    let mut resources = match own {
+    Ok(match own {
         Some(d) => d.clone(),
         None => match inherited.first() {
             Some(id) => doc.get_dictionary(*id).map_err(bad)?.clone(),
             None => Dictionary::new(),
         },
-    };
+    })
+}
+
+fn embed_form(doc: &mut Document, page_id: ObjectId, form: ObjectId, x: f32, y: f32) -> Result<()> {
+    let mut resources = page_resources(doc, page_id)?;
     let mut xobjects = match resources.get(b"XObject") {
         Ok(Object::Dictionary(d)) => d.clone(),
         Ok(Object::Reference(r)) => doc.get_dictionary(*r).map_err(bad)?.clone(),

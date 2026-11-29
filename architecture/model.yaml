@@ -20,6 +20,7 @@ components:
     - { id: domain, source: "crate:annowltate-domain" }
     - { id: pdf, source: "crate:annowltate-pdf" }
     - { id: watch, source: "crate:annowltate-watch" }
+    - { id: ocr, source: "crate:annowltate-ocr" }
 allowed:
   - [ui, state]
   - [ui, model]
@@ -29,6 +30,7 @@ allowed:
   - [app, "*"]
   - [pdf, domain]
   - [watch, domain]
+  - [ocr, domain]
 relations:
   - [user, webview, Uses]
   - [platform, app, "IPC and owl:// protocol"]

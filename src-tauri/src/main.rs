@@ -8,7 +8,7 @@ use annowltate_watch::{FileWatch, FsSource, JsonSettings};
 use serde::Serialize;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tauri::http::{Response, StatusCode};
@@ -35,6 +35,7 @@ struct App {
     edits: Mutex<HashMap<DocId, Edits>>,
     own_writes: Mutex<HashMap<DocId, u64>>,
     store: JsonSettings,
+    ocr_cancel: AtomicBool,
 }
 
 #[derive(Serialize, Clone)]
@@ -61,6 +62,104 @@ fn pdfium_dir(app: &AppHandle) -> PathBuf {
         Ok(d) if d.exists() => d,
         _ => Path::new(env!("CARGO_MANIFEST_DIR")).join("../vendor/pdfium/current"),
     }
+}
+
+fn tesseract(app: &AppHandle) -> annowltate_ocr::TesseractCli {
+    let dir = std::env::var("ANNOWLTATE_TESSERACT_DIR")
+        .map(PathBuf::from)
+        .ok()
+        .or_else(|| app.path().resource_dir().ok().map(|d| d.join("tesseract")))
+        .filter(|d| d.exists())
+        .unwrap_or_else(|| {
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../vendor/tesseract/current")
+        });
+    let exe = if cfg!(windows) {
+        "tesseract.exe"
+    } else {
+        "tesseract"
+    };
+    let bundled = dir.join("bin").join(exe);
+    if bundled.exists() {
+        annowltate_ocr::TesseractCli {
+            exe: bundled,
+            tessdata: Some(dir.join("tessdata")),
+        }
+    } else {
+        annowltate_ocr::TesseractCli {
+            exe: exe.into(),
+            tessdata: None,
+        }
+    }
+}
+
+const OCR_SCALE: f32 = 300.0 / 72.0;
+
+#[derive(Serialize, Clone)]
+struct OcrProgress {
+    doc: u64,
+    done: usize,
+    total: usize,
+}
+
+#[tauri::command]
+fn ocr_cancel(app: AppHandle) {
+    app.state::<App>().ocr_cancel.store(true, Ordering::Relaxed);
+}
+
+#[tauri::command]
+async fn doc_ocr(
+    app: AppHandle,
+    doc: u64,
+    pages: Vec<u32>,
+    langs: Vec<String>,
+) -> Result<usize, IpcError> {
+    app.state::<App>()
+        .ocr_cancel
+        .store(false, Ordering::Relaxed);
+    let worker = app.clone();
+    let layers = tauri::async_runtime::spawn_blocking(move || -> Result<Vec<_>, DomainError> {
+        use annowltate_domain::Ocr;
+        let state = worker.state::<App>();
+        let ocr = tesseract(&worker);
+        let total = pages.len();
+        let mut layers = Vec::new();
+        for (i, &page) in pages.iter().enumerate() {
+            if state.ocr_cancel.load(Ordering::Relaxed) {
+                break;
+            }
+            let has_text = !state
+                .engine
+                .text_in(DocId(doc), page, [0.0, 0.0, 100_000.0, 100_000.0])?
+                .trim()
+                .is_empty();
+            if !has_text {
+                let bitmap = state.engine.render(DocId(doc), page, OCR_SCALE)?;
+                layers.push((page, ocr.recognize(&bitmap, &langs)?));
+            }
+            let _ = worker.emit(
+                "ocr:progress",
+                OcrProgress {
+                    doc,
+                    done: i + 1,
+                    total,
+                },
+            );
+        }
+        Ok(layers)
+    })
+    .await
+    .map_err(|e| DomainError::PdfInvalid(e.to_string()))??;
+    if layers.is_empty() {
+        return Ok(0);
+    }
+    edit_bytes(&app, doc, |b| {
+        let mut current = b.to_vec();
+        for (page, words) in &layers {
+            current = annowltate_pdf::add_text_layer(&current, *page, words, OCR_SCALE)?;
+        }
+        Ok(current)
+    })?;
+    Ok(layers.len())
 }
 
 /// Only entry for paths: native dialog, CLI argument, drag and drop. The WebView never sends a path.
@@ -1013,6 +1112,8 @@ fn main() {
             doc_markup,
             doc_annotate,
             doc_annotation_remove,
+            doc_ocr,
+            ocr_cancel,
             sig_list,
             sig_add,
             sig_remove,
@@ -1084,6 +1185,7 @@ fn main() {
                 edits: Mutex::new(HashMap::new()),
                 own_writes: Mutex::new(HashMap::new()),
                 store,
+                ocr_cancel: AtomicBool::new(false),
                 engine: Arc::new(engine),
                 docs: Mutex::new(HashMap::new()),
                 next_id: AtomicU64::new(1),

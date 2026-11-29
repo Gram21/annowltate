@@ -204,6 +204,19 @@ impl Settings {
     }
 }
 
+/// One recognized word. `rect` is `[x, y, w, h]` in bitmap pixels from the top-left.
+#[derive(Debug, Clone, PartialEq)]
+pub struct OcrWord {
+    pub text: String,
+    pub rect: [f32; 4],
+}
+
+/// Port: text recognition. Implemented in `annowltate-ocr`.
+pub trait Ocr: Send + Sync {
+    /// `langs` are Tesseract codes such as `eng` and `deu`.
+    fn recognize(&self, bitmap: &Bitmap, langs: &[String]) -> Result<Vec<OcrWord>>;
+}
+
 /// Port: persist `Settings`. Implemented in `annowltate-watch`.
 pub trait SettingsStore: Send + Sync {
     /// Missing or unreadable state yields the defaults.

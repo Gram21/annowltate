@@ -82,6 +82,18 @@ jobs:
         with:
           key: ${{ matrix.target }}
       - run: npm ci
+      - name: Install Tesseract (macOS)
+        if: runner.os == 'macOS'
+        run: brew install tesseract dylibbundler
+      - name: Install Tesseract (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y tesseract-ocr patchelf
+      - name: Install Tesseract (Windows)
+        if: runner.os == 'Windows'
+        run: choco install tesseract -y --no-progress && echo "C:\Program Files\Tesseract-OCR" >> "$env:GITHUB_PATH"
+      - name: Bundle Tesseract
+        shell: bash
+        run: scripts/tesseract/vendor.sh
       - name: Fetch pinned pdfium for the target
         run: scripts/pdfium/fetch.sh "${{ matrix.pdfium }}"
       - uses: tauri-apps/tauri-action@1deb371b0cd8bd54025b384f1cd735e725c4060f # v1

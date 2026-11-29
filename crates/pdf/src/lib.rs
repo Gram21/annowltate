@@ -7,6 +7,7 @@ use pdfium_render::prelude::*;
 mod annots;
 mod forms;
 mod meta;
+mod ocr;
 mod pages;
 mod redact;
 pub use annots::{
@@ -14,6 +15,7 @@ pub use annots::{
 };
 pub use forms::{fields as form_fields, set_field as set_form_field, Field as FormField};
 pub use meta::{metadata, set_metadata};
+pub use ocr::add_text_layer;
 pub use pages::{insert, moved_order, page_count, rebuild};
 pub use redact::{burn, flatten_page};
 use std::collections::HashMap;
@@ -1146,6 +1148,59 @@ mod tests {
         assert_eq!(
             e.render(DocId(52), 0, 1.0).unwrap().rgba,
             e.render(DocId(54), 0, 1.0).unwrap().rgba
+        );
+    }
+
+    /// REQ-OCR-10, REQ-OCR-20, REQ-OCR-30
+    #[test]
+    fn ocr_adds_an_invisible_text_layer_to_a_scanned_page() {
+        use annowltate_domain::Ocr;
+        let exe = [
+            "/opt/homebrew/bin/tesseract",
+            "/usr/local/bin/tesseract",
+            "/usr/bin/tesseract",
+        ]
+        .iter()
+        .find(|p| Path::new(p).exists());
+        let Some(exe) = exe else {
+            eprintln!("tesseract missing, test skipped");
+            return;
+        };
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let e = PdfiumEngine::new(&root.join("vendor/pdfium/current")).unwrap();
+        let multi = std::fs::read(root.join("fixtures/multipage.pdf")).unwrap();
+        e.open(DocId(60), 1, "m", multi.clone().into()).unwrap();
+        let original = e
+            .text_in(DocId(60), 0, [0.0, 0.0, 10_000.0, 10_000.0])
+            .unwrap();
+        let scale = 300.0 / 72.0;
+        let bmp = e.render(DocId(60), 0, scale).unwrap();
+        let scanned = flatten_page(&multi, 0, &bmp.rgba, bmp.width, bmp.height, scale).unwrap();
+        e.open(DocId(61), 1, "s", scanned.clone().into()).unwrap();
+        assert!(e
+            .text_in(DocId(61), 0, [0.0, 0.0, 10_000.0, 10_000.0])
+            .unwrap()
+            .trim()
+            .is_empty());
+        let t = annowltate_ocr::TesseractCli {
+            exe: exe.into(),
+            tessdata: None,
+        };
+        let words = t.recognize(&bmp, &["eng".into()]).unwrap();
+        assert!(!words.is_empty());
+        let layered = add_text_layer(&scanned, 0, &words, scale).unwrap();
+        e.open(DocId(62), 1, "o", layered.into()).unwrap();
+        let found = e
+            .text_in(DocId(62), 0, [0.0, 0.0, 10_000.0, 10_000.0])
+            .unwrap();
+        let first = words[0].text.clone();
+        assert!(
+            found.contains(&first),
+            "{found:?} lacks {first:?} (original {original:?})"
+        );
+        assert_eq!(
+            e.render(DocId(61), 0, 1.0).unwrap().rgba,
+            e.render(DocId(62), 0, 1.0).unwrap().rgba
         );
     }
 
