@@ -38,7 +38,7 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Type:** Non-functional (ISO 25010: Functional Suitability)
 - **Priority:** SHOULD
 - **Status:** Planned
-- **Verification:** Integration. `scanned-en-de.pdf` with `scanned-en-de.txt`.
+- **Verification:** Integration. `scanned-en-de.pdf` with `scanned-en-de.txt`. Gap: neither file is in `fixtures/`. The accuracy check did not run.
 
 ### REQ-OCR-60: Skip pages with text
 - **Description:** If a selected page already has extractable text, then the application shall skip the page unless the user selects `ocr.force`.
@@ -59,18 +59,18 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Type:** Non-functional (ISO 25010: Performance Efficiency)
 - **Priority:** MUST
 - **Status:** Planned
-- **Verification:** Benchmark. `scanned-en-de.pdf`.
+- **Verification:** Benchmark. `scanned-en-de.pdf`. Gap: no benchmark exists and the fixture is missing.
 
 ### REQ-OCR-90: Offline
 - **Description:** The application shall run OCR without network access.
 - **Type:** Non-functional (ISO 25010: Security)
 - **Priority:** MUST
 - **Status:** Planned
-- **Verification:** Integration with the network blocked. `scanned-en-de.pdf`.
+- **Verification:** Integration with the network blocked. `scanned-en-de.pdf`. Gap: no test exists and the fixture is missing. The OCR crate runs the local `tesseract` binary. No check of network use exists.
 
 ### REQ-OCR-100: More languages
 - **Description:** Where the user adds a Tesseract language data file to the OCR data folder, the application shall offer that language.
 - **Type:** Functional (ISO 25010: Maintainability)
 - **Priority:** COULD
-- **Status:** Planned
-- **Verification:** Integration. `scanned-en-de.pdf`.
+- **Status:** Implemented
+- **Verification:** Unit. Test `language_file_added_to_the_data_folder_is_offered` adds `fra.traineddata` to a temporary folder. Gap: an OCR run with the new language did not run. `scanned-en-de.pdf` is not in `fixtures/`.

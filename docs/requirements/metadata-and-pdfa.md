@@ -42,7 +42,7 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Type:** Non-functional (ISO 25010: Compatibility)
 - **Priority:** MUST
 - **Status:** Planned
-- **Verification:** Integration. `metadata.pdf`.
+- **Verification:** Integration. `metadata.pdf`. Gap: `set_metadata` writes only the document information dictionary. The XMP packet is not updated.
 
 ### REQ-MET-60: Dates on save
 - **Description:** When the application saves a document, the application shall set the modification date and keep the creation date.
@@ -56,7 +56,7 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** COULD
 - **Status:** Planned
-- **Verification:** Integration. `metadata.pdf`.
+- **Verification:** Integration. `metadata.pdf`. Gap: no `doc.showXmp` command and no read-only view exist.
 
 ## PDF/A
 

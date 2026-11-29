@@ -2197,6 +2197,91 @@ mod tests {
         assert_eq!(quads.len(), 2);
         assert!(quads[0][0] < quads[0][2]);
         assert!(quads[0][1] > quads[1][1]);
+        let near = |a: f32, b: f32| (a - b).abs() < 0.01;
+        for q in dnums(&d, b"QuadPoints").as_chunks::<8>().0 {
+            assert!(near(q[0], q[4]) && near(q[2], q[6]));
+            assert!(near(q[1], q[3]) && near(q[5], q[7]));
+            assert!(q[0] < q[2] && q[5] < q[1]);
+        }
+    }
+
+    /// REQ-ANN-200
+    #[test]
+    fn highlight_written_by_the_engine_has_contents_and_appearance() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let e = crate::PdfiumEngine::new(&root.join("vendor/pdfium/current")).unwrap();
+        use annowltate_domain::{DocId, MarkupKind, PdfEngine};
+        e.open(DocId(42), 1, "h", fixture().into()).unwrap();
+        e.add_markup(
+            DocId(42),
+            1,
+            MarkupKind::Highlight,
+            &[[50.0, 50.0, 200.0, 12.0]],
+            [255, 235, 0],
+        )
+        .unwrap();
+        let saved = e.save(DocId(42)).unwrap();
+        let (d, _) = last_annot(&saved, 1);
+        assert_eq!(d.get(b"Subtype").unwrap().as_name().unwrap(), b"Highlight");
+        assert!(d.has(b"Contents"));
+    }
+
+    /// REQ-ANN-180: annotations that a save does not change keep their dictionaries.
+    #[test]
+    fn unchanged_foreign_annotations_keep_their_dictionaries_on_save() {
+        let source = std::fs::read(
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/annotated-foreign.pdf"),
+        )
+        .unwrap();
+        let pages = Document::load_mem(&source).unwrap().get_pages().len() as u32;
+        let page = (0..pages)
+            .find(|&p| !page_dicts(&source, p).is_empty())
+            .unwrap();
+        let before = page_dicts(&source, page);
+        assert!(before
+            .iter()
+            .any(|d| d.get(b"Subtype").unwrap().as_name().unwrap() == b"FileAttachment"));
+        let out = add(
+            &source,
+            page,
+            &Shape::Rect,
+            [60.0, 100.0, 120.0, 40.0],
+            [200, 0, 0],
+            2.0,
+            0.5,
+            "Ada",
+        )
+        .unwrap();
+        let after = page_dicts(&out, page);
+        assert_eq!(after.len(), before.len() + 1);
+        assert_eq!(&after[..before.len()], &before[..]);
+    }
+
+    /// REQ-ANN-180: the engine save path keeps foreign annotations unchanged.
+    #[test]
+    fn foreign_annotations_survive_an_engine_save() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let source = std::fs::read(root.join("fixtures/annotated-foreign.pdf")).unwrap();
+        let pages = Document::load_mem(&source).unwrap().get_pages().len() as u32;
+        let page = (0..pages)
+            .find(|&p| !page_dicts(&source, p).is_empty())
+            .unwrap();
+        let e = crate::PdfiumEngine::new(&root.join("vendor/pdfium/current")).unwrap();
+        use annowltate_domain::{DocId, MarkupKind, PdfEngine};
+        e.open(DocId(44), 1, "f", source.clone().into()).unwrap();
+        e.add_markup(
+            DocId(44),
+            page,
+            MarkupKind::Highlight,
+            &[[50.0, 50.0, 200.0, 12.0]],
+            [255, 235, 0],
+        )
+        .unwrap();
+        let saved = e.save(DocId(44)).unwrap();
+        let before = page_dicts(&source, page);
+        let after = page_dicts(&saved, page);
+        assert_eq!(after.len(), before.len() + 1);
+        assert_eq!(&after[..before.len()], &before[..]);
     }
 
     /// REQ-FRM-150
@@ -2310,7 +2395,7 @@ mod tests {
         assert_ne!(text(&d, b"M"), old);
     }
 
-    /// REQ-ANN-200
+    /// REQ-ANN-150, REQ-ANN-200, REQ-ANN-220
     #[test]
     fn every_written_shape_has_the_standard_dictionary() {
         let shapes = [
@@ -2342,6 +2427,11 @@ mod tests {
                 assert!(d.has(key), "{sub} lacks {}", String::from_utf8_lossy(key));
             }
             assert_eq!(dnums(&d, b"Rect").len(), 4);
+            assert!(d
+                .get(b"AP")
+                .and_then(Object::as_dict)
+                .and_then(|a| a.get(b"N"))
+                .is_ok());
             names.push(text(&d, b"NM"));
         }
         let all = names.len();

@@ -265,4 +265,20 @@ mod tests {
         let req = ["eng".to_string(), "fra".to_string()];
         assert_eq!(select_languages(&req, &langs), vec!["eng"]);
     }
+
+    /// REQ-OCR-100
+    #[test]
+    #[allow(clippy::disallowed_methods)]
+    fn language_file_added_to_the_data_folder_is_offered() {
+        let dir = std::env::temp_dir().join(format!("annowltate-ocr-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let cli = TesseractCli {
+            exe: PathBuf::from("tesseract"),
+            tessdata: Some(dir.clone()),
+        };
+        assert!(cli.languages().is_empty());
+        std::fs::write(dir.join("fra.traineddata"), b"").unwrap();
+        assert_eq!(cli.languages(), vec!["fra"]);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 }

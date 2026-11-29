@@ -550,6 +550,7 @@ fn markup(
             let mut a = $a.map_err(bad)?;
             a.set_stroke_color(color).map_err(bad)?;
             a.set_fill_color(color).map_err(bad)?;
+            a.set_contents("").map_err(bad)?;
             for r in rects {
                 a.attachment_points_mut()
                     .create_attachment_point_at_end(quad(r))

@@ -434,7 +434,7 @@ fn build_text_appearances(doc: &mut Document) -> Result<()> {
 }
 
 /// Writes appearances for all fields and removes `/NeedAppearances`, when the AcroForm sets it.
-fn settle(doc: &mut Document) -> Result<()> {
+pub(crate) fn settle(doc: &mut Document) -> Result<()> {
     if !need_appearances(doc) {
         return Ok(());
     }
