@@ -123,7 +123,7 @@ The per-window tab model is in the [architecture](../plan/architecture.md#14-tab
 - **Description:** When the application starts without a file argument and the session restore setting is on, the application shall restore all windows, tabs, groups, pinned tabs, and view states of the last session.
 - **Type:** Functional (ISO 25010: Usability)
 - **Priority:** MUST
-- **Status:** Planned
+- **Status:** Implemented
 - **Verification:** E2E. `text-multipage.pdf`, `mixed-pages.pdf`.
 
 ### REQ-TAB-170: Missing files on restore

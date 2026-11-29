@@ -177,6 +177,8 @@
   "settings.synctexCommand": "Programm und Argumente, eines pro Zeile. %f ist die Datei, %l die Zeile, %c die Spalte.",
   "settings.synctexSave": "Editorbefehl speichern",
   "settings.synctexSaveFailed": "Der Editorbefehl konnte nicht gespeichert werden.",
+  "settings.restoreSession": "Tabs, Gruppen und Ansichten der letzten Sitzung beim Start wiederherstellen",
+  "settings.restoreSaveFailed": "Die Einstellung konnte nicht gespeichert werden.",
   "settings.toolbar": "Werkzeugleiste (Zeile 1)",
   "settings.ribbon": "Ribbon-Tabs (Zeile 2)",
   "settings.menu": "Menüs",

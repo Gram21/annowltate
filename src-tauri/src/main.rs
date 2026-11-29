@@ -399,8 +399,12 @@ struct SessionRestore {
 }
 
 fn restore_session(app: &AppHandle) -> Option<SessionRestore> {
-    let session = app.state::<App>().settings.lock().unwrap().session.clone();
-    if session.tabs.is_empty() {
+    let (enabled, session) = {
+        let state = app.state::<App>();
+        let settings = state.settings.lock().unwrap();
+        (settings.restore_session, settings.session.clone())
+    };
+    if !enabled || session.tabs.is_empty() {
         return None;
     }
     let mut restored = SessionRestore {
@@ -476,6 +480,19 @@ fn session_save(app: AppHandle, session: SessionIn) {
         active,
     };
     let _ = state.store.save(&settings);
+}
+
+#[tauri::command]
+fn session_restore_get(app: AppHandle) -> bool {
+    app.state::<App>().settings.lock().unwrap().restore_session
+}
+
+#[tauri::command]
+fn session_restore_set(app: AppHandle, enabled: bool) -> Result<(), IpcError> {
+    let state = app.state::<App>();
+    let mut settings = state.settings.lock().unwrap();
+    settings.restore_session = enabled;
+    Ok(state.store.save(&settings)?)
 }
 
 #[tauri::command]
@@ -1689,6 +1706,8 @@ fn main() {
             doc_set_view,
             doc_search,
             session_save,
+            session_restore_get,
+            session_restore_set,
             synctex_inverse,
             synctex::synctex_editor_get,
             synctex::synctex_editor_set,

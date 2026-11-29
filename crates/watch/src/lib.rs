@@ -231,6 +231,21 @@ mod settings_tests {
 
     /// REQ-TAB-160
     #[test]
+    fn restore_setting_defaults_on_and_persists_off() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = JsonSettings(dir.path().join("settings.json"));
+        atomic_write(&store.0, br#"{"recent":[]}"#).unwrap();
+        assert!(store.load().restore_session);
+        let s = Settings {
+            restore_session: false,
+            ..Settings::default()
+        };
+        store.save(&s).unwrap();
+        assert!(!store.load().restore_session);
+    }
+
+    /// REQ-TAB-160
+    #[test]
     fn session_round_trips_with_groups_and_active_tab() {
         let dir = tempfile::tempdir().unwrap();
         let store = JsonSettings(dir.path().join("settings.json"));

@@ -10,11 +10,11 @@ export function StylePanel() {
     <div className="stylepanel">
       <button aria-pressed={style.rgb === null} onClick={() => useStore.setState({ style: { ...style, rgb: null } })}>{t("style.default")}</button>
       {styleColors.map((c) => (
-        <button key={c.join()} className="swatch" aria-pressed={same(style.rgb, c)} title={t("style.color")} aria-label={t("style.color")} style={{ background: `rgb(${c.join(",")})` }} onClick={() => useStore.setState({ style: { ...style, rgb: c } })} />
+        <button key={c.join()} className="swatch" aria-pressed={same(style.rgb, c)} title={t("style.color")} aria-label={`${t("style.color")} ${c.join(", ")}`} style={{ background: `rgb(${c.join(",")})` }} onClick={() => useStore.setState({ style: { ...style, rgb: c } })} />
       ))}
       <button aria-pressed={style.fill === null} onClick={() => useStore.setState({ style: { ...style, fill: null } })}>{t("style.noFill")}</button>
       {styleColors.map((c) => (
-        <button key={`fill-${c.join()}`} className="swatch" aria-pressed={same(style.fill, c)} title={t("style.fill")} aria-label={t("style.fill")} style={{ background: `rgb(${c.join(",")})` }} onClick={() => useStore.setState({ style: { ...style, fill: c } })} />
+        <button key={`fill-${c.join()}`} className="swatch" aria-pressed={same(style.fill, c)} title={t("style.fill")} aria-label={`${t("style.fill")} ${c.join(", ")}`} style={{ background: `rgb(${c.join(",")})` }} onClick={() => useStore.setState({ style: { ...style, fill: c } })} />
       ))}
       <label>
         {t("style.width")}

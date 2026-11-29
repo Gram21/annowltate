@@ -8,8 +8,8 @@ import { StylePanel } from "./StylePanel";
 
 const t = (key: Parameters<typeof translate>[1]) => translate("en", key);
 const initial = useStore.getState();
-const strokeSwatches = () => screen.getAllByRole("button", { name: t("style.color") });
-const fillSwatches = () => screen.getAllByRole("button", { name: t("style.fill") });
+const strokeSwatches = () => screen.getAllByRole("button", { name: new RegExp(`^${t("style.color")} \\d`) });
+const fillSwatches = () => screen.getAllByRole("button", { name: new RegExp(`^${t("style.fill")} \\d`) });
 
 beforeEach(() => {
   useStore.setState(initial, true);
@@ -20,6 +20,11 @@ beforeEach(() => {
 });
 
 describe("StylePanel", () => {
+  it("REQ-ANN-40 gives every swatch a distinct accessible name", () => {
+    const names = [...strokeSwatches(), ...fillSwatches()].map((b) => b.getAttribute("aria-label"));
+    expect(new Set(names).size).toBe(styleColors.length * 2);
+  });
+
   it("REQ-ANN-40 offers at least six stroke and six fill swatches", () => {
     expect(strokeSwatches().length).toBeGreaterThanOrEqual(6);
     expect(fillSwatches().length).toBe(strokeSwatches().length);
