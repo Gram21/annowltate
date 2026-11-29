@@ -156,9 +156,8 @@ The per-window tab model is in the [architecture](../plan/architecture.md#14-tab
 - **Description:** While a tab is in the background, the application shall keep live reload for its document and render the new version when the user selects the tab.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** MUST
-- **Status:** Planned
-- **Gap:** The frontend marks a background reload. No test shows that the watcher of a background document reloads it.
-- **Verification:** Integration. `latex/` rebuild script.
+- **Status:** Implemented
+- **Verification:** Integration: `background_document_reloads_while_another_document_is_active` in `crates/watch`. Two real files, no fixture. No test covers the render on tab selection.
 
 ### REQ-TAB-210: One watcher per document
 - **Description:** If two tabs in any windows show the same file, then the application shall use one file watcher and one loaded document for both tabs.
