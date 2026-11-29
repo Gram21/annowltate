@@ -1351,6 +1351,55 @@ mod tests {
         assert!(set_form_field(&bytes, 99999, "x").is_err());
     }
 
+    /// REQ-FRM-20, REQ-FRM-30
+    #[test]
+    fn selects_radio_buttons_and_choices() {
+        use lopdf::{dictionary, Document, Object, Stream};
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let mut doc =
+            Document::load_mem(&std::fs::read(root.join("fixtures/multipage.pdf")).unwrap())
+                .unwrap();
+        let page = *doc.get_pages().get(&1).unwrap();
+        let form = || {
+            Stream::new(
+                dictionary! { "Type" => "XObject", "Subtype" => "Form", "BBox" => vec![0.into(), 0.into(), 20.into(), 20.into()] },
+                Vec::new(),
+            )
+        };
+        let (on, off) = (doc.add_object(form()), doc.add_object(form()));
+        let group = doc.new_object_id();
+        let mut kids = Vec::new();
+        for (i, name) in ["A", "B"].iter().enumerate() {
+            let y = 500 + 30 * i as i64;
+            kids.push(doc.add_object(dictionary! { "Type" => "Annot", "Subtype" => "Widget", "Parent" => group, "AS" => "Off", "Rect" => vec![50.into(), y.into(), 70.into(), (y + 20).into()], "AP" => dictionary! { "N" => dictionary! { *name => on, "Off" => off } } }));
+        }
+        doc.objects.insert(group, Object::Dictionary(dictionary! { "FT" => "Btn", "Ff" => 1 << 15, "T" => Object::string_literal("pick"), "Kids" => kids.iter().map(|k| Object::from(*k)).collect::<Vec<_>>() }));
+        let combo = doc.add_object(dictionary! { "Type" => "Annot", "Subtype" => "Widget", "FT" => "Ch", "Ff" => 1 << 17, "T" => Object::string_literal("size"), "Opt" => vec![Object::string_literal("S"), Object::string_literal("M")], "Rect" => vec![50.into(), 400.into(), 150.into(), 420.into()] });
+        let mut annots: Vec<Object> = kids.iter().map(|k| (*k).into()).collect();
+        annots.push(combo.into());
+        doc.get_dictionary_mut(page).unwrap().set("Annots", annots);
+        let af = doc.add_object(dictionary! { "Fields" => vec![group.into(), combo.into()] });
+        let r = doc.trailer.get(b"Root").unwrap().as_reference().unwrap();
+        doc.get_dictionary_mut(r).unwrap().set("AcroForm", af);
+        let mut bytes = Vec::new();
+        doc.save_to(&mut bytes).unwrap();
+
+        let f = form_fields(&bytes, 0).unwrap();
+        assert_eq!(
+            f.iter().map(|f| f.kind).collect::<Vec<_>>(),
+            ["radio", "radio", "choice"]
+        );
+        assert_eq!(f[2].options, ["S", "M"]);
+        let one = set_form_field(&bytes, f[0].id, "on").unwrap();
+        let two = set_form_field(&one, f[1].id, "on").unwrap();
+        let g = form_fields(&two, 0).unwrap();
+        assert_eq!((g[0].checked, g[1].checked), (false, true));
+        let none = set_form_field(&two, f[1].id, "").unwrap();
+        assert!(form_fields(&none, 0).unwrap().iter().all(|f| !f.checked));
+        let picked = set_form_field(&bytes, f[2].id, "M").unwrap();
+        assert_eq!(form_fields(&picked, 0).unwrap()[2].value, "M");
+    }
+
     /// REQ-RED-10, REQ-RED-20
     #[test]
     fn redaction_removes_the_text_under_the_box() {

@@ -11,6 +11,7 @@ pub struct Field {
     pub value: String,
     pub checked: bool,
     pub rect: [f32; 4],
+    pub options: Vec<String>,
 }
 
 fn bad(e: impl ToString) -> DomainError {
@@ -49,9 +50,26 @@ fn kind_of(doc: &Document, chain: &[ObjectId]) -> Option<&'static str> {
         .unwrap_or(0);
     match ft {
         b"Tx" => Some("text"),
-        b"Btn" if flags & (FT_BTN_RADIO | FT_BTN_PUSH) == 0 => Some("checkbox"),
+        b"Btn" if flags & FT_BTN_PUSH != 0 => None,
+        b"Btn" if flags & FT_BTN_RADIO != 0 => Some("radio"),
+        b"Btn" => Some("checkbox"),
+        b"Ch" => Some("choice"),
         _ => None,
     }
+}
+
+fn options(doc: &Document, chain: &[ObjectId]) -> Vec<String> {
+    let Some(Object::Array(opt)) =
+        inherited(doc, chain, b"Opt").and_then(|o| doc.dereference(o).ok().map(|(_, o)| o))
+    else {
+        return vec![];
+    };
+    opt.iter()
+        .filter_map(|o| match doc.dereference(o).ok()?.1 {
+            Object::Array(p) => p.first()?.as_str().ok().map(decode),
+            o => o.as_str().ok().map(decode),
+        })
+        .collect()
 }
 
 fn full_name(doc: &Document, chain: &[ObjectId]) -> String {
@@ -127,7 +145,7 @@ pub fn fields(bytes: &[u8], page: u32) -> Result<Vec<Field>> {
             .and_then(|o| o.as_str().ok())
             .map(decode)
             .unwrap_or_default();
-        let checked = kind == "checkbox"
+        let checked = matches!(kind, "checkbox" | "radio")
             && d.get(b"AS")
                 .ok()
                 .and_then(|o| o.as_name().ok())
@@ -136,9 +154,18 @@ pub fn fields(bytes: &[u8], page: u32) -> Result<Vec<Field>> {
             id: w.0,
             kind,
             name: full_name(&doc, &chain),
-            value: if kind == "text" { value } else { String::new() },
+            value: if matches!(kind, "text" | "choice") {
+                value
+            } else {
+                String::new()
+            },
             checked,
             rect: [x, y, (a.0 - b.0).abs(), (a.1 - b.1).abs()],
+            options: if kind == "choice" {
+                options(&doc, &chain)
+            } else {
+                vec![]
+            },
         });
     }
     Ok(out)
@@ -180,7 +207,7 @@ fn font_size(doc: &Document, chain: &[ObjectId]) -> f32 {
         .unwrap_or(0.0)
 }
 
-/// Sets a text field to `value` or a checkbox to checked when `value` is non-empty.
+/// Sets a text or choice field to `value`, selects a radio button or sets a checkbox to checked when `value` is non-empty.
 pub fn set_field(bytes: &[u8], id: u32, value: &str) -> Result<Vec<u8>> {
     let mut doc = Document::load_mem(bytes).map_err(bad)?;
     if doc.is_encrypted() {
@@ -201,7 +228,7 @@ pub fn set_field(bytes: &[u8], id: u32, value: &str) -> Result<Vec<u8>> {
                 .is_ok_and(|d| d.has(b"FT") || d.has(b"V"))
         })
         .unwrap_or(&widget);
-    if kind == "text" {
+    if matches!(kind, "text" | "choice") {
         let rect: Vec<f32> = doc
             .get_dictionary(widget)
             .ok()
@@ -219,6 +246,31 @@ pub fn set_field(bytes: &[u8], id: u32, value: &str) -> Result<Vec<u8>> {
         doc.get_dictionary_mut(widget)
             .map_err(bad)?
             .set("AP", dictionary! { "N" => ap });
+    } else if kind == "radio" {
+        let own = on_state(&doc, widget).ok_or_else(|| bad("radio without on state"))?;
+        let chosen = if value.is_empty() {
+            b"Off".to_vec()
+        } else {
+            own
+        };
+        let kids: Vec<ObjectId> = doc
+            .get_dictionary(holder)
+            .ok()
+            .and_then(|d| d.get(b"Kids").ok()?.as_array().ok())
+            .map(|k| k.iter().filter_map(|o| o.as_reference().ok()).collect())
+            .unwrap_or_else(|| vec![widget]);
+        for k in kids {
+            let state = match on_state(&doc, k) {
+                Some(s) if s == chosen => s,
+                _ => b"Off".to_vec(),
+            };
+            doc.get_dictionary_mut(k)
+                .map_err(bad)?
+                .set("AS", Object::Name(state));
+        }
+        doc.get_dictionary_mut(holder)
+            .map_err(bad)?
+            .set("V", Object::Name(chosen));
     } else {
         let name = if value.is_empty() {
             b"Off".to_vec()

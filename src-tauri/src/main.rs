@@ -935,6 +935,7 @@ struct FormFieldDto {
     value: String,
     checked: bool,
     rect: [f32; 4],
+    options: Vec<String>,
 }
 
 #[tauri::command]
@@ -949,6 +950,7 @@ fn doc_form_fields(app: AppHandle, doc: u64, page: u32) -> Result<Vec<FormFieldD
             value: f.value,
             checked: f.checked,
             rect: f.rect,
+            options: f.options,
         })
         .collect())
 }

@@ -98,8 +98,15 @@ function Fields({ doc, rev, page, zoom }: { doc: number; rev: number; page: numb
     <>
       {fields.map((f) => {
         const style = { left: f.rect[0] * zoom, top: f.rect[1] * zoom, width: f.rect[2] * zoom, height: f.rect[3] * zoom };
-        return f.kind === "checkbox" ? (
-          <input key={`${f.id}-${rev}`} type="checkbox" className="field" aria-label={f.name} style={style} defaultChecked={f.checked} onChange={(e) => setField(doc, f.id, e.target.checked ? "on" : "")} />
+        return f.kind === "checkbox" || f.kind === "radio" ? (
+          <input key={`${f.id}-${rev}`} type={f.kind} name={f.kind === "radio" ? f.name : undefined} className="field" aria-label={f.name} style={style} defaultChecked={f.checked} onChange={(e) => setField(doc, f.id, e.target.checked ? "on" : "")} />
+        ) : f.kind === "choice" ? (
+          <select key={`${f.id}-${rev}`} className="field" aria-label={f.name} style={style} defaultValue={f.value} onChange={(e) => setField(doc, f.id, e.target.value)}>
+            <option value="" />
+            {f.options.map((o) => (
+              <option key={o} value={o}>{o}</option>
+            ))}
+          </select>
         ) : (
           <input
             key={`${f.id}-${rev}`}
