@@ -54,10 +54,21 @@ fn geometry(doc: &Document, page: lopdf::ObjectId) -> Result<Geometry> {
         }
     }
     let media = media.ok_or_else(|| bad("no page size"))?;
-    let media = doc.dereference(&media).map_err(bad)?.1.as_array().map_err(bad)?.clone();
+    let media = doc
+        .dereference(&media)
+        .map_err(bad)?
+        .1
+        .as_array()
+        .map_err(bad)?
+        .clone();
     let v: Vec<f32> = media
         .iter()
-        .map(|o| doc.dereference(o).ok().and_then(|(_, o)| num(o)).ok_or_else(|| bad("page size")))
+        .map(|o| {
+            doc.dereference(o)
+                .ok()
+                .and_then(|(_, o)| num(o))
+                .ok_or_else(|| bad("page size"))
+        })
         .collect::<Result<_>>()?;
     if v.len() != 4 {
         return Err(bad("page size"));
@@ -73,7 +84,9 @@ fn geometry(doc: &Document, page: lopdf::ObjectId) -> Result<Geometry> {
 }
 
 fn pdf_string(s: &str) -> Vec<u8> {
-    s.chars().map(|c| if (c as u32) < 256 { c as u8 } else { b'?' }).collect()
+    s.chars()
+        .map(|c| if (c as u32) < 256 { c as u8 } else { b'?' })
+        .collect()
 }
 
 fn escape(s: &[u8]) -> Vec<u8> {
@@ -87,7 +100,14 @@ fn escape(s: &[u8]) -> Vec<u8> {
 }
 
 fn free_text_appearance(text: &str, size: [f32; 2], c: [f32; 3]) -> Stream {
-    let mut content = format!("BT /Helv 12 Tf {} {} {} rg 14 TL 2 {} Td\n", c[0], c[1], c[2], size[1] - 14.0).into_bytes();
+    let mut content = format!(
+        "BT /Helv 12 Tf {} {} {} rg 14 TL 2 {} Td\n",
+        c[0],
+        c[1],
+        c[2],
+        size[1] - 14.0
+    )
+    .into_bytes();
     for line in text.lines() {
         content.push(b'(');
         content.extend(escape(&pdf_string(line)));
@@ -107,14 +127,28 @@ fn free_text_appearance(text: &str, size: [f32; 2], c: [f32; 3]) -> Stream {
 }
 
 /// Adds an annotation. `rect` is `[x, y, w, h]` from the top-left of the displayed page, in points.
-pub fn add(bytes: &[u8], page: u32, shape: &Shape, rect: [f32; 4], rgb: [u8; 3], width: f32) -> Result<Vec<u8>> {
+pub fn add(
+    bytes: &[u8],
+    page: u32,
+    shape: &Shape,
+    rect: [f32; 4],
+    rgb: [u8; 3],
+    width: f32,
+) -> Result<Vec<u8>> {
     let mut doc = Document::load_mem(bytes).map_err(bad)?;
     if doc.is_encrypted() {
         return Err(bad("encrypted"));
     }
-    let page_id = *doc.get_pages().get(&(page + 1)).ok_or(DomainError::PageOutOfRange)?;
+    let page_id = *doc
+        .get_pages()
+        .get(&(page + 1))
+        .ok_or(DomainError::PageOutOfRange)?;
     let g = geometry(&doc, page_id)?;
-    let c = [f32::from(rgb[0]) / 255.0, f32::from(rgb[1]) / 255.0, f32::from(rgb[2]) / 255.0];
+    let c = [
+        f32::from(rgb[0]) / 255.0,
+        f32::from(rgb[1]) / 255.0,
+        f32::from(rgb[2]) / 255.0,
+    ];
     let color: Vec<Object> = c.iter().map(|&v| v.into()).collect();
     let pad = width.max(1.0);
     let points = |pts: &[(f32, f32)]| -> Vec<Object> {
@@ -137,7 +171,14 @@ pub fn add(bytes: &[u8], page: u32, shape: &Shape, rect: [f32; 4], rgb: [u8; 3],
     };
     match shape {
         Shape::Rect | Shape::Ellipse => {
-            d.set("Subtype", if *shape == Shape::Rect { "Square" } else { "Circle" });
+            d.set(
+                "Subtype",
+                if *shape == Shape::Rect {
+                    "Square"
+                } else {
+                    "Circle"
+                },
+            );
             d.set("Rect", points(&corners));
         }
         Shape::Ink(pts) => {
@@ -145,7 +186,10 @@ pub fn add(bytes: &[u8], page: u32, shape: &Shape, rect: [f32; 4], rgb: [u8; 3],
                 return Err(bad("ink needs two points"));
             }
             let mapped: Vec<(f32, f32)> = pts.iter().map(|p| g.map(p[0], p[1])).collect();
-            let flat: Vec<Object> = mapped.iter().flat_map(|p| [p.0.into(), p.1.into()]).collect();
+            let flat: Vec<Object> = mapped
+                .iter()
+                .flat_map(|p| [p.0.into(), p.1.into()])
+                .collect();
             d.set("Subtype", "Ink");
             d.set("InkList", vec![Object::Array(flat)]);
             d.set("Rect", points(&mapped));
@@ -155,16 +199,30 @@ pub fn add(bytes: &[u8], page: u32, shape: &Shape, rect: [f32; 4], rgb: [u8; 3],
             d.set("Name", "Note");
             d.set("Contents", Object::string_literal(pdf_string(text)));
             let (x, y) = g.map(u, v);
-            d.set("Rect", vec![x.into(), (y - 24.0).into(), (x + 24.0).into(), y.into()]);
+            d.set(
+                "Rect",
+                vec![x.into(), (y - 24.0).into(), (x + 24.0).into(), y.into()],
+            );
         }
         Shape::FreeText(text) => {
             d.set("Subtype", "FreeText");
             d.set("Contents", Object::string_literal(pdf_string(text)));
-            d.set("DA", Object::string_literal(format!("/Helv 12 Tf {} {} {} rg", c[0], c[1], c[2])));
+            d.set(
+                "DA",
+                Object::string_literal(format!("/Helv 12 Tf {} {} {} rg", c[0], c[1], c[2])),
+            );
             let size = [w.max(20.0), h.max(16.0)];
             let (x, y) = g.map(u, v);
             // ponytail: appearance assumes an unrotated page; rotated pages need a matrix on the form
-            d.set("Rect", vec![x.into(), (y - size[1]).into(), (x + size[0]).into(), y.into()]);
+            d.set(
+                "Rect",
+                vec![
+                    x.into(),
+                    (y - size[1]).into(),
+                    (x + size[0]).into(),
+                    y.into(),
+                ],
+            );
             let ap = doc.add_object(free_text_appearance(text, size, c));
             d.set("AP", dictionary! { "N" => ap });
         }
@@ -195,20 +253,41 @@ pub fn remove_at(bytes: &[u8], page: u32, u: f32, v: f32) -> Result<Option<Vec<u
     if doc.is_encrypted() {
         return Err(bad("encrypted"));
     }
-    let page_id = *doc.get_pages().get(&(page + 1)).ok_or(DomainError::PageOutOfRange)?;
+    let page_id = *doc
+        .get_pages()
+        .get(&(page + 1))
+        .ok_or(DomainError::PageOutOfRange)?;
     let (x, y) = geometry(&doc, page_id)?.map(u, v);
     let annots = match doc.get_dictionary(page_id).map_err(bad)?.get(b"Annots") {
-        Ok(o) => doc.dereference(o).map_err(bad)?.1.as_array().map_err(bad)?.clone(),
+        Ok(o) => doc
+            .dereference(o)
+            .map_err(bad)?
+            .1
+            .as_array()
+            .map_err(bad)?
+            .clone(),
         Err(_) => return Ok(None),
     };
     let hit = annots.iter().rposition(|o| {
-        let Ok((_, Object::Dictionary(d))) = doc.dereference(o) else { return false };
-        if d.get(b"Subtype").and_then(Object::as_name).is_ok_and(|n| KEEP.contains(&n)) {
+        let Ok((_, Object::Dictionary(d))) = doc.dereference(o) else {
+            return false;
+        };
+        if d.get(b"Subtype")
+            .and_then(Object::as_name)
+            .is_ok_and(|n| KEEP.contains(&n))
+        {
             return false;
         }
-        let Ok(Object::Array(r)) = d.get(b"Rect").and_then(|r| doc.dereference(r).map(|x| x.1)) else { return false };
+        let Ok(Object::Array(r)) = d.get(b"Rect").and_then(|r| doc.dereference(r).map(|x| x.1))
+        else {
+            return false;
+        };
         let v: Vec<f32> = r.iter().filter_map(num).collect();
-        v.len() == 4 && x >= v[0].min(v[2]) && x <= v[0].max(v[2]) && y >= v[1].min(v[3]) && y <= v[1].max(v[3])
+        v.len() == 4
+            && x >= v[0].min(v[2])
+            && x <= v[0].max(v[2])
+            && y >= v[1].min(v[3])
+            && y <= v[1].max(v[3])
     });
     let Some(hit) = hit else { return Ok(None) };
     let mut rest = annots;
@@ -225,4 +304,149 @@ pub fn remove_at(bytes: &[u8], page: u32, u: f32, v: f32) -> Result<Option<Vec<u
     let mut out = Vec::new();
     doc.save_to(&mut out).map_err(bad)?;
     Ok(Some(out))
+}
+
+const MAX_SIDE: u32 = 4096;
+
+struct Image {
+    width: u32,
+    height: u32,
+    dict: Dictionary,
+    data: Vec<u8>,
+    alpha: Option<Vec<u8>>,
+}
+
+fn jpeg(data: &[u8]) -> Result<Image> {
+    let mut i = 2;
+    while i + 9 < data.len() {
+        if data[i] != 0xFF {
+            return Err(bad("bad jpeg"));
+        }
+        let marker = data[i + 1];
+        let len = usize::from(data[i + 2]) << 8 | usize::from(data[i + 3]);
+        if matches!(marker, 0xC0..=0xC2) {
+            let height = u32::from(data[i + 5]) << 8 | u32::from(data[i + 6]);
+            let width = u32::from(data[i + 7]) << 8 | u32::from(data[i + 8]);
+            let space = match data[i + 9] {
+                1 => "DeviceGray",
+                3 => "DeviceRGB",
+                _ => return Err(bad("unsupported jpeg colors")),
+            };
+            return Ok(Image {
+                width,
+                height,
+                dict: dictionary! { "Filter" => "DCTDecode", "ColorSpace" => space },
+                data: data.to_vec(),
+                alpha: None,
+            });
+        }
+        i += 2 + len;
+    }
+    Err(bad("bad jpeg"))
+}
+
+fn decode_png(data: &[u8]) -> Result<Image> {
+    let mut dec = png::Decoder::new(std::io::Cursor::new(data));
+    dec.set_transformations(png::Transformations::EXPAND | png::Transformations::STRIP_16);
+    let mut reader = dec.read_info().map_err(bad)?;
+    let mut buf = vec![0; reader.output_buffer_size().ok_or_else(|| bad("png size"))?];
+    let info = reader.next_frame(&mut buf).map_err(bad)?;
+    let px = &buf[..info.buffer_size()];
+    let (rgb, alpha): (Vec<u8>, Option<Vec<u8>>) = match info.color_type {
+        png::ColorType::Rgb => (px.to_vec(), None),
+        png::ColorType::Rgba => (
+            px.chunks(4).flat_map(|p| [p[0], p[1], p[2]]).collect(),
+            Some(px.chunks(4).map(|p| p[3]).collect()),
+        ),
+        png::ColorType::Grayscale => (px.iter().flat_map(|&g| [g, g, g]).collect(), None),
+        png::ColorType::GrayscaleAlpha => (
+            px.chunks(2).flat_map(|p| [p[0], p[0], p[0]]).collect(),
+            Some(px.chunks(2).map(|p| p[1]).collect()),
+        ),
+        png::ColorType::Indexed => return Err(bad("unsupported png")),
+    };
+    Ok(Image {
+        width: info.width,
+        height: info.height,
+        dict: dictionary! { "ColorSpace" => "DeviceRGB", "BitsPerComponent" => 8 },
+        data: rgb,
+        alpha: alpha.filter(|a| a.iter().any(|&v| v != 255)),
+    })
+}
+
+/// Places an image (PNG or JPEG) as a stamp annotation, scaled to fit `rect` and kept at its aspect ratio.
+pub fn add_image(bytes: &[u8], page: u32, rect: [f32; 4], image: &[u8]) -> Result<Vec<u8>> {
+    let img = if image.starts_with(&[0x89, b'P', b'N', b'G']) {
+        decode_png(image)?
+    } else if image.starts_with(&[0xFF, 0xD8]) {
+        jpeg(image)?
+    } else {
+        return Err(bad("unsupported image"));
+    };
+    if img.width == 0 || img.height == 0 || img.width > MAX_SIDE || img.height > MAX_SIDE {
+        return Err(bad("image size"));
+    }
+    let mut doc = Document::load_mem(bytes).map_err(bad)?;
+    if doc.is_encrypted() {
+        return Err(bad("encrypted"));
+    }
+    let page_id = *doc
+        .get_pages()
+        .get(&(page + 1))
+        .ok_or(DomainError::PageOutOfRange)?;
+    let g = geometry(&doc, page_id)?;
+    let ratio = img.width as f32 / img.height as f32;
+    let (bw, bh) = (rect[2].max(8.0), rect[3].max(8.0));
+    let (w, h) = if bw / bh > ratio {
+        (bh * ratio, bh)
+    } else {
+        (bw, bw / ratio)
+    };
+    let (x, y) = g.map(rect[0], rect[1]);
+    let mut xobj = img.dict;
+    xobj.set("Type", "XObject");
+    xobj.set("Subtype", "Image");
+    xobj.set("Width", i64::from(img.width));
+    xobj.set("Height", i64::from(img.height));
+    if let Some(a) = img.alpha {
+        let mask = doc.add_object(Stream::new(
+            dictionary! {
+                "Type" => "XObject", "Subtype" => "Image",
+                "Width" => i64::from(img.width), "Height" => i64::from(img.height),
+                "ColorSpace" => "DeviceGray", "BitsPerComponent" => 8,
+            },
+            a,
+        ));
+        xobj.set("SMask", mask);
+    }
+    let image_id = doc.add_object(Stream::new(xobj, img.data));
+    let ap = doc.add_object(Stream::new(
+        dictionary! {
+            "Type" => "XObject", "Subtype" => "Form",
+            "BBox" => vec![0.into(), 0.into(), w.into(), h.into()],
+            "Resources" => dictionary! { "XObject" => dictionary! { "Im0" => image_id } },
+        },
+        format!("q {w} 0 0 {h} 0 0 cm /Im0 Do Q").into_bytes(),
+    ));
+    // ponytail: unrotated pages only; rotated pages need a matrix on the form
+    let annot = doc.add_object(dictionary! {
+        "Type" => "Annot", "Subtype" => "Stamp", "F" => 4,
+        "Rect" => vec![x.into(), (y - h).into(), (x + w).into(), y.into()],
+        "AP" => dictionary! { "N" => ap },
+    });
+    let page_dict = doc.get_dictionary_mut(page_id).map_err(bad)?;
+    match page_dict.get_mut(b"Annots") {
+        Ok(Object::Array(a)) => a.push(annot.into()),
+        Ok(Object::Reference(r)) => {
+            let r = *r;
+            match doc.get_object_mut(r) {
+                Ok(Object::Array(a)) => a.push(annot.into()),
+                _ => return Err(bad("bad Annots")),
+            }
+        }
+        _ => page_dict.set("Annots", vec![annot.into()]),
+    }
+    let mut out = Vec::new();
+    doc.save_to(&mut out).map_err(bad)?;
+    Ok(out)
 }

@@ -719,7 +719,14 @@ struct AnnotationSpec {
 
 #[tauri::command]
 fn doc_annotate(app: AppHandle, doc: u64, page: u32, spec: AnnotationSpec) -> Result<(), IpcError> {
-    let AnnotationSpec { kind, rect, points, text, rgb, width } = spec;
+    let AnnotationSpec {
+        kind,
+        rect,
+        points,
+        text,
+        rgb,
+        width,
+    } = spec;
     let shape = match kind.as_str() {
         "rect" => annowltate_pdf::Shape::Rect,
         "ellipse" => annowltate_pdf::Shape::Ellipse,
@@ -739,7 +746,37 @@ fn doc_annotate(app: AppHandle, doc: u64, page: u32, spec: AnnotationSpec) -> Re
 }
 
 #[tauri::command]
-fn doc_annotation_remove(app: AppHandle, doc: u64, page: u32, x: f32, y: f32) -> Result<(), IpcError> {
+async fn doc_stamp_image(
+    app: AppHandle,
+    doc: u64,
+    page: u32,
+    rect: [f32; 4],
+) -> Result<bool, IpcError> {
+    let picked = on_dialog(&app, |a| {
+        a.dialog()
+            .file()
+            .add_filter("Image", &["png", "jpg", "jpeg"])
+            .blocking_pick_file()
+    })
+    .await?;
+    let Some(path) = picked.and_then(|p| p.into_path().ok()) else {
+        return Ok(false);
+    };
+    let image = FsSource.read_all(&path)?;
+    edit_bytes(&app, doc, |b| {
+        annowltate_pdf::add_image(b, page, rect, &image)
+    })?;
+    Ok(true)
+}
+
+#[tauri::command]
+fn doc_annotation_remove(
+    app: AppHandle,
+    doc: u64,
+    page: u32,
+    x: f32,
+    y: f32,
+) -> Result<(), IpcError> {
     let id = DocId(doc);
     let before = app.state::<App>().engine.save(id)?;
     if let Some(bytes) = annowltate_pdf::remove_annotation_at(&before, page, x, y)? {
@@ -855,6 +892,7 @@ fn main() {
             doc_markup,
             doc_annotate,
             doc_annotation_remove,
+            doc_stamp_image,
             doc_undo,
             doc_redo,
             doc_save,

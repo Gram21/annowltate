@@ -6,7 +6,7 @@ use annowltate_domain::{
 use pdfium_render::prelude::*;
 mod annots;
 mod pages;
-pub use annots::{add as add_annotation, remove_at as remove_annotation_at, Shape};
+pub use annots::{add as add_annotation, add_image, remove_at as remove_annotation_at, Shape};
 pub use pages::{insert, moved_order, page_count, rebuild};
 use std::collections::HashMap;
 use std::path::Path;
@@ -90,12 +90,16 @@ impl PdfiumEngine {
     /// `lib_dir` holds the pdfium shared library.
     pub fn new(lib_dir: &Path) -> std::result::Result<Self, String> {
         let lib = Pdfium::pdfium_platform_library_name_at_path(lib_dir);
-        let bindings = Pdfium::bind_to_library(lib).map_err(|e| e.to_string())?;
+        let bindings = match Pdfium::bind_to_library(lib) {
+            Ok(b) => Some(b),
+            Err(PdfiumError::PdfiumLibraryBindingsAlreadyInitialized) => None,
+            Err(e) => return Err(e.to_string()),
+        };
         let (tx, rx) = channel::<Msg>();
         thread::Builder::new()
             .name("pdfium-actor".into())
             .spawn(move || {
-                let pdfium = Pdfium::new(bindings);
+                let pdfium = bindings.map_or_else(Pdfium::default, Pdfium::new);
                 let mut docs: HashMap<DocId, PdfDocument<'_>> = HashMap::new();
                 for msg in rx {
                     match msg {
@@ -1022,14 +1026,30 @@ mod tests {
             Shape::FreeText("free text".into()),
         ];
         for (k, shape) in shapes.iter().enumerate() {
-            let bytes = add_annotation(&multi, 1, shape, [60.0, 300.0, 140.0, 60.0], [200, 0, 0], 2.0).unwrap();
+            let bytes = add_annotation(
+                &multi,
+                1,
+                shape,
+                [60.0, 300.0, 140.0, 60.0],
+                [200, 0, 0],
+                2.0,
+            )
+            .unwrap();
             let id = 31 + k as u64;
             e.open(DocId(id), 1, "m", bytes.into()).unwrap();
             let after = e.render(DocId(id), 1, 1.0).unwrap();
             assert_ne!(before.rgba, after.rgba, "{shape:?}");
         }
         assert!(add_annotation(&multi, 99, &Shape::Rect, [0.0; 4], [0; 3], 1.0).is_err());
-        assert!(add_annotation(&multi, 0, &Shape::Ink(vec![[1.0, 1.0]]), [0.0; 4], [0; 3], 1.0).is_err());
+        assert!(add_annotation(
+            &multi,
+            0,
+            &Shape::Ink(vec![[1.0, 1.0]]),
+            [0.0; 4],
+            [0; 3],
+            1.0
+        )
+        .is_err());
     }
 
     /// REQ-ANN-60
@@ -1040,11 +1060,52 @@ mod tests {
         let multi = std::fs::read(root.join("fixtures/multipage.pdf")).unwrap();
         e.open(DocId(40), 1, "m", multi.clone().into()).unwrap();
         let plain = e.render(DocId(40), 1, 1.0).unwrap();
-        let with = add_annotation(&multi, 1, &Shape::Rect, [60.0, 300.0, 140.0, 60.0], [200, 0, 0], 2.0).unwrap();
-        assert!(remove_annotation_at(&with, 1, 10.0, 10.0).unwrap().is_none());
-        let back = remove_annotation_at(&with, 1, 100.0, 320.0).unwrap().unwrap();
+        let with = add_annotation(
+            &multi,
+            1,
+            &Shape::Rect,
+            [60.0, 300.0, 140.0, 60.0],
+            [200, 0, 0],
+            2.0,
+        )
+        .unwrap();
+        assert!(remove_annotation_at(&with, 1, 10.0, 10.0)
+            .unwrap()
+            .is_none());
+        let back = remove_annotation_at(&with, 1, 100.0, 320.0)
+            .unwrap()
+            .unwrap();
         e.open(DocId(41), 1, "m", back.into()).unwrap();
         assert_eq!(plain.rgba, e.render(DocId(41), 1, 1.0).unwrap().rgba);
-        assert!(remove_annotation_at(&multi, 0, 70.0, 70.0).unwrap().is_none());
+        assert!(remove_annotation_at(&multi, 0, 70.0, 70.0)
+            .unwrap()
+            .is_none());
+    }
+
+    /// REQ-SIG-10
+    #[test]
+    fn places_png_images_as_stamps() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let e = PdfiumEngine::new(&root.join("vendor/pdfium/current")).unwrap();
+        let multi = std::fs::read(root.join("fixtures/multipage.pdf")).unwrap();
+        e.open(DocId(50), 1, "m", multi.clone().into()).unwrap();
+        let plain = e.render(DocId(50), 1, 1.0).unwrap();
+        let mut png = Vec::new();
+        {
+            let mut enc = png::Encoder::new(&mut png, 2, 1);
+            enc.set_color(png::ColorType::Rgba);
+            enc.set_depth(png::BitDepth::Eight);
+            let mut w = enc.write_header().unwrap();
+            w.write_image_data(&[255, 0, 0, 255, 0, 0, 255, 128])
+                .unwrap();
+        }
+        let with = add_image(&multi, 1, [60.0, 300.0, 120.0, 60.0], &png).unwrap();
+        e.open(DocId(51), 1, "m", with.clone().into()).unwrap();
+        assert_ne!(plain.rgba, e.render(DocId(51), 1, 1.0).unwrap().rgba);
+        assert!(remove_annotation_at(&with, 1, 100.0, 320.0)
+            .unwrap()
+            .is_some());
+        assert!(add_image(&multi, 1, [0.0, 0.0, 10.0, 10.0], b"nope").is_err());
+        assert!(add_image(&multi, 9, [0.0, 0.0, 10.0, 10.0], &png).is_err());
     }
 }

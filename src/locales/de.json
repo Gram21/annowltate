@@ -29,6 +29,7 @@
   "cmd.ink": "Freihand",
   "cmd.note": "Haftnotiz",
   "cmd.freetext": "Textfeld",
+  "cmd.image": "Bild oder Unterschrift platzieren (Rahmen aufziehen)",
   "cmd.eraser": "Anmerkung entfernen (anklicken)",
   "cmd.deletePage": "Seite löschen",
   "cmd.print": "Drucken",

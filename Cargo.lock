@@ -98,6 +98,7 @@ dependencies = [
  "annowltate-domain",
  "lopdf",
  "pdfium-render",
+ "png",
 ]
 
 [[package]]

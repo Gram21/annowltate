@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { tileGrid, TILE_SIZE } from "../model/tiles";
 import { tileScale } from "../model/zoom";
-import { annotate, eraseAt, applyMarkup, loadLinks, openLink, loadTile, useStore } from "../state/store";
+import { annotate, eraseAt, stampImage, applyMarkup, loadLinks, openLink, loadTile, useStore } from "../state/store";
 import type { Link } from "../model/doc";
 import { isShape, NOTE_SIZE, regionOf, toPoints, type Pt, type ShapeKind } from "../model/markup";
 
@@ -133,7 +133,9 @@ function Drag({ doc, page, zoom }: { doc: number; page: number; zoom: number }) 
         setDrag(null);
         if (!r) return;
         if (tool === "eraser") return eraseAt(doc, page, r[0], r[1]);
-        if (shape === "ink") {
+        if (tool === "image") {
+          if (r[2] > 8 && r[3] > 8) stampImage(doc, page, r);
+        } else if (shape === "ink") {
           if (trail.length > 1) annotate(doc, page, { kind: "ink", rect: r, points: toPoints(trail, zoom), text: "" });
           setTrail([]);
         } else if (shape === "note") (done.current = false, setPending({ kind: "note", rect: [r[0], r[1], NOTE_SIZE, NOTE_SIZE] }));
