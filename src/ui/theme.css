@@ -1,15 +1,15 @@
 :root {
-  --canvas: #e9edf1; --chrome: #dde3e9; --bar: #ffffff; --fg: #1b2733; --muted: #525f6b; --line: #d3dae1;
+  --canvas: #e9edf1; --chrome: #dde3e9; --bar: #ffffff; --fg: #1b2733; --muted: #525f6b; --line: #d3dae1; --control: #6e7a86;
   --hover: #edf1f5; --accent: #3d7a9c; --accent2: #e8823f; --shadow: 0 1px 3px #0003, 0 4px 14px #0002;
   --on-accent: #fff; color-scheme: light;
 }
 :root[data-theme="dark"] {
-  --canvas: #161d25; --chrome: #0f151b; --bar: #1d2833; --fg: #e8eef3; --muted: #8fa0af; --line: #2a3a49;
+  --canvas: #161d25; --chrome: #0f151b; --bar: #1d2833; --fg: #e8eef3; --muted: #8fa0af; --line: #2a3a49; --control: #6f7d8b;
   --hover: #26343f; --accent: #8fbde3; --shadow: 0 1px 3px #0008, 0 4px 14px #0006; --on-accent: #0f151b; color-scheme: dark;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme]) {
-    --canvas: #161d25; --chrome: #0f151b; --bar: #1d2833; --fg: #e8eef3; --muted: #8fa0af; --line: #2a3a49;
+    --canvas: #161d25; --chrome: #0f151b; --bar: #1d2833; --fg: #e8eef3; --muted: #8fa0af; --line: #2a3a49; --control: #6f7d8b;
     --hover: #26343f; --accent: #8fbde3; --shadow: 0 1px 3px #0008, 0 4px 14px #0006; --on-accent: #0f151b; color-scheme: dark;
   }
 }
@@ -42,7 +42,7 @@ button.icon:hover:not(:disabled) { background: var(--hover); }
 button.icon[aria-pressed="true"] { background: var(--hover); color: var(--accent, var(--fg)); }
 button.icon:disabled { color: var(--muted); opacity: 0.45; cursor: default; }
 .pager { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); }
-.pager input { width: 44px; height: 26px; text-align: center; border: 1px solid var(--line); border-radius: 6px; background: var(--canvas); color: var(--fg); font: inherit; }
+.pager input { width: 44px; height: 26px; text-align: center; border: 1px solid var(--control); border-radius: 6px; background: var(--canvas); color: var(--fg); font: inherit; }
 .pager input:focus { outline: 2px solid var(--accent); border-color: transparent; }
 .zoom { min-width: 48px; text-align: center; color: var(--muted); font-variant-numeric: tabular-nums; }
 .banner { padding: 6px 14px; background: #f6e3a1; color: #4a3b00; }
@@ -80,20 +80,23 @@ button.icon:disabled { color: var(--muted); opacity: 0.45; cursor: default; }
 .annots button { background: none; border: 0; font: inherit; color: var(--fg); cursor: pointer; text-align: left; }
 .annot-jump { padding: 2px 4px; border-radius: 6px; }
 .annot-jump:hover { background: var(--hover); }
-.annots textarea { font: inherit; resize: vertical; min-height: 40px; background: var(--bar); color: var(--fg); border: 1px solid var(--line); border-radius: 6px; padding: 4px; }
+.annots textarea { font: inherit; resize: vertical; min-height: 40px; background: var(--bar); color: var(--fg); border: 1px solid var(--control); border-radius: 6px; padding: 4px; }
 .annot-delete { position: absolute; top: 6px; right: 6px; color: var(--muted); }
 .annot-delete:hover { color: var(--fg); }
 
 .mark { position: absolute; pointer-events: none; background: color-mix(in srgb, #ffd000 45%, transparent); mix-blend-mode: multiply; }
 .mark.cur { background: color-mix(in srgb, #ff8a00 60%, transparent); outline: 1px solid #ff8a00; }
 .findbar { display: flex; align-items: center; gap: 10px; padding: 6px 12px; background: var(--bar); border-bottom: 1px solid var(--line); color: var(--muted); }
-.findbar input { width: 260px; padding: 4px 10px; border-radius: 6px; border: 1px solid var(--line); background: var(--canvas); color: var(--fg); font: inherit; }
+.findbar input { width: 260px; padding: 4px 10px; border-radius: 6px; border: 1px solid var(--control); background: var(--canvas); color: var(--fg); font: inherit; }
 
 .recent { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-direction: column; gap: 2px; max-width: 360px; }
 .recent button { all: unset; cursor: pointer; padding: 4px 10px; border-radius: 6px; color: var(--muted, inherit); max-width: 340px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .recent button:hover { background: var(--hover, rgba(128,128,128,.15)); }
 .recent button:focus-visible, .tab-select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .tab-select { all: unset; cursor: pointer; display: inline-flex; align-items: center; min-width: 0; }
+.tab-menu { position: fixed; z-index: 60; display: flex; flex-direction: column; min-width: 180px; padding: 4px; background: var(--bar); color: var(--fg); border: 1px solid var(--control); border-radius: 8px; box-shadow: var(--shadow); }
+.tab-menu button { all: unset; cursor: pointer; padding: 6px 10px; border-radius: 6px; }
+.tab-menu button:hover, .tab-menu button:focus { background: var(--hover); outline: 2px solid var(--accent); outline-offset: -2px; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
 }
@@ -103,8 +106,9 @@ button.icon:disabled { color: var(--muted); opacity: 0.45; cursor: default; }
 .trail polyline { fill: none; stroke: #1e78ff; stroke-width: 2; }
 .notebox { position: absolute; font: inherit; font-size: 13px; padding: 4px; background: #fffbe6; color: #111; border: 1px solid #c9a400; border-radius: 3px; resize: both; }
 .metabox { position: fixed; inset: 0; display: grid; place-items: center; background: rgba(0,0,0,.4); z-index: 50; }
-.metabox form { display: grid; gap: 8px; padding: 16px; min-width: 320px; background: var(--bg, #fff); color: inherit; border: 1px solid #888; border-radius: 6px; }
+.metabox form { display: grid; gap: 8px; padding: 16px; min-width: 320px; background: var(--bar); color: var(--fg); border: 1px solid #888; border-radius: 6px; }
 .metabox label { display: grid; gap: 2px; }
+.metabox input, .metabox select, .metabox textarea { border: 1px solid var(--control); }
 .metabox .actions { display: flex; gap: 8px; justify-content: flex-end; }
 .field { position: absolute; box-sizing: border-box; padding: 0 2px; background: rgba(210,230,255,.85); color: #111; border: 1px solid #5b8def; z-index: 2; }
 .signghost { cursor: none; }

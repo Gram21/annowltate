@@ -3,6 +3,7 @@ import { translate, type Key } from "../model/i18n";
 import { activeProfile, allProfiles, copyProfile, deleteProfile, exportProfile, importProfile, isBuiltin, setActive } from "../model/profiles";
 import { editorPresets, parseEditor, presetOf, type EditorPreset } from "../model/synctex";
 import { commitSettings, loadEditorCommand, run, saveEditorCommand, useStore } from "../state/store";
+import { useDialog } from "./useDialog";
 
 export function Settings() {
   const open = useStore((s) => s.settingsOpen);
@@ -21,13 +22,14 @@ export function Settings() {
       })
       .catch(() => undefined);
   }, [open]);
-  if (!open) return null;
-  const t = (k: Key) => translate(locale, k);
-  const active = activeProfile(settings);
   const close = () => {
     setError(null);
     useStore.setState({ settingsOpen: false });
   };
+  const root = useDialog(open, close);
+  if (!open) return null;
+  const t = (k: Key) => translate(locale, k);
+  const active = activeProfile(settings);
   const attempt = (change: () => void) => {
     try {
       change();
@@ -37,7 +39,7 @@ export function Settings() {
     }
   };
   return (
-    <div className="metabox" role="dialog" aria-label={t("cmd.settings")} onKeyDown={(e) => e.key === "Escape" && close()}>
+    <div ref={root} className="metabox" role="dialog" aria-label={t("cmd.settings")}>
       <div>
         <label>
           {t("settings.profile")}

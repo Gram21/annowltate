@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { labelInk } from "../model/contrast";
 import { translate } from "../model/i18n";
 import { closeDoc, useStore } from "../state/store";
@@ -7,6 +8,52 @@ export function TabBar() {
   const { dirty, tabs, groups, active, locale, activate, pin, groupTab, ungroupTab, toggle, rename } = useStore();
   const t = (k: Parameters<typeof translate>[1]) => translate(locale, k);
   const visible = tabs.filter((x) => !groups.find((g) => g.id === x.groupId)?.collapsed || x.id === active);
+  const [menu, setMenu] = useState<{ tabId: number; x: number; y: number } | null>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const opener = useRef<HTMLElement | null>(null);
+  const menuTab = tabs.find((x) => x.id === menu?.tabId);
+
+  useEffect(() => {
+    if (menu) menuRef.current?.querySelector<HTMLElement>("[role=menuitem]")?.focus();
+  }, [menu]);
+  useEffect(() => {
+    if (!menu) return;
+    const onPointerDown = (e: PointerEvent) => {
+      if (!menuRef.current?.contains(e.target as Node)) setMenu(null);
+    };
+    window.addEventListener("pointerdown", onPointerDown);
+    return () => window.removeEventListener("pointerdown", onPointerDown);
+  }, [menu]);
+
+  const openMenu = (el: HTMLElement, tabId: number) => {
+    const r = el.getBoundingClientRect();
+    opener.current = el.querySelector<HTMLElement>(".tab-select");
+    setMenu({ tabId, x: r.left, y: r.bottom });
+  };
+  const dismiss = (restoreFocus: boolean) => {
+    setMenu(null);
+    if (restoreFocus) opener.current?.focus();
+  };
+  const choose = (action: () => void) => {
+    action();
+    dismiss(true);
+  };
+  const onMenuKey = (e: KeyboardEvent<HTMLDivElement>) => {
+    const items = [...e.currentTarget.querySelectorAll<HTMLElement>("[role=menuitem]")];
+    const i = items.indexOf(document.activeElement as HTMLElement);
+    const move = (n: number) => {
+      e.preventDefault();
+      items[(n + items.length) % items.length]?.focus();
+    };
+    if (e.key === "ArrowDown") move(i + 1);
+    else if (e.key === "ArrowUp") move(i - 1);
+    else if (e.key === "Home") move(0);
+    else if (e.key === "End") move(items.length - 1);
+    else if (e.key === "Escape" || e.key === "Tab") {
+      e.preventDefault();
+      dismiss(true);
+    }
+  };
 
   return (
     <nav className="tabs">
@@ -34,9 +81,13 @@ export function TabBar() {
               onClick={() => activate(tab.id)}
               onContextMenu={(e) => {
                 e.preventDefault();
-                if (e.shiftKey) pin(tab.id, !tab.pinned);
-                else if (group) ungroupTab(tab.id);
-                else groupTab(tab.id);
+                openMenu(e.currentTarget, tab.id);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) {
+                  e.preventDefault();
+                  openMenu(e.currentTarget, tab.id);
+                }
               }}
             >
               <button type="button" className="tab-select" aria-current={tab.id === active ? "true" : undefined} onClick={(e) => { e.stopPropagation(); activate(tab.id); }}>
@@ -49,6 +100,18 @@ export function TabBar() {
           </span>
         );
       })}
+      {menu && menuTab && (
+        <div ref={menuRef} role="menu" aria-label={t("tab.menu")} className="tab-menu" style={{ left: menu.x, top: menu.y }} onKeyDown={onMenuKey}>
+          <button type="button" role="menuitem" onClick={() => choose(() => pin(menuTab.id, !menuTab.pinned))}>
+            {menuTab.pinned ? t("tab.unpin") : t("tab.pin")}
+          </button>
+          {menuTab.groupId ? (
+            <button type="button" role="menuitem" onClick={() => choose(() => ungroupTab(menuTab.id))}>{t("tab.ungroup")}</button>
+          ) : (
+            <button type="button" role="menuitem" onClick={() => choose(() => groupTab(menuTab.id))}>{t("tab.group")}</button>
+          )}
+        </div>
+      )}
     </nav>
   );
 }
