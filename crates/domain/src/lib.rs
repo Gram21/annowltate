@@ -247,6 +247,9 @@ pub struct Settings {
     /// Last window position and size: x, y, width, height in physical pixels.
     #[serde(default)]
     pub window: Option<[i32; 4]>,
+    /// Name written to `/T` of every annotation the application creates.
+    #[serde(default)]
+    pub author: String,
 }
 
 impl Default for Settings {
@@ -260,6 +263,7 @@ impl Default for Settings {
             restore_session: true,
             settle_ms: SETTLE_DEFAULT_MS,
             window: None,
+            author: String::new(),
         }
     }
 }
@@ -387,6 +391,12 @@ mod settings_tests {
         s.touch("/f5.pdf");
         assert_eq!(s.recent[0].path, "/f5.pdf");
         assert_eq!(s.recent.len(), RECENT_MAX);
+    }
+
+    /// REQ-ANN-110
+    #[test]
+    fn author_defaults_to_empty() {
+        assert_eq!(Settings::default().author, "");
     }
 
     /// REQ-VIW-340

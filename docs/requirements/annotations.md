@@ -87,8 +87,8 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Description:** When the application creates or changes an annotation, the application shall write the author name from the settings and the creation or modification date.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** SHOULD
-- **Status:** Planned
-- **Verification:** Unit. No fixture.
+- **Status:** Implemented
+- **Verification:** Unit. No fixture. Tests: `new_annotation_carries_author_and_creation_date`, `changing_an_annotation_refreshes_its_modification_date`, and the settings dialog test.
 
 ## Annotation list
 
@@ -161,7 +161,7 @@ The test plan is in [testing](../plan/testing.md#annotation-conformance).
 - **Type:** Non-functional (ISO 25010: Compatibility)
 - **Priority:** MUST
 - **Status:** Planned
-- **Verification:** External with `qpdf --check` and veraPDF, plus a unit test of the written dictionary. `multipage.pdf`.
+- **Verification:** External with `qpdf --check` and veraPDF, plus a unit test of the written dictionary. `multipage.pdf`. Gap: unit tests cover every shape written by `annots.rs`, the highlights from pdfium, and the stamp. The external checks did not run. The `/T` value is empty when the author setting is empty.
 
 ### REQ-ANN-210: QuadPoints for text markup
 - **Description:** When the application writes a `Highlight`, `Underline`, `StrikeOut`, or `Squiggly` annotation, the application shall write `/QuadPoints` with one quadrilateral per covered line in the order that ISO 32000 specifies.
@@ -181,15 +181,15 @@ The test plan is in [testing](../plan/testing.md#annotation-conformance).
 - **Description:** When the application writes a sticky note or a markup annotation with a comment, the application shall write a `Popup` annotation and link it with `/Popup` and `/Parent`.
 - **Type:** Non-functional (ISO 25010: Compatibility)
 - **Priority:** MUST
-- **Status:** Planned
-- **Verification:** Unit. `multipage.pdf`.
+- **Status:** Implemented
+- **Verification:** Unit. `multipage.pdf`. Tests: `note_is_written_with_linked_popup`, `comment_on_markup_adds_exactly_one_popup`, `popup_stays_hidden_from_list_and_dies_with_its_note`.
 
 ### REQ-ANN-240: Replies with IRT
 - **Description:** When the user replies to a comment, the application shall write the reply as a `Text` annotation with `/IRT` set to the parent annotation and `/RT /R`.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** MUST
 - **Status:** Planned
-- **Verification:** Integration with a round trip through pdf.js. `annotated-acrobat.pdf`.
+- **Verification:** Integration with a round trip through pdf.js. `annotated-acrobat.pdf`. Gap: unit tests and a store test exist. The round trip through pdf.js did not run.
 
 ### REQ-ANN-250: No sidecar storage
 - **Description:** The application shall store all annotations inside the PDF file and shall not need a sidecar file or a private database to show them.

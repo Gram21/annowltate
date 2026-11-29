@@ -29,6 +29,7 @@ export const docAnnotationResize = (doc: number, page: number, at: number[], by:
 export const docAnnotations = async (doc: number) => z.array(AnnotationItem).parse(await invoke("doc_annotations", { doc }));
 export const docAnnotationDelete = (doc: number, page: number, index: number) => invoke<void>("doc_annotation_delete", { doc, page, index });
 export const docAnnotationContents = (doc: number, page: number, index: number, contents: string) => invoke<void>("doc_annotation_contents", { doc, page, index, contents });
+export const docAnnotationReply = (doc: number, page: number, index: number, contents: string) => invoke<void>("doc_annotation_reply", { doc, page, index, contents });
 export const docAnnotationStyle = (doc: number, page: number, at: number[], rgb: number[] | null, fill: number[] | null | undefined, width: number, opacity: number, fontSize?: number, border?: number[] | null) =>
   invoke<void>("doc_annotation_style", { doc, page, at, rgb, fill: fill ?? null, keepFill: fill === undefined, width, opacity, fontSize: fontSize ?? null, border: border ?? null, keepBorder: border === undefined });
 export const docSigned = (doc: number) => invoke<boolean>("doc_signed", { doc });
@@ -72,6 +73,8 @@ export const docSearch = async (doc: number, query: string, matchCase: boolean) 
   z.array(SearchHit).parse(await invoke("doc_search", { doc, query, matchCase }));
 export const openUri = (uri: string, message: string, labels: string[]) => invoke<void>("open_uri", { uri, message, labels });
 export const synctexInverse = (doc: number, page: number, x: number, y: number) => invoke<void>("synctex_inverse", { doc, page, x, y });
+export const authorGet = () => invoke<string>("author_get");
+export const authorSet = (author: string) => invoke<void>("author_set", { author });
 export const synctexEditorGet = () => invoke<string[]>("synctex_editor_get");
 export const synctexEditorSet = (editor: string[]) => invoke<void>("synctex_editor_set", { editor });
 const SyncTarget = z.object({ doc: z.number(), page: z.number(), rect: z.tuple([z.number(), z.number(), z.number(), z.number()]) });

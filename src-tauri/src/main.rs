@@ -692,6 +692,23 @@ fn session_restore_set(app: AppHandle, enabled: bool) -> Result<(), IpcError> {
     Ok(state.store.save(&settings)?)
 }
 
+fn author_of(app: &AppHandle) -> String {
+    app.state::<App>().settings.lock().unwrap().author.clone()
+}
+
+#[tauri::command]
+fn author_get(app: AppHandle) -> String {
+    author_of(&app)
+}
+
+#[tauri::command]
+fn author_set(app: AppHandle, author: String) -> Result<(), IpcError> {
+    let state = app.state::<App>();
+    let mut settings = state.settings.lock().unwrap();
+    settings.author = author.trim().chars().take(100).collect();
+    Ok(state.store.save(&settings)?)
+}
+
 #[tauri::command]
 fn recent_list(app: AppHandle) -> Vec<String> {
     app.state::<App>()
@@ -1316,14 +1333,18 @@ fn doc_markup(
     region: [f32; 4],
     rgb: [u8; 3],
 ) -> Result<(), IpcError> {
-    edit_doc(&app, doc, |engine| {
-        let rects = engine.snap_text(DocId(doc), page, region)?;
-        if rects.is_empty() {
-            return Ok(false);
-        }
-        engine.add_markup(DocId(doc), page, kind, &rects, rgb)?;
-        Ok(true)
-    })
+    let state = app.state::<App>();
+    let id = DocId(doc);
+    let before = state.engine.save(id)?;
+    let rects = state.engine.snap_text(id, page, region)?;
+    if rects.is_empty() {
+        return Ok(());
+    }
+    state.engine.add_markup(id, page, kind, &rects, rgb)?;
+    let bytes =
+        annowltate_pdf::stamp_last_annotation(&state.engine.save(id)?, page, &author_of(&app))?;
+    commit(&app, id, before, bytes);
+    Ok(())
 }
 
 #[derive(serde::Deserialize)]
@@ -1370,6 +1391,7 @@ fn doc_annotate(app: AppHandle, doc: u64, page: u32, spec: AnnotationSpec) -> Re
             })
         }
     };
+    let author = author_of(&app);
     edit_bytes(&app, doc, |b| {
         annowltate_pdf::add_annotation(
             b,
@@ -1379,6 +1401,7 @@ fn doc_annotate(app: AppHandle, doc: u64, page: u32, spec: AnnotationSpec) -> Re
             rgb,
             width.clamp(0.5, 40.0),
             opacity.clamp(0.0, 1.0),
+            &author,
         )
     })
 }
@@ -1548,6 +1571,20 @@ fn doc_annotation_contents(
 ) -> Result<(), IpcError> {
     edit_bytes(&app, doc, |b| {
         annowltate_pdf::set_annotation_contents(b, page, index, &contents)
+    })
+}
+
+#[tauri::command]
+fn doc_annotation_reply(
+    app: AppHandle,
+    doc: u64,
+    page: u32,
+    index: u32,
+    contents: String,
+) -> Result<(), IpcError> {
+    let author = author_of(&app);
+    edit_bytes(&app, doc, |b| {
+        annowltate_pdf::reply_annotation(b, page, index, &contents, &author)
     })
 }
 
@@ -1951,6 +1988,7 @@ fn main() {
             doc_annotations,
             doc_annotation_delete,
             doc_annotation_contents,
+            doc_annotation_reply,
             doc_annotation_style,
             doc_ocr,
             ocr_cancel,
@@ -1994,6 +2032,8 @@ fn main() {
             doc_set_view,
             doc_search,
             session_save,
+            author_get,
+            author_set,
             session_restore_get,
             session_restore_set,
             settle_get,

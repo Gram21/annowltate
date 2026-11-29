@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import type { AnnotationItem } from "../model/doc";
 import { annotationEntry } from "../model/annotations";
 import type { Key } from "../model/i18n";
-import { deleteAnnotation, loadAnnotations, setAnnotationContents, useStore } from "../state/store";
+import { deleteAnnotation, loadAnnotations, replyAnnotation, setAnnotationContents, useStore } from "../state/store";
 import { Icon } from "./icons";
 
 export function Annotations({ doc, rev, t }: { doc: number; rev: number; t: (k: Key) => string }) {
@@ -44,6 +44,18 @@ export function Annotations({ doc, rev, t }: { doc: number; rev: number; t: (k: 
             ) : (
               a.contents && <p className="muted">{a.contents}</p>
             )}
+            <form
+              onSubmit={(ev) => {
+                ev.preventDefault();
+                const input = ev.currentTarget.elements.namedItem("reply") as HTMLInputElement;
+                if (!input.value.trim()) return;
+                replyAnnotation(doc, a.page, a.index, input.value);
+                input.value = "";
+              }}
+            >
+              <input name="reply" aria-label={t("annotations.reply")} />
+              <button type="submit">{t("annotations.replySend")}</button>
+            </form>
             <button className="annot-delete" title={t("annotations.delete")} aria-label={t("annotations.delete")} onClick={() => deleteAnnotation(doc, a.page, a.index)}>
               <Icon name="trash" size={14} />
             </button>

@@ -17,8 +17,9 @@ mod robust;
 pub use annots::{
     add as add_annotation, add_image, embed_image, list as list_annotations,
     move_at as move_annotation_at, remove_at as remove_annotation_at,
-    remove_index as remove_annotation_index, resize_at as resize_annotation_at,
-    restyle_at as restyle_annotation_at, set_contents as set_annotation_contents,
+    remove_index as remove_annotation_index, reply as reply_annotation,
+    resize_at as resize_annotation_at, restyle_at as restyle_annotation_at,
+    set_contents as set_annotation_contents, stamp_last as stamp_last_annotation,
     Annot as AnnotationItem, Shape,
 };
 pub use forms::{
@@ -1196,6 +1197,7 @@ mod tests {
                 [220, 40, 40],
                 3.0,
                 1.0,
+                "",
             )
             .unwrap();
             e.open(DocId(61 + i as u64), 1, "m", saved.into()).unwrap();
@@ -1249,6 +1251,7 @@ mod tests {
                 [200, 0, 0],
                 2.0,
                 1.0,
+                "",
             )
             .unwrap();
             let id = 31 + k as u64;
@@ -1256,7 +1259,7 @@ mod tests {
             let after = e.render(DocId(id), 1, 1.0).unwrap();
             assert_ne!(before.rgba, after.rgba, "{shape:?}");
         }
-        assert!(add_annotation(&multi, 99, &Shape::Rect, [0.0; 4], [0; 3], 1.0, 1.0).is_err());
+        assert!(add_annotation(&multi, 99, &Shape::Rect, [0.0; 4], [0; 3], 1.0, 1.0, "").is_err());
         assert!(add_annotation(
             &multi,
             0,
@@ -1264,7 +1267,8 @@ mod tests {
             [0.0; 4],
             [0; 3],
             1.0,
-            1.0
+            1.0,
+            ""
         )
         .is_err());
     }
@@ -1285,6 +1289,7 @@ mod tests {
             [200, 0, 0],
             2.0,
             1.0,
+            "",
         )
         .unwrap();
         assert!(remove_annotation_at(&with, 1, 10.0, 10.0)
@@ -1314,6 +1319,7 @@ mod tests {
             [200, 0, 0],
             2.0,
             1.0,
+            "",
         )
         .unwrap();
         let both = add_annotation(
@@ -1324,6 +1330,7 @@ mod tests {
             [200, 0, 0],
             2.0,
             1.0,
+            "",
         )
         .unwrap();
         let both = add_annotation(
@@ -1334,6 +1341,7 @@ mod tests {
             [200, 0, 0],
             2.0,
             1.0,
+            "",
         )
         .unwrap();
         let items = list_annotations(&both).unwrap();
@@ -1345,14 +1353,14 @@ mod tests {
             kinds,
             [
                 ("Text", 1, 0, true),
-                ("FreeText", 1, 1, true),
-                ("Square", 1, 2, true)
+                ("FreeText", 1, 2, true),
+                ("Square", 1, 3, true)
             ]
         );
         assert_eq!(items[0].contents, "hello");
         assert!(list_annotations(&multi).unwrap().is_empty());
 
-        let squared = set_annotation_contents(&both, 1, 2, "x").unwrap();
+        let squared = set_annotation_contents(&both, 1, 3, "x").unwrap();
         assert_eq!(list_annotations(&squared).unwrap()[2].contents, "x");
         let ink = add_annotation(
             &multi,
@@ -1362,6 +1370,7 @@ mod tests {
             [200, 0, 0],
             2.0,
             1.0,
+            "",
         )
         .unwrap();
         assert!(!list_annotations(&ink).unwrap()[0].editable);
@@ -1369,7 +1378,7 @@ mod tests {
         assert!(set_annotation_contents(&both, 1, 9, "x").is_err());
         e.open(DocId(70), 1, "m", both.clone().into()).unwrap();
         let before = e.render(DocId(70), 1, 1.0).unwrap();
-        let edited = set_annotation_contents(&both, 1, 1, "changed text Ä").unwrap();
+        let edited = set_annotation_contents(&both, 1, 2, "changed text Ä").unwrap();
         assert_eq!(
             list_annotations(&edited).unwrap()[1].contents,
             "changed text Ä"
@@ -1405,14 +1414,14 @@ mod tests {
             w.write_image_data(&[255, 0, 0, 255, 0, 0, 255, 128])
                 .unwrap();
         }
-        let with = add_image(&multi, 1, [60.0, 300.0, 120.0, 60.0], &png).unwrap();
+        let with = add_image(&multi, 1, [60.0, 300.0, 120.0, 60.0], &png, "").unwrap();
         e.open(DocId(51), 1, "m", with.clone().into()).unwrap();
         assert_ne!(plain.rgba, e.render(DocId(51), 1, 1.0).unwrap().rgba);
         assert!(remove_annotation_at(&with, 1, 100.0, 320.0)
             .unwrap()
             .is_some());
-        assert!(add_image(&multi, 1, [0.0, 0.0, 10.0, 10.0], b"nope").is_err());
-        assert!(add_image(&multi, 9, [0.0, 0.0, 10.0, 10.0], &png).is_err());
+        assert!(add_image(&multi, 1, [0.0, 0.0, 10.0, 10.0], b"nope", "").is_err());
+        assert!(add_image(&multi, 9, [0.0, 0.0, 10.0, 10.0], &png, "").is_err());
     }
 
     /// REQ-ANN-90
@@ -1428,6 +1437,7 @@ mod tests {
             [200, 0, 0],
             2.0,
             1.0,
+            "",
         )
         .unwrap();
         let rect_of = |b: &[u8]| {
@@ -1484,6 +1494,7 @@ mod tests {
             [200, 0, 0],
             2.0,
             1.0,
+            "",
         )
         .unwrap();
         let rect_of = |b: &[u8]| {
@@ -1591,11 +1602,11 @@ mod tests {
             .as_array()
             .unwrap()
             .clone();
-        let a = d
-            .dereference(&list[list.len() - 1])
-            .unwrap()
-            .1
-            .as_dict()
+        let a = list
+            .iter()
+            .rev()
+            .filter_map(|o| d.dereference(o).unwrap().1.as_dict().ok())
+            .find(|a| a.get(b"Subtype").and_then(lopdf::Object::as_name).ok() != Some(b"Popup"))
             .unwrap()
             .clone();
         let r: Vec<f32> = a
@@ -1641,7 +1652,7 @@ mod tests {
         .enumerate()
         {
             let base = rotated_fixture(rotate, crop);
-            let stamped = add_image(&base, 1, rect, &png).unwrap();
+            let stamped = add_image(&base, 1, rect, &png, "").unwrap();
             let embedded = embed_image(&base, 1, rect, &png).unwrap();
             for (k, bytes) in [stamped, embedded].into_iter().enumerate() {
                 let id = DocId(100 + 2 * i as u64 + k as u64);
@@ -1670,6 +1681,7 @@ mod tests {
                     [200, 0, 0],
                     2.0,
                     1.0,
+                    "",
                 )
                 .unwrap();
                 assert_display_box(&rect, [58.0, 298.0, 104.0, 54.0]);
@@ -1681,6 +1693,7 @@ mod tests {
                     [0, 0, 0],
                     1.0,
                     1.0,
+                    "",
                 )
                 .unwrap();
                 assert_display_box(&note, [60.0, 300.0, 24.0, 24.0]);
@@ -1692,6 +1705,7 @@ mod tests {
                     [0, 0, 0],
                     1.0,
                     1.0,
+                    "",
                 )
                 .unwrap();
                 assert_display_box(&text, [60.0, 300.0, 100.0, 40.0]);
@@ -1721,6 +1735,7 @@ mod tests {
                 [200, 0, 0],
                 1.0,
                 1.0,
+                "",
             )
             .unwrap()
         };
@@ -1773,11 +1788,11 @@ mod tests {
             .as_array()
             .unwrap()
             .clone();
-        let a = d
-            .dereference(&list[list.len() - 1])
-            .unwrap()
-            .1
-            .as_dict()
+        let a = list
+            .iter()
+            .rev()
+            .filter_map(|o| d.dereference(o).unwrap().1.as_dict().ok())
+            .find(|a| a.get(b"Subtype").and_then(lopdf::Object::as_name).ok() != Some(b"Popup"))
             .unwrap()
             .clone();
         let four = |o: &lopdf::Object| -> [f32; 4] {
@@ -1856,7 +1871,7 @@ mod tests {
             Shape::Line(line, true),
         ];
         let add_at = |base: &[u8], s: &Shape, rect: [f32; 4]| {
-            add_annotation(base, 1, s, rect, [200, 0, 0], 2.0, 1.0).unwrap()
+            add_annotation(base, 1, s, rect, [200, 0, 0], 2.0, 1.0, "").unwrap()
         };
         let mut id = 1000;
         for (rotate, crop) in [
@@ -1912,6 +1927,7 @@ mod tests {
             [200, 0, 0],
             2.0,
             1.0,
+            "",
         )
         .unwrap();
         let last = |b: &[u8]| {
