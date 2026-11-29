@@ -24,6 +24,7 @@ type Store = TabsState & {
   synctexNotice: { code: string; detail: string } | null;
   markStale: (id: number) => void;
   sessionMissing: string[];
+  reloaded: Record<number, true>;
   locale: string;
   zoom: number;
   theme: Theme;
@@ -85,7 +86,8 @@ function switchTo(s: Store, active: number | null): Partial<Store> {
   if (active === s.active) return {};
   const views = s.active === null ? s.views : { ...s.views, [s.active]: { page: s.current, zoom: s.zoom } };
   const view = active === null ? undefined : views[active];
-  return { active, views, current: view?.page ?? 0, zoom: view?.zoom ?? s.zoom };
+  const { [active ?? -1]: _seen, ...reloaded } = s.reloaded;
+  return { active, views, current: view?.page ?? 0, zoom: view?.zoom ?? s.zoom, reloaded };
 }
 
 const showCurrentLater = () => setTimeout(() => useStore.getState().goPage(useStore.getState().current), 0);
@@ -100,6 +102,7 @@ export const useStore = create<Store>((set, get) => ({
   synctexNotice: null,
   markStale: (id) => set((s) => ({ stale: { ...s.stale, [id]: true } })),
   sessionMissing: [],
+  reloaded: {},
   locale: navigator.language,
   zoom: 1,
   mode: "continuous",
@@ -169,6 +172,7 @@ export const useStore = create<Store>((set, get) => ({
       ...(isNew ? { ...addTab(s, { id: info.id, title: info.title }), ...switchTo(s, info.id) } : updateTab(s, info.id, info.title)),
       docs: { ...s.docs, [info.id]: info },
       stale: Object.fromEntries(Object.entries(s.stale).filter(([k]) => Number(k) !== info.id)),
+      reloaded: !isNew && info.id !== s.active ? { ...s.reloaded, [info.id]: true as const } : s.reloaded,
     })),
   close: (id) => {
     const before = get().active;
