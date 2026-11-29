@@ -204,7 +204,7 @@ function Marks({ doc, page, zoom }: { doc: number; page: number; zoom: number })
   );
 }
 
-function Drag({ doc, page, zoom }: { doc: number; page: number; zoom: number }) {
+export function Drag({ doc, page, zoom }: { doc: number; page: number; zoom: number }) {
   const tool = useStore((s) => s.tool);
   const [drag, setDrag] = useState<{ a: Pt; b: Pt } | null>(null);
   const done = useRef(false);
