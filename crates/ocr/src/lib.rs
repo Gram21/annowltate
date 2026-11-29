@@ -48,6 +48,73 @@ pub fn parse_tsv(tsv: &str) -> Vec<OcrWord> {
         .collect()
 }
 
+pub type PageWords = (u32, Vec<OcrWord>);
+
+pub fn recognize_pages(
+    pages: &[u32],
+    force: bool,
+    cancelled: impl Fn() -> bool,
+    mut has_text: impl FnMut(u32) -> Result<bool>,
+    mut recognize: impl FnMut(u32) -> Result<Vec<OcrWord>>,
+    mut progress: impl FnMut(usize, usize),
+) -> Result<Vec<PageWords>> {
+    let mut layers = Vec::new();
+    for (i, &page) in pages.iter().enumerate() {
+        if cancelled() {
+            break;
+        }
+        if force || !has_text(page)? {
+            layers.push((page, recognize(page)?));
+        }
+        progress(i + 1, pages.len());
+    }
+    Ok(layers)
+}
+
+pub fn select_languages(requested: &[String], available: &[String]) -> Vec<String> {
+    requested
+        .iter()
+        .filter(|l| available.contains(l))
+        .cloned()
+        .collect()
+}
+
+pub fn language_codes(names: impl IntoIterator<Item = String>) -> Vec<String> {
+    let mut langs: Vec<String> = names
+        .into_iter()
+        .filter_map(|n| n.strip_suffix(".traineddata").map(str::to_owned))
+        .filter(|l| l != "osd")
+        .collect();
+    langs.sort();
+    langs
+}
+
+impl TesseractCli {
+    pub fn languages(&self) -> Vec<String> {
+        match &self.tessdata {
+            Some(dir) => language_codes(
+                std::fs::read_dir(dir)
+                    .into_iter()
+                    .flatten()
+                    .flatten()
+                    .filter_map(|e| e.file_name().into_string().ok()),
+            ),
+            None => Command::new(&self.exe)
+                .arg("--list-langs")
+                .output()
+                .map(|o| {
+                    language_codes(
+                        String::from_utf8_lossy(&o.stdout)
+                            .lines()
+                            .skip(1)
+                            .map(|l| format!("{}.traineddata", l.trim())),
+                    )
+                })
+                .unwrap_or_default(),
+        }
+    }
+}
+
 impl Ocr for TesseractCli {
     fn recognize(&self, bitmap: &Bitmap, langs: &[String]) -> Result<Vec<OcrWord>> {
         if langs.is_empty()
@@ -112,5 +179,90 @@ mod tests {
         };
         assert!(t.recognize(&b, &["../x".into()]).is_err());
         assert!(t.recognize(&b, &[]).is_err());
+    }
+
+    fn word(t: &str) -> Vec<OcrWord> {
+        vec![OcrWord {
+            text: t.into(),
+            rect: [0.0; 4],
+        }]
+    }
+
+    /// REQ-OCR-10
+    #[test]
+    fn recognizes_only_the_given_pages() {
+        let mut seen = Vec::new();
+        let out = recognize_pages(
+            &[1, 3],
+            false,
+            || false,
+            |_| Ok(false),
+            |p| {
+                seen.push(p);
+                Ok(word("a"))
+            },
+            |_, _| {},
+        )
+        .unwrap();
+        assert_eq!(seen, vec![1, 3]);
+        assert_eq!(out.iter().map(|l| l.0).collect::<Vec<_>>(), vec![1, 3]);
+    }
+
+    /// REQ-OCR-60
+    #[test]
+    fn skips_pages_with_text_unless_forced() {
+        let run = |force| {
+            recognize_pages(
+                &[0, 1],
+                force,
+                || false,
+                |p| Ok(p == 0),
+                |_| Ok(word("a")),
+                |_, _| {},
+            )
+            .unwrap()
+            .len()
+        };
+        assert_eq!(run(false), 1);
+        assert_eq!(run(true), 2);
+    }
+
+    /// REQ-OCR-70
+    #[test]
+    fn stops_after_the_current_page_on_cancel() {
+        use std::cell::Cell;
+        let cancel = Cell::new(false);
+        let mut progress = Vec::new();
+        let out = recognize_pages(
+            &[0, 1, 2],
+            false,
+            || cancel.get(),
+            |_| Ok(false),
+            |p| {
+                if p == 0 {
+                    cancel.set(true);
+                }
+                Ok(word("a"))
+            },
+            |d, t| progress.push((d, t)),
+        )
+        .unwrap();
+        assert_eq!(out.len(), 1);
+        assert_eq!(progress, vec![(1, 3)]);
+    }
+
+    /// REQ-OCR-40
+    #[test]
+    fn lists_bundled_languages_and_drops_unknown_ones() {
+        let names = [
+            "deu.traineddata",
+            "eng.traineddata",
+            "osd.traineddata",
+            "notes.txt",
+        ];
+        let langs = language_codes(names.map(String::from));
+        assert_eq!(langs, vec!["deu", "eng"]);
+        let req = ["eng".to_string(), "fra".to_string()];
+        assert_eq!(select_languages(&req, &langs), vec!["eng"]);
     }
 }
