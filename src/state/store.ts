@@ -10,6 +10,7 @@ import { DocInfo } from "../model/doc";
 import { dropSlot, emptyPick, pick, splitGroups, target, type Pick } from "../model/pages";
 import { appQuit, appPrintAsk, docRedo, docSave, docSaveAs, onCloseRequested, onConflict, onDirty, appPrint, docAnnotate, docAnnotationRemove, docAnnotationMove, docAnnotationResize, docSigned, docOcr, ocrCancel, onOcrProgress, sigList, sigAdd, sigRemove, docPlaceSignature, docMetadata, docSetMetadata, docRedact, docFormFields, docFormSet, type AnnotationSpec, docPageEdit, docPagesDelete, docPagesMove, docPagesInsertBlank, docPagesInsertFiles, docPagesExtract, docPagesSplit, docText, docUndo, docMarkup, tabReopen, recentList, recentOpen, appReady, docSetView, docView, docClose, docLinks, docOutline, docSearch, openUri, docOpen, fetchTile, onDoc, onReloadFailed } from "../platform/ipc";
 import { docPdfaCheck, docPdfaConvert, type PdfaBlocker } from "../platform/ipc";
+import { onSynctexTarget, onSynctexError, synctexInverse, type SyncTarget } from "../platform/ipc";
 import { addTab, closeTab, editGroup, emptyTabs, moveToGroup, newGroup, pinTab, toggleGroup, updateTab, type TabsState } from "../model/tabs";
 
 type Store = TabsState & {
@@ -17,6 +18,8 @@ type Store = TabsState & {
   stale: Record<number, true>;
   dirty: Record<number, true>;
   conflict: Record<number, true>;
+  synctex: SyncTarget | null;
+  synctexNotice: { code: string; detail: string } | null;
   markStale: (id: number) => void;
   locale: string;
   zoom: number;
@@ -71,6 +74,8 @@ export const useStore = create<Store>((set, get) => ({
   stale: {},
   dirty: {},
   conflict: {},
+  synctex: null,
+  synctexNotice: null,
   markStale: (id) => set((s) => ({ stale: { ...s.stale, [id]: true } })),
   locale: navigator.language,
   zoom: 1,
@@ -177,7 +182,10 @@ export function redact(doc: number, page: number, rect: number[]) {
   const t = (k: Key) => translate(useStore.getState().locale, k);
   void docRedact(doc, page, rect, t("redact.confirm"), [t("redact.apply"), t("unsaved.cancel")]).catch(() => undefined);
 }
-export const eraseAt = (doc: number, page: number, x: number, y: number) => void docAnnotationRemove(doc, page, x, y).catch(() => undefined);
+export function inverseSearch(doc: number, page: number, x: number, y: number) {
+  void synctexInverse(doc, page, x, y).catch((e: { code: string; detail: string }) => useStore.setState({ synctexNotice: e }));
+}
+export const eraseAt =(doc: number, page: number, x: number, y: number) => void docAnnotationRemove(doc, page, x, y).catch(() => undefined);
 export const moveAnnotation = (doc: number, page: number, at: number[], by: number[]) => void docAnnotationMove(doc, page, at, by).catch(() => undefined);
 export const resizeAnnotation = (doc: number, page: number, at: number[], by: number[]) => void docAnnotationResize(doc, page, at, by).catch(() => undefined);
 export const cancelOcr = () => void ocrCancel();
@@ -258,6 +266,13 @@ export function subscribeDocs(): () => void {
   subs.push(onConflict((doc) => flag("conflict", doc, true)));
   subs.push(onCloseRequested(() => void closeAll()));
   subs.push(onReloadFailed((d) => useStore.getState().markStale(d.doc)));
+  subs.push(onSynctexTarget((t) => {
+    useStore.getState().activate(t.doc);
+    useStore.getState().goPage(t.page);
+    useStore.setState({ synctex: t, synctexNotice: null });
+    setTimeout(() => useStore.setState((st) => (st.synctex === t ? { synctex: null } : {})), 2000);
+  }));
+  subs.push(onSynctexError((e) => useStore.setState({ synctexNotice: e })));
   subs.push(onOcrProgress((p) => useStore.setState({ ocr: { done: p.done, total: p.total } })));
   void sigList().then((signatures) => useStore.setState({ signatures }));
   void Promise.all(subs).then(appReady);

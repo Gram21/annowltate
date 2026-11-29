@@ -17,6 +17,7 @@ use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogResult};
 
 mod edits;
 use edits::Edits;
+mod synctex;
 
 struct DocEntry {
     rev: u32,
@@ -30,6 +31,7 @@ struct App {
     docs: Mutex<HashMap<DocId, DocEntry>>,
     next_id: AtomicU64,
     startup: Mutex<Option<PathBuf>>,
+    synctex_forward: Mutex<Option<synctex::ForwardRequest>>,
     settings: Mutex<Settings>,
     closed: Mutex<Vec<PathBuf>>,
     edits: Mutex<HashMap<DocId, Edits>>,
@@ -261,6 +263,10 @@ async fn doc_open(app: AppHandle) -> Result<(), IpcError> {
 
 #[tauri::command]
 fn app_ready(app: AppHandle) {
+    let forward = app.state::<App>().synctex_forward.lock().unwrap().take();
+    if let Some(req) = forward {
+        synctex::forward_or_notify(&app, req);
+    }
     let path = app.state::<App>().startup.lock().unwrap().take();
     if let Some(p) = path {
         let _ = open_path(&app, p);
@@ -323,6 +329,17 @@ fn doc_set_view(app: AppHandle, doc: u64, page: u32, zoom: f32) {
     let mut s = state.settings.lock().unwrap();
     s.set_view(&path.to_string_lossy(), page, zoom.clamp(0.05, 16.0));
     let _ = state.store.save(&s);
+}
+
+#[tauri::command]
+async fn synctex_inverse(
+    app: AppHandle,
+    doc: u64,
+    page: u32,
+    x: f32,
+    y: f32,
+) -> Result<(), IpcError> {
+    synctex::inverse(&app, doc, page, x, y)
 }
 
 #[tauri::command]
@@ -1211,7 +1228,9 @@ fn main() {
             if let Some(w) = app.get_webview_window("main") {
                 let _ = w.set_focus();
             }
-            if let Some(p) = args.get(1) {
+            if let Some(req) = synctex::forward_request(&args) {
+                synctex::forward_or_notify(app, req);
+            } else if let Some(p) = args.get(1) {
                 let _ = open_path(app, p.into());
             }
         }))
@@ -1274,6 +1293,7 @@ fn main() {
             doc_view,
             doc_set_view,
             doc_search,
+            synctex_inverse,
             open_uri,
             app_ready
         ])
@@ -1319,7 +1339,15 @@ fn main() {
                 engine: Arc::new(engine),
                 docs: Mutex::new(HashMap::new()),
                 next_id: AtomicU64::new(1),
-                startup: Mutex::new(std::env::args().nth(1).map(PathBuf::from)),
+                startup: Mutex::new(
+                    std::env::args()
+                        .nth(1)
+                        .filter(|a| a != "--synctex-forward")
+                        .map(PathBuf::from),
+                ),
+                synctex_forward: Mutex::new(synctex::forward_request(
+                    &std::env::args().collect::<Vec<_>>(),
+                )),
             });
             Ok(())
         })

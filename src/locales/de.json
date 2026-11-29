@@ -139,5 +139,12 @@
   "sign.mode.type": "Tippen",
   "sign.clearDraw": "Löschen",
   "sign.typeLabel": "Namen eingeben",
-  "sign.font": "Stil"
+  "sign.font": "Stil",
+  "synctex.missing": "Keine SyncTeX-Datei neben dem PDF. Mit SyncTeX kompilieren.",
+  "synctex.no_position": "SyncTeX hat keine Position für diesen Punkt oder diese Zeile.",
+  "synctex.invalid": "Die SyncTeX-Datei ist beschädigt oder unvollständig. Dokument neu kompilieren.",
+  "synctex.source_missing": "Die Quelldatei in SyncTeX existiert nicht.",
+  "synctex.editor_unset": "Kein Editorbefehl gesetzt. synctex_editor in den Einstellungen setzen.",
+  "synctex.editor_failed": "Der Editorbefehl konnte nicht starten.",
+  "synctex.other": "SyncTeX-Suche fehlgeschlagen."
 }
