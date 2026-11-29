@@ -1454,6 +1454,85 @@ mod tests {
         assert_eq!(form_fields(&picked, 0).unwrap()[2].value, "M");
     }
 
+    /// REQ-FRM-10, REQ-FRM-40
+    #[test]
+    fn orders_fields_by_position_and_wraps_multiline_text() {
+        use lopdf::{dictionary, Document, Object};
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let mut doc =
+            Document::load_mem(&std::fs::read(root.join("fixtures/multipage.pdf")).unwrap())
+                .unwrap();
+        let page = *doc.get_pages().get(&1).unwrap();
+        let text = |doc: &mut Document, name: &str, ff: i64, rect: [i64; 4]| {
+            doc.add_object(dictionary! { "Type" => "Annot", "Subtype" => "Widget", "FT" => "Tx", "T" => Object::string_literal(name), "Ff" => ff, "Rect" => rect.map(Object::from).to_vec() })
+        };
+        let c = text(&mut doc, "c", 0, [50, 100, 250, 120]);
+        let b = text(&mut doc, "b", 0, [300, 700, 500, 720]);
+        let a = text(&mut doc, "a", 0, [50, 700, 250, 720]);
+        let m = text(&mut doc, "m", 1 << 12, [50, 400, 250, 500]);
+        doc.get_dictionary_mut(page)
+            .unwrap()
+            .set("Annots", [c, b, a, m].map(Object::Reference).to_vec());
+        let save = |doc: &mut Document| {
+            let mut out = Vec::new();
+            doc.save_to(&mut out).unwrap();
+            out
+        };
+        let names = |bytes: &[u8]| {
+            form_fields(bytes, 0)
+                .unwrap()
+                .into_iter()
+                .map(|f| f.name)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(names(&save(&mut doc)), ["a", "b", "m", "c"]);
+        doc.get_dictionary_mut(page)
+            .unwrap()
+            .set("Tabs", Object::Name(b"C".to_vec()));
+        assert_eq!(names(&save(&mut doc)), ["a", "m", "c", "b"]);
+        doc.get_dictionary_mut(page)
+            .unwrap()
+            .set("Tabs", Object::Name(b"A".to_vec()));
+        assert_eq!(names(&save(&mut doc)), ["c", "b", "a", "m"]);
+        doc.get_dictionary_mut(page)
+            .unwrap()
+            .set("Tabs", Object::Name(b"R".to_vec()));
+        let bytes = save(&mut doc);
+        let f = form_fields(&bytes, 0).unwrap();
+        let by = |n: &str| f.iter().find(|f| f.name == n).unwrap();
+        assert!(by("m").multiline && !by("a").multiline);
+        let filled = set_form_field(
+            &bytes,
+            by("m").id,
+            "aaaa bbbb cccc dddd eeee ffff gggg hhhh\nend",
+        )
+        .unwrap();
+        let d = Document::load_mem(&filled).unwrap();
+        let ap = d
+            .get_dictionary((by("m").id, 0))
+            .unwrap()
+            .get(b"AP")
+            .unwrap()
+            .as_dict()
+            .unwrap()
+            .get(b"N")
+            .unwrap()
+            .as_reference()
+            .unwrap();
+        let content = String::from_utf8(
+            d.get_object(ap)
+                .unwrap()
+                .as_stream()
+                .unwrap()
+                .decompressed_content()
+                .unwrap(),
+        )
+        .unwrap();
+        assert!(
+            content.contains("(aaaa bbbb cccc dddd eeee ffff) Tj T* (gggg hhhh) Tj T* (end) Tj ET")
+        );
+    }
+
     /// REQ-RED-10, REQ-RED-20
     #[test]
     fn redaction_removes_the_text_under_the_box() {

@@ -10,6 +10,7 @@ pub struct Field {
     pub name: String,
     pub value: String,
     pub checked: bool,
+    pub multiline: bool,
     pub rect: [f32; 4],
     pub options: Vec<String>,
 }
@@ -20,6 +21,7 @@ fn bad(e: impl ToString) -> DomainError {
 
 const FT_BTN_RADIO: i64 = 1 << 15;
 const FT_BTN_PUSH: i64 = 1 << 16;
+const FT_TX_MULTILINE: i64 = 1 << 12;
 
 fn ancestors(doc: &Document, widget: ObjectId) -> Vec<ObjectId> {
     let mut chain = vec![widget];
@@ -41,6 +43,12 @@ fn inherited<'a>(doc: &'a Document, chain: &[ObjectId], key: &[u8]) -> Option<&'
     chain
         .iter()
         .find_map(|id| doc.get_dictionary(*id).ok()?.get(key).ok())
+}
+
+fn multiline(doc: &Document, chain: &[ObjectId]) -> bool {
+    inherited(doc, chain, b"Ff")
+        .and_then(|o| o.as_i64().ok())
+        .is_some_and(|f| f & FT_TX_MULTILINE != 0)
 }
 
 fn kind_of(doc: &Document, chain: &[ObjectId]) -> Option<&'static str> {
@@ -121,6 +129,11 @@ pub fn fields(bytes: &[u8], page: u32) -> Result<Vec<Field>> {
         .get(&(page + 1))
         .ok_or(DomainError::PageOutOfRange)?;
     let g = geometry(&doc, page_id)?;
+    let tabs = doc
+        .get_dictionary(page_id)
+        .ok()
+        .and_then(|d| d.get(b"Tabs").ok()?.as_name().ok())
+        .unwrap_or(b"R");
     let mut out = Vec::new();
     for w in page_widgets(&doc, page_id) {
         let chain = ancestors(&doc, w);
@@ -160,6 +173,7 @@ pub fn fields(bytes: &[u8], page: u32) -> Result<Vec<Field>> {
                 String::new()
             },
             checked,
+            multiline: kind == "text" && multiline(&doc, &chain),
             rect: [x, y, (a.0 - b.0).abs(), (a.1 - b.1).abs()],
             options: if kind == "choice" {
                 options(&doc, &chain)
@@ -168,22 +182,74 @@ pub fn fields(bytes: &[u8], page: u32) -> Result<Vec<Field>> {
             },
         });
     }
+    match tabs {
+        b"A" | b"S" => {}
+        b"C" => out.sort_by(|a, b| {
+            a.rect[0]
+                .total_cmp(&b.rect[0])
+                .then(a.rect[1].total_cmp(&b.rect[1]))
+        }),
+        _ => out.sort_by(|a, b| {
+            a.rect[1]
+                .total_cmp(&b.rect[1])
+                .then(a.rect[0].total_cmp(&b.rect[0]))
+        }),
+    }
     Ok(out)
 }
 
-fn text_appearance(text: &str, size: [f32; 2], font_size: f32) -> Stream {
+fn wrap(text: &str, width: usize) -> Vec<String> {
+    let mut out = Vec::new();
+    for para in text.replace("\r\n", "\n").replace('\r', "\n").split('\n') {
+        let mut line = String::new();
+        for word in para.split(' ') {
+            let len = line.chars().count() + word.chars().count() + usize::from(!line.is_empty());
+            if len > width && !line.is_empty() {
+                out.push(std::mem::take(&mut line));
+            } else if !line.is_empty() {
+                line.push(' ');
+            }
+            line.push_str(word);
+        }
+        out.push(line);
+    }
+    out
+}
+
+fn text_appearance(text: &str, size: [f32; 2], font_size: f32, multiline: bool) -> Stream {
     let fs = if font_size > 0.0 {
         font_size
     } else {
         (size[1] - 4.0).clamp(6.0, 12.0)
     };
-    let mut content = format!(
-        "/Tx BMC q BT /Helv {fs} Tf 0 g 2 {} Td (",
-        (size[1] - fs) / 2.0 + fs * 0.2
-    )
-    .into_bytes();
-    content.extend(escape(&pdf_string(text)));
-    content.extend_from_slice(b") Tj ET Q EMC");
+    let content = if multiline {
+        let width = ((size[0] - 4.0) / (fs * 0.5)).max(1.0) as usize;
+        let mut content = format!(
+            "/Tx BMC q BT /Helv {fs} Tf 0 g {} TL 2 {} Td ",
+            fs * 1.2,
+            size[1] - fs - 2.0
+        )
+        .into_bytes();
+        for (i, line) in wrap(text, width).iter().enumerate() {
+            if i > 0 {
+                content.extend_from_slice(b"T* ");
+            }
+            content.push(b'(');
+            content.extend(escape(&pdf_string(line)));
+            content.extend_from_slice(b") Tj ");
+        }
+        content.extend_from_slice(b"ET Q EMC");
+        content
+    } else {
+        let mut content = format!(
+            "/Tx BMC q BT /Helv {fs} Tf 0 g 2 {} Td (",
+            (size[1] - fs) / 2.0 + fs * 0.2
+        )
+        .into_bytes();
+        content.extend(escape(&pdf_string(text)));
+        content.extend_from_slice(b") Tj ET Q EMC");
+        content
+    };
     let font = dictionary! { "Type" => "Font", "Subtype" => "Type1", "BaseFont" => "Helvetica", "Encoding" => "WinAnsiEncoding" };
     Stream::new(
         dictionary! {
@@ -239,7 +305,13 @@ pub fn set_field(bytes: &[u8], id: u32, value: &str) -> Result<Vec<u8>> {
             return Err(bad("field rect"));
         }
         let size = [(rect[2] - rect[0]).abs(), (rect[3] - rect[1]).abs()];
-        let ap = doc.add_object(text_appearance(value, size, font_size(&doc, &chain)));
+        let multiline = multiline(&doc, &chain);
+        let ap = doc.add_object(text_appearance(
+            value,
+            size,
+            font_size(&doc, &chain),
+            multiline,
+        ));
         doc.get_dictionary_mut(holder)
             .map_err(bad)?
             .set("V", Object::string_literal(encode(value)));
