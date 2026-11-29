@@ -217,6 +217,10 @@ export function Settings() {
           />
           {t("settings.restoreSession")}
         </label>
+        <label>
+          <input type="checkbox" checked={settings.coverPage} onChange={(e) => commitSettings((s) => ({ ...s, coverPage: e.target.checked }))} />
+          {t("settings.coverPage")}
+        </label>
         <h3>{t("settings.synctex")}</h3>
         <label>
           {t("settings.synctexPreset")}

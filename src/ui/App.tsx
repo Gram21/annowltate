@@ -5,6 +5,7 @@ import { activeProfile, bindingsOf } from "../model/profiles";
 import { translate, type Key } from "../model/i18n";
 import { cancelOcr, cancelRedact, confirmRedact, flattenForm, setRedactSanitize, loadRecent, openRecent, run, subscribeDocs, useStore } from "../state/store";
 import { edgeStep, rows } from "../model/views";
+import { pageText, resolvePage } from "../model/labels";
 import { noticeKey } from "../model/synctex";
 import { openReasonKey } from "../model/open";
 import { FindBar } from "./FindBar";
@@ -84,13 +85,13 @@ export function App() {
         <input
           aria-label={t("cmd.nextPage")}
           disabled={!doc}
-          value={draft ?? (doc ? String(current + 1) : "")}
+          value={draft ?? (doc ? pageText(doc.labels ?? [], current) : "")}
           onChange={(e) => setDraft(e.target.value)}
           onBlur={() => setDraft(null)}
           onKeyDown={(e) => {
             if (e.key !== "Enter") return;
-            const n = parseInt(draft ?? "", 10);
-            if (!Number.isNaN(n)) jumpTo(n - 1);
+            const n = doc ? resolvePage(draft ?? "", doc.labels ?? [], count) : undefined;
+            if (n !== undefined) jumpTo(n);
             setDraft(null);
             e.currentTarget.blur();
           }}
@@ -222,7 +223,7 @@ export function App() {
           }}
         >
           {doc ? (
-            rows(mode, count, current, false).map((row, r) => (
+            rows(mode, count, current, settings.coverPage).map((row, r) => (
               <div key={r} className={mode === "grid" ? "grid" : "row"}>
                 {row.map((i) => {
                   const p = doc.pages[i]!;

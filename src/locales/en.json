@@ -172,6 +172,7 @@
   "settings.exportFailed": "The profile could not be exported.",
   "settings.close": "Close",
   "settings.synctex": "SyncTeX editor command",
+  "settings.coverPage": "Show the first page alone in side-by-side mode",
   "settings.synctexPreset": "Editor preset",
   "settings.synctexCustom": "Custom",
   "settings.synctexCommand": "Program and arguments, one per line. %f is the file, %l the line, %c the column.",

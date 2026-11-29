@@ -256,6 +256,11 @@ fn open<'a>(
             height: p.height().value,
         })
         .collect();
+    let labels = doc
+        .pages()
+        .iter()
+        .map(|p| p.label().unwrap_or_default().to_string())
+        .collect();
     let title = doc
         .metadata()
         .get(PdfDocumentMetadataTagType::Title)
@@ -268,6 +273,7 @@ fn open<'a>(
         rev,
         title,
         pages,
+        labels,
     })
 }
 
@@ -768,6 +774,44 @@ mod tests {
     fn assert_close(a: &[u8], b: &[u8]) {
         let sum: u32 = a.iter().zip(b).map(|(x, y)| x.abs_diff(*y) as u32).sum();
         assert!(sum / (a.len() as u32) < 4, "mean diff too large");
+    }
+
+    /// REQ-VIW-230: pages carry their `/PageLabels` text.
+    #[test]
+    fn reports_page_labels() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let engine = PdfiumEngine::new(&root.join("vendor/pdfium/current")).unwrap();
+        let bytes = std::fs::read(root.join("fixtures/multipage.pdf")).unwrap();
+        let plain = engine
+            .open(DocId(1), 0, "a.pdf", bytes.clone().into())
+            .unwrap();
+        assert!(plain
+            .labels
+            .iter()
+            .all(|l| l.is_empty() || l.parse::<usize>().is_ok()));
+        let mut doc = lopdf::Document::load_mem(&bytes).unwrap();
+        let mut roman = lopdf::Dictionary::new();
+        roman.set("S", lopdf::Object::Name(b"r".to_vec()));
+        let mut arabic = lopdf::Dictionary::new();
+        arabic.set("S", lopdf::Object::Name(b"D".to_vec()));
+        arabic.set("P", lopdf::Object::string_literal("A-"));
+        let nums = vec![
+            0.into(),
+            lopdf::Object::Dictionary(roman),
+            1.into(),
+            lopdf::Object::Dictionary(arabic),
+        ];
+        let mut tree = lopdf::Dictionary::new();
+        tree.set("Nums", lopdf::Object::Array(nums));
+        let root_id = doc.trailer.get(b"Root").unwrap().as_reference().unwrap();
+        doc.get_dictionary_mut(root_id)
+            .unwrap()
+            .set("PageLabels", lopdf::Object::Dictionary(tree));
+        let mut out = Vec::new();
+        doc.save_to(&mut out).unwrap();
+        let info = engine.open(DocId(2), 0, "b.pdf", out.into()).unwrap();
+        assert_eq!(info.labels[0], "i");
+        assert_eq!(info.labels[1], "A-1");
     }
 
     #[test]

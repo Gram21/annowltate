@@ -26,3 +26,8 @@ test("REQ-PGE-90 split starts a part at each selected page", () => {
   expect(splitGroups(5, [2, 4])).toEqual([[0, 1], [2, 3], [4]]);
   expect(splitGroups(3, [])).toEqual([[0], [1], [2]]);
 });
+
+test("REQ-VIW-380 print selection lists the selected pages, else the current page", () => {
+  expect(target([1, 3], 0)).toEqual([1, 3]);
+  expect(target([], 4)).toEqual([4]);
+});
