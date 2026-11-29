@@ -29,6 +29,7 @@
   "cmd.ink": "Freehand",
   "cmd.note": "Sticky note",
   "cmd.freetext": "Text box",
+  "cmd.eraser": "Remove annotation (click it)",
   "cmd.deletePage": "Delete page",
   "cmd.print": "Print",
   "cmd.save": "Save",

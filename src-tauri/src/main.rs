@@ -739,6 +739,16 @@ fn doc_annotate(app: AppHandle, doc: u64, page: u32, spec: AnnotationSpec) -> Re
 }
 
 #[tauri::command]
+fn doc_annotation_remove(app: AppHandle, doc: u64, page: u32, x: f32, y: f32) -> Result<(), IpcError> {
+    let id = DocId(doc);
+    let before = app.state::<App>().engine.save(id)?;
+    if let Some(bytes) = annowltate_pdf::remove_annotation_at(&before, page, x, y)? {
+        commit(&app, id, before, bytes);
+    }
+    Ok(())
+}
+
+#[tauri::command]
 fn doc_page_edit(
     app: AppHandle,
     doc: u64,
@@ -844,6 +854,7 @@ fn main() {
             doc_outline,
             doc_markup,
             doc_annotate,
+            doc_annotation_remove,
             doc_undo,
             doc_redo,
             doc_save,

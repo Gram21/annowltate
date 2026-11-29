@@ -6,7 +6,7 @@ use annowltate_domain::{
 use pdfium_render::prelude::*;
 mod annots;
 mod pages;
-pub use annots::{add as add_annotation, Shape};
+pub use annots::{add as add_annotation, remove_at as remove_annotation_at, Shape};
 pub use pages::{insert, moved_order, page_count, rebuild};
 use std::collections::HashMap;
 use std::path::Path;
@@ -1030,5 +1030,21 @@ mod tests {
         }
         assert!(add_annotation(&multi, 99, &Shape::Rect, [0.0; 4], [0; 3], 1.0).is_err());
         assert!(add_annotation(&multi, 0, &Shape::Ink(vec![[1.0, 1.0]]), [0.0; 4], [0; 3], 1.0).is_err());
+    }
+
+    /// REQ-ANN-60
+    #[test]
+    fn removes_the_annotation_under_the_point() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let e = PdfiumEngine::new(&root.join("vendor/pdfium/current")).unwrap();
+        let multi = std::fs::read(root.join("fixtures/multipage.pdf")).unwrap();
+        e.open(DocId(40), 1, "m", multi.clone().into()).unwrap();
+        let plain = e.render(DocId(40), 1, 1.0).unwrap();
+        let with = add_annotation(&multi, 1, &Shape::Rect, [60.0, 300.0, 140.0, 60.0], [200, 0, 0], 2.0).unwrap();
+        assert!(remove_annotation_at(&with, 1, 10.0, 10.0).unwrap().is_none());
+        let back = remove_annotation_at(&with, 1, 100.0, 320.0).unwrap().unwrap();
+        e.open(DocId(41), 1, "m", back.into()).unwrap();
+        assert_eq!(plain.rgba, e.render(DocId(41), 1, 1.0).unwrap().rgba);
+        assert!(remove_annotation_at(&multi, 0, 70.0, 70.0).unwrap().is_none());
     }
 }

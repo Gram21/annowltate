@@ -8,7 +8,7 @@ import { markupColor, shapeKinds, shapeColor, isShape, toggleTool, type Tool } f
 import { translate, type Key } from "../model/i18n";
 import { DocInfo } from "../model/doc";
 import { dropSlot, emptyPick, pick, splitGroups, target, type Pick } from "../model/pages";
-import { appQuit, appPrintAsk, docRedo, docSave, docSaveAs, onCloseRequested, onConflict, onDirty, appPrint, docAnnotate, type AnnotationSpec, docPageEdit, docPagesDelete, docPagesMove, docPagesInsertBlank, docPagesInsertFiles, docPagesExtract, docPagesSplit, docText, docUndo, docMarkup, tabReopen, recentList, recentOpen, appReady, docSetView, docView, docClose, docLinks, docOutline, docSearch, openUri, docOpen, fetchTile, onDoc, onReloadFailed } from "../platform/ipc";
+import { appQuit, appPrintAsk, docRedo, docSave, docSaveAs, onCloseRequested, onConflict, onDirty, appPrint, docAnnotate, docAnnotationRemove, type AnnotationSpec, docPageEdit, docPagesDelete, docPagesMove, docPagesInsertBlank, docPagesInsertFiles, docPagesExtract, docPagesSplit, docText, docUndo, docMarkup, tabReopen, recentList, recentOpen, appReady, docSetView, docView, docClose, docLinks, docOutline, docSearch, openUri, docOpen, fetchTile, onDoc, onReloadFailed } from "../platform/ipc";
 import { addTab, closeTab, editGroup, emptyTabs, moveToGroup, newGroup, pinTab, toggleGroup, updateTab, type TabsState } from "../model/tabs";
 
 type Store = TabsState & {
@@ -144,8 +144,9 @@ export const loadOutline = docOutline;
 export function applyMarkup(doc: number, page: number, region: [number, number, number, number]) {
   const kind = useStore.getState().tool;
   if (kind === "select") void docText(doc, page, region).then((t) => (t ? navigator.clipboard.writeText(t) : undefined)).catch(() => undefined);
-  else if (kind && !isShape(kind)) void docMarkup(doc, page, kind, region, markupColor[kind]).catch(() => undefined);
+  else if (kind && kind !== "eraser" && !isShape(kind)) void docMarkup(doc, page, kind, region, markupColor[kind]).catch(() => undefined);
 }
+export const eraseAt = (doc: number, page: number, x: number, y: number) => void docAnnotationRemove(doc, page, x, y).catch(() => undefined);
 export function annotate(doc: number, page: number, spec: Omit<AnnotationSpec, "rgb" | "width">) {
   const kind = spec.kind as keyof typeof shapeColor;
   void docAnnotate(doc, page, { ...spec, rgb: shapeColor[kind], width: 2 }).catch(() => undefined);
@@ -241,6 +242,7 @@ export function run(id: string) {
     open: openDialog,
     select: () => useStore.setState({ tool: toggleTool(s.tool, "select") }),
     ...Object.fromEntries(shapeKinds.map((k) => [k, () => useStore.setState({ tool: toggleTool(s.tool, k) })])),
+    eraser: () => useStore.setState({ tool: toggleTool(s.tool, "eraser") }),
     highlight: () => useStore.setState({ tool: toggleTool(s.tool, "highlight") }),
     underline: () => useStore.setState({ tool: toggleTool(s.tool, "underline") }),
     strikeout: () => useStore.setState({ tool: toggleTool(s.tool, "strikeout") }),

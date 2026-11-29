@@ -186,3 +186,43 @@ pub fn add(bytes: &[u8], page: u32, shape: &Shape, rect: [f32; 4], rgb: [u8; 3],
     doc.save_to(&mut out).map_err(bad)?;
     Ok(out)
 }
+
+const KEEP: [&[u8]; 3] = [b"Link", b"Widget", b"Popup"];
+
+/// Removes the topmost annotation under the point `(u, v)` (displayed page, from the top-left). Returns `None` if none is hit.
+pub fn remove_at(bytes: &[u8], page: u32, u: f32, v: f32) -> Result<Option<Vec<u8>>> {
+    let mut doc = Document::load_mem(bytes).map_err(bad)?;
+    if doc.is_encrypted() {
+        return Err(bad("encrypted"));
+    }
+    let page_id = *doc.get_pages().get(&(page + 1)).ok_or(DomainError::PageOutOfRange)?;
+    let (x, y) = geometry(&doc, page_id)?.map(u, v);
+    let annots = match doc.get_dictionary(page_id).map_err(bad)?.get(b"Annots") {
+        Ok(o) => doc.dereference(o).map_err(bad)?.1.as_array().map_err(bad)?.clone(),
+        Err(_) => return Ok(None),
+    };
+    let hit = annots.iter().rposition(|o| {
+        let Ok((_, Object::Dictionary(d))) = doc.dereference(o) else { return false };
+        if d.get(b"Subtype").and_then(Object::as_name).is_ok_and(|n| KEEP.contains(&n)) {
+            return false;
+        }
+        let Ok(Object::Array(r)) = d.get(b"Rect").and_then(|r| doc.dereference(r).map(|x| x.1)) else { return false };
+        let v: Vec<f32> = r.iter().filter_map(num).collect();
+        v.len() == 4 && x >= v[0].min(v[2]) && x <= v[0].max(v[2]) && y >= v[1].min(v[3]) && y <= v[1].max(v[3])
+    });
+    let Some(hit) = hit else { return Ok(None) };
+    let mut rest = annots;
+    rest.remove(hit);
+    let page_dict = doc.get_dictionary_mut(page_id).map_err(bad)?;
+    match page_dict.get(b"Annots") {
+        Ok(Object::Reference(r)) => {
+            let r = *r;
+            doc.objects.insert(r, Object::Array(rest));
+        }
+        _ => page_dict.set("Annots", rest),
+    }
+    doc.prune_objects();
+    let mut out = Vec::new();
+    doc.save_to(&mut out).map_err(bad)?;
+    Ok(Some(out))
+}
