@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import { clampZoom, zoomIn, zoomOut } from "../model/zoom";
+import { clampZoom, fitPage, fitWidth, zoomIn, zoomOut } from "../model/zoom";
 import { nextTheme, parseTheme, type Theme } from "../model/theme";
 import { clampPage, nextMode, type ViewMode } from "../model/views";
 import { emptyHistory, goBack, goForward, jump, type History } from "../model/history";
@@ -13,7 +13,7 @@ import { appQuit, appPrintAsk, docRedo, docSave, docSaveAs, onCloseRequested, on
 import { docPdfaCheck, docPdfaConvert, type PdfaBlocker } from "../platform/ipc";
 import { docAnnotations, docAnnotationDelete, docAnnotationContents } from "../platform/ipc";
 import { onSynctexTarget, onSynctexError, synctexInverse, synctexEditorGet, synctexEditorSet, type SyncTarget } from "../platform/ipc";
-import { addTab, closeTab, editGroup, emptyTabs, moveToGroup, newGroup, pinTab, toggleGroup, updateTab, type TabsState } from "../model/tabs";
+import { adjacentTab, addTab, closeTab, editGroup, emptyTabs, moveTab, moveToGroup, newGroup, pinTab, toggleGroup, updateTab, type TabsState } from "../model/tabs";
 
 type Store = TabsState & {
   docs: Record<number, DocInfo>;
@@ -61,12 +61,15 @@ type Store = TabsState & {
   history: History;
   annotSel: { doc: number; page: number; index: number; rect: AnnotationItem["rect"] } | null;
   selectAnnot: (sel: NonNullable<Store["annotSel"]>) => void;
+  views: Record<number, { page: number; zoom: number }>;
   jumpTo: (page: number) => void;
   cycleTheme: () => void;
   setZoom: (z: number) => void;
   upsert: (info: DocInfo, isNew: boolean) => void;
   close: (id: number) => void;
   activate: (id: number) => void;
+  reorder: (id: number, to: number) => void;
+  setGroup: (id: number, groupId: string | undefined) => void;
   pin: (id: number, pinned: boolean) => void;
   groupTab: (id: number) => void;
   ungroupTab: (id: number) => void;
@@ -75,6 +78,15 @@ type Store = TabsState & {
 };
 
 const COLORS = ["#3d7a9c", "#e8823f", "#6aa84f", "#a64d79", "#c9a227"];
+
+function switchTo(s: Store, active: number | null): Partial<Store> {
+  if (active === s.active) return {};
+  const views = s.active === null ? s.views : { ...s.views, [s.active]: { page: s.current, zoom: s.zoom } };
+  const view = active === null ? undefined : views[active];
+  return { active, views, current: view?.page ?? 0, zoom: view?.zoom ?? s.zoom };
+}
+
+const showCurrentLater = () => setTimeout(() => useStore.getState().goPage(useStore.getState().current), 0);
 
 export const useStore = create<Store>((set, get) => ({
   ...emptyTabs,
@@ -125,6 +137,7 @@ export const useStore = create<Store>((set, get) => ({
   history: emptyHistory,
   annotSel: null,
   selectAnnot: (annotSel) => set({ annotSel }),
+  views: {},
   jumpTo: (page) => {
     const from = get().current;
     get().goPage(page);
@@ -150,16 +163,26 @@ export const useStore = create<Store>((set, get) => ({
   setZoom: (z) => set({ zoom: clampZoom(z) }),
   upsert: (info, isNew) =>
     set((s) => ({
-      ...(isNew ? addTab(s, { id: info.id, title: info.title }) : updateTab(s, info.id, info.title)),
+      ...(isNew ? { ...addTab(s, { id: info.id, title: info.title }), ...switchTo(s, info.id) } : updateTab(s, info.id, info.title)),
       docs: { ...s.docs, [info.id]: info },
       stale: Object.fromEntries(Object.entries(s.stale).filter(([k]) => Number(k) !== info.id)),
     })),
-  close: (id) =>
+  close: (id) => {
+    const before = get().active;
     set((s) => {
       const { [id]: _gone, ...docs } = s.docs;
-      return { ...closeTab(s, id), docs };
-    }),
-  activate: (id) => set({ active: id }),
+      const next = closeTab(s, id);
+      return { ...next, ...switchTo(s, next.active), docs };
+    });
+    if (get().active !== before) showCurrentLater();
+  },
+  activate: (id) => {
+    if (get().active === id) return;
+    set((s) => switchTo(s, id));
+    showCurrentLater();
+  },
+  reorder: (id, to) => set((s) => moveTab(s, id, to)),
+  setGroup: (id, groupId) => set((s) => moveToGroup(s, id, groupId)),
   pin: (id, pinned) => set((s) => pinTab(s, id, pinned)),
   groupTab: (id) =>
     set((s) => {
@@ -253,7 +276,7 @@ export async function runSearch(query: string) {
   if (seq !== findSeq) return;
   const index = firstFrom(hits, useStore.getState().current);
   useStore.setState({ find: { doc, query, hits, index } });
-  if (index >= 0) useStore.getState().goPage(hits[index]!.page);
+  if (index >= 0) useStore.getState().jumpTo(hits[index]!.page);
 }
 
 export function stepHit(d: 1 | -1) {
@@ -261,7 +284,7 @@ export function stepHit(d: 1 | -1) {
   if (!f || f.hits.length === 0) return;
   const index = wrapIndex(f.index, f.hits.length, d);
   useStore.setState({ find: { ...f, index } });
-  useStore.getState().goPage(f.hits[index]!.page);
+  useStore.getState().jumpTo(f.hits[index]!.page);
 }
 
 export async function closeDoc(id: number): Promise<boolean> {
@@ -362,10 +385,23 @@ export function commitSettings(change: (s: Settings) => Settings) {
   useStore.setState({ settings });
 }
 
+function fit(whole: boolean) {
+  const s = useStore.getState();
+  const page = s.active === null ? undefined : s.docs[s.active]?.pages[s.current];
+  const view = document.querySelector<HTMLElement>("main.view");
+  if (!page || !view) return;
+  const style = getComputedStyle(view);
+  const width = view.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+  const height = view.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
+  s.setZoom(whole ? fitPage(width, height, page.width, page.height) : fitWidth(width, page.width));
+}
+
 export function run(id: string) {
   const s = useStore.getState();
-  const i = s.tabs.findIndex((x) => x.id === s.active);
-  const go = (d: number) => s.tabs.length && s.activate(s.tabs[(i + d + s.tabs.length) % s.tabs.length]!.id);
+  const go = (d: 1 | -1) => {
+    const next = adjacentTab(s, d);
+    if (next !== undefined) s.activate(next);
+  };
   const printWith = (pages: number[] | null) => {
     if (s.active === null) return;
     const t = (k: Key) => translate(s.locale, k);
@@ -410,7 +446,10 @@ export function run(id: string) {
     undo: () => s.active !== null && void docUndo(s.active),
     "tab.new": openDialog,
     "tab.reopenClosed": () => void tabReopen(),
-    "tab.close": () => s.active !== null && closeDoc(s.active),
+    "tab.close": () => {
+      const t = s.tabs.find((x) => x.id === s.active);
+      if (t && !t.pinned) void closeDoc(t.id);
+    },
     "tab.pin": () => s.active !== null && s.pin(s.active, !s.tabs.find((x) => x.id === s.active)?.pinned),
     "group.new": () => s.active !== null && s.groupTab(s.active),
     "group.collapse": () => activeGroup !== undefined && s.toggle(activeGroup),
@@ -436,6 +475,10 @@ export function run(id: string) {
     zoomOut: () => s.setZoom(zoomOut(s.zoom)),
     "tab.next": () => go(1),
     "tab.prev": () => go(-1),
+    firstPage: () => s.goPage(0),
+    lastPage: () => s.goPage((s.active === null ? 0 : (s.docs[s.active]?.pages.length ?? 0)) - 1),
+    fitWidth: () => fit(false),
+    fitPage: () => fit(true),
     settings: () => useStore.setState({ settingsOpen: true }),
     "settings.reset": () => commitSettings(() => defaultSettings()),
   };

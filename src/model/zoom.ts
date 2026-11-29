@@ -6,5 +6,6 @@ export const clampZoom = (z: number) => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, z)
 export const zoomIn = (z: number) => clampZoom(z * STEP);
 export const zoomOut = (z: number) => clampZoom(z / STEP);
 export const fitWidth = (viewWidth: number, pageWidth: number) => clampZoom(viewWidth / pageWidth);
+export const fitPage = (viewWidth: number, viewHeight: number, pageWidth: number, pageHeight: number) => clampZoom(Math.min(viewWidth / pageWidth, viewHeight / pageHeight));
 export const MAX_TILE_SCALE = 16;
 export const tileScale = (zoom: number, dpr: number) => Math.min(MAX_TILE_SCALE, Math.round(zoom * dpr * 100) / 100);

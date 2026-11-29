@@ -1,10 +1,10 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { commands, defaultToolbar, ribbonStep, ribbonTabs } from "../model/commands";
 import { commandFor } from "../model/shortcuts";
 import { activeProfile, bindingsOf } from "../model/profiles";
 import { translate, type Key } from "../model/i18n";
 import { cancelOcr, flattenForm, loadRecent, openRecent, run, subscribeDocs, useStore } from "../state/store";
-import { rows } from "../model/views";
+import { edgeStep, rows } from "../model/views";
 import { noticeKey } from "../model/synctex";
 import { FindBar } from "./FindBar";
 import { Outline } from "./Outline";
@@ -22,7 +22,7 @@ import { TabBar } from "./TabBar";
 const pageOps = ["movePageUp", "movePageDown", "insertBlank", "insertPages", "mergeFiles", "extractPages", "splitDoc"];
 
 export function App() {
-  const { tool, active, docs, locale, zoom, stale, conflict, theme, settings, mode, current, sidebar, panel, findOpen, signNotice, signed, ocr, synctexNotice, openFromGrid, setCurrent, goPage, picked, pickPage, dropPages, ribbon, flattenAsk } = useStore();
+  const { tool, active, docs, locale, zoom, stale, conflict, theme, settings, mode, current, sidebar, panel, findOpen, signNotice, signed, ocr, synctexNotice, openFromGrid, setCurrent, goPage, jumpTo, picked, pickPage, dropPages, ribbon, flattenAsk } = useStore();
   const t = (k: Key) => translate(locale, k);
   const ribbonGroups = (id: string) => activeProfile(settings).ribbon?.[id] ?? ribbonTabs.find((r) => r.id === id)?.groups ?? [];
 
@@ -52,6 +52,13 @@ export function App() {
   const doc = active === null ? undefined : docs[active];
   const count = doc?.pages.length ?? 0;
   const [draft, setDraft] = useState<string | null>(null);
+  const view = useRef<HTMLElement>(null);
+  const edge = useRef<"top" | "bottom" | null>(null);
+  useEffect(() => {
+    if (mode !== "single" || !view.current) return;
+    view.current.scrollTop = edge.current === "bottom" ? view.current.scrollHeight : 0;
+    edge.current = null;
+  }, [current, mode]);
 
   const onScroll = (e: React.UIEvent<HTMLElement>) => {
     if (mode === "grid" || !doc) return;
@@ -79,7 +86,7 @@ export function App() {
           onKeyDown={(e) => {
             if (e.key !== "Enter") return;
             const n = parseInt(draft ?? "", 10);
-            if (!Number.isNaN(n)) goPage(n - 1);
+            if (!Number.isNaN(n)) jumpTo(n - 1);
             setDraft(null);
             e.currentTarget.blur();
           }}
@@ -182,7 +189,19 @@ export function App() {
             )}
           </aside>
         )}
-        <main className="view" onScroll={onScroll}>
+        <main
+          ref={view}
+          className="view"
+          onScroll={onScroll}
+          onWheel={(e) => {
+            if (mode !== "single" || !doc) return;
+            const el = e.currentTarget;
+            const step = edgeStep(e.deltaY, el.scrollTop <= 0, el.scrollTop + el.clientHeight >= el.scrollHeight - 1, current, count);
+            if (!step) return;
+            edge.current = step.edge;
+            goPage(step.page);
+          }}
+        >
           {doc ? (
             rows(mode, count, current, false).map((row, r) => (
               <div key={r} className={mode === "grid" ? "grid" : "row"}>

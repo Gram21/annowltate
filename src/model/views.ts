@@ -25,3 +25,10 @@ export function rows(mode: ViewMode, count: number, current: number, cover: bool
       return all.map((i) => [i]);
   }
 }
+
+/** Page and edge to show after a wheel step at the edge of the single page, or undefined. */
+export function edgeStep(deltaY: number, atTop: boolean, atBottom: boolean, current: number, count: number): { page: number; edge: "top" | "bottom" } | undefined {
+  if (deltaY > 0 && atBottom && current < count - 1) return { page: current + 1, edge: "top" };
+  if (deltaY < 0 && atTop && current > 0) return { page: current - 1, edge: "bottom" };
+  return undefined;
+}

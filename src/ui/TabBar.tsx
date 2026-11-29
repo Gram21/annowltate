@@ -5,7 +5,7 @@ import { closeDoc, useStore } from "../state/store";
 import { Icon } from "./icons";
 
 export function TabBar() {
-  const { dirty, tabs, groups, active, locale, activate, pin, groupTab, ungroupTab, toggle, rename } = useStore();
+  const { dirty, tabs, groups, active, locale, activate, pin, groupTab, ungroupTab, toggle, rename, reorder, setGroup } = useStore();
   const t = (k: Parameters<typeof translate>[1]) => translate(locale, k);
   const visible = tabs.filter((x) => !groups.find((g) => g.id === x.groupId)?.collapsed || x.id === active);
   const [menu, setMenu] = useState<{ tabId: number; x: number; y: number } | null>(null);
@@ -67,6 +67,11 @@ export function TabBar() {
                 className="group-label"
                 style={{ background: group.color, color: labelInk(group.color) }}
                 onClick={() => toggle(group.id)}
+                onDragOver={(e) => e.preventDefault()}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  setGroup(Number(e.dataTransfer.getData("text/plain")), group.id);
+                }}
                 onDoubleClick={() => {
                   const name = prompt(t("group.rename"), group.name);
                   if (name) rename(group.id, name);
@@ -78,6 +83,19 @@ export function TabBar() {
             <span
               className={tab.id === active ? "tab active" : "tab"}
               style={group ? { borderBottomColor: group.color } : undefined}
+              draggable
+              onDragStart={(e) => {
+                e.dataTransfer.setData("text/plain", String(tab.id));
+                e.dataTransfer.effectAllowed = "move";
+              }}
+              onDragOver={(e) => e.preventDefault()}
+              onDrop={(e) => {
+                e.preventDefault();
+                const from = Number(e.dataTransfer.getData("text/plain"));
+                if (from === tab.id) return;
+                setGroup(from, tab.groupId);
+                reorder(from, tabs.findIndex((x) => x.id === tab.id));
+              }}
               onClick={() => activate(tab.id)}
               onContextMenu={(e) => {
                 e.preventDefault();

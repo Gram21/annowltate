@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { MAX_ZOOM, MIN_ZOOM, fitWidth, tileScale, zoomIn, zoomOut } from "./zoom";
+import { MAX_ZOOM, MIN_ZOOM, fitPage, fitWidth, tileScale, zoomIn, zoomOut } from "./zoom";
 
 test("REQ-VIW-110 zoom steps are clamped", () => {
   expect(zoomIn(1)).toBe(1.25);
@@ -7,9 +7,13 @@ test("REQ-VIW-110 zoom steps are clamped", () => {
   expect(zoomOut(MIN_ZOOM)).toBe(MIN_ZOOM);
   expect(zoomOut(zoomIn(1))).toBeCloseTo(1);
 });
-test("fit width and tile scale", () => {
+test("REQ-VIW-120 fit width and fit page use the limiting side", () => {
   expect(fitWidth(600, 300)).toBe(2);
   expect(fitWidth(10, 1000)).toBe(MIN_ZOOM);
+  expect(fitPage(600, 300, 300, 600)).toBe(0.5);
+  expect(fitPage(600, 1200, 300, 600)).toBe(2);
+});
+test("REQ-VIW-140 tile scale follows zoom and device pixel ratio", () => {
   expect(tileScale(1.333, 2)).toBe(2.67);
   expect(tileScale(8, 3)).toBe(16);
 });
