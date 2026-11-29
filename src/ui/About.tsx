@@ -1,8 +1,10 @@
+import { lazy, Suspense } from "react";
 import { translate } from "../model/i18n";
-import { bundledNotices } from "../model/notices";
 import { openLink, useStore } from "../state/store";
 import { useDialog } from "./useDialog";
 import pkg from "../../package.json";
+
+const ThirdPartyNotices = lazy(() => import("./ThirdPartyNotices"));
 
 export function About() {
   const open = useStore((s) => s.aboutOpen);
@@ -23,11 +25,9 @@ export function About() {
           <button type="button" className="link" onClick={() => openLink(pkg.repository).catch(() => undefined)}>{pkg.repository}</button>
         </p>
         <h4>{t("about.notices")}</h4>
-        <ul>
-          {bundledNotices.map((n) => (
-            <li key={n.name}>{n.name} {n.version} · {n.license}</li>
-          ))}
-        </ul>
+        <Suspense fallback={null}>
+          <ThirdPartyNotices />
+        </Suspense>
         <div className="actions">
           <button type="submit">{t("about.close")}</button>
         </div>
