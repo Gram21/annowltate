@@ -1,12 +1,18 @@
 // @vitest-environment jsdom
-import { beforeEach, describe, expect, it } from "vitest";
-import { act, render, screen } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import pkg from "../../package.json";
+
+const ipc = vi.hoisted(() => ({ openUri: vi.fn(() => Promise.resolve()) }));
+vi.mock("../platform/ipc", async (orig) => ({ ...(await orig<object>()), ...ipc }));
+
 import { run, useStore } from "../state/store";
 import { About } from "./About";
 
 const initial = useStore.getState();
 
 beforeEach(() => {
+  ipc.openUri.mockClear();
   useStore.setState(initial, true);
   render(<About />);
 });
@@ -18,5 +24,15 @@ describe("About", () => {
     expect(screen.getByRole("dialog")).toBeTruthy();
     expect(screen.getByText(/0\.0\.1/)).toBeTruthy();
     expect(screen.getByText(/GPL-3\.0-only/)).toBeTruthy();
+  });
+
+  it("REQ-PLT-130 shows the logo, opens the source repository and lists bundled notices", () => {
+    act(() => run("help.about"));
+    expect(screen.getByRole("dialog").querySelector("img")?.getAttribute("src")).toBe("/logo-mark.svg");
+    fireEvent.click(screen.getByRole("button", { name: pkg.repository }));
+    expect(ipc.openUri).toHaveBeenCalledWith(pkg.repository, expect.any(String), expect.any(Array));
+    expect(screen.getByText("Third-party notices")).toBeTruthy();
+    expect(screen.getByText(/Tesseract OCR 5\.5\.5 · Apache-2\.0/)).toBeTruthy();
+    expect(screen.getByText(/PDFium chromium\/8179 · BSD-3-Clause/)).toBeTruthy();
   });
 });
