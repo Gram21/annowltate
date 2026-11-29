@@ -25,8 +25,8 @@ GitHub Actions, modeled on SaiLoR `.github/workflows/ci.yml` and `release.yml`. 
 | `npm-audit` | `ubuntu-latest` | `scripts/ci/npm-audit.sh` | `npm audit --omit=dev --audit-level=high`, npm license check against the same allow list | NFR-200 |
 | `trace` | `ubuntu-latest` | `scripts/ci/trace.sh` | Convert requirements, run OpenFastTrace 4.11.0 (JAR pinned by SHA-256), upload report | NFR-190 |
 | `arch` | `ubuntu-latest` | `scripts/ci/arch.sh` | `node scripts/arch/c4.mjs --check`, then `git diff --exit-code docs/architecture/` | NFR-170, NFR-180 |
-| `fixtures` | `ubuntu-latest` | `scripts/ci/fixtures.sh` | Regenerate fixtures, compare with `fixtures/SHA256SUMS` | |
-| `outputs` | `ubuntu-latest` | `scripts/ci/outputs.sh` | `qpdf --check`, veraPDF (`verapdf/cli` image pinned by digest), redaction byte search on test outputs | NFR-90, PDA, PGE-250--290 |
+| `fixtures` | `ubuntu-latest` | Planned, no script. Use `make fixtures-check` | Compare fixtures with `fixtures/SHA256SUMS` | |
+| `outputs` | `ubuntu-latest` | `scripts/ci/outputs.sh` | Planned, not in `ci.yml`: `qpdf --check`, veraPDF (`verapdf/cli` image pinned by digest), redaction byte search on test outputs | NFR-90, PDA, PGE-250--290 |
 | `conformance` | `ubuntu-latest` | `scripts/ci/conformance.sh` | Round-trip matrix of [testing.md](testing.md#annotation-conformance): `mutool`, `pdftoppm`, pdf.js, `qpdf --json` on test outputs and foreign fixtures. Tools come from apt and npm in the job only. | ANN-200--270, FRM-50, FRM-190, NFR-240 |
 | `tauri-build` | 5-target matrix | `scripts/ci/bundle.sh` | Debug bundle per target. Report installer size. | NFR-60 |
 | `e2e` | `ubuntu-24.04`, `windows-latest` | `scripts/ci/e2e.sh` | WebdriverIO plus `tauri-driver` | `E2E` |
@@ -98,7 +98,7 @@ OS code signing (Apple notarization, Windows Authenticode) starts in M8. Until t
 | `dev` | `tauri dev` |
 | `check` | `ci-build`, `ci-rust`, `ci-lint`, `ci-deny`, `ci-arch`, `ci-trace` |
 | `ci-<job>` | Run one CI job script |
-| `fixtures`, `fixtures-check` | Regenerate fixtures, compare hashes |
+| `fixtures-check` | Verify fixture hashes against `fixtures/SHA256SUMS`. A `fixtures` target that regenerates files is planned. |
 | `golden-update` | Rewrite golden reference images |
 | `arch` | Regenerate `docs/architecture/c4.md` |
 | `graph` | `graphify update .` |

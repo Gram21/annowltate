@@ -12,21 +12,21 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Type:** Non-functional (ISO 25010: Portability)
 - **Priority:** MUST
 - **Status:** Planned
-- **Verification:** E2E smoke run on `macos-15` for both architectures. `text-multipage.pdf`.
+- **Verification:** E2E smoke run on `macos-15` for both architectures. `multipage.pdf`.
 
 ### REQ-PLT-20: Windows
 - **Description:** The application shall run on Windows 10 version 1809 or later and Windows 11 on x64 with WebView2.
 - **Type:** Non-functional (ISO 25010: Portability)
 - **Priority:** MUST
 - **Status:** Planned
-- **Verification:** E2E on `windows-latest`. `text-multipage.pdf`.
+- **Verification:** E2E on `windows-latest`. `multipage.pdf`.
 
 ### REQ-PLT-30: Linux
 - **Description:** The application shall run on Linux x64 and arm64 with glibc 2.35 or later and WebKitGTK 4.1.
 - **Type:** Non-functional (ISO 25010: Portability)
 - **Priority:** MUST
 - **Status:** Planned
-- **Verification:** Integration on `ubuntu-22.04` and `ubuntu-22.04-arm`. E2E on `ubuntu-24.04`. `text-multipage.pdf`.
+- **Verification:** Integration on `ubuntu-22.04` and `ubuntu-22.04-arm`. E2E on `ubuntu-24.04`. `multipage.pdf`.
 
 ### REQ-PLT-40: Installers
 - **Description:** Each release shall provide a DMG for macOS, an NSIS installer for Windows, and AppImage, deb, and rpm packages for Linux.
@@ -84,14 +84,14 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Type:** Functional (ISO 25010: Usability)
 - **Priority:** SHOULD
 - **Status:** Planned
-- **Verification:** E2E. `text-multipage.pdf`.
+- **Verification:** E2E. `multipage.pdf`.
 
 ### REQ-PLT-120: Close guard
 - **Description:** When the user closes a dirty tab, a window with dirty tabs, or the application, the application shall ask to save, discard, or cancel for each dirty document.
 - **Type:** Non-functional (ISO 25010: Reliability)
 - **Priority:** MUST
 - **Status:** Planned
-- **Verification:** E2E. `text-multipage.pdf`.
+- **Verification:** E2E. `multipage.pdf`.
 
 ## About
 

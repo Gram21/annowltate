@@ -25,7 +25,7 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Type:** Functional (ISO 25010: Usability)
 - **Priority:** SHOULD
 - **Status:** Planned
-- **Verification:** Golden. `text-multipage.pdf`.
+- **Verification:** Golden. `multipage.pdf`.
 
 ## Language
 

@@ -10,7 +10,7 @@ Hardest first. Each risk has a spike or check in [roadmap.md](roadmap.md).
 
 | # | Risk | Why hard | Mitigation | Milestone |
 |---|---|---|---|---|
-| 1 | PDF/A conversion | No GPL-compatible Rust converter exists. Unembedded fonts, transparency, and color spaces need deep rewrites. | Convert only candidates that pass a pre-check. Validate with veraPDF in CI. Offer external Ghostscript as an option. Report clear reasons for refusal. | M7 |
+| 1 | PDF/A conversion | No GPL-compatible Rust converter exists. Unembedded fonts, transparency, and color spaces need deep rewrites. | Convert only candidates that pass a pre-check. Validate with veraPDF by hand with `scripts/verapdf-check.sh`. CI does not run veraPDF. Offer external Ghostscript as an option. Report clear reasons for refusal. | M7 |
 | 2 | Redaction correctness | pdfium-render does not expose `remove_object`. Text under a mark can stay in content streams, fonts, or earlier revisions. | Raw `FPDFPage_RemoveObject` through the `pdfium-render` bindings, then a full rewrite with lopdf. Rasterize the page as fallback. Test by text extraction and raw byte search. | M6 |
 | 3 | OCR bundling | `tesseract-rs` builds Tesseract and Leptonica from source on 5 targets. Cross builds on macOS x64 and Linux arm64 are untested. | Spike in M0 on all 5 runners. Fallback: `leptess` with vendored static libraries. | M0, M6 |
 | 4 | pdfium binary supply | `pdfium-render` 0.9.6 binds API 8125 by default. bblanchon release `chromium/8179` ships no checksum files. | Pin an explicit `pdfium_NNNN` feature that matches the binary. Pin SHA-256 values in `pdfium.lock`. Run `gh attestation verify`. | M0 |
@@ -35,7 +35,7 @@ Hardest first. Each risk has a spike or check in [roadmap.md](roadmap.md).
 | Signature background removal | `imageproc` 0.27.0 (`otsu_level`, `adaptive_threshold`) plus `image` 0.25.10 | MIT, MIT OR Apache-2.0 | Mature | small | ML segmentation (model size, licenses, not needed for ink on paper) |
 | Metadata (Info, XMP) | lopdf for Info. XMP as plain XML with `quick-xml` (version and license UNVERIFIED). | MIT | Mature | small | `xmp_toolkit` 1.12.1 (C++ SDK, MSVC needed on Windows, large) |
 | PDF/A conversion | lopdf fix-up: check embedded fonts, add sRGB OutputIntent, add XMP `pdfaid`, remove JS, encryption, and launch actions. Optional external Ghostscript. | MIT. Ghostscript AGPL-3.0, separate process only. sRGB ICC profile license UNVERIFIED. | Own code, new | small | `krilla` 0.8.2 (creates PDF/A from scratch, cannot convert). Bundled Ghostscript (AGPL, size). |
-| PDF/A validation | veraPDF 1.31.246 in CI (`verapdf/cli` Docker image) | GPL-3.0-or-later OR MPL-2.0 | Reference validator | CI only | none |
+| PDF/A validation | veraPDF, installed by the developer. Run by `scripts/verapdf-check.sh`. Not pinned. Not in CI. | GPL-3.0-or-later OR MPL-2.0 | Reference validator | Developer machine only | none |
 | Output check | qpdf 12.4.2 `--check` in CI | Apache-2.0 | Mature | CI only | none |
 | Redaction | Raw pdfium `FPDFPage_RemoveObject`, `PdfPageImageObject::set_bitmap`, full rewrite with lopdf. Rasterize as fallback. | as above | Own code, new | none | Black boxes only (leaves text in the file) |
 | Settings schema | `schemars` 1.2.3 in Rust. zod 4.6.7 in the frontend. Contract test compares both. | MIT, MIT | Mature | small | Hand-written JSON Schema (drifts) |

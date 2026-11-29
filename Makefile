@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: setup graph help install pdfium tesseract dev build test lint ci arch
+.PHONY: setup graph help install pdfium tesseract dev build test lint ci arch fixtures-check
 
 help: ## Show this help
 	@awk 'BEGIN{FS=":.*## "} /^[a-zA-Z_-]+:.*## /{printf "  %-12s %s\n",$$1,$$2}' $(MAKEFILE_LIST)
@@ -28,6 +28,9 @@ lint: ## Run rustfmt and clippy
 
 arch: ## Regenerate the C4 diagrams
 	node scripts/arch/c4.mjs
+
+fixtures-check: ## Verify fixture hashes against fixtures/SHA256SUMS
+	cd fixtures && shasum -a 256 -c SHA256SUMS
 
 ci: ## Run the frontend, lint and test checks
 	scripts/ci/web.sh

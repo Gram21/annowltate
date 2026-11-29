@@ -16,14 +16,11 @@ flowchart LR
     state --> model
   end
   subgraph Rust
-    app[src-tauri: annowltate] --> pdf & watch & ocr & sign & config & synctex & print & domain
+    app[src-tauri: annowltate] --> pdf & watch & ocr & synctex & domain
     pdf[annowltate-pdf] --> domain[annowltate-domain]
     watch[annowltate-watch] --> domain
     ocr[annowltate-ocr] --> domain
-    sign[annowltate-sign] --> domain
-    config[annowltate-config] --> domain
     synctex[annowltate-synctex] --> domain
-    print[annowltate-print] --> domain
   end
   platform -. IPC and owl:// protocol .-> app
 ```
@@ -34,12 +31,11 @@ flowchart LR
 |---|---|---|---|
 | `annowltate-domain` | Entities, edit commands, undo log, use cases, port traits (including `SignatureProvider` without an implementation in v1), error codes, document registry by `DocId` | `serde`, `thiserror` | Every other crate, `tauri`, any FFI crate |
 | `annowltate-pdf` | Ports `PdfEngine` (pdfium-render) and `PdfWriter` (lopdf). Appearance streams, byte-range-aware incremental save, redaction, PDF/A fix-up, print file | `pdfium-render`, `lopdf` | Other adapters, `tauri` |
-| `annowltate-watch` | Port `SourceFiles`: read-and-close, atomic write, change detection | `notify`, `notify-debouncer-full`, `blake3` | Other adapters, `tauri` |
+| `annowltate-watch` | Ports `SourceFiles` (read-and-close, change detection) and `SettingsStore` (`JsonSettings`: `settings.json` with recent files, session, allowed domains, signatures, SyncTeX editor). Atomic write. The only crate that opens files. | `notify`, `notify-debouncer-full`, `blake3` | Other adapters, `tauri` |
 | `annowltate-ocr` | Port `Ocr`: bitmap in, words with boxes out | Tesseract binding ([technology-choices.md](technology-choices.md#hard-features)) | Other adapters, `tauri` |
-| `annowltate-sign` | Port `SignatureCleaner`: background removal, crop, recolor | `image`, `imageproc` | Other adapters, `tauri` |
-| `annowltate-config` | Port `SettingsStore`: settings, profiles, signature library files, session file, JSON Schema | `serde_json`, `schemars` | Other adapters, `tauri` |
+| `annowltate-sign` (planned, no crate yet) | Port `SignatureCleaner`: background removal, crop, recolor | `image`, `imageproc` | Other adapters, `tauri` |
 | `annowltate-synctex` | Port `SourceMap`: SyncTeX bytes in, forward and inverse queries out | SyncTeX parser ([technology-choices.md](technology-choices.md#synctex)), `flate2` | Other adapters, `tauri` |
-| `annowltate-print` | Port `Printer`: show the native print dialog and print a print file. One module per OS behind `cfg(target_os)` | `objc2-pdf-kit` (macOS), `windows` (Windows), `gtk` (Linux) ([technology-choices.md](technology-choices.md#print)) | Other adapters |
+| `annowltate-print` (planned, no crate yet) | Port `Printer`: show the native print dialog and print a print file. One module per OS behind `cfg(target_os)` | `objc2-pdf-kit` (macOS), `windows` (Windows), `gtk` (Linux) ([technology-choices.md](technology-choices.md#print)) | Other adapters |
 | `src-tauri` (package `annowltate`) | Composition root. Tauri setup, IPC handlers, `owl://` protocol, menu, authz session, actor wiring, CLI parse, editor process start | all crates, `tauri`, plugins | Nothing above it |
 
 Use cases live in `annowltate-domain::usecase`. They call ports only. Tests run them with in-memory fakes.
@@ -60,10 +56,10 @@ Command names use `snake_case` like SaiLoR. The frontend never sends a file path
 
 | IPC command or event | Use case | Requirements |
 |---|---|---|
-| `doc_open { path? }` (no path: core shows dialog). Returns the existing `DocId` if the file is open. | `OpenDocument` | VIW-10--80, LIV-10, TAB-10, TAB-30, TAB-210 |
-| `doc_close { doc }` (drops one tab reference. The core unloads at zero.) | `CloseDocument` | PLT-120, TAB-40, TAB-120 |
+| `doc_open { path? }` (no path: core shows dialog). Returns the existing `DocId` if the file is open. The core then emits `doc:focus`. | `OpenDocument` | VIW-10--80, LIV-10, TAB-10, TAB-30, TAB-210 |
+| `doc_close { doc }` (asks to save if dirty, then unloads the document) | `CloseDocument` | PLT-120, TAB-40, TAB-120 |
 | `window_open { tabs }`, `tab_transfer { doc, view, window, index }`, event `tab:received` | `MoveTab` | TAB-130, TAB-140 |
-| `session_get`, `session_set { session }` (debounced 1 s) | `ManageSession` | TAB-160--180 |
+| `session_save { session }`. The core restores the session at startup with `restore_session`. | `ManageSession` | TAB-160--180 |
 | `doc_info { doc }`: pages, sizes, labels, outline, links, metadata | `DescribeDocument` | VIW-100, VIW-220--300, MET-10--30 |
 | `owl://localhost/tile/{doc}/{rev}/{page}/{scale}/{x}/{y}` | `RenderTile` | VIW-90, VIW-140, NFR-30 |
 | `page_text { doc, page }`: glyph runs with boxes | `ExtractText` | VIW-310, ANN-10--30 |
@@ -224,7 +220,7 @@ No Rust tile cache. pdfium renders one tile in tens of milliseconds (estimate, U
 
 | Control | Design | Requirement |
 |---|---|---|
-| Path authorization | `Session` per app, like SaiLoR `authz.rs`. Paths enter only from dialog, drop, CLI argument, second-instance argv, recent-files entry, or the session file. | NFR-120 |
+| Path authorization | Not implemented. No authorized-path set and no `Session` type for it exist. The WebView sends a `DocId`, and the core opens paths from dialog, drop, CLI argument, second-instance argv, recent-files entry, and the session file. | NFR-120 |
 | Editor command | The core starts the editor with `std::process::Command` and no shell. `%f` is the absolute path of an existing file, so it never starts with `-`. The WebView sends only `DocId` and a point. | SYN-80 |
 | No paths from the WebView | Frontend holds `DocId`, `LinkId`, `SignatureId` tokens | NFR-120 |
 | Capabilities | One capability file. Only app commands, `dialog`, `updater`. No `fs`, no `shell`, no `opener` in the WebView. | NFR-140 |
@@ -254,7 +250,7 @@ All checks run in CI and fail the build.
 |---|---|---|
 | Crate edges | `scripts/arch/c4.mjs --check` with `cargo metadata` | Every workspace edge is in `architecture/model.yaml` `allowed` |
 | Domain purity | same script | `annowltate-domain` external dependencies are a subset of `[serde, thiserror]` |
-| Single file access point | `clippy.toml` `disallowed-methods` for `std::fs::File::open`, `std::fs::read`, `std::fs::write`, `std::fs::OpenOptions::open` | Allowed only in `annowltate-watch::io` with `#[allow]` (REQ-LIV-10) |
+| Single file access point | `clippy.toml` `disallowed-methods` for `std::fs::File::open`, `std::fs::read`, `std::fs::write`, `std::fs::OpenOptions::open` | Allowed only in `annowltate-watch` with `#[allow(clippy::disallowed_methods)]` (REQ-LIV-10). No `io` module exists |
 | Lints | `cargo clippy --workspace -- -D warnings` | as SaiLoR |
 | Licenses, bans, sources, advisories | `cargo-deny` | Allow list in [ci-cd.md](ci-cd.md#license-gate) |
 | Frontend layers | `dependency-cruiser` | Layer table above. `@tauri-apps/*` only in `src/platform`. No cycles. |
@@ -268,12 +264,12 @@ Every window is one WebView with its own `state`. The core holds documents by `D
 
 | Part | Where | Content |
 |---|---|---|
-| Tab model | `model/tabs.ts` | Pure functions on `{ tabs, groups, active, closed }`. `Tab { id, doc, group?, pinned, view }`. `Group { id, name, color, collapsed }`. Unit tests cover REQ-TAB-30--120. |
-| Tab store | `state/tabs.ts` | zustand store per window. Calls `session_set` on change. |
-| Document registry | `annowltate-domain` | `DocId` to `{ bytes, rev, log, path, refs }`. `doc_open` of an open path adds a reference (REQ-TAB-210). |
+| Tab model | `model/tabs.ts` | Pure functions on `{ tabs, groups, active, closed }`. `Tab { id, title, groupId?, pinned? }`. `TabGroup { id, name, color, collapsed }`. Page and zoom live in the view state, not in `Tab`. Unit tests cover REQ-TAB-30--120. |
+| Tab store | `state/tabs.ts` | zustand store per window. Calls `session_save` on change. |
+| Document registry | `src-tauri` (`App.docs`) | `DocId` to `DocEntry { rev, name, path, password, watch }`. Edit logs live in `App.edits`. There are no reference counts. `doc_open` of an open path returns the existing `DocId` (REQ-TAB-30, REQ-TAB-210). |
 | Watcher | `annowltate-watch` | One subscription per `DocId`, not per tab. Events go to each window that has a tab of the document. |
 | Detach | `window_open` | The core creates a window and sends `tab:received` with `DocId` and view state. Edits and undo stay in the core, so nothing is copied. |
-| Session | `annowltate-config` | `session.json` with windows, tabs, groups, views, and paths. The core authorizes restored paths. |
+| Session | `annowltate-domain` (`Session`), `annowltate-watch` (`JsonSettings`) | The `session` field of `settings.json` holds tabs, groups, the active tab, and paths. It has no window data. The core sets the paths. |
 
 Background tabs load lazily on restore (REQ-TAB-180). The render actor serves the active tab of the focused window first.
 
@@ -303,7 +299,7 @@ Estimate: 300--500 lines per OS module (UNVERIFIED). The M2 spike confirms each 
 | Query | `SourceMap::forward(tex, line, col)` returns page and boxes | `SourceMap::inverse(page, point)` returns file, line, column |
 | Result | Open or activate the tab. Emit `synctex:target`. | Start the editor command from the settings |
 
-The parsed map is cached per `DocId` and `rev`. A live reload drops it (REQ-SYN-120). `SourceMap` takes bytes, so the rule "file access only in `annowltate-watch::io`" holds.
+The parsed map is cached per `DocId` and `rev`. A live reload drops it (REQ-SYN-120). `SourceMap` takes bytes, so the rule "file access only in `annowltate-watch`" holds.
 
 ## 17. Signature extension point
 

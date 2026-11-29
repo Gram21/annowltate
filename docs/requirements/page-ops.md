@@ -54,14 +54,14 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** MUST
 - **Status:** Planned
-- **Verification:** Integration. `text-multipage.pdf`, `acroform.pdf`.
+- **Verification:** Integration. `multipage.pdf`, `acroform.pdf`.
 
 ### REQ-PGE-80: Split by ranges
 - **Description:** When the user runs `file.split` with page ranges, the application shall write one file per range.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** MUST
 - **Status:** Planned
-- **Verification:** Integration. `text-multipage.pdf`.
+- **Verification:** Integration. `multipage.pdf`.
 
 ### REQ-PGE-90: Split every N pages
 - **Description:** When the user runs `file.split` with a page count N, the application shall write one file for each block of N pages.
@@ -75,7 +75,7 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** MUST
 - **Status:** Planned
-- **Verification:** Integration. `text-multipage.pdf`.
+- **Verification:** Integration. `multipage.pdf`.
 
 ### REQ-PGE-110: Rotate pages
 - **Description:** When the user runs `page.rotateLeft` or `page.rotateRight`, the application shall rotate the selected pages by 90 degrees.

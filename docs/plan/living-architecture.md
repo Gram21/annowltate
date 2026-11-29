@@ -38,10 +38,7 @@ components:
     - { id: pdf, source: crate:annowltate-pdf }
     - { id: watch, source: crate:annowltate-watch }
     - { id: ocr, source: crate:annowltate-ocr }
-    - { id: sign, source: crate:annowltate-sign }
-    - { id: config, source: crate:annowltate-config }
     - { id: synctex, source: crate:annowltate-synctex }
-    - { id: print, source: crate:annowltate-print }
 allowed:
   - [ui, state]
   - [ui, model]
@@ -52,10 +49,7 @@ allowed:
   - [pdf, domain]
   - [watch, domain]
   - [ocr, domain]
-  - [sign, domain]
-  - [config, domain]
   - [synctex, domain]
-  - [print, domain]
 relations:
   - [user, webview, Uses]
   - [platform, app, "IPC and owl:// protocol"]
@@ -65,7 +59,6 @@ relations:
   - [app, browser, Opens web links]
   - [app, editor, Starts for inverse search]
   - [editor, app, Forward search via CLI]
-  - [print, printer, Prints via native dialog]
 ```
 
 ## Generator

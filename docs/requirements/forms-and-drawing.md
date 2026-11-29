@@ -70,21 +70,21 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** MUST
 - **Status:** Planned
-- **Verification:** E2E. `text-multipage.pdf`.
+- **Verification:** E2E. `multipage.pdf`.
 
 ### REQ-FRM-100: Free text style
 - **Description:** The application shall let the user set font size, text color, and border color of a free text box.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** MUST
 - **Status:** Planned
-- **Verification:** Integration. `text-multipage.pdf`.
+- **Verification:** Integration. `multipage.pdf`.
 
 ### REQ-FRM-110: German characters in free text
 - **Description:** The application shall show and save free text with the characters of the German alphabet, including umlauts and ß.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** MUST
 - **Status:** Planned
-- **Verification:** Golden. `text-multipage.pdf`.
+- **Verification:** Golden. `multipage.pdf`.
 
 ## Shapes
 
@@ -93,21 +93,21 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** MUST
 - **Status:** Planned
-- **Verification:** E2E. `text-multipage.pdf`.
+- **Verification:** E2E. `multipage.pdf`.
 
 ### REQ-FRM-130: Ellipse
 - **Description:** When the user runs `draw.ellipse` and drags on a page, the application shall create an ellipse inside the drag area.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** MUST
 - **Status:** Planned
-- **Verification:** E2E. `text-multipage.pdf`.
+- **Verification:** E2E. `multipage.pdf`.
 
 ### REQ-FRM-140: Shape style
 - **Description:** The application shall let the user set stroke color, fill color or no fill, stroke width, and opacity of a shape.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** MUST
 - **Status:** Implemented
-- **Verification:** Golden. `text-multipage.pdf`.
+- **Verification:** Golden. `multipage.pdf`.
 
 ### REQ-FRM-150: Move, resize, delete
 - **Description:** The application shall let the user move, resize, and delete free text boxes and shapes.
@@ -121,14 +121,14 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** COULD
 - **Status:** Planned
-- **Verification:** Integration. `text-multipage.pdf`.
+- **Verification:** Integration. `multipage.pdf`.
 
 ### REQ-FRM-170: Standard objects
 - **Description:** The application shall save free text boxes and shapes as `FreeText`, `Square`, and `Circle` annotations with appearance streams.
 - **Type:** Non-functional (ISO 25010: Compatibility)
 - **Priority:** MUST
 - **Status:** Planned
-- **Verification:** Integration with `qpdf --check` and a pdf.js render. `text-multipage.pdf`.
+- **Verification:** Integration with `qpdf --check` and a pdf.js render. `multipage.pdf`.
 
 ### REQ-FRM-180: Undo and redo
 - **Description:** When the user runs `edit.undo` or `edit.redo`, the application shall revert or repeat the last form or drawing edit.
