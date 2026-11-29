@@ -307,6 +307,8 @@ fn paint(marks: &[[f32; 4]]) -> Vec<Operation> {
     ops
 }
 
+type Shaped = (Font, [f32; 2]);
+
 enum Font {
     Simple {
         first: u32,
@@ -358,7 +360,20 @@ impl Font {
     }
 }
 
-fn load_font(doc: &Document, dict: &Dictionary) -> Option<Font> {
+fn extent(doc: &Document, font: &Dictionary) -> [f32; 2] {
+    field(doc, font, b"FontDescriptor")
+        .and_then(|d| d.as_dict().ok())
+        .and_then(|d| field(doc, d, b"FontBBox"))
+        .and_then(|o| nums::<4>(o.as_array().ok()?))
+        .map_or([-0.3, 1.0], |[_, y0, _, y1]| {
+            [
+                (y0.min(y1) / 1000.0).min(-0.3),
+                (y0.max(y1) / 1000.0).max(1.0),
+            ]
+        })
+}
+
+fn load_font(doc: &Document, dict: &Dictionary) -> Option<Shaped> {
     match dict.get(b"Subtype").ok()?.as_name().ok()? {
         b"Type1" | b"TrueType" | b"MMType1" => {
             let mut widths = field(doc, dict, b"Widths")?
@@ -374,11 +389,14 @@ fn load_font(doc: &Document, dict: &Dictionary) -> Option<Font> {
                 .and_then(|d| d.as_dict().ok())
                 .and_then(|d| field(doc, d, b"MissingWidth"))
                 .and_then(num);
-            Some(Font::Simple {
-                first,
-                widths,
-                missing,
-            })
+            Some((
+                Font::Simple {
+                    first,
+                    widths,
+                    missing,
+                },
+                extent(doc, dict),
+            ))
         }
         b"Type0" => {
             if field(doc, dict, b"Encoding")?.as_name().ok()? != b"Identity-H" {
@@ -391,7 +409,7 @@ fn load_font(doc: &Document, dict: &Dictionary) -> Option<Font> {
             let cid = doc.dereference(descendant).ok()?.1.as_dict().ok()?;
             let dw = field(doc, cid, b"DW").and_then(num).unwrap_or(1000.0);
             let widths = cid_widths(doc, field(doc, cid, b"W")?)?;
-            Some(Font::Cid { widths, dw })
+            Some((Font::Cid { widths, dw }, extent(doc, cid)))
         }
         _ => None,
     }
@@ -439,7 +457,7 @@ struct Walker<'a> {
     doc: &'a Document,
     page: ObjectId,
     marks: Vec<[f32; 4]>,
-    fonts: HashMap<Vec<u8>, Option<Rc<Font>>>,
+    fonts: HashMap<Vec<u8>, Option<Rc<Shaped>>>,
     gs: Gs,
     stack: Vec<Gs>,
     tm: Matrix,
@@ -729,11 +747,12 @@ impl<'a> Walker<'a> {
         let mut items = Vec::new();
         let mut kept = Vec::new();
         let mut hit = false;
-        for (raw, single, w) in font.glyphs(bytes)? {
+        let [low, high] = font.1;
+        for (raw, single, w) in font.0.glyphs(bytes)? {
             let spacing = if single && raw[0] == 32 { tw } else { 0.0 };
             let glyph = bbox(
                 mul(mul([fs * th, 0.0, 0.0, fs, 0.0, ts], self.tm), ctm),
-                [0.0, -0.3, w / 1000.0, 1.0],
+                [0.0, low, w / 1000.0, high],
             );
             if hits(glyph, &self.marks) {
                 if tr >= 4 || self.tagged() {
@@ -755,7 +774,7 @@ impl<'a> Walker<'a> {
         Some((items, hit))
     }
 
-    fn font(&mut self) -> Option<Rc<Font>> {
+    fn font(&mut self) -> Option<Rc<Shaped>> {
         let name = self.gs.font.clone();
         if let Some(font) = self.fonts.get(&name) {
             return font.clone();
@@ -1364,6 +1383,25 @@ mod tests {
             );
         });
         assert_redacted(&missing, MARK, MARK_TLBR);
+    }
+
+    /// REQ-PGE-250: a glyph whose font box reaches into the mark is removed, though its baseline lies outside.
+    #[test]
+    fn exact_removal_uses_the_font_box_height() {
+        let src = font_edited(&format!("BT /F1 12 Tf 20 20 Td ({SECRET}) Tj ET"), |f| {
+            f.set(
+                "FontDescriptor",
+                dictionary! {
+                    "Type" => "FontDescriptor", "FontName" => "Helvetica",
+                    "FontBBox" => [-200, -500, 1200, 3000].map(Object::from).to_vec(),
+                },
+            );
+        });
+        assert!(leaks(&src), "fixture must contain the secret");
+        let out = remove_under_marks(&src, 0, &[MARK])
+            .unwrap()
+            .expect("exact removal");
+        assert!(!leaks(&out));
     }
 
     /// REQ-PGE-310: a content stream that does not parse to its end falls back to raster, so no content is lost.
