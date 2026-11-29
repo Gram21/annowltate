@@ -70,8 +70,8 @@ The per-window tab model is in the [architecture](../plan/architecture.md#14-tab
 - **Description:** When the user runs `group.rename` or `group.setColor`, the application shall change the name or the color of the group label and of the group tabs.
 - **Type:** Functional (ISO 25010: Usability)
 - **Priority:** MUST
-- **Status:** Planned
-- **Verification:** E2E. No fixture.
+- **Status:** Implemented
+- **Verification:** Unit on the tab bar component. No fixture.
 
 ### REQ-TAB-100: Collapse group
 - **Description:** When the user runs `group.collapse` or clicks the group label, the application shall hide or show the tabs of that group and keep the active tab visible.
@@ -91,8 +91,8 @@ The per-window tab model is in the [architecture](../plan/architecture.md#14-tab
 - **Description:** When the user closes a group, the application shall close all tabs of the group under the close guard of [REQ-PLT-120](platform.md#req-plt-120-close-guard).
 - **Type:** Functional (ISO 25010: Usability)
 - **Priority:** SHOULD
-- **Status:** Planned
-- **Verification:** Unit on the tab model. No fixture.
+- **Status:** Implemented
+- **Verification:** Unit on the store and the tab menu. No fixture.
 
 ## Windows
 
@@ -101,6 +101,7 @@ The per-window tab model is in the [architecture](../plan/architecture.md#14-tab
 - **Type:** Functional (ISO 25010: Usability)
 - **Priority:** MUST
 - **Status:** Planned
+- **Gap:** `tab.detach` has a registered command but no handler. The application has one window only.
 - **Verification:** E2E. `annotated-foreign.pdf`.
 
 ### REQ-TAB-140: Move tab to another window
@@ -108,14 +109,15 @@ The per-window tab model is in the [architecture](../plan/architecture.md#14-tab
 - **Type:** Functional (ISO 25010: Usability)
 - **Priority:** SHOULD
 - **Status:** Planned
+- **Gap:** The application has no model for more than one window.
 - **Verification:** Manual. `multipage.pdf`.
 
 ### REQ-TAB-150: Tab indicators
 - **Description:** The application shall show in each tab the document title or file name, a dirty mark while the document is dirty, and a reload mark after a live reload of a background tab. The application keeps the reload mark until the user shows the tab.
 - **Type:** Functional (ISO 25010: Usability)
 - **Priority:** MUST
-- **Status:** Planned
-- **Verification:** E2E. `multipage.pdf`.
+- **Status:** Implemented
+- **Verification:** Unit on the tab bar component. No fixture.
 
 ## Session
 
@@ -147,6 +149,7 @@ The per-window tab model is in the [architecture](../plan/architecture.md#14-tab
 - **Type:** Non-functional (ISO 25010: Performance Efficiency)
 - **Priority:** MUST
 - **Status:** Planned
+- **Gap:** The application has no tile cache. The frontend asks for tiles on demand.
 - **Verification:** Unit on the tile cache. No fixture.
 
 ### REQ-TAB-200: Live reload in background tabs
@@ -154,6 +157,7 @@ The per-window tab model is in the [architecture](../plan/architecture.md#14-tab
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** MUST
 - **Status:** Planned
+- **Gap:** The frontend marks a background reload. No test shows that the watcher of a background document reloads it.
 - **Verification:** Integration. `latex/` rebuild script.
 
 ### REQ-TAB-210: One watcher per document
@@ -161,4 +165,5 @@ The per-window tab model is in the [architecture](../plan/architecture.md#14-tab
 - **Type:** Non-functional (ISO 25010: Performance Efficiency)
 - **Priority:** SHOULD
 - **Status:** Planned
+- **Gap:** `doc_for_path` finds an open document for one window. No test covers two windows.
 - **Verification:** Unit on the document map `App.docs` in `src-tauri`. No fixture.

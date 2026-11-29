@@ -327,4 +327,50 @@ mod tests {
             "synctex.editor_unset"
         );
     }
+
+    /// REQ-SYN-50
+    #[cfg(unix)]
+    #[test]
+    fn inverse_hit_on_the_fixture_runs_the_editor_with_file_and_line() {
+        let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("../fixtures/synctex");
+        let data = FsSource
+            .read_all(&fixtures.join("main.synctex.gz"))
+            .unwrap();
+        let at = SyncTexParser
+            .forward(&data, &fixtures, Path::new("main.tex"), 3)
+            .unwrap()
+            .unwrap();
+        let [x, y, _, h] = at.rect;
+        let loc = SyncTexParser
+            .inverse(&data, &fixtures, at.page, x + 1.0, y + h / 2.0)
+            .unwrap()
+            .unwrap();
+        let file = existing_file(&loc.file).unwrap();
+        let dir = scratch_dir("inverse");
+        let out = dir.join("args.txt");
+        let template = [
+            "sh".to_owned(),
+            "-c".to_owned(),
+            format!("echo \"$0 $1\" > {}", out.display()),
+            "%f".to_owned(),
+            "%l".to_owned(),
+        ];
+        let started = run_editor(
+            &template,
+            &SourceLocation {
+                file: file.clone(),
+                ..loc
+            },
+        );
+        assert!(started.is_ok());
+        for _ in 0..100 {
+            if out.exists() && std::fs::metadata(&out).unwrap().len() > 0 {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+        let written = std::fs::read_to_string(&out).unwrap();
+        assert_eq!(written.trim(), format!("{} 3", file.display()));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
 }

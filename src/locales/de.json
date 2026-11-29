@@ -10,6 +10,7 @@
   "tab.unpin": "Tab lösen",
   "tab.group": "Zu neuer Gruppe hinzufügen",
   "tab.ungroup": "Aus Gruppe entfernen",
+  "tab.closeGroup": "Gruppe schließen",
   "banner.dismiss": "Ausblenden",
   "empty.hint": "PDF öffnen oder hierher ziehen.",
   "error.reload": "Die Datei hat sich geändert, ist aber noch nicht lesbar.",

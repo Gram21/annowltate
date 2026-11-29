@@ -9,6 +9,7 @@ const ipc = vi.hoisted(() => ({
   sigList: vi.fn(() => Promise.resolve([])),
   appReady: vi.fn(() => Promise.resolve(null)),
   docPagesMove: vi.fn(() => Promise.resolve()),
+  sessionSave: vi.fn(() => Promise.resolve()),
   docPagesSplit: vi.fn(() => Promise.resolve(true)),
   docPagesInsertFiles: vi.fn(() => Promise.resolve(true)),
   filesMerge: vi.fn(() => Promise.resolve(true)),
@@ -111,4 +112,31 @@ test("REQ-PGE-70 file.merge creates a new document and does not append to the op
   store.run("mergeFiles");
   expect(ipc.filesMerge).toHaveBeenCalledTimes(1);
   expect(ipc.docPagesInsertFiles).not.toHaveBeenCalled();
+});
+
+test("REQ-SYN-30 a forward search target activates its tab and is marked for two seconds", () => {
+  vi.useFakeTimers();
+  store.useStore.setState({ docs: { 2: { id: 2, rev: 0, title: "b", pages: [{ width: 600, height: 800 }, { width: 600, height: 800 }] } } });
+  handlers.get("synctex:target")!({ payload: { doc: 2, page: 1, rect: [1, 2, 3, 4] } });
+  expect(store.useStore.getState().active).toBe(2);
+  expect(store.useStore.getState().synctex).toEqual({ doc: 2, page: 1, rect: [1, 2, 3, 4] });
+  vi.advanceTimersByTime(1999);
+  expect(store.useStore.getState().synctex).not.toBeNull();
+  vi.advanceTimersByTime(1);
+  expect(store.useStore.getState().synctex).toBeNull();
+  vi.useRealTimers();
+});
+
+test("REQ-TAB-120 closing a group closes each tab of the group under the close guard and leaves other tabs", async () => {
+  store.useStore.setState({ tabs: [{ id: 1, title: "a.pdf", groupId: "g" }, { id: 2, title: "b.pdf", groupId: "g" }, { id: 3, title: "c.pdf" }], groups: [{ id: "g", name: "G", color: "#c00", collapsed: false }], active: 1 });
+  await store.closeGroup("g");
+  expect(ipc.docClose.mock.calls.map((c) => c[0])).toEqual([1, 2]);
+  expect(store.useStore.getState().tabs.map((t) => t.id)).toEqual([3]);
+});
+
+test("REQ-TAB-120 cancel on one tab of the group keeps the remaining tabs of the group", async () => {
+  store.useStore.setState({ tabs: [{ id: 1, title: "a.pdf", groupId: "g" }, { id: 2, title: "b.pdf", groupId: "g" }], groups: [{ id: "g", name: "G", color: "#c00", collapsed: false }], active: 1 });
+  ipc.docClose.mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+  await store.closeGroup("g");
+  expect(store.useStore.getState().tabs.map((t) => t.id)).toEqual([2]);
 });

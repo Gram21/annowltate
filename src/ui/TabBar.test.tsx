@@ -85,4 +85,34 @@ describe("TabBar group rename", () => {
     expect(useStore.getState().groupEdit).toEqual({ mode: "rename", tab: 1 });
     expect(prompt).not.toHaveBeenCalled();
   });
+
+  it("REQ-TAB-90 shows a renamed and recolored group on the label and on the group tabs", () => {
+    act(() => {
+      useStore.setState({ groups: [{ id: "g", name: "Work", color: "#c00000", collapsed: false }], tabs: [{ id: 1, title: "a.pdf", groupId: "g" }, { id: 2, title: "b.pdf" }] });
+    });
+    act(() => {
+      useStore.getState().rename("g", "Study");
+      useStore.getState().recolor("g", "#0000ff");
+    });
+    const label = screen.getByText("Study");
+    expect(label.style.background).toBe("rgb(0, 0, 255)");
+    expect(tabSelect("a.pdf").closest(".tab")!.getAttribute("style")).toContain("rgb(0, 0, 255)");
+    expect(screen.queryByText("Work")).toBeNull();
+  });
+
+  it("REQ-TAB-150 shows the title, the dirty mark and the reload mark in the tab", () => {
+    act(() => {
+      useStore.setState({ dirty: { 1: true }, reloaded: { 2: true } });
+    });
+    expect(tabSelect("● a.pdf")).not.toBeNull();
+    expect(tabSelect("⟳ b.pdf")).not.toBeNull();
+  });
+
+  it("REQ-TAB-120 offers to close the group from the menu of a grouped tab", () => {
+    act(() => {
+      useStore.setState({ groups: [{ id: "g", name: "Work", color: "#c00000", collapsed: false }], tabs: [{ id: 1, title: "a.pdf", groupId: "g" }, { id: 2, title: "b.pdf" }] });
+    });
+    fireEvent.keyDown(tabSelect("a.pdf"), { key: "F10", shiftKey: true });
+    expect(items().map((i) => i.textContent)).toEqual([t("tab.pin"), t("tab.ungroup"), t("tab.closeGroup")]);
+  });
 });

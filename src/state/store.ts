@@ -14,7 +14,7 @@ import { docLiveSet, docReloadDisk, settleGet, settleSet, appQuit, appPrintAsk, 
 import { docPdfaCheck, docPdfaConvert, type PdfaBlocker } from "../platform/ipc";
 import { docAnnotations, docAnnotationDelete, docAnnotationContents, docAnnotationReply, authorGet, authorSet, languageGet, languageSet } from "../platform/ipc";
 import { settingsExport, markdownExport, onSynctexTarget, onSynctexError, synctexInverse, synctexEditorGet, synctexEditorSet, type SyncTarget } from "../platform/ipc";
-import { adjacentTab, addTab, closeTab, editGroup, emptyTabs, moveTab, moveToGroup, newGroup, pinTab, placeTabs, reopenTab, toggleGroup, updateTab, type TabsState } from "../model/tabs";
+import { adjacentTab, addTab, closeTab, editGroup, emptyTabs, groupTabIds, moveTab, moveToGroup, newGroup, pinTab, placeTabs, reopenTab, toggleGroup, updateTab, type TabsState } from "../model/tabs";
 
 export type Placeholder = { path: string; missing: boolean; loading?: boolean };
 
@@ -480,6 +480,10 @@ export async function closeDoc(id: number): Promise<boolean> {
   const ok = await docClose(id, t("unsaved.message"), [t("unsaved.save"), t("unsaved.discard"), t("unsaved.cancel")]).catch(() => false);
   if (ok) useStore.getState().close(id);
   return ok;
+}
+
+export async function closeGroup(groupId: string) {
+  for (const id of groupTabIds(useStore.getState(), groupId)) if (!(await closeDoc(id))) return;
 }
 
 async function closeAll() {
