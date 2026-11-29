@@ -1503,6 +1503,151 @@ mod tests {
         }
     }
 
+    fn rendered_red(e: &PdfiumEngine, id: &mut u64, bytes: &[u8]) -> [u32; 4] {
+        *id += 1;
+        e.open(DocId(*id), 1, "s.pdf", bytes.to_vec().into())
+            .unwrap();
+        red_box(&e.render(DocId(*id), 1, 1.0).unwrap())
+    }
+
+    /// `/Rect` and the `/BBox` of the normal appearance of the last annotation on page 2.
+    fn rect_and_bbox_of_last(bytes: &[u8]) -> ([f32; 4], [f32; 4]) {
+        let d = lopdf::Document::load_mem(bytes).unwrap();
+        let page = *d.get_pages().get(&2).unwrap();
+        let list = d
+            .get_dictionary(page)
+            .unwrap()
+            .get(b"Annots")
+            .unwrap()
+            .as_array()
+            .unwrap()
+            .clone();
+        let a = d
+            .dereference(&list[list.len() - 1])
+            .unwrap()
+            .1
+            .as_dict()
+            .unwrap()
+            .clone();
+        let four = |o: &lopdf::Object| -> [f32; 4] {
+            let v: Vec<f32> = o
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter_map(annots::num)
+                .collect();
+            [v[0], v[1], v[2], v[3]]
+        };
+        let n = a.get(b"AP").unwrap().as_dict().unwrap().get(b"N").unwrap();
+        let (_, lopdf::Object::Stream(st)) = d.dereference(n).unwrap() else {
+            panic!("no appearance stream");
+        };
+        (
+            four(a.get(b"Rect").unwrap()),
+            four(st.dict.get(b"BBox").unwrap()),
+        )
+    }
+
+    fn assert_ap_fits_rect(bytes: &[u8], ctx: &str) {
+        let (rect, bbox) = rect_and_bbox_of_last(bytes);
+        for (r, b) in rect.iter().zip(bbox) {
+            assert!((r - b).abs() < 0.01, "{ctx}: rect {rect:?} bbox {bbox:?}");
+        }
+    }
+
+    fn assert_near(got: [u32; 4], want: [u32; 4], ctx: &str) {
+        for (g, w) in got.iter().zip(want) {
+            assert!(g.abs_diff(w) <= 1, "{ctx}: rendered {got:?} != {want:?}");
+        }
+    }
+
+    /// The shape after `move_at` by `(10, 20)`, or the shape after `resize_at` by `(50, 10)` with the top-left kept.
+    fn shifted(s: &Shape) -> Shape {
+        let m = |q: [f32; 2]| [q[0] + 10.0, q[1] + 20.0];
+        match s {
+            Shape::Ink(p) => Shape::Ink(p.iter().map(|&q| m(q)).collect()),
+            Shape::Line(e, a) => Shape::Line(e.map(m), *a),
+            other => other.clone(),
+        }
+    }
+
+    fn scaled(s: &Shape) -> Shape {
+        let margin = if matches!(s, Shape::Line(_, true)) {
+            14.0
+        } else {
+            2.0
+        };
+        let (w, h) = (140.0 + 2.0 * margin, 40.0 + 2.0 * margin);
+        let (x0, y0) = (60.0 - margin, 300.0 - margin);
+        let f = |q: [f32; 2]| {
+            [
+                x0 + (q[0] - x0) * (w + 50.0) / w,
+                y0 + (q[1] - y0) * (h + 10.0) / h,
+            ]
+        };
+        match s {
+            Shape::Ink(p) => Shape::Ink(p.iter().map(|&q| f(q)).collect()),
+            Shape::Line(e, a) => Shape::Line(e.map(f), *a),
+            other => other.clone(),
+        }
+    }
+
+    /// REQ-VIW-100, REQ-ANN-90, REQ-ANN-50
+    #[test]
+    fn ellipses_lines_and_ink_move_and_resize_where_they_are_drawn() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let e = PdfiumEngine::new(&root.join("vendor/pdfium/current")).unwrap();
+        let line = [[60.0, 300.0], [200.0, 340.0]];
+        let shapes = [
+            Shape::Ellipse,
+            Shape::Ink(vec![[60.0, 300.0], [120.0, 340.0], [200.0, 310.0]]),
+            Shape::Line(line, false),
+            Shape::Line(line, true),
+        ];
+        let add_at = |base: &[u8], s: &Shape, rect: [f32; 4]| {
+            add_annotation(base, 1, s, rect, [200, 0, 0], 2.0, 1.0).unwrap()
+        };
+        let mut id = 1000;
+        for (rotate, crop) in [
+            (0, false),
+            (90, false),
+            (180, false),
+            (270, false),
+            (90, true),
+            (270, true),
+        ] {
+            let base = rotated_fixture(rotate, crop);
+            for shape in &shapes {
+                let ctx = format!("{shape:?} rotate {rotate} crop {crop}");
+                let added = add_at(&base, shape, [60.0, 300.0, 140.0, 60.0]);
+                let before = rendered_red(&e, &mut id, &added);
+                assert!(before[0] < before[2], "{ctx}: nothing rendered");
+
+                let moved = move_annotation_at(&added, 1, 65.0, 305.0, 10.0, 20.0)
+                    .unwrap()
+                    .unwrap();
+                assert_ap_fits_rect(&moved, &ctx);
+                let fresh = add_at(&base, &shifted(shape), [70.0, 320.0, 140.0, 60.0]);
+                assert_near(
+                    rendered_red(&e, &mut id, &moved),
+                    rendered_red(&e, &mut id, &fresh),
+                    &format!("moved {ctx}"),
+                );
+
+                let resized = resize_annotation_at(&added, 1, 65.0, 305.0, 50.0, 10.0)
+                    .unwrap()
+                    .unwrap();
+                assert_ap_fits_rect(&resized, &ctx);
+                let fresh = add_at(&base, &scaled(shape), [60.0, 300.0, 190.0, 70.0]);
+                assert_near(
+                    rendered_red(&e, &mut id, &resized),
+                    rendered_red(&e, &mut id, &fresh),
+                    &format!("resized {ctx}"),
+                );
+            }
+        }
+    }
+
     /// REQ-ANN-50, REQ-FRM-140
     #[test]
     fn restyling_sets_color_width_opacity_and_appearance() {

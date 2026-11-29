@@ -782,6 +782,34 @@ fn remap(d: &mut lopdf::Dictionary, f: &dyn Fn(f32, f32) -> (f32, f32)) {
     }
 }
 
+fn refresh_appearance(doc: &mut Document, id: ObjectId) -> Result<()> {
+    let mut d = doc.get_dictionary(id).map_err(bad)?.clone();
+    let sub = d
+        .get(b"Subtype")
+        .and_then(Object::as_name)
+        .map_err(bad)?
+        .to_vec();
+    if !matches!(sub.as_slice(), b"Square" | b"Circle" | b"Ink" | b"Line") {
+        return Ok(());
+    }
+    let old = match d
+        .get(b"AP")
+        .and_then(Object::as_dict)
+        .and_then(|a| a.get(b"N"))
+    {
+        Ok(Object::Reference(r)) => Some(*r),
+        _ => None,
+    };
+    if let Some(ap) = appearance(doc, &d)? {
+        d.set("AP", dictionary! { "N" => ap });
+    }
+    if let Some(old) = old {
+        doc.objects.remove(&old);
+    }
+    *doc.get_dictionary_mut(id).map_err(bad)? = d;
+    Ok(())
+}
+
 fn edit_at(
     bytes: &[u8],
     page: u32,
@@ -801,6 +829,7 @@ fn edit_at(
         _ => return Err(bad("direct annotation")),
     };
     change(&g, doc.get_dictionary_mut(id).map_err(bad)?);
+    refresh_appearance(&mut doc, id)?;
     let mut out = Vec::new();
     doc.save_to(&mut out).map_err(bad)?;
     Ok(Some(out))
