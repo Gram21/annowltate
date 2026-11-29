@@ -49,29 +49,27 @@ impl Geometry {
             _ => (self.x0 + u, self.y0 + self.h - v),
         }
     }
+
+    pub(crate) fn user_rect(&self, u: f32, v: f32, w: f32, h: f32) -> [f32; 4] {
+        let (a, b) = (self.map(u, v), self.map(u + w, v + h));
+        [a.0.min(b.0), a.1.min(b.1), a.0.max(b.0), a.1.max(b.1)]
+    }
+
+    pub(crate) fn form_matrix(&self, u: f32, v: f32, h: f32) -> [f32; 6] {
+        let o = self.map(u, v + h);
+        let x = self.map(u + 1.0, v + h);
+        let y = self.map(u, v + h - 1.0);
+        [x.0 - o.0, x.1 - o.1, y.0 - o.0, y.1 - o.1, o.0, o.1]
+    }
 }
 
-pub(crate) fn geometry(doc: &Document, page: lopdf::ObjectId) -> Result<Geometry> {
-    let mut node = page;
-    let (mut media, mut rotate) = (None, None);
-    for _ in 0..64 {
-        let d = doc.get_dictionary(node).map_err(bad)?;
-        media = media.or_else(|| d.get(b"MediaBox").ok().cloned());
-        rotate = rotate.or_else(|| d.get(b"Rotate").ok().and_then(|r| r.as_i64().ok()));
-        match d.get(b"Parent").and_then(Object::as_reference) {
-            Ok(p) => node = p,
-            Err(_) => break,
-        }
-    }
-    let media = media.ok_or_else(|| bad("no page size"))?;
-    let media = doc
-        .dereference(&media)
+fn box_of(doc: &Document, o: &Object) -> Result<[f32; 4]> {
+    let v: Vec<f32> = doc
+        .dereference(o)
         .map_err(bad)?
         .1
         .as_array()
         .map_err(bad)?
-        .clone();
-    let v: Vec<f32> = media
         .iter()
         .map(|o| {
             doc.dereference(o)
@@ -80,17 +78,52 @@ pub(crate) fn geometry(doc: &Document, page: lopdf::ObjectId) -> Result<Geometry
                 .ok_or_else(|| bad("page size"))
         })
         .collect::<Result<_>>()?;
-    if v.len() != 4 {
-        return Err(bad("page size"));
+    let [a, b, c, d] = <[f32; 4]>::try_from(v).map_err(|_| bad("page size"))?;
+    Ok([a.min(c), b.min(d), a.max(c), b.max(d)])
+}
+
+pub(crate) fn geometry(doc: &Document, page: lopdf::ObjectId) -> Result<Geometry> {
+    let mut node = page;
+    let (mut media, mut crop, mut rotate) = (None, None, None);
+    for _ in 0..64 {
+        let d = doc.get_dictionary(node).map_err(bad)?;
+        media = media.or_else(|| d.get(b"MediaBox").ok().cloned());
+        crop = crop.or_else(|| d.get(b"CropBox").ok().cloned());
+        rotate = rotate.or_else(|| d.get(b"Rotate").ok().and_then(|r| r.as_i64().ok()));
+        match d.get(b"Parent").and_then(Object::as_reference) {
+            Ok(p) => node = p,
+            Err(_) => break,
+        }
     }
-    let (x0, y0) = (v[0].min(v[2]), v[1].min(v[3]));
+    let media = box_of(doc, &media.ok_or_else(|| bad("no page size"))?)?;
+    let shown = match crop {
+        Some(c) => {
+            let c = box_of(doc, &c)?;
+            let i = [
+                c[0].max(media[0]),
+                c[1].max(media[1]),
+                c[2].min(media[2]),
+                c[3].min(media[3]),
+            ];
+            if i[2] > i[0] && i[3] > i[1] {
+                i
+            } else {
+                media
+            }
+        }
+        None => media,
+    };
     Ok(Geometry {
-        x0,
-        y0,
-        w: (v[2] - v[0]).abs(),
-        h: (v[3] - v[1]).abs(),
+        x0: shown[0],
+        y0: shown[1],
+        w: shown[2] - shown[0],
+        h: shown[3] - shown[1],
         rotate: rotate.unwrap_or(0).rem_euclid(360) / 90 * 90,
     })
+}
+
+fn nums(v: &[f32]) -> Vec<Object> {
+    v.iter().map(|&x| x.into()).collect()
 }
 
 pub(crate) fn pdf_string(s: &str) -> Vec<u8> {
@@ -146,7 +179,7 @@ fn line_appearance(
     )
 }
 
-fn free_text_appearance(text: &str, size: [f32; 2], c: [f32; 3]) -> Stream {
+fn free_text_appearance(text: &str, size: [f32; 2], c: [f32; 3], matrix: [f32; 6]) -> Stream {
     let mut content = format!(
         "BT /Helv 12 Tf {} {} {} rg 14 TL 2 {} Td\n",
         c[0],
@@ -167,6 +200,7 @@ fn free_text_appearance(text: &str, size: [f32; 2], c: [f32; 3]) -> Stream {
             "Type" => "XObject",
             "Subtype" => "Form",
             "BBox" => vec![0.into(), 0.into(), size[0].into(), size[1].into()],
+            "Matrix" => nums(&matrix),
             "Resources" => dictionary! { "Font" => dictionary! { "Helv" => font } },
         },
         content,
@@ -283,11 +317,7 @@ pub fn add(
             d.set("Subtype", "Text");
             d.set("Name", "Note");
             d.set("Contents", Object::string_literal(pdf_string(text)));
-            let (x, y) = g.map(u, v);
-            d.set(
-                "Rect",
-                vec![x.into(), (y - 24.0).into(), (x + 24.0).into(), y.into()],
-            );
+            d.set("Rect", nums(&g.user_rect(u, v, 24.0, 24.0)));
         }
         Shape::FreeText(text) => {
             d.set("Subtype", "FreeText");
@@ -297,18 +327,9 @@ pub fn add(
                 Object::string_literal(format!("/Helv 12 Tf {} {} {} rg", c[0], c[1], c[2])),
             );
             let size = [w.max(20.0), h.max(16.0)];
-            let (x, y) = g.map(u, v);
-            // ponytail: appearance assumes an unrotated page; rotated pages need a matrix on the form
-            d.set(
-                "Rect",
-                vec![
-                    x.into(),
-                    (y - size[1]).into(),
-                    (x + size[0]).into(),
-                    y.into(),
-                ],
-            );
-            let ap = doc.add_object(free_text_appearance(text, size, c));
+            let matrix = g.form_matrix(u, v, size[1]);
+            d.set("Rect", nums(&g.user_rect(u, v, size[0], size[1])));
+            let ap = doc.add_object(free_text_appearance(text, size, c, matrix));
             d.set("AP", dictionary! { "N" => ap });
         }
     }
@@ -428,6 +449,12 @@ fn remap(d: &mut lopdf::Dictionary, f: &dyn Fn(f32, f32) -> (f32, f32)) {
             }
         }
     }
+    if let Ok(Object::Array(a)) = d.get_mut(b"Rect") {
+        let r: Vec<f32> = a.iter().filter_map(num).collect();
+        if let [x0, y0, x1, y1] = r[..] {
+            *a = nums(&[x0.min(x1), y0.min(y1), x0.max(x1), y0.max(y1)]);
+        }
+    }
 }
 
 fn edit_at(
@@ -487,15 +514,14 @@ pub fn resize_at(
         if r.len() != 4 {
             return;
         }
-        let (x0, y1) = (r[0].min(r[2]), r[1].max(r[3]));
-        let (w, h) = ((r[2] - r[0]).abs(), (r[3] - r[1]).abs());
+        let (a, b) = (g.unmap(r[0], r[1]), g.unmap(r[2], r[3]));
+        let (x0, y0) = (a.0.min(b.0), a.1.min(b.1));
+        let (w, h) = ((a.0 - b.0).abs(), (a.1 - b.1).abs());
         if w < 1.0 || h < 1.0 {
             return;
         }
-        let (ox, oy) = g.map(0.0, 0.0);
-        let (tx, ty) = g.map(du, dv);
-        let mut sx = ((w + tx - ox) / w).max(0.1);
-        let mut sy = ((h - (ty - oy)) / h).max(0.1);
+        let mut sx = ((w + du) / w).max(0.1);
+        let mut sy = ((h + dv) / h).max(0.1);
         if d.get(b"Subtype").ok().and_then(|o| o.as_name().ok()) == Some(b"Stamp") {
             sx = if (sx - 1.0).abs() >= (sy - 1.0).abs() {
                 sx
@@ -504,7 +530,10 @@ pub fn resize_at(
             };
             sy = sx;
         }
-        remap(d, &|x, y| (x0 + (x - x0) * sx, y1 + (y - y1) * sy));
+        remap(d, &|x, y| {
+            let (p, q) = g.unmap(x, y);
+            g.map(x0 + (p - x0) * sx, y0 + (q - y0) * sy)
+        });
     })
 }
 
@@ -597,7 +626,7 @@ pub(crate) fn page_resources(doc: &Document, page_id: ObjectId) -> Result<Dictio
     })
 }
 
-fn embed_form(doc: &mut Document, page_id: ObjectId, form: ObjectId, x: f32, y: f32) -> Result<()> {
+fn embed_form(doc: &mut Document, page_id: ObjectId, form: ObjectId) -> Result<()> {
     let mut resources = page_resources(doc, page_id)?;
     let mut xobjects = match resources.get(b"XObject") {
         Ok(Object::Dictionary(d)) => d.clone(),
@@ -617,7 +646,7 @@ fn embed_form(doc: &mut Document, page_id: ObjectId, form: ObjectId, x: f32, y: 
     let open = doc.add_object(Stream::new(Dictionary::new(), b"q\n".to_vec()));
     let draw = doc.add_object(Stream::new(
         Dictionary::new(),
-        format!("\nQ q 1 0 0 1 {x} {y} cm /{name} Do Q\n").into_bytes(),
+        format!("\nQ q /{name} Do Q\n").into_bytes(),
     ));
     let page_dict = doc.get_dictionary_mut(page_id).map_err(bad)?;
     let mut contents: Vec<Object> = vec![open.into()];
@@ -665,7 +694,7 @@ fn place_image(
     } else {
         (bw, bw / ratio)
     };
-    let (x, y) = g.map(rect[0], rect[1]);
+    let matrix = g.form_matrix(rect[0], rect[1], h);
     let mut xobj = img.dict;
     xobj.set("Type", "XObject");
     xobj.set("Subtype", "Image");
@@ -687,20 +716,20 @@ fn place_image(
         dictionary! {
             "Type" => "XObject", "Subtype" => "Form",
             "BBox" => vec![0.into(), 0.into(), w.into(), h.into()],
+            "Matrix" => nums(&matrix),
             "Resources" => dictionary! { "XObject" => dictionary! { "Im0" => image_id } },
         },
         format!("q {w} 0 0 {h} 0 0 cm /Im0 Do Q").into_bytes(),
     ));
-    // ponytail: unrotated pages only; rotated pages need a matrix on the form
     if embed {
-        embed_form(&mut doc, page_id, ap, x, y - h)?;
+        embed_form(&mut doc, page_id, ap)?;
         let mut out = Vec::new();
         doc.save_to(&mut out).map_err(bad)?;
         return Ok(out);
     }
     let annot = doc.add_object(dictionary! {
         "Type" => "Annot", "Subtype" => "Stamp", "F" => 4,
-        "Rect" => vec![x.into(), (y - h).into(), (x + w).into(), y.into()],
+        "Rect" => nums(&g.user_rect(rect[0], rect[1], w, h)),
         "AP" => dictionary! { "N" => ap },
     });
     let page_dict = doc.get_dictionary_mut(page_id).map_err(bad)?;

@@ -1236,6 +1236,184 @@ mod tests {
             .is_none());
     }
 
+    /// Page 2 of the multipage fixture with a non-zero MediaBox origin, a rotation and optionally an inner CropBox.
+    fn rotated_fixture(rotate: i64, crop: bool) -> Vec<u8> {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let mut doc =
+            lopdf::Document::load_mem(&std::fs::read(root.join("fixtures/multipage.pdf")).unwrap())
+                .unwrap();
+        let page = *doc.get_pages().get(&2).unwrap();
+        let d = doc.get_dictionary_mut(page).unwrap();
+        d.set(
+            "MediaBox",
+            vec![100.into(), 50.into(), 712.into(), 842.into()],
+        );
+        if crop {
+            d.set(
+                "CropBox",
+                vec![120.into(), 70.into(), 692.into(), 822.into()],
+            );
+        }
+        d.set("Rotate", rotate);
+        let mut out = Vec::new();
+        doc.save_to(&mut out).unwrap();
+        out
+    }
+
+    fn red_png() -> Vec<u8> {
+        let mut png = Vec::new();
+        {
+            let mut enc = png::Encoder::new(&mut png, 1, 1);
+            enc.set_color(png::ColorType::Rgb);
+            enc.set_depth(png::BitDepth::Eight);
+            enc.write_header()
+                .unwrap()
+                .write_image_data(&[255, 0, 0])
+                .unwrap();
+        }
+        png
+    }
+
+    /// Bounding box `[x0, y0, x1, y1]` of the pure red pixels in a rendered page.
+    fn red_box(bmp: &annowltate_domain::Bitmap) -> [u32; 4] {
+        let mut b = [u32::MAX, u32::MAX, 0, 0];
+        for y in 0..bmp.height {
+            for x in 0..bmp.width {
+                let i = ((y * bmp.width + x) * 4) as usize;
+                if bmp.rgba[i] > 200 && bmp.rgba[i + 1] < 60 && bmp.rgba[i + 2] < 60 {
+                    b = [b[0].min(x), b[1].min(y), b[2].max(x), b[3].max(y)];
+                }
+            }
+        }
+        b
+    }
+
+    /// Displayed `[u, v, w, h]` box of the last annotation on page 2, from the top-left of the shown page.
+    fn display_box_of_last(bytes: &[u8]) -> [f32; 4] {
+        let d = lopdf::Document::load_mem(bytes).unwrap();
+        let page = *d.get_pages().get(&2).unwrap();
+        let g = annots::geometry(&d, page).unwrap();
+        let list = d
+            .get_dictionary(page)
+            .unwrap()
+            .get(b"Annots")
+            .unwrap()
+            .as_array()
+            .unwrap()
+            .clone();
+        let a = d
+            .dereference(&list[list.len() - 1])
+            .unwrap()
+            .1
+            .as_dict()
+            .unwrap()
+            .clone();
+        let r: Vec<f32> = a
+            .get(b"Rect")
+            .unwrap()
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(annots::num)
+            .collect();
+        let (p, q) = (g.unmap(r[0], r[1]), g.unmap(r[2], r[3]));
+        [
+            p.0.min(q.0),
+            p.1.min(q.1),
+            (p.0 - q.0).abs(),
+            (p.1 - q.1).abs(),
+        ]
+    }
+
+    fn assert_display_box(bytes: &[u8], want: [f32; 4]) {
+        let got = display_box_of_last(bytes);
+        for (g, w) in got.iter().zip(want) {
+            assert!((g - w).abs() < 0.01, "{got:?} != {want:?}");
+        }
+    }
+
+    /// REQ-VIW-100, REQ-SIG-10
+    #[test]
+    fn images_land_where_they_are_drawn_on_rotated_pages() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let e = PdfiumEngine::new(&root.join("vendor/pdfium/current")).unwrap();
+        let png = red_png();
+        let rect = [60.0, 300.0, 60.0, 60.0];
+        for (i, (rotate, crop)) in [
+            (0, false),
+            (90, false),
+            (180, false),
+            (270, false),
+            (90, true),
+            (270, true),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let base = rotated_fixture(rotate, crop);
+            let stamped = add_image(&base, 1, rect, &png).unwrap();
+            let embedded = embed_image(&base, 1, rect, &png).unwrap();
+            for (k, bytes) in [stamped, embedded].into_iter().enumerate() {
+                let id = DocId(100 + 2 * i as u64 + k as u64);
+                e.open(id, 1, "r.pdf", bytes.into()).unwrap();
+                let bmp = e.render(id, 1, 1.0).unwrap();
+                assert_eq!(
+                    red_box(&bmp),
+                    [60, 300, 119, 359],
+                    "rotate {rotate} crop {crop} variant {k}"
+                );
+            }
+        }
+    }
+
+    /// REQ-VIW-100, REQ-ANN-90, REQ-FRM-150, REQ-SIG-100
+    #[test]
+    fn annotation_boxes_follow_the_displayed_page_on_rotated_pages() {
+        for rotate in [0, 90, 180, 270] {
+            for crop in [false, true] {
+                let base = rotated_fixture(rotate, crop);
+                let rect = add_annotation(
+                    &base,
+                    1,
+                    &Shape::Rect,
+                    [60.0, 300.0, 100.0, 50.0],
+                    [200, 0, 0],
+                    2.0,
+                )
+                .unwrap();
+                assert_display_box(&rect, [58.0, 298.0, 104.0, 54.0]);
+                let note = add_annotation(
+                    &base,
+                    1,
+                    &Shape::Note("n".into()),
+                    [60.0, 300.0, 0.0, 0.0],
+                    [0, 0, 0],
+                    1.0,
+                )
+                .unwrap();
+                assert_display_box(&note, [60.0, 300.0, 24.0, 24.0]);
+                let text = add_annotation(
+                    &base,
+                    1,
+                    &Shape::FreeText("hi".into()),
+                    [60.0, 300.0, 100.0, 40.0],
+                    [0, 0, 0],
+                    1.0,
+                )
+                .unwrap();
+                assert_display_box(&text, [60.0, 300.0, 100.0, 40.0]);
+                let moved = move_annotation_at(&rect, 1, 110.0, 325.0, 10.0, 20.0)
+                    .unwrap()
+                    .unwrap();
+                assert_display_box(&moved, [68.0, 318.0, 104.0, 54.0]);
+                let resized = resize_annotation_at(&rect, 1, 110.0, 325.0, 50.0, 10.0)
+                    .unwrap()
+                    .unwrap();
+                assert_display_box(&resized, [58.0, 298.0, 154.0, 64.0]);
+            }
+        }
+    }
+
     /// REQ-SIG-130
     #[test]
     fn detects_a_digital_signature_dictionary() {
