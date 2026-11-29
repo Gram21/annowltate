@@ -245,6 +245,7 @@
   "cmd.outline": "Gliederung",
   "cmd.annotExportMarkdown": "Anmerkungen als Markdown exportieren",
   "cmd.annotations": "Anmerkungen",
+  "note.text": "Text der Haftnotiz",
   "annotations.none": "Keine Anmerkungen",
   "annotations.page": "Seite",
   "annotations.author": "Autor",

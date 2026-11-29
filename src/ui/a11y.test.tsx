@@ -1,7 +1,9 @@
 // @vitest-environment jsdom
-import { expect, test, vi } from "vitest";
-import { render } from "@testing-library/react";
+import { afterEach, expect, test, vi } from "vitest";
+import { act, fireEvent, render } from "@testing-library/react";
+import { useStore } from "../state/store";
 import { App } from "./App";
+import { Drag } from "./Page";
 
 vi.mock("../state/store", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../state/store")>()),
@@ -24,3 +26,17 @@ test("REQ-NFR-230 every control in the default window has an accessible name", (
   const unnamed = all.filter((el) => !nameOf(el)).map((el) => el.outerHTML.slice(0, 120));
   expect(unnamed).toEqual([]);
 });
+
+test("REQ-NFR-230 names the sticky-note text box", () => {
+  act(() => useStore.setState({ tool: "note" }));
+  const { container } = render(<Drag doc={1} page={0} zoom={1} />);
+  const layer = container.querySelector(".drag") as HTMLElement;
+  layer.setPointerCapture = vi.fn();
+  fireEvent.pointerDown(layer, { clientX: 40, clientY: 60 });
+  fireEvent.pointerUp(layer, { clientX: 40, clientY: 60 });
+  const box = container.querySelector("textarea.notebox") as HTMLTextAreaElement;
+  expect(box).toBeTruthy();
+  expect(nameOf(box)).toBe("Sticky note text");
+});
+
+afterEach(() => act(() => useStore.setState({ tool: null })));
