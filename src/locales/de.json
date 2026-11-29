@@ -89,7 +89,7 @@
   "cmd.redactText": "Text zum Schwärzen markieren (über Text ziehen)",
   "cmd.redactMatches": "Alle Suchtreffer zum Schwärzen markieren",
   "cmd.redactApply": "Schwärzung anwenden",
-  "redact.confirm": "Der Inhalt unter den Markierungen wird endgültig entfernt: Text, Vektorgrafiken, Annotationen und Formularfelder. Das ist dauerhaft. Nach der Bestätigung wählen Sie einen neuen Dateinamen. Die Originaldatei bleibt unverändert. Wenn sich der Inhalt nicht genau entfernen lässt, zum Beispiel ein Bild, wird die ganze Seite zu einem Bild.",
+  "redact.confirm": "Der Inhalt unter den Markierungen wird endgültig entfernt: Text, Vektorgrafiken, Annotationen und Formularfelder. Das ist dauerhaft. Nach der Bestätigung wählen Sie einen neuen Dateinamen. Die Originaldatei bleibt unverändert. Wenn sich der Inhalt nicht genau entfernen lässt, wird die ganze Seite zu einem Bild. Das betrifft Muster, weiche Masken, in einem Grafikzustand gesetzte Schriften und Inhalte über der Größengrenze.",
   "redact.sanitize": "Zusätzlich Metadaten, eingebettete Dateien und JavaScript entfernen",
   "redact.signed": "Dieses Dokument hat eine digitale Signatur. Das Schwärzen schreibt die Datei neu und macht die Signatur ungültig.",
   "redact.raster": "Diese Seiten ließen sich nicht genau schwärzen und sind jetzt Bilder: {}.",

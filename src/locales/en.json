@@ -89,7 +89,7 @@
   "cmd.redactText": "Mark text for redaction (drag over text)",
   "cmd.redactMatches": "Mark all search matches for redaction",
   "cmd.redactApply": "Apply redaction",
-  "redact.confirm": "The content under the marks is removed for good: text, vector graphics, annotations and form fields. This is permanent. After you confirm, choose a new file name. The original file stays unchanged. If that content cannot be removed exactly, for example an image, the whole page becomes a picture.",
+  "redact.confirm": "The content under the marks is removed for good: text, vector graphics, annotations and form fields. This is permanent. After you confirm, choose a new file name. The original file stays unchanged. If that content cannot be removed exactly, the whole page becomes a picture. This applies to patterns, soft masks, fonts set in a graphics state, and content over the size limit.",
   "redact.sanitize": "Also remove metadata, embedded files and JavaScript",
   "redact.signed": "This document has a digital signature. Redaction rewrites the file and makes the signature invalid.",
   "redact.raster": "These pages could not be redacted exactly and are now pictures: {}.",
