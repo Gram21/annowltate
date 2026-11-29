@@ -118,7 +118,7 @@ pub fn fields(bytes: &[u8], page: u32) -> Result<Vec<Field>> {
     let doc = Document::load_mem(bytes).map_err(bad)?;
     let page_id = *doc
         .get_pages()
-        .get(&(page + 1))
+        .get(&(page.saturating_add(1)))
         .ok_or(DomainError::PageOutOfRange)?;
     let g = geometry(&doc, page_id)?;
     let mut out = Vec::new();

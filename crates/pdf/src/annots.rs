@@ -188,7 +188,7 @@ pub fn add(
     }
     let page_id = *doc
         .get_pages()
-        .get(&(page + 1))
+        .get(&(page.saturating_add(1)))
         .ok_or(DomainError::PageOutOfRange)?;
     let g = geometry(&doc, page_id)?;
     let c = [
@@ -377,7 +377,7 @@ fn open_page(bytes: &[u8], page: u32) -> Result<(Document, ObjectId)> {
     }
     let page_id = *doc
         .get_pages()
-        .get(&(page + 1))
+        .get(&(page.saturating_add(1)))
         .ok_or(DomainError::PageOutOfRange)?;
     Ok((doc, page_id))
 }
@@ -655,7 +655,7 @@ fn place_image(
     }
     let page_id = *doc
         .get_pages()
-        .get(&(page + 1))
+        .get(&(page.saturating_add(1)))
         .ok_or(DomainError::PageOutOfRange)?;
     let g = geometry(&doc, page_id)?;
     let ratio = img.width as f32 / img.height as f32;

@@ -40,7 +40,7 @@ pub fn flatten_page(
     }
     let page_id = *doc
         .get_pages()
-        .get(&(page + 1))
+        .get(&(page.saturating_add(1)))
         .ok_or(DomainError::PageOutOfRange)?;
     let rgb: Vec<u8> = rgba
         .as_chunks::<4>()

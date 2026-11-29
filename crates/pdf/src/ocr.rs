@@ -20,7 +20,7 @@ pub fn add_text_layer(bytes: &[u8], page: u32, words: &[OcrWord], scale: f32) ->
     }
     let page_id = *doc
         .get_pages()
-        .get(&(page + 1))
+        .get(&(page.saturating_add(1)))
         .ok_or(DomainError::PageOutOfRange)?;
     let g = geometry(&doc, page_id)?;
     let mut ops = vec![
