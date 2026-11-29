@@ -899,6 +899,10 @@ fn doc_redo(app: AppHandle, doc: u64) -> Result<(), IpcError> {
 fn saved_bytes(app: &AppHandle, id: DocId, source: &Path) -> Result<Vec<u8>, IpcError> {
     let edited = app.state::<App>().engine.save(id)?;
     let base = FsSource.read_all(source)?;
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs());
+    let edited = annowltate_pdf::touch_mod_date(&edited, now).unwrap_or(edited);
     Ok(annowltate_pdf::append_update(&base, &edited)?)
 }
 
@@ -1522,9 +1526,36 @@ fn doc_redact(
 }
 
 #[tauri::command]
-fn doc_metadata(app: AppHandle, doc: u64) -> Result<[String; 4], IpcError> {
+fn doc_metadata(app: AppHandle, doc: u64) -> Result<[String; 8], IpcError> {
     let bytes = app.state::<App>().engine.save(DocId(doc))?;
-    Ok(annowltate_pdf::metadata(&bytes)?)
+    Ok(annowltate_pdf::metadata_all(&bytes)?)
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct DocProperties {
+    version: String,
+    pages: usize,
+    first_page_size: Option<[f64; 2]>,
+    file_size: usize,
+    encrypted: bool,
+    tagged: bool,
+    pdfa: String,
+}
+
+#[tauri::command]
+fn doc_properties(app: AppHandle, doc: u64) -> Result<DocProperties, IpcError> {
+    let bytes = app.state::<App>().engine.save(DocId(doc))?;
+    let p = annowltate_pdf::properties(&bytes)?;
+    Ok(DocProperties {
+        version: p.version,
+        pages: p.pages,
+        first_page_size: p.first_page_size,
+        file_size: p.file_size,
+        encrypted: p.encrypted,
+        tagged: p.tagged,
+        pdfa: p.pdfa,
+    })
 }
 
 #[tauri::command]
@@ -1835,6 +1866,7 @@ fn main() {
             sig_remove,
             doc_place_signature,
             doc_metadata,
+            doc_properties,
             doc_redact,
             doc_form_fields,
             doc_form_set,
@@ -1877,6 +1909,7 @@ fn main() {
             tab_relocate
         ])
         .on_window_event(|window, event| {
+            remember_window(window, event);
             if let WindowEvent::CloseRequested { api, .. } = event {
                 let dirty = window
                     .state::<App>()
@@ -1908,8 +1941,12 @@ fn main() {
                     .map_err(|e| format!("config dir: {e}"))?
                     .join("settings.json"),
             );
+            let settings = store.load();
+            if let Some(w) = app.get_webview_window("main") {
+                restore_window(&w, settings.window);
+            }
             app.manage(App {
-                settings: Mutex::new(store.load()),
+                settings: Mutex::new(settings),
                 closed: Mutex::new(Vec::new()),
                 edits: Mutex::new(HashMap::new()),
                 own_writes: Mutex::new(HashMap::new()),
@@ -1934,6 +1971,44 @@ fn main() {
         })
         .run(tauri::generate_context!())
         .expect("error while running annowltate");
+}
+
+fn remember_window(window: &tauri::Window, event: &WindowEvent) {
+    let Some(state) = window.try_state::<App>() else {
+        return;
+    };
+    match event {
+        WindowEvent::Moved(_) | WindowEvent::Resized(_) => {
+            if window.is_minimized().unwrap_or(true) || window.is_maximized().unwrap_or(true) {
+                return;
+            }
+            if let (Ok(p), Ok(s)) = (window.outer_position(), window.outer_size()) {
+                state.settings.lock().unwrap().window =
+                    Some([p.x, p.y, s.width as i32, s.height as i32]);
+            }
+        }
+        WindowEvent::CloseRequested { .. } | WindowEvent::Destroyed => {
+            let settings = state.settings.lock().unwrap();
+            let _ = state.store.save(&settings);
+        }
+        _ => {}
+    }
+}
+
+fn restore_window(window: &tauri::WebviewWindow, saved: Option<[i32; 4]>) {
+    let Some([x, y, w, h]) = saved else { return };
+    let visible = window
+        .available_monitors()
+        .unwrap_or_default()
+        .iter()
+        .any(|m| {
+            let (p, s) = (m.position(), m.size());
+            x >= p.x && y >= p.y && x < p.x + s.width as i32 && y < p.y + s.height as i32
+        });
+    if visible && w >= 200 && h >= 200 {
+        let _ = window.set_size(tauri::PhysicalSize::new(w as u32, h as u32));
+        let _ = window.set_position(tauri::PhysicalPosition::new(x, y));
+    }
 }
 
 #[cfg(test)]

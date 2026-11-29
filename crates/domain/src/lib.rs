@@ -234,6 +234,9 @@ pub struct Settings {
     pub synctex_editor: Vec<String>,
     #[serde(default = "restore_default")]
     pub restore_session: bool,
+    /// Last window position and size: x, y, width, height in physical pixels.
+    #[serde(default)]
+    pub window: Option<[i32; 4]>,
 }
 
 impl Default for Settings {
@@ -245,6 +248,7 @@ impl Default for Settings {
             signatures: Vec::new(),
             synctex_editor: Vec::new(),
             restore_session: true,
+            window: None,
         }
     }
 }
