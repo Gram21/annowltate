@@ -32,7 +32,8 @@ export const docAnnotationContents = (doc: number, page: number, index: number, 
 export const docAnnotationStyle = (doc: number, page: number, at: number[], rgb: number[] | null, fill: number[] | null | undefined, width: number, opacity: number, fontSize?: number, border?: number[] | null) =>
   invoke<void>("doc_annotation_style", { doc, page, at, rgb, fill: fill ?? null, keepFill: fill === undefined, width, opacity, fontSize: fontSize ?? null, border: border ?? null, keepBorder: border === undefined });
 export const docSigned = (doc: number) => invoke<boolean>("doc_signed", { doc });
-export const docOcr = (doc: number, pages: number[], langs: string[]) => invoke<number>("doc_ocr", { doc, pages, langs });
+export const docOcr = (doc: number, pages: number[], langs: string[], force: boolean) => invoke<number>("doc_ocr", { doc, pages, langs, force });
+export const ocrLanguages = () => invoke<string[]>("ocr_languages");
 export const ocrCancel = () => invoke<void>("ocr_cancel");
 export const onOcrProgress = (cb: (p: { doc: number; done: number; total: number }) => void) =>
   listen<{ doc: number; done: number; total: number }>("ocr:progress", (e) => cb(e.payload));

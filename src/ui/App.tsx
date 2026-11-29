@@ -4,7 +4,7 @@ import { commands, defaultToolbar, ribbonStep, ribbonTabs } from "../model/comma
 import { commandFor } from "../model/shortcuts";
 import { activeProfile, bindingsOf } from "../model/profiles";
 import { translate, type Key } from "../model/i18n";
-import { cancelOcr, cancelRedact, confirmRedact, closeDoc, flattenForm, setRedactSanitize, loadRecent, openRecent, run, subscribeDocs, useStore } from "../state/store";
+import { allPages, cancelOcr, runOcr, cancelRedact, confirmRedact, closeDoc, flattenForm, setRedactSanitize, loadRecent, openRecent, run, subscribeDocs, useStore } from "../state/store";
 import { edgeStep, rows } from "../model/views";
 import { pageText, resolvePage } from "../model/labels";
 import { noticeKey } from "../model/synctex";
@@ -28,7 +28,7 @@ import { GroupDialog } from "./GroupDialog";
 const pageOps = ["movePageUp", "movePageDown", "insertBlank", "insertPages", "mergeFiles", "extractPages", "splitDoc"];
 
 export function App() {
-  const { tool, active, docs, locale, zoom, stale, conflict, theme, invertPages, settings, mode, current, sidebar, panel, findOpen, signNotice, signed, ocr, synctexNotice, openError, placeholders, relocate, openFromGrid, setCurrent, goPage, jumpTo, picked, pickPage, dropPages, ribbon, flattenAsk, redactAsk, redactNotice } = useStore();
+  const { tool, active, docs, locale, zoom, stale, conflict, theme, invertPages, settings, mode, current, sidebar, panel, findOpen, signNotice, signed, ocr, ocrAsk, synctexNotice, openError, placeholders, relocate, openFromGrid, setCurrent, goPage, jumpTo, picked, pickPage, dropPages, ribbon, flattenAsk, redactAsk, redactNotice } = useStore();
   const t = (k: Key) => translate(locale, k);
   const ribbonGroups = (id: string) => activeProfile(settings).ribbon?.[id] ?? ribbonTabs.find((r) => r.id === id)?.groups ?? [];
 
@@ -193,6 +193,23 @@ export function App() {
       <TabBar />
       {doc && findOpen && <FindBar placeholder={t("find.placeholder")} />}
       {doc && signed[doc.id] && <div className="banner" role="alert">{t("sign.signedDoc")}</div>}
+      {ocrAsk && ocrAsk.doc === active && (
+        <div className="banner" role="group" aria-label={t("ocr.options")}>
+          {ocrAsk.available.map((l) => (
+            <label key={l}>
+              <input type="checkbox" checked={ocrAsk.langs.includes(l)} onChange={(e) => useStore.setState({ ocrAsk: { ...ocrAsk, langs: e.target.checked ? [...ocrAsk.langs, l] : ocrAsk.langs.filter((x) => x !== l) } })} />
+              {l}
+            </label>
+          ))}
+          <label>
+            <input type="checkbox" checked={ocrAsk.force} onChange={(e) => useStore.setState({ ocrAsk: { ...ocrAsk, force: e.target.checked } })} />
+            {t("ocr.force")}
+          </label>
+          <button disabled={ocrAsk.langs.length === 0} onClick={() => runOcr(ocrAsk.doc, allPages(doc?.pages.length ?? 0), ocrAsk.langs, ocrAsk.force)}>{t("ocr.all")}</button>
+          {picked.pages.length > 0 && <button disabled={ocrAsk.langs.length === 0} onClick={() => runOcr(ocrAsk.doc, [...picked.pages].sort((a, b) => a - b), ocrAsk.langs, ocrAsk.force)}>{t("ocr.selected")}</button>}
+          <button onClick={() => useStore.setState({ ocrAsk: null })}>{t("unsaved.cancel")}</button>
+        </div>
+      )}
       {ocr && <div className="banner" role="status">{t("ocr.running")} {ocr.done}/{ocr.total}<button onClick={cancelOcr}>{t("ocr.cancel")}</button></div>}
       {redactNotice !== null && <div className="banner" role="status">{t("redact.raster").replace("{}", String(redactNotice + 1))}<button aria-label={t("banner.dismiss")} onClick={() => useStore.setState({ redactNotice: null })}>×</button></div>}
       {doc && signNotice && <div className="banner" role="status">{t("sign.notice")}<button aria-label={t("banner.dismiss")} onClick={() => useStore.setState({ signNotice: false })}>×</button></div>}

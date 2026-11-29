@@ -113,11 +113,17 @@ fn ocr_cancel(app: AppHandle) {
 }
 
 #[tauri::command]
+fn ocr_languages(app: AppHandle) -> Vec<String> {
+    tesseract(&app).languages()
+}
+
+#[tauri::command]
 async fn doc_ocr(
     app: AppHandle,
     doc: u64,
     pages: Vec<u32>,
     langs: Vec<String>,
+    force: bool,
 ) -> Result<usize, IpcError> {
     app.state::<App>()
         .ocr_cancel
@@ -127,31 +133,26 @@ async fn doc_ocr(
         use annowltate_domain::Ocr;
         let state = worker.state::<App>();
         let ocr = tesseract(&worker);
-        let total = pages.len();
-        let mut layers = Vec::new();
-        for (i, &page) in pages.iter().enumerate() {
-            if state.ocr_cancel.load(Ordering::Relaxed) {
-                break;
-            }
-            let has_text = !state
-                .engine
-                .text_in(DocId(doc), page, [0.0, 0.0, 100_000.0, 100_000.0])?
-                .trim()
-                .is_empty();
-            if !has_text {
-                let bitmap = state.engine.render(DocId(doc), page, OCR_SCALE)?;
-                layers.push((page, ocr.recognize(&bitmap, &langs)?));
-            }
-            let _ = worker.emit(
-                "ocr:progress",
-                OcrProgress {
-                    doc,
-                    done: i + 1,
-                    total,
-                },
-            );
+        let langs = annowltate_ocr::select_languages(&langs, &ocr.languages());
+        if langs.is_empty() {
+            return Err(DomainError::PdfInvalid("ocr: no language".into()));
         }
-        Ok(layers)
+        annowltate_ocr::recognize_pages(
+            &pages,
+            force,
+            || state.ocr_cancel.load(Ordering::Relaxed),
+            |page| {
+                Ok(!state
+                    .engine
+                    .text_in(DocId(doc), page, [0.0, 0.0, 100_000.0, 100_000.0])?
+                    .trim()
+                    .is_empty())
+            },
+            |page| ocr.recognize(&state.engine.render(DocId(doc), page, OCR_SCALE)?, &langs),
+            |done, total| {
+                let _ = worker.emit("ocr:progress", OcrProgress { doc, done, total });
+            },
+        )
     })
     .await
     .map_err(|e| DomainError::PdfInvalid(e.to_string()))??;
@@ -1830,6 +1831,7 @@ fn main() {
             doc_annotation_style,
             doc_ocr,
             ocr_cancel,
+            ocr_languages,
             sig_list,
             sig_add,
             sig_remove,

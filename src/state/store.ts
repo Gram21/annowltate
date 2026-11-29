@@ -9,7 +9,7 @@ import { translate, type Key } from "../model/i18n";
 import { defaultSettings, exportProfile, parseSettings, type Profile, type Settings } from "../model/profiles";
 import { DocInfo, type AnnotationItem } from "../model/doc";
 import { dropSlot, emptyPick, pick, splitGroups, target, type Pick } from "../model/pages";
-import { appQuit, appPrintAsk, docRedo, docSave, docSaveAs, onCloseRequested, onConflict, onDirty, appPrint, docAnnotate, docAnnotationRemove, docAnnotationMove, docAnnotationResize, docAnnotationStyle, docSigned, docOcr, ocrCancel, onOcrProgress, sigList, sigAdd, sigRemove, docPlaceSignature, docMetadata, docSetMetadata, docRedact, docFormFields, docFormSet, docFormReset, docFormFlatten, type AnnotationSpec, docPageEdit, docPagesDelete, docPagesMove, docPagesInsertBlank, docPagesInsertFiles, docPagesExtract, docPagesSplit, docText, docUndo, docMarkup, tabReopen, recentList, recentOpen, appReady, docSetView, docView, docClose, docLinks, docOutline, docSearch, openUri, docOpen, docUnlock, tabLoad, tabRelocate, fetchTile, onDoc, onReloadFailed, onPasswordRequired, onOpenFailed, onFocusDoc, sessionSave, sessionRestoreGet, sessionRestoreSet, type SessionRestored, type SessionSave } from "../platform/ipc";
+import { appQuit, appPrintAsk, docRedo, docSave, docSaveAs, onCloseRequested, onConflict, onDirty, appPrint, docAnnotate, docAnnotationRemove, docAnnotationMove, docAnnotationResize, docAnnotationStyle, docSigned, docOcr, ocrLanguages, ocrCancel, onOcrProgress, sigList, sigAdd, sigRemove, docPlaceSignature, docMetadata, docSetMetadata, docRedact, docFormFields, docFormSet, docFormReset, docFormFlatten, type AnnotationSpec, docPageEdit, docPagesDelete, docPagesMove, docPagesInsertBlank, docPagesInsertFiles, docPagesExtract, docPagesSplit, docText, docUndo, docMarkup, tabReopen, recentList, recentOpen, appReady, docSetView, docView, docClose, docLinks, docOutline, docSearch, openUri, docOpen, docUnlock, tabLoad, tabRelocate, fetchTile, onDoc, onReloadFailed, onPasswordRequired, onOpenFailed, onFocusDoc, sessionSave, sessionRestoreGet, sessionRestoreSet, type SessionRestored, type SessionSave } from "../platform/ipc";
 import { docPdfaCheck, docPdfaConvert, type PdfaBlocker } from "../platform/ipc";
 import { docAnnotations, docAnnotationDelete, docAnnotationContents } from "../platform/ipc";
 import { settingsExport, onSynctexTarget, onSynctexError, synctexInverse, synctexEditorGet, synctexEditorSet, type SyncTarget } from "../platform/ipc";
@@ -62,6 +62,7 @@ type Store = TabsState & {
   signAdd: boolean;
   signNotice: boolean;
   ocr: { done: number; total: number } | null;
+  ocrAsk: OcrAsk | null;
   signed: Record<number, true>;
   printPages: number[] | null;
   pdfa: Pdfa | null;
@@ -155,6 +156,7 @@ export const useStore = create<Store>((set, get) => ({
   signAdd: false,
   signNotice: false,
   ocr: null,
+  ocrAsk: null,
   signed: {},
   printPages: null,
   pdfa: null,
@@ -325,9 +327,15 @@ export const eraseAt =(doc: number, page: number, x: number, y: number) => {
 export const moveAnnotation = (doc: number, page: number, at: number[], by: number[]) => void docAnnotationMove(doc, page, at, by).catch(() => undefined);
 export const resizeAnnotation = (doc: number, page: number, at: number[], by: number[]) => void docAnnotationResize(doc, page, at, by).catch(() => undefined);
 export const cancelOcr = () => void ocrCancel();
-export function runOcr(doc: number, pageCount: number) {
-  useStore.setState({ ocr: { done: 0, total: pageCount } });
-  void docOcr(doc, Array.from({ length: pageCount }, (_, i) => i), ["eng", "deu"])
+export type OcrAsk = { doc: number; available: string[]; langs: string[]; force: boolean };
+export const openOcrAsk = (doc: number) =>
+  void ocrLanguages()
+    .then((available) => useStore.setState({ ocrAsk: { doc, available, langs: available.filter((l) => l === "eng" || l === "deu"), force: false } }))
+    .catch(() => undefined);
+export const allPages = (count: number) => Array.from({ length: count }, (_, i) => i);
+export function runOcr(doc: number, pages: number[], langs: string[], force: boolean) {
+  useStore.setState({ ocr: { done: 0, total: pages.length }, ocrAsk: null });
+  void docOcr(doc, pages, langs, force)
     .catch(() => undefined)
     .finally(() => useStore.setState({ ocr: null }));
 }
@@ -565,7 +573,7 @@ export function run(id: string) {
     open: openDialog,
     select: () => useStore.setState({ tool: toggleTool(s.tool, "select") }),
     ...Object.fromEntries(shapeKinds.map((k) => [k, () => useStore.setState({ tool: toggleTool(s.tool, k) })])),
-    ocr: () => s.active !== null && s.ocr === null && runOcr(s.active, s.docs[s.active]?.pages.length ?? 0),
+    ocr: () => s.active !== null && s.ocr === null && openOcrAsk(s.active),
     metadata: () => s.active !== null && void docMetadata(s.active).then((meta) => useStore.setState({ meta })).catch(() => undefined),
     pdfaCheck: () => void checkPdfa(false, false),
     pdfaConvert: () => void checkPdfa(true, false),
