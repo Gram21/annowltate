@@ -30,6 +30,7 @@ export function derive(model, crates, imports) {
     const from = bySource.get(`src/${f}`), to = bySource.get(`src/${t}`);
     if (from && to && from !== to) edges.add(`${from}|${to}`);
   }
+  for (const f of imports.tauri ?? []) errors.push(`tauri: ${f} imports @tauri-apps outside src/platform`);
   for (const e of edges) {
     const [a, b] = e.split("|");
     if (!model.allowed.some(([x, y]) => x === a && (y === "*" || y === b))) errors.push(`edge: ${a} -> ${b} not allowed`);
@@ -77,11 +78,14 @@ function walk(dir) {
 export function scanImports(root) {
   const src = join(root, "src");
   const folders = readdirSync(src).filter((n) => statSync(join(src, n)).isDirectory() && n !== "locales");
-  const edges = [];
+  const edges = [], tauri = [];
   for (const f of folders)
-    for (const file of walk(join(src, f)).filter((p) => /\.tsx?$/.test(p) && !/\.test\./.test(p)))
-      for (const m of readFileSync(file, "utf8").matchAll(/from\s+["']\.\.\/([a-z]+)\//g)) edges.push([f, m[1]]);
-  return { folders, edges };
+    for (const file of walk(join(src, f)).filter((p) => /\.tsx?$/.test(p) && !/\.test\./.test(p))) {
+      const text = readFileSync(file, "utf8");
+      for (const m of text.matchAll(/from\s+["']\.\.\/([a-z]+)\//g)) edges.push([f, m[1]]);
+      if (f !== "platform" && /from\s+["']@tauri-apps\//.test(text)) tauri.push(`src/${f}`);
+    }
+  return { folders, edges, tauri };
 }
 
 export function loadCrates(root) {

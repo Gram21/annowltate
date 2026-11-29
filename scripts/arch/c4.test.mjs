@@ -20,6 +20,9 @@ test("uncovered crate and ghost component", () => {
   expect(e).toMatch(/coverage: crate x/);
   expect(e).toMatch(/ghost: component pdf/);
 });
+test("tauri import outside platform", () => {
+  expect(derive(model, [crate("a"), crate("d"), crate("p")], { folders: [], edges: [], tauri: ["src/ui"] }).errors.join()).toMatch(/tauri: src\/ui/);
+});
 test("domain purity", () => {
   expect(derive(model, [crate("annowltate-domain", [], ["tokio"])], none).errors.join()).toMatch(/domain purity/);
 });
