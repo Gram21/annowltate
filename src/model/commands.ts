@@ -76,6 +76,7 @@ const list: Command[] = [
   { id: "tab.next", label: "cmd.nextTab" },
   { id: "tab.prev", label: "cmd.prevTab" },
   { id: "settings", label: "cmd.settings" },
+  { id: "help.about", label: "cmd.about" },
   { id: "settings.reset", label: "cmd.settingsReset" },
 ];
 
@@ -97,6 +98,7 @@ export const defaultMenu: Record<string, string[]> = {
   view: ["zoomIn", "zoomOut", "viewMode", "sidebar", "outline", "annotations", "prevPage", "nextPage", "back", "forward", "view.invertPages", "theme"],
   tab: ["tab.new", "tab.close", "tab.reopenClosed", "tab.next", "tab.prev", "tab.pin", "tab.detach", "tab.moveToGroup", "group.new", "group.rename", "group.setColor", "group.collapse"],
   tools: ["metadata", "ocr", "redact", "pdfaCheck", "pdfaConvert", "settings", "settings.reset", "synctex.inverseAtCursor", "synctex.setEditor"],
+  help: ["help.about"],
 };
 
 export type RibbonTab ={ id: string; label: string; groups: string[][] };

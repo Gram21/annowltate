@@ -4,7 +4,7 @@ import { commands, defaultToolbar, ribbonStep, ribbonTabs } from "../model/comma
 import { commandFor } from "../model/shortcuts";
 import { activeProfile, bindingsOf } from "../model/profiles";
 import { translate, type Key } from "../model/i18n";
-import { cancelOcr, cancelRedact, confirmRedact, closeDoc, flattenForm, setRedactSanitize, loadRecent, openRecent, run, subscribeDocs, useStore } from "../state/store";
+import { cancelOcr, cancelRedact, confirmRedact, closeDoc, flattenForm, setRedactSanitize, loadRecent, openRecent, run, setTitle, subscribeDocs, useStore } from "../state/store";
 import { edgeStep, rows } from "../model/views";
 import { pageText, resolvePage } from "../model/labels";
 import { noticeKey } from "../model/synctex";
@@ -16,6 +16,8 @@ import { Page } from "./Page";
 import { SignPanel, SignAdd } from "./Signatures";
 import { StylePanel } from "./StylePanel";
 import { Meta } from "./Meta";
+import { About } from "./About";
+import { windowTitle } from "../model/tabs";
 import { Unlock } from "./Unlock";
 import { Pdfa } from "./Pdfa";
 import { Print } from "./Print";
@@ -42,6 +44,11 @@ export function App() {
     if (theme === "system") root.removeAttribute("data-theme");
     else root.dataset.theme = theme;
   }, [theme]);
+  const activeTitle = useStore((s) => s.tabs.find((x) => x.id === s.active)?.title);
+  const activeDirty = useStore((s) => s.active !== null && !!s.dirty[s.active]);
+  useEffect(() => {
+    setTitle(windowTitle(activeTitle, activeDirty));
+  }, [activeTitle, activeDirty]);
   useEffect(() => {
     document.documentElement.toggleAttribute("data-invert", invertPages);
   }, [invertPages]);
@@ -128,6 +135,7 @@ export function App() {
     <div className="app">
       <Print />
       <Meta />
+      <About />
       <Unlock />
       <Pdfa />
       <Settings />

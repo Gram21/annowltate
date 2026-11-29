@@ -19,11 +19,26 @@ beforeEach(() => {
 
 describe("Meta", () => {
   it("REQ-MET-40 edits title, author, subject and keywords and saves them", () => {
-    const fields = screen.getAllByRole("textbox");
+    const fields = screen.getAllByRole("textbox").filter((f) => !(f as HTMLInputElement).readOnly);
     expect(fields).toHaveLength(4);
     fireEvent.change(fields[0]!, { target: { value: "New title" } });
     fireEvent.change(fields[3]!, { target: { value: "a, b" } });
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     expect(ipc.docSetMetadata).toHaveBeenCalledWith(3, ["New title", "A", "S", "a, b"]);
+  });
+
+  it("REQ-MET-10 REQ-MET-20 shows creator, producer, dates and document properties read-only", () => {
+    act(() =>
+      useStore.setState({
+        meta: ["T", "A", "S", "K", "Writer", "Engine", "D:2020", "D:2024"],
+        props: { version: "1.7", pages: 12, firstPageSize: [595, 842], fileSize: 4096, encrypted: true, tagged: false, pdfa: "2B" },
+      }),
+    );
+    for (const v of ["Writer", "Engine", "D:2020", "D:2024"]) {
+      expect((screen.getByDisplayValue(v) as HTMLInputElement).readOnly).toBe(true);
+    }
+    for (const v of ["1.7", "12", "595 x 842", "4096", "PDF/A-2B"]) expect(screen.getByText(v)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(ipc.docSetMetadata).toHaveBeenCalledWith(3, ["T", "A", "S", "K"]);
   });
 });

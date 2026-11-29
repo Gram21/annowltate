@@ -32,6 +32,8 @@ export function reopenTab(s: TabsState, id: number): TabsState {
   return { ...s, groups, tabs: pinnedFirst(tabs), active: id, closed: s.closed.slice(0, -1) };
 }
 
+export const windowTitle = (name: string | undefined, dirty: boolean) => (name === undefined ? "annowltate" : `${dirty ? "● " : ""}${name} - annowltate`);
+
 export function updateTab(s: TabsState, id: number, title: string): TabsState {
   return patch(s, id, { title });
 }

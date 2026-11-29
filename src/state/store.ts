@@ -9,7 +9,7 @@ import { translate, type Key } from "../model/i18n";
 import { defaultSettings, exportProfile, parseSettings, type Profile, type Settings } from "../model/profiles";
 import { DocInfo, type AnnotationItem } from "../model/doc";
 import { dropSlot, emptyPick, pick, splitGroups, target, type Pick } from "../model/pages";
-import { appQuit, appPrintAsk, docRedo, docSave, docSaveAs, onCloseRequested, onConflict, onDirty, appPrint, docAnnotate, docAnnotationRemove, docAnnotationMove, docAnnotationResize, docAnnotationStyle, docSigned, docOcr, ocrCancel, onOcrProgress, sigList, sigAdd, sigRemove, docPlaceSignature, docMetadata, docSetMetadata, docRedact, docFormFields, docFormSet, docFormReset, docFormFlatten, type AnnotationSpec, docPageEdit, docPagesDelete, docPagesMove, docPagesInsertBlank, docPagesInsertFiles, docPagesExtract, docPagesSplit, docText, docUndo, docMarkup, tabReopen, recentList, recentOpen, appReady, docSetView, docView, docClose, docLinks, docOutline, docSearch, openUri, docOpen, docUnlock, tabLoad, tabRelocate, fetchTile, onDoc, onReloadFailed, onPasswordRequired, onOpenFailed, onFocusDoc, sessionSave, sessionRestoreGet, sessionRestoreSet, type SessionRestored, type SessionSave } from "../platform/ipc";
+import { appQuit, appPrintAsk, docRedo, docSave, docSaveAs, onCloseRequested, onConflict, onDirty, appPrint, docAnnotate, docAnnotationRemove, docAnnotationMove, docAnnotationResize, docAnnotationStyle, docSigned, docOcr, ocrCancel, onOcrProgress, sigList, sigAdd, sigRemove, docPlaceSignature, setWindowTitle, docMetadata, docProperties, type DocProps, docSetMetadata, docRedact, docFormFields, docFormSet, docFormReset, docFormFlatten, type AnnotationSpec, docPageEdit, docPagesDelete, docPagesMove, docPagesInsertBlank, docPagesInsertFiles, docPagesExtract, docPagesSplit, docText, docUndo, docMarkup, tabReopen, recentList, recentOpen, appReady, docSetView, docView, docClose, docLinks, docOutline, docSearch, openUri, docOpen, docUnlock, tabLoad, tabRelocate, fetchTile, onDoc, onReloadFailed, onPasswordRequired, onOpenFailed, onFocusDoc, sessionSave, sessionRestoreGet, sessionRestoreSet, type SessionRestored, type SessionSave } from "../platform/ipc";
 import { docPdfaCheck, docPdfaConvert, type PdfaBlocker } from "../platform/ipc";
 import { docAnnotations, docAnnotationDelete, docAnnotationContents } from "../platform/ipc";
 import { settingsExport, onSynctexTarget, onSynctexError, synctexInverse, synctexEditorGet, synctexEditorSet, type SyncTarget } from "../platform/ipc";
@@ -54,6 +54,8 @@ type Store = TabsState & {
   printing: boolean;
   printAnnotations: boolean;
   meta: string[] | null;
+  props: DocProps | null;
+  aboutOpen: boolean;
   signatures: string[];
   signature: number | null;
   signWidth: number;
@@ -147,6 +149,8 @@ export const useStore = create<Store>((set, get) => ({
   printing: false,
   printAnnotations: true,
   meta: null,
+  props: null,
+  aboutOpen: false,
   signatures: [],
   signature: null,
   signWidth: 150,
@@ -261,10 +265,11 @@ export function applyMarkup(doc: number, page: number, region: [number, number, 
   if (kind === "select") void docText(doc, page, region).then((t) => (t ? navigator.clipboard.writeText(t) : undefined)).catch(() => undefined);
   else if (kind && kind !== "eraser" && kind !== "move" && kind !== "resize" && kind !== "style" && kind !== "sign" && kind !== "redact" && !isShape(kind)) void docMarkup(doc, page, kind, region, useStore.getState().style.rgb ?? markupColor[kind]).catch(() => undefined);
 }
+export const setTitle = (title: string) => void setWindowTitle(title).catch(() => undefined);
 export const saveMeta = (values: string[]) => {
   const { active } = useStore.getState();
-  useStore.setState({ meta: null });
-  if (active !== null) void docSetMetadata(active, values).catch(() => undefined);
+  useStore.setState({ meta: null, props: null });
+  if (active !== null) void docSetMetadata(active, values.slice(0, 4)).catch(() => undefined);
 };
 export type { FormField } from "../platform/ipc";
 export const loadFields = docFormFields;
@@ -566,7 +571,8 @@ export function run(id: string) {
     select: () => useStore.setState({ tool: toggleTool(s.tool, "select") }),
     ...Object.fromEntries(shapeKinds.map((k) => [k, () => useStore.setState({ tool: toggleTool(s.tool, k) })])),
     ocr: () => s.active !== null && s.ocr === null && runOcr(s.active, s.docs[s.active]?.pages.length ?? 0),
-    metadata: () => s.active !== null && void docMetadata(s.active).then((meta) => useStore.setState({ meta })).catch(() => undefined),
+    metadata: () => s.active !== null && void Promise.all([docMetadata(s.active), docProperties(s.active)]).then(([meta, props]) => useStore.setState({ meta, props })).catch(() => undefined),
+    "help.about": () => useStore.setState({ aboutOpen: true }),
     pdfaCheck: () => void checkPdfa(false, false),
     pdfaConvert: () => void checkPdfa(true, false),
     redact: () => useStore.setState({ tool: toggleTool(s.tool, "redact") }),

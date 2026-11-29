@@ -10,7 +10,7 @@ const withCustom = () => saveProfile(defaultSettings(), custom);
 
 test("REQ-CFG-110 menuOf shows the profile entries per menu and drops empty menus", () => {
   const p = { ...builtins[0]!, menu: { file: ["save"], edit: [] } };
-  expect(menuOf(p)).toEqual([["file", ["save"]], ["view", defaultMenu.view], ["tab", defaultMenu.tab], ["tools", defaultMenu.tools]]);
+  expect(menuOf(p)).toEqual([["file", ["save"]], ["view", defaultMenu.view], ["tab", defaultMenu.tab], ["tools", defaultMenu.tools], ["help", defaultMenu.help]]);
 });
 
 test("REQ-CFG-120 shortcut conflicts name every command sharing a key", () => {
