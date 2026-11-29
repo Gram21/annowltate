@@ -132,5 +132,11 @@
   "cmd.nextPage": "Next page",
   "cmd.sidebar": "Toggle page thumbnails",
   "outline.none": "No outline",
-  "empty.open": "Open PDF"
+  "empty.open": "Open PDF",
+  "sign.mode.image": "Image",
+  "sign.mode.draw": "Draw",
+  "sign.mode.type": "Type",
+  "sign.clearDraw": "Clear",
+  "sign.typeLabel": "Type your name",
+  "sign.font": "Style"
 }

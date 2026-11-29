@@ -132,5 +132,11 @@
   "cmd.nextPage": "Nächste Seite",
   "cmd.sidebar": "Seitenminiaturen ein-/ausblenden",
   "outline.none": "Keine Gliederung",
-  "empty.open": "PDF öffnen"
+  "empty.open": "PDF öffnen",
+  "sign.mode.image": "Bild",
+  "sign.mode.draw": "Zeichnen",
+  "sign.mode.type": "Tippen",
+  "sign.clearDraw": "Löschen",
+  "sign.typeLabel": "Namen eingeben",
+  "sign.font": "Stil"
 }

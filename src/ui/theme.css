@@ -120,3 +120,4 @@ button.icon:disabled { color: var(--muted); opacity: 0.45; cursor: default; }
   .printroot { display: block; }
   .printroot canvas { display: block; width: 100%; max-height: 100vh; object-fit: contain; break-after: page; }
 }
+.sigpad{width:100%;max-width:400px;border:1px solid #888;background:#fff;touch-action:none;cursor:crosshair}

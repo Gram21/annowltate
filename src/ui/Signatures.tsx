@@ -5,6 +5,79 @@ import { addSignature, pickSignature, removeSignature, useStore } from "../state
 
 const MAX_SIDE = 800;
 const prefix = "data:image/png;base64,";
+type Mode = "image" | "draw" | "type";
+const FONTS = ["'Snell Roundhand', 'Brush Script MT', 'Segoe Script', cursive", "'Bradley Hand', 'Comic Sans MS', cursive"];
+
+function toImage(c: HTMLCanvasElement, done: (i: HTMLImageElement) => void) {
+  const i = new Image();
+  i.onload = () => done(i);
+  i.src = c.toDataURL("image/png");
+}
+
+function typedCanvas(text: string, font: string): HTMLCanvasElement {
+  const c = document.createElement("canvas");
+  c.width = 800;
+  c.height = 240;
+  const g = c.getContext("2d")!;
+  g.fillStyle = "#fff";
+  g.fillRect(0, 0, c.width, c.height);
+  g.fillStyle = "#000";
+  g.textBaseline = "middle";
+  g.font = `120px ${font}`;
+  g.fillText(text, 20, c.height / 2, c.width - 40);
+  return c;
+}
+
+function DrawPad({ onChange, clearLabel }: { onChange: (i: HTMLImageElement) => void; clearLabel: string }) {
+  const pad = useRef<HTMLCanvasElement>(null);
+  const last = useRef<[number, number] | null>(null);
+  const blank = () => {
+    const g = pad.current!.getContext("2d")!;
+    g.fillStyle = "#fff";
+    g.fillRect(0, 0, 800, 240);
+  };
+  useEffect(blank, []);
+  const at = (e: React.PointerEvent): [number, number] => {
+    const r = pad.current!.getBoundingClientRect();
+    return [((e.clientX - r.left) * 800) / r.width, ((e.clientY - r.top) * 240) / r.height];
+  };
+  const line = (a: [number, number], b: [number, number]) => {
+    const g = pad.current!.getContext("2d")!;
+    g.strokeStyle = "#000";
+    g.lineWidth = 6;
+    g.lineCap = "round";
+    g.beginPath();
+    g.moveTo(a[0], a[1]);
+    g.lineTo(b[0], b[1]);
+    g.stroke();
+  };
+  return (
+    <div>
+      <canvas
+        ref={pad}
+        width={800}
+        height={240}
+        className="sigpad"
+        onPointerDown={(e) => {
+          e.currentTarget.setPointerCapture(e.pointerId);
+          last.current = at(e);
+          line(last.current, last.current);
+        }}
+        onPointerMove={(e) => {
+          if (!last.current) return;
+          const p = at(e);
+          line(last.current, p);
+          last.current = p;
+        }}
+        onPointerUp={() => {
+          last.current = null;
+          toImage(pad.current!, onChange);
+        }}
+      />
+      <button type="button" onClick={() => (blank(), toImage(pad.current!, onChange))}>{clearLabel}</button>
+    </div>
+  );
+}
 
 export function SignPanel() {
   const { signatures, signature, tool, signWidth, locale } = useStore();
@@ -37,8 +110,15 @@ export function SignAdd() {
   const [threshold, setThreshold] = useState(200);
   const [ink, setInk] = useState("#000000");
   const [tint, setTint] = useState(false);
+  const [mode, setMode] = useState<Mode>("image");
+  const [text, setText] = useState("");
+  const [font, setFont] = useState(0);
   const canvas = useRef<HTMLCanvasElement>(null);
-  const close = () => (setImg(null), useStore.setState({ signAdd: false }));
+  const close = () => (setImg(null), setMode("image"), setText(""), useStore.setState({ signAdd: false }));
+  useEffect(() => {
+    if (mode === "type") text.trim() ? toImage(typedCanvas(text, FONTS[font]!), setImg) : setImg(null);
+    else if (mode === "draw") setImg(null);
+  }, [mode, text, font]);
   const render = (): HTMLCanvasElement | null => {
     if (!img) return null;
     const k = Math.min(1, MAX_SIDE / Math.max(img.naturalWidth, img.naturalHeight));
@@ -80,7 +160,23 @@ export function SignAdd() {
         }}
         onKeyDown={(e) => e.key === "Escape" && close()}
       >
-        <input
+        <div role="tablist" className="actions">
+          {(["image", "draw", "type"] as Mode[]).map((m) => (
+            <button key={m} type="button" role="tab" aria-selected={mode === m} onClick={() => setMode(m)}>{t(`sign.mode.${m}`)}</button>
+          ))}
+        </div>
+        {mode === "draw" && <DrawPad onChange={setImg} clearLabel={t("sign.clearDraw")} />}
+        {mode === "type" && (
+          <div>
+            <input aria-label={t("sign.typeLabel")} placeholder={t("sign.typeLabel")} value={text} onChange={(e) => setText(e.target.value)} />
+            <select aria-label={t("sign.font")} value={font} onChange={(e) => setFont(Number(e.target.value))}>
+              {FONTS.map((_, i) => (
+                <option key={i} value={i}>{i + 1}</option>
+              ))}
+            </select>
+          </div>
+        )}
+        {mode === "image" && <input
           type="file"
           accept="image/png,image/jpeg"
           onChange={(e) => {
@@ -91,7 +187,7 @@ export function SignAdd() {
             i.onload = () => (setImg(i), URL.revokeObjectURL(url));
             i.src = url;
           }}
-        />
+        />}
         <label className="check">
           <input type="checkbox" checked={clear} onChange={(e) => setClear(e.target.checked)} />
           {t("sign.removeBg")}
