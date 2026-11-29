@@ -812,6 +812,7 @@ mod tests {
         assert_eq!(u32::from_be_bytes(icc[128..132].try_into().unwrap()), 9);
     }
 
+    /// REQ-PDA-20, REQ-PDA-30: writes the PDF/A-2b and PDF/A-2u conversions for scripts/verapdf-check.sh.
     #[test]
     #[ignore]
     #[allow(clippy::disallowed_methods)]
