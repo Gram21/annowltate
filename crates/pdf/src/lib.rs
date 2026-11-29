@@ -26,7 +26,7 @@ pub use forms::{
 };
 pub use meta::{append_update, has_digital_signature, metadata, set_metadata};
 pub use ocr::add_text_layer;
-pub use pages::{insert, moved_order, page_count, rebuild};
+pub use pages::{insert, moved_order, page_count, rebuild, split};
 pub use pdfa::{check as pdfa_check, claims_pdfa, convert as pdfa_convert, srgb_icc};
 pub use redact::{burn, flatten_page, remove_under_marks, sanitize};
 use std::collections::HashMap;
@@ -1006,6 +1006,38 @@ mod tests {
         assert_eq!(moved_order(4, &[3], 0), vec![3, 0, 1, 2]);
         assert!(rebuild(&multi, |_| vec![0, 0]).is_err());
         assert!(rebuild(&multi, |_| vec![99]).is_err());
+    }
+
+    /// REQ-PGE-80, REQ-PGE-100
+    #[test]
+    fn split_and_extract_write_the_chosen_pages_and_keep_the_source() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let e = PdfiumEngine::new(&root.join("vendor/pdfium/current")).unwrap();
+        let multi = std::fs::read(root.join("fixtures/multipage.pdf")).unwrap();
+        let before = multi.clone();
+        let text = |id: u64, bytes: Vec<u8>, page: u32| {
+            e.open(DocId(id), 1, "x", bytes.into()).unwrap();
+            e.text_in(DocId(id), page, [0.0, 0.0, 10_000.0, 10_000.0])
+                .unwrap()
+        };
+        e.open(DocId(70), 1, "m", multi.clone().into()).unwrap();
+        let page_text = |p: u32| {
+            e.text_in(DocId(70), p, [0.0, 0.0, 10_000.0, 10_000.0])
+                .unwrap()
+        };
+        let parts = split(&multi, &[vec![0, 1], vec![2, 3]]).unwrap();
+        assert_eq!(parts.len(), 2);
+        assert_eq!(page_count(&parts[0]).unwrap(), 2);
+        assert_eq!(page_count(&parts[1]).unwrap(), 2);
+        assert_ne!(page_text(2), page_text(3));
+        assert_eq!(text(71, parts[1].clone(), 0), page_text(2));
+        assert!(split(&multi, &[vec![0], vec![9]]).is_err());
+
+        let extracted = rebuild(&multi, |_| vec![3, 1]).unwrap();
+        assert_eq!(page_count(&extracted).unwrap(), 2);
+        assert_eq!(text(72, extracted, 0), page_text(3));
+        assert_eq!(multi, before);
+        assert_eq!(page_count(&multi).unwrap(), 4);
     }
 
     /// REQ-VIW-320

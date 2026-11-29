@@ -1186,14 +1186,11 @@ async fn doc_pages_split(
         .unwrap_or_default();
     let bytes = state.engine.save(DocId(doc))?;
     let width = groups.len().to_string().len();
-    let parts = groups
+    let parts = annowltate_pdf::split(&bytes, &groups)?
         .into_iter()
         .enumerate()
-        .map(|(i, g)| {
-            let out = annowltate_pdf::rebuild(&bytes, |_| g)?;
-            Ok((dir.join(format!("{stem}-{:0width$}.pdf", i + 1)), out))
-        })
-        .collect::<Result<Vec<_>, DomainError>>()?;
+        .map(|(i, out)| (dir.join(format!("{stem}-{:0width$}.pdf", i + 1)), out))
+        .collect::<Vec<_>>();
     if parts.iter().any(|(p, _)| p.exists()) {
         return Err(IpcError {
             code: "file.exists",
