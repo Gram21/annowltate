@@ -40,7 +40,7 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Type:** Non-functional (ISO 25010: Compatibility)
 - **Priority:** MUST
 - **Status:** Implemented
-- **Verification:** Unit on the PDF writer. The test reads `/V` and `/AP /N` of a text field. No pdf.js render.
+- **Verification:** Unit on the PDF writer. The tests read `/V` and `/AP /N` of a text field and a choice field. The check box test reads `/V` and `/AS` and keeps the existing `/AP /N`. No pdf.js render.
 
 ### REQ-FRM-60: XFA notice
 - **Description:** If a document contains an XFA form, then the application shall show a notice that XFA forms are not supported.

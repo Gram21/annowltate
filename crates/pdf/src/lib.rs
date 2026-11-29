@@ -2380,6 +2380,50 @@ mod tests {
         assert_eq!(need_appearances(&fixture("acroform.pdf")), None);
     }
 
+    /// REQ-FRM-50, REQ-FRM-20
+    #[test]
+    fn checked_box_gets_value_and_on_state() {
+        let bytes = fixture("acroform.pdf");
+        let id = field_id(&bytes, "agree");
+        let out = set_form_field(&bytes, id, "1").unwrap();
+        let agree = form_fields(&out, 0)
+            .unwrap()
+            .into_iter()
+            .find(|f| f.name == "agree")
+            .unwrap();
+        assert!(agree.checked);
+        let doc = lopdf::Document::load_mem(&out).unwrap();
+        let w = doc.get_dictionary((id, 0)).unwrap();
+        assert_eq!(w.get(b"V").unwrap().as_name().unwrap(), b"Yes");
+        assert_eq!(w.get(b"AS").unwrap().as_name().unwrap(), b"Yes");
+    }
+
+    /// REQ-FRM-50, REQ-FRM-30
+    #[test]
+    fn chosen_combo_and_list_values_get_value_and_appearance() {
+        let bytes = fixture("acroform.pdf");
+        let size = field_id(&bytes, "size");
+        let out = set_form_field(&bytes, size, "Large").unwrap();
+        let f = form_fields(&out, 0).unwrap();
+        let combo = f.iter().find(|f| f.name == "size").unwrap();
+        assert_eq!(combo.value, "Large");
+        assert_eq!(combo.options, ["Small", "Medium", "Large"]);
+        assert!(normal_appearance(&out, size)
+            .unwrap()
+            .contains("(Large) Tj"));
+        let tags = field_id(&out, "tags");
+        let out = set_form_field(&out, tags, "Three").unwrap();
+        let list = form_fields(&out, 0)
+            .unwrap()
+            .into_iter()
+            .find(|f| f.name == "tags")
+            .unwrap();
+        assert_eq!(list.value, "Three");
+        assert!(normal_appearance(&out, tags)
+            .unwrap()
+            .contains("(Three) Tj"));
+    }
+
     /// REQ-FRM-10, REQ-FRM-20
     #[test]
     fn lists_and_fills_text_and_checkbox_fields() {
