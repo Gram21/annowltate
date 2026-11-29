@@ -1,0 +1,265 @@
+use crate::{open_path, App, IpcError};
+use annowltate_domain::{DocId, DomainError, SourceFiles, SourceLocation, SourceMap};
+use annowltate_synctex::SyncTexParser;
+use annowltate_watch::{existing_file, synctex_file, FsSource};
+use std::path::{Path, PathBuf};
+use tauri::{AppHandle, Emitter, Manager};
+
+pub struct ForwardRequest {
+    pub tex: PathBuf,
+    pub line: u32,
+    pub pdf: PathBuf,
+}
+
+/// `<tex>:<line>[:<column>]`. The column is parsed and dropped: SyncTeX stores no columns.
+fn parse_spec(spec: &str) -> Option<(PathBuf, u32)> {
+    let num = |s: &str| s.parse::<u32>().ok();
+    let mut parts = spec.rsplitn(3, ':');
+    let (last, mid, rest) = (parts.next()?, parts.next(), parts.next());
+    match (mid, rest) {
+        (Some(line), Some(tex)) if num(last).is_some() && num(line).is_some() => {
+            Some((PathBuf::from(tex), num(line)?))
+        }
+        _ => {
+            let (tex, line) = spec.rsplit_once(':')?;
+            Some((PathBuf::from(tex), num(line)?))
+        }
+    }
+}
+
+/// `argv` as the process or the single-instance callback sees it: `[program, "--synctex-forward", spec, pdf]`.
+pub fn forward_request(argv: &[String]) -> Option<ForwardRequest> {
+    if argv.get(1).map(String::as_str) != Some("--synctex-forward") {
+        return None;
+    }
+    let (tex, line) = parse_spec(argv.get(2)?)?;
+    Some(ForwardRequest {
+        tex,
+        line,
+        pdf: argv.get(3)?.into(),
+    })
+}
+
+/// Replaces `%f`, `%l`, `%c` in one pass, so a file name with `%l` stays unchanged.
+fn fill(arg: &str, file: &Path, line: u32, column: u32) -> String {
+    let mut out = String::new();
+    let mut rest = arg;
+    while let Some(i) = rest.find('%') {
+        out.push_str(&rest[..i]);
+        let tail = &rest[i..];
+        let (value, len) = match tail.as_bytes().get(1) {
+            Some(b'f') => (file.to_string_lossy().into_owned(), 2),
+            Some(b'l') => (line.to_string(), 2),
+            Some(b'c') => (column.to_string(), 2),
+            _ => ("%".to_owned(), 1),
+        };
+        out.push_str(&value);
+        rest = &tail[len..];
+    }
+    out.push_str(rest);
+    out
+}
+
+/// Starts the editor without a shell: `template[0]` is the program, the rest are arguments.
+fn run_editor(template: &[String], loc: &SourceLocation) -> Result<(), IpcError> {
+    let (program, args) = template.split_first().ok_or_else(|| IpcError {
+        code: "synctex.editor_unset",
+        detail: String::new(),
+    })?;
+    let args: Vec<String> = args
+        .iter()
+        .map(|a| fill(a, &loc.file, loc.line, loc.column))
+        .collect();
+    let mut child = std::process::Command::new(program)
+        .args(args)
+        .spawn()
+        .map_err(|e| IpcError {
+            code: "synctex.editor_failed",
+            detail: e.to_string(),
+        })?;
+    std::thread::spawn(move || {
+        let _ = child.wait();
+    });
+    Ok(())
+}
+
+fn read_synctex(pdf: &Path) -> Result<Vec<u8>, IpcError> {
+    let file = synctex_file(pdf).ok_or_else(|| IpcError {
+        code: "synctex.missing",
+        detail: pdf
+            .with_extension("synctex.gz")
+            .to_string_lossy()
+            .into_owned(),
+    })?;
+    Ok(FsSource.read_all(&file)?)
+}
+
+fn pdf_dir(pdf: &Path) -> &Path {
+    pdf.parent().unwrap_or(Path::new("."))
+}
+
+fn doc_path(app: &AppHandle, doc: u64) -> Result<PathBuf, IpcError> {
+    let state = app.state::<App>();
+    let docs = state.docs.lock().unwrap();
+    Ok(docs
+        .get(&DocId(doc))
+        .ok_or(DomainError::UnknownDoc)?
+        .path
+        .clone())
+}
+
+fn ensure_open(app: &AppHandle, pdf: &Path) -> Result<DocId, IpcError> {
+    let find = || {
+        app.state::<App>()
+            .docs
+            .lock()
+            .unwrap()
+            .iter()
+            .find(|(_, d)| d.path == pdf)
+            .map(|(id, _)| *id)
+    };
+    if let Some(id) = find() {
+        return Ok(id);
+    }
+    open_path(app, pdf.to_path_buf())?;
+    Ok(find().ok_or(DomainError::UnknownDoc)?)
+}
+
+pub fn forward(app: &AppHandle, req: ForwardRequest) -> Result<(), IpcError> {
+    let id = ensure_open(app, &req.pdf)?;
+    let data = read_synctex(&req.pdf)?;
+    let tex = std::path::absolute(&req.tex).map_err(|e| IpcError {
+        code: "file.unreadable",
+        detail: e.to_string(),
+    })?;
+    let target = SyncTexParser
+        .forward(&data, pdf_dir(&req.pdf), &tex, req.line)?
+        .ok_or_else(|| IpcError {
+            code: "synctex.no_position",
+            detail: format!("{}:{}", req.tex.display(), req.line),
+        })?;
+    app.emit(
+        "synctex:target",
+        serde_json::json!({ "doc": id.0, "page": target.page, "rect": target.rect }),
+    )
+    .map_err(|e| IpcError {
+        code: "synctex.emit_failed",
+        detail: e.to_string(),
+    })
+}
+
+/// Forward search from the command line or a second instance. Failures go to the WebView as `synctex:error`.
+pub fn forward_or_notify(app: &AppHandle, req: ForwardRequest) {
+    if let Err(err) = forward(app, req) {
+        let _ = app.emit("synctex:error", err);
+    }
+}
+
+pub fn inverse(app: &AppHandle, doc: u64, page: u32, x: f32, y: f32) -> Result<(), IpcError> {
+    let pdf = doc_path(app, doc)?;
+    let data = read_synctex(&pdf)?;
+    let loc = SyncTexParser
+        .inverse(&data, pdf_dir(&pdf), page, x, y)?
+        .ok_or_else(|| IpcError {
+            code: "synctex.no_position",
+            detail: format!("page {page}"),
+        })?;
+    let file = existing_file(&loc.file).ok_or_else(|| IpcError {
+        code: "synctex.source_missing",
+        detail: loc.file.to_string_lossy().into_owned(),
+    })?;
+    let editor = app
+        .state::<App>()
+        .settings
+        .lock()
+        .unwrap()
+        .synctex_editor
+        .clone();
+    run_editor(&editor, &SourceLocation { file, ..loc })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// REQ-SYN-10, REQ-SYN-40
+    #[test]
+    fn forward_argument_with_and_without_column() {
+        assert_eq!(
+            parse_spec("main.tex:12:3"),
+            Some((PathBuf::from("main.tex"), 12))
+        );
+        assert_eq!(
+            parse_spec("main.tex:12"),
+            Some((PathBuf::from("main.tex"), 12))
+        );
+        assert_eq!(
+            parse_spec("/a/b.tex:7:0"),
+            Some((PathBuf::from("/a/b.tex"), 7))
+        );
+        assert_eq!(
+            parse_spec("C:\\doc\\main.tex:5"),
+            Some((PathBuf::from("C:\\doc\\main.tex"), 5))
+        );
+        assert_eq!(parse_spec("main.tex:x"), None);
+        assert_eq!(parse_spec("main.tex"), None);
+    }
+
+    /// REQ-SYN-10, REQ-SYN-20
+    #[test]
+    fn forward_request_needs_the_flag_and_both_values() {
+        let argv: Vec<String> = ["app", "--synctex-forward", "main.tex:3:0", "/p/main.pdf"]
+            .map(String::from)
+            .to_vec();
+        let req = forward_request(&argv).unwrap();
+        assert_eq!(
+            (req.tex, req.line, req.pdf),
+            (PathBuf::from("main.tex"), 3, PathBuf::from("/p/main.pdf"))
+        );
+        assert!(forward_request(&["app".into(), "/p/main.pdf".into()]).is_none());
+        assert!(forward_request(&[
+            "app".into(),
+            "--synctex-forward".into(),
+            "main.tex:3".into()
+        ])
+        .is_none());
+    }
+
+    /// REQ-SYN-60
+    #[test]
+    fn editor_placeholders_are_replaced() {
+        let loc = SourceLocation {
+            file: PathBuf::from("/w/main.tex"),
+            line: 12,
+            column: 0,
+        };
+        let args = ["--goto", "%f:%l:%c", "--line=%l"];
+        let out: Vec<String> = args
+            .iter()
+            .map(|a| fill(a, &loc.file, loc.line, loc.column))
+            .collect();
+        assert_eq!(out, ["--goto", "/w/main.tex:12:0", "--line=12"]);
+    }
+
+    /// REQ-SYN-80
+    #[test]
+    fn file_name_with_shell_characters_stays_one_argument() {
+        let file = PathBuf::from("/w/a $(touch x) %l; rm -rf.tex");
+        assert_eq!(fill("%f", &file, 1, 0), "/w/a $(touch x) %l; rm -rf.tex");
+        assert_eq!(fill("a%%f", &file, 1, 0), format!("a%{}", file.display()));
+    }
+
+    /// REQ-SYN-80
+    #[test]
+    fn missing_editor_is_reported_without_starting_anything() {
+        let loc = SourceLocation {
+            file: PathBuf::from("/w/main.tex"),
+            line: 1,
+            column: 0,
+        };
+        assert_eq!(
+            run_editor(&[], &loc).unwrap_err().code,
+            "synctex.editor_unset"
+        );
+    }
+}

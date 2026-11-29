@@ -12,6 +12,7 @@ annowltate-domain = { path = "../crates/domain" }
 annowltate-pdf = { path = "../crates/pdf" }
 annowltate-watch = { path = "../crates/watch" }
 annowltate-ocr = { path = "../crates/ocr" }
+annowltate-synctex = { path = "../crates/synctex" }
 tauri = { version = "2", features = [] }
 tauri-plugin-dialog = "2"
 tauri-plugin-opener = "2"

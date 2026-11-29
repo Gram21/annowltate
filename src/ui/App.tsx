@@ -4,6 +4,7 @@ import { commandFor } from "../model/shortcuts";
 import { translate, type Key } from "../model/i18n";
 import { cancelOcr, loadRecent, openRecent, run, subscribeDocs, useStore } from "../state/store";
 import { rows } from "../model/views";
+import { noticeKey } from "../model/synctex";
 import { FindBar } from "./FindBar";
 import { Outline } from "./Outline";
 import { Annotations } from "./Annotations";
@@ -18,7 +19,7 @@ import { TabBar } from "./TabBar";
 const pageOps = ["movePageUp", "movePageDown", "insertBlank", "insertPages", "mergeFiles", "extractPages", "splitDoc"];
 
 export function App() {
-  const { tool, active, docs, locale, zoom, stale, conflict, theme, mode, current, sidebar, panel, findOpen, signNotice, signed, ocr, openFromGrid, setCurrent, goPage, picked, pickPage, dropPages, ribbon } = useStore();
+  const { tool, active, docs, locale, zoom, stale, conflict, theme, mode, current, sidebar, panel, findOpen, signNotice, signed, ocr, synctexNotice, openFromGrid, setCurrent, goPage, picked, pickPage, dropPages, ribbon } = useStore();
   const t = (k: Key) => translate(locale, k);
 
   useEffect(subscribeDocs, []);
@@ -125,6 +126,7 @@ export function App() {
       {doc && signed[doc.id] && <div className="banner" role="alert">{t("sign.signedDoc")}</div>}
       {ocr && <div className="banner" role="status">{t("ocr.running")} {ocr.done}/{ocr.total}<button onClick={cancelOcr}>{t("ocr.cancel")}</button></div>}
       {doc && signNotice && <div className="banner" role="status">{t("sign.notice")}<button onClick={() => useStore.setState({ signNotice: false })}>×</button></div>}
+      {synctexNotice && <div className="banner" role="status">{t(noticeKey(synctexNotice.code))} {synctexNotice.detail}<button onClick={() => useStore.setState({ synctexNotice: null })}>×</button></div>}
       {doc && conflict[doc.id] && <div className="banner" role="alert">{t("error.conflict")}</div>}
       {doc && stale[doc.id] && <div className="banner" role="status">{t("error.reload")}</div>}
       <div className="body">

@@ -20,6 +20,21 @@ impl SourceFiles for FsSource {
     }
 }
 
+/// The SyncTeX file next to `pdf`: `<name>.synctex.gz` or `<name>.synctex`, whichever is newer (REQ-SYN-90).
+pub fn synctex_file(pdf: &Path) -> Option<PathBuf> {
+    ["synctex.gz", "synctex"]
+        .into_iter()
+        .map(|ext| pdf.with_extension(ext))
+        .filter_map(|p| Some((std::fs::metadata(&p).ok()?.modified().ok()?, p)))
+        .max_by_key(|(modified, _)| *modified)
+        .map(|(_, p)| p)
+}
+
+/// Canonical path of an existing regular file, or `None`.
+pub fn existing_file(path: &Path) -> Option<PathBuf> {
+    std::fs::canonicalize(path).ok().filter(|p| p.is_file())
+}
+
 pub struct JsonSettings(pub PathBuf);
 
 impl SettingsStore for JsonSettings {
@@ -128,6 +143,25 @@ impl FileWatch {
 mod tests {
     use super::*;
     use std::sync::mpsc::channel;
+
+    /// REQ-SYN-90
+    #[test]
+    #[allow(clippy::disallowed_methods)]
+    fn synctex_file_prefers_the_newer_of_gz_and_plain() {
+        let dir = tempfile::tempdir().unwrap();
+        let pdf = dir.path().join("main.pdf");
+        assert_eq!(synctex_file(&pdf), None);
+        std::fs::write(dir.path().join("main.synctex.gz"), b"gz").unwrap();
+        std::fs::write(dir.path().join("main.synctex"), b"plain").unwrap();
+        let plain = dir.path().join("main.synctex");
+        std::fs::File::options()
+            .write(true)
+            .open(&plain)
+            .unwrap()
+            .set_modified(std::time::SystemTime::now() + Duration::from_secs(60))
+            .unwrap();
+        assert_eq!(synctex_file(&pdf), Some(plain));
+    }
 
     fn pdf(tag: &str) -> Vec<u8> {
         format!("%PDF-1.4\n{tag}\n%%EOF\n").into_bytes()

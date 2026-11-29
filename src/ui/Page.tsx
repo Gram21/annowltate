@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { tileGrid, TILE_SIZE } from "../model/tiles";
 import { tileScale } from "../model/zoom";
 import { resizeKeepingAspect, signatureRect } from "../model/signature";
-import { moveAnnotation, resizeAnnotation, annotate, eraseAt, redact, loadFields, setField, placeSignature, applyMarkup, loadLinks, openLink, loadTile, useStore } from "../state/store";
+import { moveAnnotation, resizeAnnotation, annotate, eraseAt, redact, loadFields, setField, placeSignature, applyMarkup, loadLinks, openLink, loadTile, inverseSearch, useStore } from "../state/store";
+import { isInverseClick } from "../model/synctex";
 import type { Link } from "../model/doc";
 import type { FormField } from "../state/store";
 import { isShape, NOTE_SIZE, regionOf, toPoints, type Pt, type ShapeKind } from "../model/markup";
@@ -15,7 +16,17 @@ export function Page({ doc, rev, page, width, height, zoom: fixed }: Props) {
   const scale = tileScale(zoom, window.devicePixelRatio);
   const css = zoom / scale;
   return (
-    <div id={fixed === undefined ? `page-${page}` : undefined} className="page" style={{ position: "relative", width: width * zoom, height: height * zoom }}>
+    <div
+      id={fixed === undefined ? `page-${page}` : undefined}
+      className="page"
+      style={{ position: "relative", width: width * zoom, height: height * zoom }}
+      onClick={(e) => {
+        if (fixed === undefined && isInverseClick(e, navigator.userAgent.includes("Mac"))) {
+          const r = e.currentTarget.getBoundingClientRect();
+          inverseSearch(doc, page, (e.clientX - r.left) / zoom, (e.clientY - r.top) / zoom);
+        }
+      }}
+    >
       {tileGrid(width, height, scale).map(({ x, y }) => (
         <TileCanvas key={`${scale}-${x}-${y}`} {...{ doc, rev, page, scale, x, y, css }} />
       ))}
@@ -24,8 +35,16 @@ export function Page({ doc, rev, page, width, height, zoom: fixed }: Props) {
       {fixed === undefined && <Drag {...{ doc, page, zoom }} />}
       {fixed === undefined && <SignGhost {...{ doc, page, zoom }} />}
       {fixed === undefined && <Marks {...{ doc, page, zoom }} />}
+      {fixed === undefined && <SyncMark {...{ doc, page, zoom }} />}
     </div>
   );
+}
+
+function SyncMark({ doc, page, zoom }: { doc: number; page: number; zoom: number }) {
+  const sync = useStore((s) => s.synctex);
+  if (!sync || sync.doc !== doc || sync.page !== page) return null;
+  const [x, y, w, ht] = sync.rect;
+  return <span className="mark cur" style={{ left: x * zoom, top: y * zoom, width: w * zoom, height: Math.max(ht, 2) * zoom }} />;
 }
 
 function TileCanvas({ doc, rev, page, scale, x, y, css }: Omit<Props, "width" | "height" | "zoom"> & { scale: number; x: number; y: number; css: number }) {

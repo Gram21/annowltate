@@ -49,6 +49,12 @@ export const docUndo = (doc: number) => invoke<void>("doc_undo", { doc });
 export const docSearch = async (doc: number, query: string, matchCase: boolean) =>
   z.array(SearchHit).parse(await invoke("doc_search", { doc, query, matchCase }));
 export const openUri = (uri: string, message: string, labels: string[]) => invoke<void>("open_uri", { uri, message, labels });
+export const synctexInverse = (doc: number, page: number, x: number, y: number) => invoke<void>("synctex_inverse", { doc, page, x, y });
+const SyncTarget = z.object({ doc: z.number(), page: z.number(), rect: z.tuple([z.number(), z.number(), z.number(), z.number()]) });
+export type SyncTarget = z.infer<typeof SyncTarget>;
+export const onSynctexTarget = (cb: (t: SyncTarget) => void) => listen<unknown>("synctex:target", (e) => cb(SyncTarget.parse(e.payload)));
+export const onSynctexError = (cb: (e: { code: string; detail: string }) => void) =>
+  listen<{ code: string; detail: string }>("synctex:error", (e) => cb(e.payload));
 export const recentList = async () => z.array(z.string()).parse(await invoke("recent_list"));
 export const recentOpen = (index: number) => invoke<void>("recent_open", { index });
 export const docView = async (doc: number) => z.tuple([z.number(), z.number()]).nullable().parse(await invoke("doc_view", { doc }));

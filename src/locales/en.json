@@ -145,5 +145,12 @@
   "sign.mode.type": "Type",
   "sign.clearDraw": "Clear",
   "sign.typeLabel": "Type your name",
-  "sign.font": "Style"
+  "sign.font": "Style",
+  "synctex.missing": "No SyncTeX file is next to the PDF. Compile with SyncTeX enabled.",
+  "synctex.no_position": "SyncTeX has no position for this point or line.",
+  "synctex.invalid": "The SyncTeX file is damaged or incomplete. Compile the document again.",
+  "synctex.source_missing": "The source file in SyncTeX does not exist.",
+  "synctex.editor_unset": "No editor command is set. Set synctex_editor in settings.",
+  "synctex.editor_failed": "The editor command could not start.",
+  "synctex.other": "SyncTeX search failed."
 }
