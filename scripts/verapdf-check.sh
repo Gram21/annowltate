@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Optional PDF/A check. Converts the fixtures to PDF/A-2b and PDF/A-2u, then validates them with veraPDF.
-# Skips when verapdf is not on PATH. Not part of make ci.
+# Skips when verapdf is not on PATH. Called by scripts/ci/web.sh, so make ci and CI skip it unless verapdf is installed.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 command -v verapdf >/dev/null || { echo "verapdf not on PATH, skipping PDF/A validation" >&2; exit 0; }

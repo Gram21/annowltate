@@ -4,7 +4,7 @@
 
 annowltate is a free PDF reader and editor. It is open source (GPL-3.0-only). It needs no account and no subscription.
 
-Status: early development (version 0.0.1). The features below work in the code and have unit and integration tests. The user interface has not had a full visual review on all platforms. Linux and Windows builds exist only in the release workflow and are untested.
+Status: early development (version 0.0.1). The features below work in the code and have unit and integration tests. The user interface has not had a full visual review on all platforms. The CI job `test` runs the Rust tests on macOS, Windows, and Linux. Nobody has tested the release installers on Linux and Windows.
 
 ## Features
 
@@ -98,12 +98,12 @@ To validate the fixture conversions with veraPDF, complete these steps:
 2. Add `verapdf` to the `PATH`.
 3. Run `scripts/verapdf-check.sh`.
 
-If `verapdf` is not on the `PATH`, the script skips the validation. CI does not run this script.
+If `verapdf` is not on the `PATH`, the script skips the validation. The CI job `web` calls this script, but `verapdf` is not installed there, so the script skips the validation.
 
 ## Architecture in short
 
 The Rust core owns the PDF engine (pdfium), the file access, and the file watcher. Tesseract runs as a bundled command-line tool. The WebView shows tiles and handles input. The WebView never sees a file path.
-Crates and layers are in [architecture.md](docs/plan/architecture.md). CI checks the dependency rules.
+Crates and layers are in [architecture.md](docs/plan/architecture.md). CI checks the crate dependency rules (`make arch`). Nothing checks the frontend layers yet.
 
 ## Licence
 
