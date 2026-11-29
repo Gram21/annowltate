@@ -1624,10 +1624,32 @@ fn doc_form_flatten(app: AppHandle, doc: u64) -> Result<(), IpcError> {
     edit_bytes(&app, doc, annowltate_pdf::flatten_form)
 }
 
+#[derive(Deserialize)]
+struct RedactPage {
+    page: u32,
+    rects: Vec<[f32; 4]>,
+}
+
 #[derive(Serialize)]
 struct RedactReport {
-    applied: bool,
-    raster_page: Option<u32>,
+    raster_pages: Vec<u32>,
+}
+
+fn redact_pages(
+    before: &[u8],
+    pages: &[RedactPage],
+    render: impl Fn(u32, f32) -> Result<Bitmap, DomainError>,
+) -> Result<(Vec<u8>, Vec<u32>), DomainError> {
+    let mut bytes = before.to_vec();
+    let mut raster_pages = Vec::new();
+    for RedactPage { page, rects } in pages {
+        let exact = annowltate_pdf::remove_under_marks(&bytes, *page, rects);
+        let (next, raster) =
+            redact_page(&bytes, *page, rects, exact, |scale| render(*page, scale))?;
+        bytes = next;
+        raster_pages.extend(raster);
+    }
+    Ok((bytes, raster_pages))
 }
 
 fn redact_page(
@@ -1652,8 +1674,7 @@ fn redact_page(
 fn doc_redact(
     app: AppHandle,
     doc: u64,
-    page: u32,
-    rects: Vec<[f32; 4]>,
+    pages: Vec<RedactPage>,
     sanitize: bool,
     confirmed: bool,
 ) -> Result<RedactReport, IpcError> {
@@ -1665,8 +1686,7 @@ fn doc_redact(
             detail: String::new(),
         });
     }
-    let exact = annowltate_pdf::remove_under_marks(&before, page, &rects);
-    let (bytes, raster_page) = redact_page(&before, page, &rects, exact, |scale| {
+    let (bytes, raster_pages) = redact_pages(&before, &pages, |page, scale| {
         app.state::<App>().engine.render(id, page, scale)
     })?;
     let bytes = if sanitize {
@@ -1675,10 +1695,7 @@ fn doc_redact(
         bytes
     };
     commit(&app, id, before, bytes);
-    Ok(RedactReport {
-        applied: true,
-        raster_page,
-    })
+    Ok(RedactReport { raster_pages })
 }
 
 #[tauri::command]
@@ -2200,8 +2217,8 @@ fn restore_window(window: &tauri::WebviewWindow, saved: Option<[i32; 4]>) {
 #[cfg(test)]
 mod tests {
     use super::{
-        dedup_session_tabs, doc_for_path, is_web_uri, link_host, redact_page, restore_status,
-        RestoreStatus,
+        dedup_session_tabs, doc_for_path, is_web_uri, link_host, redact_page, redact_pages,
+        restore_status, RedactPage, RestoreStatus,
     };
     use annowltate_domain::{Bitmap, DocId, DomainError};
     use std::path::{Path, PathBuf};
@@ -2236,6 +2253,45 @@ mod tests {
     fn unreadable_document_aborts_redaction() {
         let failed = Err(DomainError::PdfInvalid("load".into()));
         assert!(redact_page(b"not a pdf", 0, &[[0.0; 4]], failed, white).is_err());
+    }
+
+    /// REQ-PGE-240: one call redacts every marked page and keeps the page count.
+    #[test]
+    fn all_marked_pages_are_redacted_in_one_pass() {
+        let src = include_bytes!("../../fixtures/multipage.pdf");
+        let pages = [
+            RedactPage {
+                page: 0,
+                rects: vec![[10.0, 10.0, 50.0, 50.0]],
+            },
+            RedactPage {
+                page: 1,
+                rects: vec![[10.0, 10.0, 50.0, 50.0]],
+            },
+        ];
+        let (bytes, _) = redact_pages(src, &pages, |_, scale| white(scale)).unwrap();
+        assert_ne!(bytes, src.to_vec());
+        assert_eq!(
+            annowltate_pdf::page_count(&bytes).unwrap(),
+            annowltate_pdf::page_count(src).unwrap()
+        );
+    }
+
+    /// REQ-PGE-240: a page that cannot be redacted fails the whole call, so no page is written.
+    #[test]
+    fn missing_page_fails_the_whole_redaction() {
+        let src = include_bytes!("../../fixtures/multipage.pdf");
+        let pages = [
+            RedactPage {
+                page: 0,
+                rects: vec![[10.0, 10.0, 50.0, 50.0]],
+            },
+            RedactPage {
+                page: 999,
+                rects: vec![[10.0, 10.0, 50.0, 50.0]],
+            },
+        ];
+        assert!(redact_pages(src, &pages, |_, scale| white(scale)).is_err());
     }
 
     /// REQ-TAB-30

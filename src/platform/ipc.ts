@@ -55,7 +55,8 @@ export const docFormFields = (doc: number, page: number) => invoke<FormField[]>(
 export const docFormSet = (doc: number, id: number, value: string) => invoke<void>("doc_form_set", { doc, id, value });
 export const docFormReset = (doc: number) => invoke<void>("doc_form_reset", { doc });
 export const docFormFlatten = (doc: number) => invoke<void>("doc_form_flatten", { doc });
-export const docRedact = (doc: number, page: number, rects: [number, number, number, number][], sanitize: boolean, confirmed: boolean) => invoke<{ applied: boolean; raster_page: number | null }>("doc_redact", { doc, page, rects, sanitize, confirmed });
+export type RedactPage = { page: number; rects: [number, number, number, number][] };
+export const docRedact = (doc: number, pages: RedactPage[], sanitize: boolean, confirmed: boolean) => invoke<{ raster_pages: number[] }>("doc_redact", { doc, pages, sanitize, confirmed });
 export const docText = (doc: number, page: number, region: number[]) => invoke<string>("doc_text", { doc, page, region });
 export const docTextRects = (doc: number, page: number, region: number[]) => invoke<[number, number, number, number][]>("doc_text_rects", { doc, page, region });
 export const docPageEdit = (doc: number, pages: number[], edit: "rotateCw" | "rotateCcw") => invoke<void>("doc_page_edit", { doc, pages, edit });

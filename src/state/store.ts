@@ -76,6 +76,7 @@ type Store = TabsState & {
   redactMarks: Record<number, RedactMark[]>;
   redactAsk: RedactAsk | null;
   redactNotice: number[] | null;
+  redactError: { key: Key; detail: string } | null;
   find: { doc: number; query: string; hits: Hit[]; index: number } | null;
   findOpen: boolean;
   history: History;
@@ -146,7 +147,7 @@ export const useStore = create<Store>((set, get) => ({
     if (s.active === null) return;
     const moving = target(s.picked.pages, s.current);
     set({ picked: emptyPick });
-    void docPagesMove(s.active, moving, dropSlot(moving, before)).catch(() => undefined);
+    void movePages(s.active, moving, dropSlot(moving, before));
   },
   sidebar: true,
   setCurrent: (current) => set((s) => ({ current, annotSel: current === s.current ? s.annotSel : null })),
@@ -176,6 +177,7 @@ export const useStore = create<Store>((set, get) => ({
   redactMarks: {},
   redactAsk: null,
   redactNotice: null,
+  redactError: null,
   find: null,
   findOpen: false,
   history: emptyHistory,
@@ -225,7 +227,7 @@ export const useStore = create<Store>((set, get) => ({
     set((s) => {
       const { [id]: _gone, ...docs } = s.docs;
       const next = closeTab(s, id);
-      return { ...next, ...switchTo(s, next.active), docs, placeholders: withoutKey(s.placeholders, id) };
+      return { ...next, ...switchTo(s, next.active), docs, placeholders: withoutKey(s.placeholders, id), redactMarks: withoutKey(s.redactMarks, id) };
     });
     if (get().active !== before) showCurrentLater();
   },
@@ -310,12 +312,45 @@ export function applyPageAsk(value: number) {
   const moving = target(s.picked.pages, s.current);
   const first = moveSlot(count, moving.length, value);
   useStore.setState({ picked: { pages: moving.map((_, i) => first + i), anchor: first }, current: first });
-  return void docPagesMove(s.active, moving, first).catch(() => undefined);
+  return void movePages(s.active, moving, first);
 }
 export type RedactMark = { page: number; rect: [number, number, number, number] };
 export type RedactAsk = { doc: number; sanitize: boolean };
+const sameMark = (a: RedactMark, b: RedactMark) => a.page === b.page && a.rect.every((v, i) => v === b.rect[i]);
 function addMarks(doc: number, marks: RedactMark[]) {
-  if (marks.length) useStore.setState((s) => ({ redactMarks: { ...s.redactMarks, [doc]: [...(s.redactMarks[doc] ?? []), ...marks] } }));
+  useStore.setState((s) => {
+    const next = [...(s.redactMarks[doc] ?? [])];
+    for (const m of marks) if (!next.some((n) => sameMark(n, m))) next.push(m);
+    return next.length ? { redactMarks: { ...s.redactMarks, [doc]: next } } : {};
+  });
+}
+function remapMarks(doc: number, pageOf: (page: number) => number | null) {
+  useStore.setState((s) => {
+    const next = (s.redactMarks[doc] ?? []).flatMap((m) => {
+      const page = pageOf(m.page);
+      return page === null ? [] : [{ page, rect: m.rect }];
+    });
+    return { redactMarks: next.length ? { ...s.redactMarks, [doc]: next } : withoutKey(s.redactMarks, doc) };
+  });
+}
+const pageRange = (count: number) => Array.from({ length: count }, (_, i) => i);
+function movePages(doc: number, moving: number[], to: number) {
+  const count = useStore.getState().docs[doc]?.pages.length ?? 0;
+  const rest = pageRange(count).filter((p) => !moving.includes(p));
+  const order = [...rest.slice(0, to), ...pageRange(count).filter((p) => moving.includes(p)), ...rest.slice(to)];
+  return docPagesMove(doc, moving, to).then(() => remapMarks(doc, (p) => order.indexOf(p))).catch(() => undefined);
+}
+function deletePages(doc: number, pages: number[]) {
+  return docPagesDelete(doc, pages).then(() => {
+    remapMarks(doc, (p) => (pages.includes(p) ? null : p - pages.filter((q) => q < p).length));
+    useStore.setState({ picked: emptyPick });
+  }).catch(() => undefined);
+}
+function rotatePages(doc: number, pages: number[], edit: "rotateCw" | "rotateCcw") {
+  return docPageEdit(doc, pages, edit).then(() => remapMarks(doc, (p) => (pages.includes(p) ? null : p))).catch(() => undefined);
+}
+function insertBlankPage(doc: number, at: number) {
+  return docPagesInsertBlank(doc, at).then(() => remapMarks(doc, (p) => (p >= at ? p + 1 : p))).catch(() => undefined);
 }
 export const markArea = (doc: number, page: number, rect: RedactMark["rect"]) => addMarks(doc, [{ page, rect }]);
 export const markText = (doc: number, page: number, region: number[]) =>
@@ -331,7 +366,7 @@ export const removeMark = (doc: number, index: number) =>
 export const clearMarks = (doc: number) => useStore.setState((s) => ({ redactMarks: withoutKey(s.redactMarks, doc) }));
 export function askRedact() {
   const { active, redactMarks } = useStore.getState();
-  if (active !== null && redactMarks[active]?.length) useStore.setState({ redactAsk: { doc: active, sanitize: false }, redactNotice: null });
+  if (active !== null && redactMarks[active]?.length) useStore.setState({ redactAsk: { doc: active, sanitize: false }, redactNotice: null, redactError: null });
 }
 export const setRedactSanitize = (sanitize: boolean) => useStore.setState((st) => ({ redactAsk: st.redactAsk && { ...st.redactAsk, sanitize } }));
 export function cancelRedact() {
@@ -341,19 +376,20 @@ export async function confirmRedact() {
   const ask = useStore.getState().redactAsk;
   if (!ask) return;
   const marks = useStore.getState().redactMarks[ask.doc] ?? [];
-  const pages = [...new Set(marks.map((m) => m.page))].sort((a, b) => a - b);
-  useStore.setState({ redactAsk: null });
+  const pages = [...new Set(marks.map((m) => m.page))].sort((a, b) => a - b).map((page) => ({ page, rects: marks.filter((m) => m.page === page).map((m) => m.rect) }));
+  useStore.setState({ redactAsk: null, redactError: null });
+  let raster: number[];
   try {
-    const raster: number[] = [];
-    for (const page of pages) {
-      const r = await docRedact(ask.doc, page, marks.filter((m) => m.page === page).map((m) => m.rect), ask.sanitize, !!useStore.getState().signed[ask.doc]);
-      if (!r.applied) return;
-      if (r.raster_page !== null) raster.push(r.raster_page);
-    }
-    useStore.setState((s) => ({ redactMarks: withoutKey(s.redactMarks, ask.doc), redactNotice: raster.length ? raster : null }));
-    if (await docSaveAs(ask.doc, "-redacted")) await closeDoc(ask.doc);
-  } catch {
+    ({ raster_pages: raster } = await docRedact(ask.doc, pages, ask.sanitize, !!useStore.getState().signed[ask.doc]));
+  } catch (e) {
+    useStore.setState({ redactError: { key: "redact.failed", detail: String((e as { detail?: string }).detail ?? "") } });
     return;
+  }
+  useStore.setState((s) => ({ redactMarks: withoutKey(s.redactMarks, ask.doc), redactNotice: raster.length ? raster : null }));
+  try {
+    if (await docSaveAs(ask.doc, "-redacted")) await closeDoc(ask.doc);
+  } catch (e) {
+    useStore.setState({ redactError: { key: "redact.saveFailed", detail: String((e as { detail?: string }).detail ?? "") } });
   }
 }
 export const loadAnnotations = docAnnotations;
@@ -385,7 +421,7 @@ export const loadRestoreSession = () => sessionRestoreGet();
 export const loadSettle = () => settleGet();
 export const saveSettle = (ms: number) => settleSet(ms);
 const clearConflict = (doc: number) => useStore.setState((st) => ({ conflict: Object.fromEntries(Object.entries(st.conflict).filter(([k]) => Number(k) !== doc)) }));
-export const reloadFromDisk = (doc: number) => docReloadDisk(doc).then(() => clearConflict(doc), () => undefined);
+export const reloadFromDisk = (doc: number) => docReloadDisk(doc).then(() => { clearConflict(doc); clearMarks(doc); }, () => undefined);
 export const keepEdits = clearConflict;
 export const saveRestoreSession = (enabled: boolean) => sessionRestoreSet(enabled);
 export const exportProfileFile = (p: Profile) => settingsExport(`${p.name}.json`, exportProfile(p));
@@ -617,7 +653,7 @@ function movePicked(delta: number) {
   if ((delta < 0 && first === 0) || (delta > 0 && last === count - 1)) return;
   const before = delta < 0 ? first - 1 : last + 2;
   useStore.setState({ picked: { pages: moving.map((p) => p + delta), anchor: first + delta }, current: s.current + delta });
-  return docPagesMove(s.active!, moving, dropSlot(moving, before)).catch(() => undefined);
+  return movePages(s.active!, moving, dropSlot(moving, before));
 }
 
 export function commitSettings(change: (s: Settings) => Settings) {
@@ -673,13 +709,13 @@ export function run(id: string) {
     highlight: () => useStore.setState({ tool: toggleTool(s.tool, "highlight") }),
     underline: () => useStore.setState({ tool: toggleTool(s.tool, "underline") }),
     strikeout: () => useStore.setState({ tool: toggleTool(s.tool, "strikeout") }),
-    rotateCw: () => s.active !== null && void docPageEdit(s.active, target(s.picked.pages, s.current), "rotateCw"),
-    rotateCcw: () => s.active !== null && void docPageEdit(s.active, target(s.picked.pages, s.current), "rotateCcw"),
-    deletePage: () => s.active !== null && void docPagesDelete(s.active, target(s.picked.pages, s.current)).then(() => useStore.setState({ picked: emptyPick })).catch(() => undefined),
+    rotateCw: () => s.active !== null && void rotatePages(s.active, target(s.picked.pages, s.current), "rotateCw"),
+    rotateCcw: () => s.active !== null && void rotatePages(s.active, target(s.picked.pages, s.current), "rotateCcw"),
+    deletePage: () => s.active !== null && void deletePages(s.active, target(s.picked.pages, s.current)),
     movePageUp: () => s.active !== null && void movePicked(-1),
     movePageDown: () => s.active !== null && void movePicked(1),
-    insertBlank: () => s.active !== null && void docPagesInsertBlank(s.active, s.current + 1).catch(() => undefined),
-    insertPages: () => s.active !== null && void docPagesInsertFiles(s.active, s.current + 1).catch(() => undefined),
+    insertBlank: () => s.active !== null && void insertBlankPage(s.active, s.current + 1),
+    insertPages: () => s.active !== null && void docPagesInsertFiles(s.active, s.current + 1).then((ok) => ok && clearMarks(s.active!)).catch(() => undefined),
     mergeFiles: () => void filesMerge().catch(() => undefined),
     movePageTo: () => s.active !== null && useStore.setState({ pageAsk: "movePageTo" }),
     splitEvery: () => s.active !== null && useStore.setState({ pageAsk: "splitEvery" }),
@@ -696,8 +732,8 @@ export function run(id: string) {
     },
     save: () => s.active !== null && void docSave(s.active),
     saveAs: () => s.active !== null && void docSaveAs(s.active).then((ok) => ok && closeDoc(s.active!)),
-    redo: () => s.active !== null && void docRedo(s.active),
-    undo: () => s.active !== null && void docUndo(s.active),
+    redo: () => s.active !== null && void docRedo(s.active).then(() => clearMarks(s.active!)),
+    undo: () => s.active !== null && void docUndo(s.active).then(() => clearMarks(s.active!)),
     "tab.new": openDialog,
     "tab.reopenClosed": () => s.reopenClosed(),
     "tab.close": () => {
