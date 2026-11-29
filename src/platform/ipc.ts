@@ -15,7 +15,7 @@ export const appPrint = () => invoke<void>("app_print");
 export const docUndo = (doc: number) => invoke<void>("doc_undo", { doc });
 export const docSearch = async (doc: number, query: string, matchCase: boolean) =>
   z.array(SearchHit).parse(await invoke("doc_search", { doc, query, matchCase }));
-export const openUri = (uri: string) => invoke<void>("open_uri", { uri });
+export const openUri = (uri: string, message: string, labels: string[]) => invoke<void>("open_uri", { uri, message, labels });
 export const recentList = async () => z.array(z.string()).parse(await invoke("recent_list"));
 export const recentOpen = (index: number) => invoke<void>("recent_open", { index });
 export const docView = async (doc: number) => z.tuple([z.number(), z.number()]).nullable().parse(await invoke("doc_view", { doc }));

@@ -117,7 +117,10 @@ export const useStore = create<Store>((set, get) => ({
 export const openDialog = () => void docOpen();
 export const loadTile = fetchTile;
 export const loadLinks = docLinks;
-export const openLink = openUri;
+export function openLink(uri: string) {
+  const t = (k: Key) => translate(useStore.getState().locale, k);
+  return openUri(uri, t("link.confirm"), [t("link.open"), t("link.always"), t("unsaved.cancel")]);
+}
 export const loadOutline = docOutline;
 export function applyMarkup(doc: number, page: number, region: [number, number, number, number]) {
   const kind = useStore.getState().tool;

@@ -151,6 +151,8 @@ pub struct RecentFile {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Settings {
     pub recent: Vec<RecentFile>,
+    #[serde(default)]
+    pub allowed_domains: Vec<String>,
 }
 
 impl Settings {
@@ -166,6 +168,12 @@ impl Settings {
         };
         self.recent.insert(0, entry);
         self.recent.truncate(RECENT_MAX);
+    }
+
+    pub fn allow_domain(&mut self, host: &str) {
+        if !self.allowed_domains.iter().any(|d| d == host) {
+            self.allowed_domains.push(host.to_owned());
+        }
     }
 
     pub fn set_view(&mut self, path: &str, page: u32, zoom: f32) {

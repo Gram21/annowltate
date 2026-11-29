@@ -242,10 +242,65 @@ fn is_web_uri(uri: &str) -> bool {
         .any(|s| l.starts_with(s))
 }
 
+/// Host of a web link, lowercase. A `mailto:` link yields the part after `@`.
+fn link_host(uri: &str) -> String {
+    let l = uri.to_ascii_lowercase();
+    if let Some(rest) = l.strip_prefix("mailto:") {
+        let addr = rest.split(['?', ',']).next().unwrap_or("");
+        return addr.rsplit('@').next().unwrap_or("").to_owned();
+    }
+    let rest = l.split_once("://").map_or(l.as_str(), |(_, r)| r);
+    let auth = rest.split(['/', '?', '#']).next().unwrap_or("");
+    let host = auth.rsplit('@').next().unwrap_or("");
+    host.rsplit_once(':')
+        .filter(|(_, port)| port.chars().all(|c| c.is_ascii_digit()))
+        .map_or(host, |(h, _)| h)
+        .to_owned()
+}
+
 #[tauri::command]
-fn open_uri(uri: String) -> Result<(), &'static str> {
+async fn open_uri(
+    app: AppHandle,
+    uri: String,
+    message: String,
+    labels: [String; 3],
+) -> Result<(), &'static str> {
     if !is_web_uri(&uri) {
         return Err("link.scheme_blocked");
+    }
+    let host = link_host(&uri);
+    let known = app
+        .state::<App>()
+        .settings
+        .lock()
+        .unwrap()
+        .allowed_domains
+        .contains(&host);
+    if !known {
+        let [open, always, cancel] = labels;
+        let a = app.clone();
+        let text = format!("{message}\n\n{uri}");
+        let always = always.replace("{}", &host);
+        let answer = tauri::async_runtime::spawn_blocking(move || {
+            a.dialog()
+                .message(text)
+                .buttons(MessageDialogButtons::YesNoCancelCustom(
+                    open, always, cancel,
+                ))
+                .blocking_show_with_result()
+        })
+        .await
+        .map_err(|_| "link.open_failed")?;
+        match answer {
+            MessageDialogResult::Yes => {}
+            MessageDialogResult::No => {
+                let state = app.state::<App>();
+                let mut s = state.settings.lock().unwrap();
+                s.allow_domain(&host);
+                let _ = state.store.save(&s);
+            }
+            _ => return Ok(()),
+        }
     }
     tauri_plugin_opener::open_url(uri, None::<&str>).map_err(|_| "link.open_failed")
 }
@@ -653,7 +708,19 @@ fn main() {
 
 #[cfg(test)]
 mod tests {
-    use super::is_web_uri;
+    use super::{is_web_uri, link_host};
+
+    /// REQ-VIW-260
+    #[test]
+    fn host_is_taken_from_the_link() {
+        assert_eq!(link_host("https://Example.org:8080/a?b#c"), "example.org");
+        assert_eq!(link_host("https://user@example.org/"), "example.org");
+        assert_eq!(link_host("http://example.org"), "example.org");
+        assert_eq!(
+            link_host("mailto:me@Mail.example.org?subject=x"),
+            "mail.example.org"
+        );
+    }
 
     /// REQ-VIW-260, REQ-VIW-270
     #[test]
