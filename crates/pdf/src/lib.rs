@@ -12,7 +12,8 @@ mod pages;
 mod pdfa;
 mod redact;
 pub use annots::{
-    add as add_annotation, add_image, embed_image, remove_at as remove_annotation_at, Shape,
+    add as add_annotation, add_image, embed_image, move_at as move_annotation_at,
+    remove_at as remove_annotation_at, Shape,
 };
 pub use forms::{fields as form_fields, set_field as set_form_field, Field as FormField};
 pub use meta::{has_digital_signature, metadata, set_metadata};
@@ -1121,6 +1122,61 @@ mod tests {
             .is_some());
         assert!(add_image(&multi, 1, [0.0, 0.0, 10.0, 10.0], b"nope").is_err());
         assert!(add_image(&multi, 9, [0.0, 0.0, 10.0, 10.0], &png).is_err());
+    }
+
+    /// REQ-ANN-90
+    #[test]
+    fn moving_an_annotation_shifts_its_geometry() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let multi = std::fs::read(root.join("fixtures/multipage.pdf")).unwrap();
+        let with = add_annotation(
+            &multi,
+            1,
+            &Shape::Rect,
+            [60.0, 300.0, 100.0, 50.0],
+            [200, 0, 0],
+            2.0,
+        )
+        .unwrap();
+        let rect_of = |b: &[u8]| {
+            let d = lopdf::Document::load_mem(b).unwrap();
+            let page = *d.get_pages().get(&2).unwrap();
+            let annots = d
+                .get_dictionary(page)
+                .unwrap()
+                .get(b"Annots")
+                .unwrap()
+                .as_array()
+                .unwrap()
+                .clone();
+            let a = d
+                .dereference(&annots[annots.len() - 1])
+                .unwrap()
+                .1
+                .as_dict()
+                .unwrap()
+                .clone();
+            a.get(b"Rect")
+                .unwrap()
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter_map(crate::annots::num)
+                .collect::<Vec<f32>>()
+        };
+        let before = rect_of(&with);
+        assert!(move_annotation_at(&with, 1, 5.0, 5.0, 10.0, 10.0)
+            .unwrap()
+            .is_none());
+        let moved = move_annotation_at(&with, 1, 65.0, 305.0, 10.0, 20.0)
+            .unwrap()
+            .unwrap();
+        let after = rect_of(&moved);
+        assert!(
+            (after[0] - before[0] - 10.0).abs() < 0.01,
+            "{before:?} {after:?}"
+        );
+        assert!((before[1] - after[1] - 20.0).abs() < 0.01);
     }
 
     /// REQ-SIG-130

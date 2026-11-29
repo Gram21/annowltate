@@ -1,6 +1,6 @@
 export type MarkupKind = "highlight" | "underline" | "strikeout";
 export type ShapeKind = "rect" | "ellipse" | "line" | "arrow" | "ink" | "note" | "freetext";
-export type Tool = MarkupKind | ShapeKind | "select" | "eraser" | "sign" | "redact";
+export type Tool = MarkupKind | ShapeKind | "select" | "move" | "eraser" | "sign" | "redact";
 
 export const shapeKinds: ShapeKind[] = ["rect", "ellipse", "line", "arrow", "ink", "note", "freetext"];
 export const isShape = (t: Tool | null): t is ShapeKind => t !== null && (shapeKinds as string[]).includes(t);

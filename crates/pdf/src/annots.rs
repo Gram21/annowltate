@@ -332,28 +332,22 @@ pub fn add(
 
 const KEEP: [&[u8]; 3] = [b"Link", b"Widget", b"Popup"];
 
-/// Removes the topmost annotation under the point `(u, v)` (displayed page, from the top-left). Returns `None` if none is hit.
-pub fn remove_at(bytes: &[u8], page: u32, u: f32, v: f32) -> Result<Option<Vec<u8>>> {
-    let mut doc = Document::load_mem(bytes).map_err(bad)?;
-    if doc.is_encrypted() {
-        return Err(bad("encrypted"));
-    }
-    let page_id = *doc
-        .get_pages()
-        .get(&(page + 1))
-        .ok_or(DomainError::PageOutOfRange)?;
-    let (x, y) = geometry(&doc, page_id)?.map(u, v);
-    let annots = match doc.get_dictionary(page_id).map_err(bad)?.get(b"Annots") {
-        Ok(o) => doc
+fn annots_of(doc: &Document, page_id: ObjectId) -> Result<Vec<Object>> {
+    match doc.get_dictionary(page_id).map_err(bad)?.get(b"Annots") {
+        Ok(o) => Ok(doc
             .dereference(o)
             .map_err(bad)?
             .1
             .as_array()
             .map_err(bad)?
-            .clone(),
-        Err(_) => return Ok(None),
-    };
-    let hit = annots.iter().rposition(|o| {
+            .clone()),
+        Err(_) => Ok(Vec::new()),
+    }
+}
+
+/// Index of the topmost editable annotation that contains the page point `(x, y)`.
+fn hit_annot(doc: &Document, annots: &[Object], x: f32, y: f32) -> Option<usize> {
+    annots.iter().rposition(|o| {
         let Ok((_, Object::Dictionary(d))) = doc.dereference(o) else {
             return false;
         };
@@ -373,8 +367,29 @@ pub fn remove_at(bytes: &[u8], page: u32, u: f32, v: f32) -> Result<Option<Vec<u
             && x <= v[0].max(v[2])
             && y >= v[1].min(v[3])
             && y <= v[1].max(v[3])
-    });
-    let Some(hit) = hit else { return Ok(None) };
+    })
+}
+
+fn open_page(bytes: &[u8], page: u32) -> Result<(Document, ObjectId)> {
+    let doc = Document::load_mem(bytes).map_err(bad)?;
+    if doc.is_encrypted() {
+        return Err(bad("encrypted"));
+    }
+    let page_id = *doc
+        .get_pages()
+        .get(&(page + 1))
+        .ok_or(DomainError::PageOutOfRange)?;
+    Ok((doc, page_id))
+}
+
+/// Removes the topmost annotation under the point `(u, v)` (displayed page, from the top-left). Returns `None` if none is hit.
+pub fn remove_at(bytes: &[u8], page: u32, u: f32, v: f32) -> Result<Option<Vec<u8>>> {
+    let (mut doc, page_id) = open_page(bytes, page)?;
+    let (x, y) = geometry(&doc, page_id)?.map(u, v);
+    let annots = annots_of(&doc, page_id)?;
+    let Some(hit) = hit_annot(&doc, &annots, x, y) else {
+        return Ok(None);
+    };
     let mut rest = annots;
     rest.remove(hit);
     let page_dict = doc.get_dictionary_mut(page_id).map_err(bad)?;
@@ -386,6 +401,55 @@ pub fn remove_at(bytes: &[u8], page: u32, u: f32, v: f32) -> Result<Option<Vec<u
         _ => page_dict.set("Annots", rest),
     }
     doc.prune_objects();
+    let mut out = Vec::new();
+    doc.save_to(&mut out).map_err(bad)?;
+    Ok(Some(out))
+}
+
+/// Moves the topmost annotation under `(u, v)` by `(du, dv)` displayed-page points. Returns `None` if none is hit.
+pub fn move_at(
+    bytes: &[u8],
+    page: u32,
+    u: f32,
+    v: f32,
+    du: f32,
+    dv: f32,
+) -> Result<Option<Vec<u8>>> {
+    let (mut doc, page_id) = open_page(bytes, page)?;
+    let g = geometry(&doc, page_id)?;
+    let (x, y) = g.map(u, v);
+    let (ox, oy) = g.map(0.0, 0.0);
+    let (tx, ty) = g.map(du, dv);
+    let (dx, dy) = (tx - ox, ty - oy);
+    let annots = annots_of(&doc, page_id)?;
+    let Some(hit) = hit_annot(&doc, &annots, x, y) else {
+        return Ok(None);
+    };
+    let id = match &annots[hit] {
+        Object::Reference(r) => *r,
+        _ => return Err(bad("direct annotation")),
+    };
+    let d = doc.get_dictionary_mut(id).map_err(bad)?;
+    for key in [&b"Rect"[..], b"QuadPoints", b"L", b"Vertices"] {
+        if let Ok(Object::Array(a)) = d.get_mut(key) {
+            for (i, e) in a.iter_mut().enumerate() {
+                if let Some(n) = num(e) {
+                    *e = (n + if i % 2 == 0 { dx } else { dy }).into();
+                }
+            }
+        }
+    }
+    if let Ok(Object::Array(lists)) = d.get_mut(b"InkList") {
+        for l in lists.iter_mut() {
+            if let Object::Array(a) = l {
+                for (i, e) in a.iter_mut().enumerate() {
+                    if let Some(n) = num(e) {
+                        *e = (n + if i % 2 == 0 { dx } else { dy }).into();
+                    }
+                }
+            }
+        }
+    }
     let mut out = Vec::new();
     doc.save_to(&mut out).map_err(bad)?;
     Ok(Some(out))
