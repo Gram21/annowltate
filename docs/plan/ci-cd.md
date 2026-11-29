@@ -26,7 +26,7 @@ Items marked "planned" do not exist yet.
 | `lint` | `ubuntu-latest` | `scripts/ci/lint.sh` | `actionlint`, `shellcheck` |
 | `audit` | `ubuntu-latest` | `scripts/ci/audit.sh` and `scripts/ci/sbom.sh` | `npm audit --omit=dev --audit-level=high`, `cargo audit && cargo deny check`, CycloneDX SBOMs written to a temporary folder |
 
-The `test` job does not cover `x86_64-apple-darwin`. `c4.mjs` fails on a crate edge that `architecture/model.yaml` does not allow. The `arch` job also fails when the C4 files are not current. The same script checks the frontend layers and the `@tauri-apps/*` rule. `dependency-cruiser` and ESLint are not installed (planned).
+The `test` job does not cover `x86_64-apple-darwin`. `c4.mjs` fails on a crate edge that `architecture/model.yaml` does not allow. The `arch` job also fails when the diagram files are not current. The same script checks the frontend layers and the `@tauri-apps/*` rule. `dependency-cruiser` and ESLint are not installed (planned).
 
 ### `make ci` and the CI jobs
 
@@ -34,7 +34,7 @@ The `test` job does not cover `x86_64-apple-darwin`. `c4.mjs` fails on a crate e
 `make ci` runs `test.sh` on the local host only. The `test` job runs it on 4 operating systems.
 `make ci` does not run `arch.sh`, `lint.sh`, `audit.sh`, or `sbom.sh`. Run `scripts/ci/arch.sh` or `make arch` to check the architecture.
 `make test` runs `test.sh` and then `npm test`. `make lint` runs `rust.sh` only.
-`make arch` writes the C4 files. The `arch` job fails if that write changes a committed file.
+`make arch` writes the diagram files. The `arch` job fails if that write changes a committed file.
 
 Planned jobs, with no script and no workflow entry:
 
@@ -107,7 +107,7 @@ The draft release stays a draft. A person publishes it.
 Planned, not in `release.yml`:
 
 - Check that the tag equals the `Cargo.toml` version.
-- Updater `pubkey`, `TAURI_SIGNING_PRIVATE_KEY`, `tauri.release.conf.json`, and the `check-updater-json` job (REQ-PLT-40). `tauri.conf.json` has no updater section today.
+- Updater `pubkey`, `TAURI_SIGNING_PRIVATE_KEY`, `tauri.release.conf.json`, and the `check-updater-json` job (REQ-PLT-50). `tauri.conf.json` has no updater section today.
 - `licenses` job with `cargo about` (needs `about.toml`).
 - Automatic publish of the draft release.
 
