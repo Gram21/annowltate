@@ -3,13 +3,28 @@
 # Layout matches src-tauri/src/main.rs: bin/tesseract (bin/tesseract.exe on Windows), lib/, tessdata/.
 # Prerequisite: tesseract on PATH, installed by the release workflow (.github/workflows/release.yml):
 #   macOS:   brew install tesseract dylibbundler   (dylibs rewritten to @executable_path/../lib)
-#   Linux:   apt-get install tesseract-ocr patchelf (shared libs copied from ldd, RUNPATH $ORIGIN)
+#   Linux:   apt-get install tesseract-ocr=4.1.1-2.1build1 patchelf (shared libs copied from ldd, RUNPATH $ORIGIN)
 #   Windows: choco install tesseract, run from Git Bash (tesseract.exe and its DLLs copied)
-# Traineddata: TESSERACT_LANGS (default "eng deu") from tessdata_fast.
+# Traineddata: TESSERACT_LANGS (default "eng deu") from tessdata_fast at the commit in tessdata.lock.
+#   Each file must match its SHA-256 in tessdata.lock.
+#   --verify: check vendor/tesseract/current/tessdata without download or rebuild.
+#   Add a language: shasum -a 256 <file>, then add "<lang>=<hash>" to tessdata.lock.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 out=vendor/tesseract/current
 langs="${TESSERACT_LANGS:-eng deu}"
+pin() { grep "^$1=" tessdata.lock | cut -d= -f2 || true; }
+sha() { (sha256sum "$1" 2>/dev/null || shasum -a 256 "$1") | cut -d' ' -f1; }
+
+if [ "${1:-}" = --verify ]; then
+  for l in $langs; do
+    f="$out/tessdata/$l.traineddata"
+    [ -f "$f" ] || { echo "missing $f" >&2; exit 1; }
+    [ "$(sha "$f")" = "$(pin "$l")" ] || { echo "SHA-256 mismatch for $l" >&2; exit 1; }
+  done
+  exit 0
+fi
+
 rm -rf "$out" && mkdir -p "$out/bin" "$out/lib" "$out/tessdata"
 
 exe="$(command -v tesseract || true)"
@@ -35,8 +50,12 @@ case "$(uname -s)" in
     ;;
 esac
 
+commit=$(pin commit)
 for l in $langs; do
-  curl -fsSL -o "$out/tessdata/$l.traineddata" \
-    "https://github.com/tesseract-ocr/tessdata_fast/raw/main/$l.traineddata"
+  want=$(pin "$l")
+  [ -n "$want" ] || { echo "no pin for $l in tessdata.lock" >&2; exit 1; }
+  dest="$out/tessdata/$l.traineddata"
+  curl -fsSL -o "$dest" "https://github.com/tesseract-ocr/tessdata_fast/raw/$commit/$l.traineddata"
+  [ "$(sha "$dest")" = "$want" ] || { echo "SHA-256 mismatch for $l" >&2; exit 1; }
 done
 "$out/bin/tesseract" --version | head -1
