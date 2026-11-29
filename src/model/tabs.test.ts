@@ -1,8 +1,14 @@
 import { describe, expect, test } from "vitest";
-import { addTab, adjacentTab, closeTab, editGroup, emptyTabs, groupTabIds, moveTab, moveToGroup, newGroup, pinTab, placeTabs, reopenTab, toggleGroup, type TabsState } from "./tabs";
+import { windowTitle, addTab,adjacentTab, closeTab, editGroup, emptyTabs, groupTabIds, moveTab, moveToGroup, newGroup, pinTab, placeTabs, reopenTab, toggleGroup, type TabsState } from "./tabs";
 
 const three = (): TabsState => [1, 2, 3].reduce((s, id) => addTab(s, { id, title: `t${id}` }), emptyTabs);
 const ids = (s: TabsState) => s.tabs.map((t) => t.id);
+
+test("REQ-PLT-110 window title carries the dirty marker and the file name", () => {
+  expect(windowTitle("a.pdf", true)).toBe("● a.pdf - annowltate");
+  expect(windowTitle("a.pdf", false)).toBe("a.pdf - annowltate");
+  expect(windowTitle(undefined, false)).toBe("annowltate");
+});
 
 test("REQ-TAB-10 opened tab becomes active", () => {
   expect(ids(three())).toEqual([1, 2, 3]);

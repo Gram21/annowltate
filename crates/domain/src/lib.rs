@@ -244,6 +244,9 @@ pub struct Settings {
     pub restore_session: bool,
     #[serde(default = "settle_default")]
     pub settle_ms: u64,
+    /// Last window position and size: x, y, width, height in physical pixels.
+    #[serde(default)]
+    pub window: Option<[i32; 4]>,
 }
 
 impl Default for Settings {
@@ -256,6 +259,7 @@ impl Default for Settings {
             synctex_editor: Vec::new(),
             restore_session: true,
             settle_ms: SETTLE_DEFAULT_MS,
+            window: None,
         }
     }
 }

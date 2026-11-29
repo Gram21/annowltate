@@ -528,6 +528,21 @@ mod settings_tests {
         assert!(!store.load().restore_session);
     }
 
+    /// REQ-PLT-140
+    #[test]
+    fn window_geometry_persists_and_defaults_to_none() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = JsonSettings(dir.path().join("settings.json"));
+        atomic_write(&store.0, br#"{"recent":[]}"#).unwrap();
+        assert_eq!(store.load().window, None);
+        let s = Settings {
+            window: Some([10, 20, 900, 700]),
+            ..Settings::default()
+        };
+        store.save(&s).unwrap();
+        assert_eq!(store.load().window, Some([10, 20, 900, 700]));
+    }
+
     /// REQ-TAB-160
     #[test]
     fn session_round_trips_with_groups_and_active_tab() {

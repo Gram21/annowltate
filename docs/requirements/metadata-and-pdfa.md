@@ -20,6 +20,7 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Priority:** MUST
 - **Status:** Planned
 - **Verification:** Integration. `metadata.pdf`, `encrypted.pdf`, `pdfa-candidate-embedded.pdf`.
+- **Gap:** The dialog shows all seven values. Tests cover page count, size, and encryption. Tagged state and claimed PDF/A level have no fixture test. No `metadata.pdf` fixture exists.
 
 ### REQ-MET-30: Info and XMP differ
 - **Description:** If the document information dictionary and the XMP metadata have different values for a field, then the application shall show both values.
@@ -27,6 +28,7 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Priority:** SHOULD
 - **Status:** Planned
 - **Verification:** Integration. `metadata.pdf`.
+- **Gap:** The dialog does not read XMP values. It does not compare them with the Info values.
 
 ### REQ-MET-40: Edit metadata
 - **Description:** The application shall let the user edit title, author, subject, and keywords.
@@ -46,7 +48,7 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Description:** When the application saves a document, the application shall set the modification date and keep the creation date.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** SHOULD
-- **Status:** Planned
+- **Status:** Implemented
 - **Verification:** Unit. No fixture.
 
 ### REQ-MET-70: Show raw XMP

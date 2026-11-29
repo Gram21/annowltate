@@ -4,13 +4,15 @@ import { saveMeta, useStore } from "../state/store";
 import { useDialog } from "./useDialog";
 
 const fields = ["title", "author", "subject", "keywords"] as const;
+const readOnly = ["creator", "producer", "creationDate", "modDate"] as const;
 
 export function Meta() {
   const meta = useStore((s) => s.meta);
+  const props = useStore((s) => s.props);
   const locale = useStore((s) => s.locale);
   const [draft, setDraft] = useState<string[]>([]);
-  useEffect(() => setDraft(meta ?? []), [meta]);
-  const root = useDialog(!!meta, () => useStore.setState({ meta: null }));
+  useEffect(() => setDraft(meta?.slice(0, 4) ?? []), [meta]);
+  const root = useDialog(!!meta, () => useStore.setState({ meta: null, props: null }));
   if (!meta) return null;
   const t = (k: Parameters<typeof translate>[1]) => translate(locale, k);
   return (
@@ -27,8 +29,25 @@ export function Meta() {
             <input value={draft[i] ?? ""} onChange={(e) => setDraft(draft.map((v, j) => (j === i ? e.target.value : v)))} />
           </label>
         ))}
+        {readOnly.map((f, i) => (
+          <label key={f}>
+            {t(`meta.${f}`)}
+            <input readOnly value={meta[i + 4] ?? ""} />
+          </label>
+        ))}
+        {props && (
+          <dl>
+            <dt>{t("props.version")}</dt><dd>{props.version}</dd>
+            <dt>{t("props.pages")}</dt><dd>{props.pages}</dd>
+            <dt>{t("props.pageSize")}</dt><dd>{props.firstPageSize ? props.firstPageSize.map((v) => Math.round(v * 100) / 100).join(" x ") : t("props.none")}</dd>
+            <dt>{t("props.fileSize")}</dt><dd>{props.fileSize}</dd>
+            <dt>{t("props.encrypted")}</dt><dd>{t(props.encrypted ? "props.yes" : "props.no")}</dd>
+            <dt>{t("props.tagged")}</dt><dd>{t(props.tagged ? "props.yes" : "props.no")}</dd>
+            <dt>{t("props.pdfa")}</dt><dd>{props.pdfa ? `PDF/A-${props.pdfa}` : t("props.none")}</dd>
+          </dl>
+        )}
         <div className="actions">
-          <button type="button" onClick={() => useStore.setState({ meta: null })}>{t("meta.cancel")}</button>
+          <button type="button" onClick={() => useStore.setState({ meta: null, props: null })}>{t("meta.cancel")}</button>
           <button type="submit">{t("meta.save")}</button>
         </div>
       </form>

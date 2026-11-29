@@ -83,7 +83,7 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Description:** While a document is dirty, the application shall mark its tab and, while that tab is active, the window title.
 - **Type:** Functional (ISO 25010: Usability)
 - **Priority:** SHOULD
-- **Status:** Planned
+- **Status:** Implemented
 - **Verification:** E2E. `multipage.pdf`.
 
 ### REQ-PLT-120: Close guard
@@ -101,6 +101,7 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Priority:** MUST
 - **Status:** Planned
 - **Verification:** E2E. No fixture.
+- **Gap:** The dialog shows name, version, and license. It lacks the logo, the source code link, and third-party notices.
 
 ### REQ-PLT-140: Window state
 - **Description:** When the user opens a window, the application shall restore the size and position of the last window.
@@ -108,3 +109,4 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Priority:** COULD
 - **Status:** Planned
 - **Verification:** Manual. No fixture.
+- **Gap:** The app saves and restores the window geometry. A test covers the stored value only. Nobody has checked the restore on a real window.
