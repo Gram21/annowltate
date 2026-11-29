@@ -34,7 +34,7 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Type:** Non-functional (ISO 25010: Performance Efficiency)
 - **Priority:** SHOULD
 - **Status:** Planned
-- **Verification:** Benchmark. `latex/` rebuild script. Gap: needs a timed reload on the reference machine and the `latex/` rebuild script. No harness exists.
+- **Verification:** Benchmark. `latex/` rebuild script. Gap: needs a timed reload on the reference machine. The `latex/` rebuild script named here does not exist in the repo; the `latex/` directory is absent. No harness exists.
 
 ### REQ-NFR-50: Memory
 - **Description:** While one window shows `large-1000p.pdf`, the application shall use less than 400 MB resident memory.
@@ -57,7 +57,7 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Type:** Non-functional (ISO 25010: Reliability)
 - **Priority:** MUST
 - **Status:** Planned
-- **Verification:** Integration with a file hash before and after a session. `multipage.pdf`. Gap: no integration test hashes a source file around a session. All writes go through `annowltate_watch::atomic_write` from save and export commands, but no test enforces this.
+- **Verification:** Integration with a file hash before and after a session. `multipage.pdf`. Gap: no integration test hashes a source file around a session. Source writes go through `annowltate_watch::atomic_write` in `save_doc` (`src-tauri/src/main.rs`), which needs a Tauri `AppHandle`, so no unit-level harness drives a session. No test enforces the write path.
 
 ### REQ-NFR-80: Malformed input
 - **Description:** If a document is malformed, then the application shall report an error and shall not terminate.
@@ -145,7 +145,7 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Type:** Non-functional (ISO 25010: Maintainability)
 - **Priority:** MUST
 - **Status:** Planned
-- **Verification:** Unit test `REQ-NFR-190` in `scripts/ci/nfr.test.mjs`, run by `npm test` in the `web` job and by `make ci`. It checks that each Implemented MUST requirement is cited in source or tests. Gap: no OpenFastTrace `trace` job exists in `ci.yml`, and tags do not separate impl from test.
+- **Verification:** Unit test `REQ-NFR-190` in `scripts/ci/nfr.test.mjs`, run by `npm test` in the `web` job and by `make ci`. It checks that each Implemented MUST requirement is cited in source or tests. Gap: the test checks any citation, not impl and test separately. A probe over `src`, `crates`, `src-tauri`, and `scripts` finds 103 Implemented MUST requirements without an impl citation, a test citation, or both (e.g. `REQ-ANN-50` has no test tag, `REQ-NFR-140` has no impl tag). Enforcing the split fails CI. No OpenFastTrace `trace` job exists in `ci.yml`.
 
 ### REQ-NFR-200: License compatibility
 - **Description:** If a shipped dependency has a license outside the GPL-3.0-only allow list, then CI shall fail.
@@ -175,7 +175,7 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Type:** Non-functional (ISO 25010: Usability)
 - **Priority:** SHOULD
 - **Status:** Planned
-- **Verification:** Unit test `REQ-NFR-230` in `src/ui/a11y.test.tsx` checks every control in the default window and the sticky-note textarea. Gap: dialogs are not checked, and no E2E accessibility tree query exists.
+- **Verification:** Unit test `REQ-NFR-230` in `src/ui/a11y.test.tsx` checks every control in the default window, the sticky-note textarea, and the seven dialogs (Settings, group, metadata, PDF/A, signature, about, unlock). Gap: the checks use the default locale only, and no E2E accessibility tree query exists.
 
 ## Compatibility
 

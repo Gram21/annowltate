@@ -76,6 +76,7 @@
   "sign.removeBg": "Hintergrund entfernen",
   "sign.threshold": "Hintergrund-Schwelle",
   "sign.pick": "Wähle ein PNG- oder JPEG-Bild.",
+  "sign.file": "Bilddatei der Unterschrift",
   "sign.recolor": "Tintenfarbe",
   "sign.notice": "Ein platziertes Unterschriftsbild ist keine digitale Signatur. Es belegt nicht, wer unterschrieben hat.",
   "cmd.ocr": "Text erkennen (OCR) auf gescannten Seiten",
