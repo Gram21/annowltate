@@ -3,7 +3,7 @@ import { beforeAll, beforeEach, expect, test, vi } from "vitest";
 const ipc = vi.hoisted(() => ({
   docSave: vi.fn(() => Promise.resolve()),
   docSaveAs: vi.fn(() => Promise.resolve(true)),
-  docClose: vi.fn(() => Promise.resolve(true)),
+  docClose: vi.fn((_doc: number, _message: string, _labels: string[]) => Promise.resolve(true)),
   docSetView: vi.fn(() => Promise.resolve()),
   appQuit: vi.fn(() => Promise.resolve()),
   sigList: vi.fn(() => Promise.resolve([])),
