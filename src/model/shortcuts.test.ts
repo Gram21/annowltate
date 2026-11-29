@@ -22,9 +22,7 @@ describe("commandFor", () => {
   it("ignores plain keys", () => {
     expect(commandFor(ev("o"), false)).toBeUndefined();
   });
-});
-
-test("REQ-TAB-70 mod+shift+t reopens the last closed tab", () => {
-  const e = { key: "T", ctrlKey: false, metaKey: true, shiftKey: true, altKey: false };
-  expect(commandFor(e, true)).toBe("reopenTab");
+  it("REQ-TAB-70 mod+shift+t reopens the last closed tab", () => {
+    expect(commandFor(ev("T", { metaKey: true, shiftKey: true }), true)).toBe("reopenTab");
+  });
 });
