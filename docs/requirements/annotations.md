@@ -43,7 +43,7 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Description:** When the user picks a color for a selected annotation, the application shall change the color of that annotation.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** MUST
-- **Status:** Planned
+- **Status:** Implemented
 - **Verification:** E2E. `annotated-foreign.pdf`.
 
 ### REQ-ANN-60: Custom color
@@ -96,14 +96,14 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Description:** The application shall list all annotations of the document with page, type, color, covered text, and comment.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** SHOULD
-- **Status:** Planned
+- **Status:** Implemented
 - **Verification:** E2E. `annotated-foreign.pdf`.
 
 ### REQ-ANN-130: Jump to annotation
 - **Description:** When the user selects an entry in the annotation list, the application shall show and select that annotation on its page.
 - **Type:** Functional (ISO 25010: Usability)
 - **Priority:** SHOULD
-- **Status:** Planned
+- **Status:** Implemented
 - **Verification:** E2E. `annotated-foreign.pdf`.
 
 ### REQ-ANN-140: Export annotations as text
