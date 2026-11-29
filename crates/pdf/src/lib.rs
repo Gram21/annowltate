@@ -826,6 +826,7 @@ mod tests {
         assert!(engine.open(DocId(10), 0, "ok.pdf", ok.into()).is_ok());
     }
 
+    /// REQ-VIW-250
     #[test]
     fn extracts_internal_link() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");

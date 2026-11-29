@@ -73,3 +73,9 @@ export function toggleGroup(s: TabsState, groupId: string): TabsState {
 export function groupTabIds(s: TabsState, groupId: string): number[] {
   return s.tabs.filter((t) => t.groupId === groupId).map((t) => t.id);
 }
+
+export function adjacentTab(s: TabsState, d: 1 | -1): number | undefined {
+  const n = s.tabs.length;
+  const i = s.tabs.findIndex((t) => t.id === s.active);
+  return n ? s.tabs[(i + d + n) % n]!.id : undefined;
+}

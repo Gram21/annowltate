@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { addTab, closeTab, editGroup, emptyTabs, groupTabIds, moveTab, moveToGroup, newGroup, pinTab, reopenClosed, toggleGroup, type TabsState } from "./tabs";
+import { addTab, adjacentTab, closeTab, editGroup, emptyTabs, groupTabIds, moveTab, moveToGroup, newGroup, pinTab, reopenClosed, toggleGroup, type TabsState } from "./tabs";
 
 const three = (): TabsState => [1, 2, 3].reduce((s, id) => addTab(s, { id, title: `t${id}` }), emptyTabs);
 const ids = (s: TabsState) => s.tabs.map((t) => t.id);
@@ -26,6 +26,14 @@ test("REQ-TAB-60 pinned tabs stay left", () => {
   const s = pinTab(three(), 3, true);
   expect(ids(s)).toEqual([3, 1, 2]);
   expect(ids(moveTab(s, 1, 0))[0]).toBe(3);
+});
+
+test("REQ-TAB-20 next and previous tab wrap around", () => {
+  const s = { ...three(), active: 3 };
+  expect(adjacentTab(s, 1)).toBe(1);
+  expect(adjacentTab(s, -1)).toBe(2);
+  expect(adjacentTab({ ...s, active: 1 }, -1)).toBe(3);
+  expect(adjacentTab(emptyTabs, 1)).toBeUndefined();
 });
 
 test("REQ-TAB-70 reopen closed tab at old position", () => {
