@@ -5,14 +5,14 @@ import { clampPage, nextMode, type ViewMode } from "../model/views";
 import { emptyHistory, goBack, goForward, jump, type History } from "../model/history";
 import { firstFrom, wrapIndex, type Hit } from "../model/search";
 import { markupColor, shapeKinds, shapeColor, isShape, toggleTool, defaultStyle, type AnnotationStyle, type PageSpan, type Tool } from "../model/markup";
-import { translate, type Key } from "../model/i18n";
+import { resolveLocale, translate, type Key } from "../model/i18n";
 import { annotationsMarkdown } from "../model/annotations";
 import { defaultSettings, exportProfile, parseSettings, type Profile, type Settings } from "../model/profiles";
 import { DocInfo, type AnnotationItem } from "../model/doc";
 import { dropSlot, emptyPick, moveSlot, pick, splitEvery, splitGroups, target, type Pick } from "../model/pages";
 import { docLiveSet, docReloadDisk, settleGet, settleSet, appQuit, appPrintAsk, docRedo, docSave, docSaveAs, onCloseRequested, onConflict, onDirty, appPrint, docAnnotate, docAnnotationRemove, docAnnotationMove, docAnnotationResize, docAnnotationStyle, docSigned, docOcr, ocrLanguages, ocrCancel, onOcrProgress, sigList, sigAdd, sigRemove, docPlaceSignature, setWindowTitle, docMetadata, docProperties, type DocProps, docSetMetadata, docRedact, docTextRects, docFormFields, docFormSet, docFormReset, docFormFlatten, type AnnotationSpec, docPageEdit, docPagesDelete, docPagesMove, docPagesInsertBlank, docPagesInsertFiles, docPagesExtract, docPagesSplit, filesMerge, docText, docUndo, docMarkup, tabReopen, recentList, recentOpen, appReady, docSetView, docView, docClose, docLinks, docOutline, docSearch, openUri, docOpen, docUnlock, tabLoad, tabRelocate, fetchTile, onDoc, onReloadFailed, onPasswordRequired, onOpenFailed, onFocusDoc, sessionSave, sessionRestoreGet, sessionRestoreSet, type SessionRestored, type SessionSave } from "../platform/ipc";
 import { docPdfaCheck, docPdfaConvert, type PdfaBlocker } from "../platform/ipc";
-import { docAnnotations, docAnnotationDelete, docAnnotationContents, docAnnotationReply, authorGet, authorSet } from "../platform/ipc";
+import { docAnnotations, docAnnotationDelete, docAnnotationContents, docAnnotationReply, authorGet, authorSet, languageGet, languageSet } from "../platform/ipc";
 import { settingsExport, markdownExport, onSynctexTarget, onSynctexError, synctexInverse, synctexEditorGet, synctexEditorSet, type SyncTarget } from "../platform/ipc";
 import { adjacentTab, addTab, closeTab, editGroup, emptyTabs, moveTab, moveToGroup, newGroup, pinTab, placeTabs, reopenTab, toggleGroup, updateTab, type TabsState } from "../model/tabs";
 
@@ -369,6 +369,14 @@ export const setAnnotationContents = (doc: number, page: number, index: number, 
 export const replyAnnotation = (doc: number, page: number, index: number, contents: string) => {
   void docAnnotationReply(doc, page, index, contents).catch(() => undefined);
 };
+export const loadLanguage = () => languageGet();
+export async function initLanguage() {
+  useStore.setState({ locale: resolveLocale(await languageGet(), navigator.language) });
+}
+export async function saveLanguage(language: string) {
+  await languageSet(language);
+  useStore.setState({ locale: resolveLocale(language, navigator.language) });
+}
 export const loadAuthor = () => authorGet();
 export const saveAuthor = (author: string) => authorSet(author);
 export const loadEditorCommand = () => synctexEditorGet();

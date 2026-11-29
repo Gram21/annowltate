@@ -37,7 +37,7 @@ describe("Meta", () => {
     for (const v of ["Writer", "Engine", "D:2020", "D:2024"]) {
       expect((screen.getByDisplayValue(v) as HTMLInputElement).readOnly).toBe(true);
     }
-    for (const v of ["1.7", "12", "595 x 842", "4096", "PDF/A-2B"]) expect(screen.getByText(v)).toBeTruthy();
+    for (const v of ["1.7", "12", "595 x 842", "4,096", "PDF/A-2B"]) expect(screen.getByText(v)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     expect(ipc.docSetMetadata).toHaveBeenCalledWith(3, ["T", "A", "S", "K"]);
   });

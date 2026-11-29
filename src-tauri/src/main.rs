@@ -710,6 +710,22 @@ fn author_set(app: AppHandle, author: String) -> Result<(), IpcError> {
 }
 
 #[tauri::command]
+fn language_get(app: AppHandle) -> String {
+    app.state::<App>().settings.lock().unwrap().language.clone()
+}
+
+#[tauri::command]
+fn language_set(app: AppHandle, language: String) -> Result<(), IpcError> {
+    let state = app.state::<App>();
+    let mut settings = state.settings.lock().unwrap();
+    settings.language = language
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || *c == '-')
+        .take(35)
+        .collect();
+    Ok(state.store.save(&settings)?)
+}
+#[tauri::command]
 fn recent_list(app: AppHandle) -> Vec<String> {
     app.state::<App>()
         .settings
@@ -2044,6 +2060,8 @@ fn main() {
             session_save,
             author_get,
             author_set,
+            language_get,
+            language_set,
             session_restore_get,
             session_restore_set,
             settle_get,

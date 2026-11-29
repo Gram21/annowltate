@@ -41,21 +41,21 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Type:** Functional (ISO 25010: Usability)
 - **Priority:** SHOULD
 - **Status:** Implemented
-- **Verification:** Unit. No fixture. Unit test of the locale fallback. The application has no stored language setting yet.
+- **Verification:** Unit. No fixture. Unit test of the locale fallback, the stored language, and its persistence through the settings IPC.
 
 ### REQ-CFG-60: Native menu language
 - **Description:** When the user changes the language, the application shall rebuild the native menu in that language without a restart.
 - **Type:** Functional (ISO 25010: Usability)
 - **Priority:** MUST
 - **Status:** Planned
-- **Verification:** E2E. No fixture. Gap: the application has no native menu. `MenuBar.tsx` renders an in-window menu. No language setting exists.
+- **Verification:** E2E. No fixture. Gap: the application has no native menu. `MenuBar.tsx` renders an in-window menu. The language setting exists and applies to the in-window menu without a restart.
 
 ### REQ-CFG-70: Add a language
 - **Description:** The application shall support a new language after a developer adds one locale file and one entry in the language list.
 - **Type:** Non-functional (ISO 25010: Maintainability)
 - **Priority:** MUST
-- **Status:** Planned
-- **Verification:** Inspection of `docs/translations.md` steps. Unit test with a stub locale. Gap: `docs/translations.md` does not exist. Catalogs are listed in `src/model/i18n.ts`.
+- **Status:** Implemented
+- **Verification:** Inspection of `docs/translations.md` steps. Unit test with a stub locale. Steps are in `docs/translations.md`. The language list is the `catalogs` object in `src/model/i18n.ts`.
 
 ### REQ-CFG-80: Complete locales
 - **Description:** If a locale file lacks a key, has an extra key, has an empty value, or has different placeholders than English, then the build shall fail.
@@ -68,8 +68,8 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Description:** The application shall format numbers and dates with the active user interface language.
 - **Type:** Functional (ISO 25010: Usability)
 - **Priority:** SHOULD
-- **Status:** Planned
-- **Verification:** Unit. No fixture. Gap: no code formats numbers or dates with the locale.
+- **Status:** Implemented
+- **Verification:** Unit. No fixture. Zoom, page counts, page size, file size, and document dates use `formatNumber` and `formatDate`.
 
 ## Toolbar, menu and shortcuts
 

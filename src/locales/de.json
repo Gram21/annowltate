@@ -318,5 +318,10 @@
   "props.pdfa": "Angegebene PDF/A-Stufe",
   "props.yes": "Ja",
   "props.no": "Nein",
-  "props.none": "Keine"
+  "props.none": "Keine",
+  "settings.language": "Sprache",
+  "settings.languageSystem": "Systemstandard",
+  "settings.languageSaveFailed": "Die Sprache konnte nicht gespeichert werden.",
+  "language.en": "Englisch",
+  "language.de": "Deutsch"
 }
