@@ -19,15 +19,15 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Description:** When the user drops a PDF file on a window, the application shall open that file.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** SHOULD
-- **Status:** Planned
-- **Verification:** Manual. `multipage.pdf`. Gap: the `DragDrop` handler is wired in `src-tauri`. Manual check: drop `multipage.pdf` on the window.
+- **Status:** Implemented
+- **Verification:** Unit. No fixture. Test `only_pdf_files_are_opened_on_drop` covers the PDF filter of dropped paths. Gap: the drop event itself has no automated check. Manual check: drop `multipage.pdf` on the window.
 
 ### REQ-VIW-30: Open via command-line argument
 - **Description:** When the application starts with a PDF path as argument, the application shall open that file.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** MUST
-- **Status:** Planned
-- **Verification:** E2E. `multipage.pdf`. Gap: no E2E suite. Manual check: start the application with the path of `multipage.pdf` and confirm that it opens.
+- **Status:** Implemented
+- **Verification:** Unit. No fixture. Test `first_argument_is_the_startup_file` covers the path argument and the `--synctex-forward` flag. Gap: no automated check starts the application with a path. Manual check: start the application with the path of `multipage.pdf` and confirm that it opens.
 
 ### REQ-VIW-40: Register as PDF handler
 - **Description:** Where the user enables the option during installation, the application shall register itself as a handler for the `.pdf` file type.
@@ -286,7 +286,7 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** MUST
 - **Status:** Planned
-- **Verification:** Integration with a `pdftoppm` render of the flattened print file. `acroform.pdf`. Gap: no `pdftoppm` print render test. Manual check: print `acroform.pdf` with filled fields and edits to a PDF file and compare with the screen.
+- **Verification:** Integration with a `pdftoppm` render of the flattened print file. `acroform.pdf`. Gap: no print file exists. The print path calls the WebView print (`app_print`), and no `pdftoppm` test exists. Manual check: print `acroform.pdf` with filled fields and edits to a PDF file and compare with the screen.
 
 ### REQ-VIW-380: Print selected pages
 - **Description:** When the user runs `file.printSelection` with pages selected in the thumbnail panel, the application shall print only the selected pages.
@@ -330,7 +330,7 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Type:** Functional (ISO 25010: Usability)
 - **Priority:** MUST
 - **Status:** Planned
-- **Verification:** E2E. `latex/` rebuild script. Gap: page, zoom and view mode survive a reload (store test). The scroll offset within the page needs a manual check.
+- **Verification:** E2E. `latex/` rebuild script. Gap: page, zoom and view mode survive a reload (store test `REQ-LIV-50 reload keeps the page, zoom and view mode`). The scroll offset within the page needs a manual check.
 
 ### REQ-LIV-60: Fewer pages after reload
 - **Description:** If the reloaded document has fewer pages than the current page number, then the application shall show the last page.

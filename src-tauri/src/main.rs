@@ -175,6 +175,17 @@ fn file_name(path: &Path) -> String {
         .unwrap_or_default()
 }
 
+fn is_pdf(path: &Path) -> bool {
+    path.extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("pdf"))
+}
+
+fn startup_path(args: &[String]) -> Option<PathBuf> {
+    args.get(1)
+        .filter(|a| a.as_str() != "--synctex-forward")
+        .map(PathBuf::from)
+}
+
 /// Only entry for paths: native dialog, CLI argument, drag and drop. The WebView never sends a path.
 /// A failed open is reported as an event, so no caller has to handle the error.
 fn open_path(app: &AppHandle, path: PathBuf) -> Result<DocId, IpcError> {
@@ -2127,10 +2138,7 @@ fn main() {
                 }
             }
             if let WindowEvent::DragDrop(DragDropEvent::Drop { paths, .. }) = event {
-                for p in paths
-                    .iter()
-                    .filter(|p| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("pdf")))
-                {
+                for p in paths.iter().filter(|p| is_pdf(p)) {
                     let _ = open_path(window.app_handle(), p.clone());
                 }
             }
@@ -2160,12 +2168,7 @@ fn main() {
                 locked: Mutex::new(HashMap::new()),
                 deferred: Mutex::new(HashMap::new()),
                 next_id: AtomicU64::new(1),
-                startup: Mutex::new(
-                    std::env::args()
-                        .nth(1)
-                        .filter(|a| a != "--synctex-forward")
-                        .map(PathBuf::from),
-                ),
+                startup: Mutex::new(startup_path(&std::env::args().collect::<Vec<_>>())),
                 synctex_forward: Mutex::new(synctex::forward_request(
                     &std::env::args().collect::<Vec<_>>(),
                 )),
@@ -2217,8 +2220,8 @@ fn restore_window(window: &tauri::WebviewWindow, saved: Option<[i32; 4]>) {
 #[cfg(test)]
 mod tests {
     use super::{
-        dedup_session_tabs, doc_for_path, is_web_uri, link_host, redact_page, redact_pages,
-        restore_status, RedactPage, RestoreStatus,
+        dedup_session_tabs, doc_for_path, is_pdf, is_web_uri, link_host, redact_page, redact_pages,
+        restore_status, startup_path, RedactPage, RestoreStatus,
     };
     use annowltate_domain::{Bitmap, DocId, DomainError};
     use std::path::{Path, PathBuf};
@@ -2292,6 +2295,30 @@ mod tests {
             },
         ];
         assert!(redact_pages(src, &pages, |_, scale| white(scale)).is_err());
+    }
+
+    /// REQ-VIW-20: only PDF files are opened when dropped, in any letter case.
+    #[test]
+    fn only_pdf_files_are_opened_on_drop() {
+        assert!(is_pdf(Path::new("/a/b.PDF")));
+        assert!(is_pdf(Path::new("/a/multipage.pdf")));
+        assert!(!is_pdf(Path::new("/a/notes.txt")));
+        assert!(!is_pdf(Path::new("/a/pdf")));
+    }
+
+    /// REQ-VIW-30: the first argument after the program name is the file to open at start.
+    #[test]
+    fn first_argument_is_the_startup_file() {
+        let args = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<String>>();
+        assert_eq!(
+            startup_path(&args(&["annowltate", "/a/multipage.pdf"])),
+            Some(PathBuf::from("/a/multipage.pdf"))
+        );
+        assert_eq!(startup_path(&args(&["annowltate"])), None);
+        assert_eq!(
+            startup_path(&args(&["annowltate", "--synctex-forward"])),
+            None
+        );
     }
 
     /// REQ-TAB-30
