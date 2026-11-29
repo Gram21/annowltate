@@ -24,6 +24,7 @@ const pageOps = ["movePageUp", "movePageDown", "insertBlank", "insertPages", "me
 export function App() {
   const { tool, active, docs, locale, zoom, stale, conflict, theme, settings, mode, current, sidebar, panel, findOpen, signNotice, signed, ocr, synctexNotice, openFromGrid, setCurrent, goPage, picked, pickPage, dropPages, ribbon } = useStore();
   const t = (k: Key) => translate(locale, k);
+  const ribbonGroups = (id: string) => activeProfile(settings).ribbon?.[id] ?? ribbonTabs.find((r) => r.id === id)?.groups ?? [];
 
   useEffect(subscribeDocs, []);
   const [recent, setRecent] = useState<string[]>([]);
@@ -123,7 +124,7 @@ export function App() {
         ))}
       </nav>
       <div id="ribbon-panel" className="toolbar ribbon" role="tabpanel" aria-labelledby={`ribbon-${ribbon}`}>
-        {(ribbonTabs.find((r) => r.id === ribbon) ?? ribbonTabs[0]!).groups.map((group, g) => (
+        {ribbonGroups(ribbon).map((group, g) => (
           <div key={g} className="group">
             {group.map((id) => (
                 <button key={id} className="icon" aria-pressed={commands[id]!.icon && tool === id ? true : undefined} title={t(commands[id]!.label)} aria-label={t(commands[id]!.label)} disabled={id !== "open" && id !== "theme" && !doc} onClick={() => run(id)}>
@@ -134,7 +135,7 @@ export function App() {
         ))}
         {ribbon === "sign" && <SignPanel />}
         {ribbon === "annotate" && <StylePanel />}
-        {ribbon !== "sign" && !(ribbonTabs.find((r) => r.id === ribbon) ?? ribbonTabs[0]!).groups.length && <span className="soon">{t(ribbon === "forms" ? "ribbon.formsHint" : "ribbon.soon")}</span>}
+        {ribbon !== "sign" && !ribbonGroups(ribbon).length && <span className="soon">{t(ribbon === "forms" ? "ribbon.formsHint" : "ribbon.soon")}</span>}
       </div>
       <TabBar />
       {doc && findOpen && <FindBar placeholder={t("find.placeholder")} />}

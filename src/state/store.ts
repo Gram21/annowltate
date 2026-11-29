@@ -350,6 +350,14 @@ export function run(id: string) {
   const s = useStore.getState();
   const i = s.tabs.findIndex((x) => x.id === s.active);
   const go = (d: number) => s.tabs.length && s.activate(s.tabs[(i + d + s.tabs.length) % s.tabs.length]!.id);
+  const printWith = (pages: number[] | null) => {
+    if (s.active === null) return;
+    const t = (k: Key) => translate(s.locale, k);
+    void appPrintAsk(t(pages && pages.length > 1 ? "print.messageSelected" : "print.message"), [t("print.with"), t("print.without"), t("unsaved.cancel")]).then(
+      (annotations) => annotations !== null && useStore.setState({ printing: true, printAnnotations: annotations, printPages: pages }),
+    );
+  };
+  const activeGroup = s.tabs.find((x) => x.id === s.active)?.groupId;
   const actions: Record<string, () => void> = {
     open: openDialog,
     select: () => useStore.setState({ tool: toggleTool(s.tool, "select") }),
@@ -376,19 +384,18 @@ export function run(id: string) {
     mergeFiles: () => s.active !== null && void docPagesInsertFiles(s.active, s.docs[s.active]?.pages.length ?? 0).catch(() => undefined),
     extractPages: () => s.active !== null && void docPagesExtract(s.active, target(s.picked.pages, s.current)).catch(() => undefined),
     splitDoc: () => s.active !== null && void docPagesSplit(s.active, splitGroups(s.docs[s.active]?.pages.length ?? 0, s.picked.pages)).catch(() => undefined),
-    print: () => {
-      if (s.active === null) return;
-      const t = (k: Key) => translate(s.locale, k);
-      void appPrintAsk(t(s.picked.pages.length > 1 ? "print.messageSelected" : "print.message"), [t("print.with"), t("print.without"), t("unsaved.cancel")]).then(
-        (annotations) => annotations !== null && useStore.setState({ printing: true, printAnnotations: annotations, printPages: s.picked.pages.length > 1 ? s.picked.pages : null }),
-      );
-    },
+    "file.print": () => printWith(s.picked.pages.length > 1 ? s.picked.pages : null),
+    "file.printSelection": () => printWith(target(s.picked.pages, s.current)),
     save: () => s.active !== null && void docSave(s.active),
     saveAs: () => s.active !== null && void docSaveAs(s.active).then((ok) => ok && closeDoc(s.active!)),
     redo: () => s.active !== null && void docRedo(s.active),
     undo: () => s.active !== null && void docUndo(s.active),
-    reopenTab: () => void tabReopen(),
-    closeTab: () => s.active !== null && closeDoc(s.active),
+    "tab.new": openDialog,
+    "tab.reopenClosed": () => void tabReopen(),
+    "tab.close": () => s.active !== null && closeDoc(s.active),
+    "tab.pin": () => s.active !== null && s.pin(s.active, !s.tabs.find((x) => x.id === s.active)?.pinned),
+    "group.new": () => s.active !== null && s.groupTab(s.active),
+    "group.collapse": () => activeGroup !== undefined && s.toggle(activeGroup),
     zoomIn: () => s.setZoom(zoomIn(s.zoom)),
     theme: s.cycleTheme,
     find: () => useStore.setState({ findOpen: true }),
@@ -409,8 +416,8 @@ export function run(id: string) {
     prevPage: () => s.goPage(s.current - 1),
     nextPage: () => s.goPage(s.current + 1),
     zoomOut: () => s.setZoom(zoomOut(s.zoom)),
-    nextTab: () => go(1),
-    prevTab: () => go(-1),
+    "tab.next": () => go(1),
+    "tab.prev": () => go(-1),
     settings: () => useStore.setState({ settingsOpen: true }),
     "settings.reset": () => commitSettings(() => defaultSettings()),
   };

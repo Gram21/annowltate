@@ -6,9 +6,20 @@ const list: Command[] = [
   { id: "open", label: "cmd.open", icon: "open", keys: ["mod+o"] },
   { id: "save", label: "cmd.save", icon: "save", keys: ["mod+s"] },
   { id: "saveAs", label: "cmd.saveAs", keys: ["mod+shift+s"] },
-  { id: "print", label: "cmd.print", icon: "print", keys: ["mod+p"] },
-  { id: "closeTab", label: "cmd.closeTab", keys: ["mod+w"] },
-  { id: "reopenTab", label: "cmd.reopenTab", keys: ["mod+shift+t"] },
+  { id: "file.print", label: "cmd.print", icon: "print", keys: ["mod+p"] },
+  { id: "file.printSelection", label: "cmd.printSelection", icon: "print" },
+  { id: "tab.new", label: "cmd.tabNew", icon: "plus" },
+  { id: "tab.close", label: "cmd.closeTab", keys: ["mod+w"] },
+  { id: "tab.reopenClosed", label: "cmd.reopenTab", keys: ["mod+shift+t"] },
+  { id: "tab.pin", label: "cmd.tabPin" },
+  { id: "tab.detach", label: "cmd.tabDetach" },
+  { id: "tab.moveToGroup", label: "cmd.tabMoveToGroup" },
+  { id: "group.new", label: "cmd.groupNew" },
+  { id: "group.rename", label: "cmd.groupRename" },
+  { id: "group.setColor", label: "cmd.groupSetColor" },
+  { id: "group.collapse", label: "cmd.groupCollapse" },
+  { id: "synctex.inverseAtCursor", label: "cmd.synctexInverse" },
+  { id: "synctex.setEditor", label: "cmd.synctexSetEditor" },
   { id: "zoomIn", label: "cmd.zoomIn", icon: "plus", keys: ["mod+=", "mod++"] },
   { id: "zoomOut", label: "cmd.zoomOut", icon: "minus", keys: ["mod+-"] },
   { id: "viewMode", label: "cmd.viewMode", icon: "view" },
@@ -55,8 +66,8 @@ const list: Command[] = [
   { id: "findPrev", label: "cmd.findPrev", keys: ["mod+shift+g"] },
   { id: "theme", label: "cmd.theme", icon: "theme" },
   { id: "sidebar", label: "cmd.sidebar", icon: "sidebar", keys: ["mod+b"] },
-  { id: "nextTab", label: "cmd.nextTab" },
-  { id: "prevTab", label: "cmd.prevTab" },
+  { id: "tab.next", label: "cmd.nextTab" },
+  { id: "tab.prev", label: "cmd.prevTab" },
   { id: "settings", label: "cmd.settings" },
   { id: "settings.reset", label: "cmd.settingsReset" },
 ];
@@ -64,7 +75,7 @@ const list: Command[] = [
 export const commands: Record<string, Command> = Object.fromEntries(list.map((c) => [c.id, c]));
 
 export const defaultToolbar: string[][] = [
-  ["open", "save", "print", "sidebar", "outline", "annotations"],
+  ["open", "save", "file.print", "sidebar", "outline", "annotations"],
   ["back", "forward"],
   ["prevPage", "@page", "nextPage"],
   ["zoomOut", "@zoom", "zoomIn"],
@@ -73,7 +84,15 @@ export const defaultToolbar: string[][] = [
   ["theme"],
 ];
 
-export type RibbonTab = { id: string; label: string; groups: string[][] };
+export const defaultMenu: Record<string, string[]> = {
+  file: ["open", "save", "saveAs", "file.print", "file.printSelection"],
+  edit: ["undo", "redo", "find", "findNext", "findPrev"],
+  view: ["zoomIn", "zoomOut", "viewMode", "sidebar", "outline", "annotations", "prevPage", "nextPage", "back", "forward", "theme"],
+  tab: ["tab.new", "tab.close", "tab.reopenClosed", "tab.next", "tab.prev", "tab.pin", "tab.detach", "tab.moveToGroup", "group.new", "group.rename", "group.setColor", "group.collapse"],
+  tools: ["metadata", "ocr", "redact", "pdfaCheck", "pdfaConvert", "settings", "settings.reset", "synctex.inverseAtCursor", "synctex.setEditor"],
+};
+
+export type RibbonTab ={ id: string; label: string; groups: string[][] };
 
 export const ribbonTabs: RibbonTab[] = [
   { id: "annotate", label: "ribbon.annotate", groups: [["select", "highlight", "underline", "strikeout"], ["rect", "ellipse", "line", "arrow", "ink", "note", "freetext"], ["move", "resize", "eraser", "style"]] },
