@@ -26,6 +26,10 @@ export const styleColors: [number, number, number][] = [
   [40, 160, 60],
   [20, 20, 20],
   [150, 60, 200],
+  [0, 174, 239],
+  [236, 0, 140],
+  [128, 128, 128],
+  [255, 255, 255],
 ];
 
 export const markupColor: Record<MarkupKind, [number, number, number]> = {
