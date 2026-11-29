@@ -122,7 +122,18 @@ pub enum MarkupKind {
 }
 
 pub trait PdfEngine: Send + Sync {
-    fn open(&self, id: DocId, rev: u32, name: &str, bytes: Arc<[u8]>) -> Result<DocInfo>;
+    fn open(&self, id: DocId, rev: u32, name: &str, bytes: Arc<[u8]>) -> Result<DocInfo> {
+        self.open_with_password(id, rev, name, bytes, None)
+    }
+    /// Like `open`, with the user password for an encrypted document. A wrong or missing password is `PasswordRequired`.
+    fn open_with_password(
+        &self,
+        id: DocId,
+        rev: u32,
+        name: &str,
+        bytes: Arc<[u8]>,
+        password: Option<&str>,
+    ) -> Result<DocInfo>;
     fn render(&self, id: DocId, page: u32, scale: f32) -> Result<Bitmap>;
     /// Render tile `(x, y)` of the page at `scale`. Tiles are `TILE_SIZE` px squares; edge tiles are smaller.
     fn render_tile(&self, id: DocId, page: u32, scale: f32, x: u32, y: u32) -> Result<Bitmap> {
