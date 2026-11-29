@@ -1,6 +1,6 @@
 export type MarkupKind = "highlight" | "underline" | "strikeout";
 export type ShapeKind = "rect" | "ellipse" | "line" | "arrow" | "ink" | "note" | "freetext";
-export type Tool = MarkupKind | ShapeKind | "select" | "move" | "resize" | "eraser" | "sign" | "redact";
+export type Tool = MarkupKind | ShapeKind | "select" | "move" | "resize" | "eraser" | "style" | "sign" | "redact";
 
 export const shapeKinds: ShapeKind[] = ["rect", "ellipse", "line", "arrow", "ink", "note", "freetext"];
 export const isShape = (t: Tool | null): t is ShapeKind => t !== null && (shapeKinds as string[]).includes(t);
@@ -16,6 +16,17 @@ export const shapeColor: Record<ShapeKind, [number, number, number]> = {
 export const NOTE_SIZE = 24;
 export const wantsText = (t: ShapeKind) => t === "note" || t === "freetext";
 export type Pt = { x: number; y: number };
+
+export type AnnotationStyle = { rgb: [number, number, number] | null; width: number; opacity: number };
+export const defaultStyle: AnnotationStyle = { rgb: null, width: 2, opacity: 1 };
+export const styleColors: [number, number, number][] = [
+  [220, 40, 40],
+  [255, 190, 0],
+  [30, 120, 255],
+  [40, 160, 60],
+  [20, 20, 20],
+  [150, 60, 200],
+];
 
 export const markupColor: Record<MarkupKind, [number, number, number]> = {
   highlight: [255, 235, 0],

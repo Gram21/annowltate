@@ -17,7 +17,8 @@ pub use annots::{
     add as add_annotation, add_image, embed_image, list as list_annotations,
     move_at as move_annotation_at, remove_at as remove_annotation_at,
     remove_index as remove_annotation_index, resize_at as resize_annotation_at,
-    set_contents as set_annotation_contents, Annot as AnnotationItem, Shape,
+    restyle_at as restyle_annotation_at, set_contents as set_annotation_contents,
+    Annot as AnnotationItem, Shape,
 };
 pub use forms::{
     fields as form_fields, flatten as flatten_form, reset as reset_form,
@@ -1056,6 +1057,7 @@ mod tests {
                 [60.0, 300.0, 140.0, 60.0],
                 [200, 0, 0],
                 2.0,
+                1.0,
             )
             .unwrap();
             let id = 31 + k as u64;
@@ -1063,13 +1065,14 @@ mod tests {
             let after = e.render(DocId(id), 1, 1.0).unwrap();
             assert_ne!(before.rgba, after.rgba, "{shape:?}");
         }
-        assert!(add_annotation(&multi, 99, &Shape::Rect, [0.0; 4], [0; 3], 1.0).is_err());
+        assert!(add_annotation(&multi, 99, &Shape::Rect, [0.0; 4], [0; 3], 1.0, 1.0).is_err());
         assert!(add_annotation(
             &multi,
             0,
             &Shape::Ink(vec![[1.0, 1.0]]),
             [0.0; 4],
             [0; 3],
+            1.0,
             1.0
         )
         .is_err());
@@ -1090,6 +1093,7 @@ mod tests {
             [60.0, 300.0, 140.0, 60.0],
             [200, 0, 0],
             2.0,
+            1.0,
         )
         .unwrap();
         assert!(remove_annotation_at(&with, 1, 10.0, 10.0)
@@ -1118,6 +1122,7 @@ mod tests {
             [60.0, 300.0, 0.0, 0.0],
             [200, 0, 0],
             2.0,
+            1.0,
         )
         .unwrap();
         let both = add_annotation(
@@ -1127,6 +1132,7 @@ mod tests {
             [60.0, 400.0, 140.0, 60.0],
             [200, 0, 0],
             2.0,
+            1.0,
         )
         .unwrap();
         let both = add_annotation(
@@ -1136,6 +1142,7 @@ mod tests {
             [60.0, 500.0, 140.0, 60.0],
             [200, 0, 0],
             2.0,
+            1.0,
         )
         .unwrap();
         let items = list_annotations(&both).unwrap();
@@ -1216,6 +1223,7 @@ mod tests {
             [60.0, 300.0, 100.0, 50.0],
             [200, 0, 0],
             2.0,
+            1.0,
         )
         .unwrap();
         let rect_of = |b: &[u8]| {
@@ -1271,6 +1279,7 @@ mod tests {
             [60.0, 300.0, 100.0, 50.0],
             [200, 0, 0],
             2.0,
+            1.0,
         )
         .unwrap();
         let rect_of = |b: &[u8]| {
@@ -1456,6 +1465,7 @@ mod tests {
                     [60.0, 300.0, 100.0, 50.0],
                     [200, 0, 0],
                     2.0,
+                    1.0,
                 )
                 .unwrap();
                 assert_display_box(&rect, [58.0, 298.0, 104.0, 54.0]);
@@ -1466,6 +1476,7 @@ mod tests {
                     [60.0, 300.0, 0.0, 0.0],
                     [0, 0, 0],
                     1.0,
+                    1.0,
                 )
                 .unwrap();
                 assert_display_box(&note, [60.0, 300.0, 24.0, 24.0]);
@@ -1475,6 +1486,7 @@ mod tests {
                     &Shape::FreeText("hi".into()),
                     [60.0, 300.0, 100.0, 40.0],
                     [0, 0, 0],
+                    1.0,
                     1.0,
                 )
                 .unwrap();
@@ -1489,6 +1501,90 @@ mod tests {
                 assert_display_box(&resized, [58.0, 298.0, 154.0, 64.0]);
             }
         }
+    }
+
+    /// REQ-ANN-50, REQ-FRM-140
+    #[test]
+    fn restyling_sets_color_width_opacity_and_appearance() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let multi = std::fs::read(root.join("fixtures/multipage.pdf")).unwrap();
+        let with = add_annotation(
+            &multi,
+            1,
+            &Shape::Rect,
+            [60.0, 300.0, 100.0, 50.0],
+            [200, 0, 0],
+            2.0,
+            1.0,
+        )
+        .unwrap();
+        let last = |b: &[u8]| {
+            let d = lopdf::Document::load_mem(b).unwrap();
+            let page = *d.get_pages().get(&2).unwrap();
+            let annots = d
+                .get_dictionary(page)
+                .unwrap()
+                .get(b"Annots")
+                .unwrap()
+                .as_array()
+                .unwrap()
+                .clone();
+            d.dereference(&annots[annots.len() - 1])
+                .unwrap()
+                .1
+                .as_dict()
+                .unwrap()
+                .clone()
+        };
+        let rect = |a: &lopdf::Dictionary| {
+            a.get(b"Rect")
+                .unwrap()
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter_map(crate::annots::num)
+                .collect::<Vec<f32>>()
+        };
+        let before = rect(&last(&with));
+        assert!(restyle_annotation_at(&with, 1, 5.0, 5.0, None, 4.0, 0.5)
+            .unwrap()
+            .is_none());
+        let out = restyle_annotation_at(&with, 1, 65.0, 305.0, Some([0, 0, 255]), 4.0, 0.5)
+            .unwrap()
+            .unwrap();
+        let a = last(&out);
+        let color: Vec<f32> = a
+            .get(b"C")
+            .unwrap()
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(crate::annots::num)
+            .collect();
+        assert_eq!(color, vec![0.0, 0.0, 1.0]);
+        assert!((crate::annots::num(a.get(b"CA").unwrap()).unwrap() - 0.5).abs() < 1e-6);
+        assert!(
+            (crate::annots::num(a.get(b"BS").unwrap().as_dict().unwrap().get(b"W").unwrap())
+                .unwrap()
+                - 4.0)
+                .abs()
+                < 1e-6
+        );
+        let after = rect(&a);
+        assert!(((after[2] - after[0]) - (before[2] - before[0]) - 4.0).abs() < 0.01);
+        let ap = a.get(b"AP").unwrap().as_dict().unwrap().get(b"N").unwrap();
+        let ap = lopdf::Document::load_mem(&out)
+            .unwrap()
+            .dereference(ap)
+            .unwrap()
+            .1
+            .as_stream()
+            .unwrap()
+            .content
+            .clone();
+        let ap = String::from_utf8(ap).unwrap();
+        assert!(ap.starts_with("/GS gs"), "{ap}");
+        assert!(ap.contains("0 0 1 RG 4 w"), "{ap}");
     }
 
     /// REQ-SIG-130

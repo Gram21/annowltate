@@ -9,7 +9,7 @@ export const docLinks = async (doc: number, page: number) => z.array(Link).parse
 export const docOutline = async (doc: number) => z.array(OutlineItem).parse(await invoke("doc_outline", { doc }));
 export const docMarkup = (doc: number, page: number, kind: string, region: number[], rgb: number[]) =>
   invoke<void>("doc_markup", { doc, page, kind, region, rgb });
-export type AnnotationSpec = { kind: string; rect: number[]; points: number[][]; text: string; rgb: number[]; width: number };
+export type AnnotationSpec = { kind: string; rect: number[]; points: number[][]; text: string; rgb: number[]; width: number; opacity: number };
 export const docAnnotate = (doc: number, page: number, spec: AnnotationSpec) => invoke<void>("doc_annotate", { doc, page, spec });
 export const docAnnotationRemove = (doc: number, page: number, x: number, y: number) => invoke<void>("doc_annotation_remove", { doc, page, x, y });
 export const docAnnotationMove = (doc: number, page: number, at: number[], by: number[]) => invoke<void>("doc_annotation_move", { doc, page, at, by });
@@ -17,7 +17,9 @@ export const docAnnotationResize = (doc: number, page: number, at: number[], by:
 export const docAnnotations = async (doc: number) => z.array(AnnotationItem).parse(await invoke("doc_annotations", { doc }));
 export const docAnnotationDelete = (doc: number, page: number, index: number) => invoke<void>("doc_annotation_delete", { doc, page, index });
 export const docAnnotationContents = (doc: number, page: number, index: number, contents: string) => invoke<void>("doc_annotation_contents", { doc, page, index, contents });
-export const docSigned =(doc: number) => invoke<boolean>("doc_signed", { doc });
+export const docAnnotationStyle = (doc: number, page: number, at: number[], rgb: number[] | null, width: number, opacity: number) =>
+  invoke<void>("doc_annotation_style", { doc, page, at, rgb, width, opacity });
+export const docSigned = (doc: number) => invoke<boolean>("doc_signed", { doc });
 export const docOcr = (doc: number, pages: number[], langs: string[]) => invoke<number>("doc_ocr", { doc, pages, langs });
 export const ocrCancel = () => invoke<void>("ocr_cancel");
 export const onOcrProgress = (cb: (p: { doc: number; done: number; total: number }) => void) =>
