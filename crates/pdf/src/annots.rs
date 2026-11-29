@@ -153,6 +153,15 @@ const WRITTEN: [&[u8]; 9] = [
     b"StrikeOut",
     b"Squiggly",
 ];
+const EDITABLE: [&[u8]; 7] = [
+    b"Highlight",
+    b"Underline",
+    b"StrikeOut",
+    b"Text",
+    b"FreeText",
+    b"Square",
+    b"Circle",
+];
 const MARKUP: [&[u8]; 4] = [b"Highlight", b"Underline", b"StrikeOut", b"Squiggly"];
 
 fn unit(rgb: [u8; 3]) -> [f32; 3] {
@@ -214,8 +223,26 @@ fn markup_body(sub: &[u8], quads: &[[f32; 4]], c: [f32; 3]) -> String {
     s
 }
 
-fn free_text_da(c: [f32; 3]) -> String {
-    format!("/Helv 12 Tf {} rg", rg(c))
+const DEFAULT_FONT_SIZE: f32 = 12.0;
+
+fn free_text_da(c: [f32; 3], size: f32) -> String {
+    format!("/Helv {size} Tf {} rg", rg(c))
+}
+
+fn font_size(d: &Dictionary) -> f32 {
+    d.get(b"DA")
+        .and_then(Object::as_str)
+        .ok()
+        .and_then(|b| {
+            let words: Vec<&[u8]> = b.split(|c| c.is_ascii_whitespace()).collect();
+            let at = words.iter().position(|w| *w == b"Tf")?;
+            std::str::from_utf8(words.get(at.checked_sub(1)?)?)
+                .ok()?
+                .parse::<f32>()
+                .ok()
+        })
+        .filter(|s| *s > 0.0)
+        .unwrap_or(DEFAULT_FONT_SIZE)
 }
 
 fn dnums(d: &Dictionary, key: &[u8]) -> Vec<f32> {
@@ -285,13 +312,20 @@ fn form(bbox: [f32; 4], opacity: f32, body: Vec<u8>, mut resources: Dictionary) 
     )
 }
 
-fn free_text_appearance(text: &str, size: [f32; 2], c: [f32; 3], matrix: [f32; 6]) -> Stream {
+fn free_text_appearance(
+    text: &str,
+    size: [f32; 2],
+    c: [f32; 3],
+    font: f32,
+    matrix: [f32; 6],
+) -> Stream {
+    let lead = font + 2.0;
     let mut content = format!(
-        "BT /Helv 12 Tf {} {} {} rg 14 TL 2 {} Td\n",
+        "BT /Helv {font} Tf {} {} {} rg {lead} TL 2 {} Td\n",
         c[0],
         c[1],
         c[2],
-        size[1] - 14.0
+        size[1] - lead
     )
     .into_bytes();
     for line in text.lines() {
@@ -408,10 +442,12 @@ fn appearance(doc: &mut Document, d: &Dictionary) -> Result<Option<Object>> {
                 Ok(b) => b.iter().map(|&c| char::from(c)).collect(),
                 Err(_) => String::new(),
             };
+            let font = font_size(d);
+            let lead = font + 2.0;
             let mut content = format!(
-                "BT /Helv 12 Tf {} rg 14 TL 2 {} Td\n",
+                "BT /Helv {font} Tf {} rg {lead} TL 2 {} Td\n",
                 rg(c),
-                (y1 - y0) - 14.0
+                (y1 - y0) - lead
             )
             .into_bytes();
             for line in text.lines() {
@@ -420,12 +456,12 @@ fn appearance(doc: &mut Document, d: &Dictionary) -> Result<Option<Object>> {
                 content.extend_from_slice(b") Tj T*\n");
             }
             content.extend_from_slice(b"ET");
-            let font = dictionary! { "Type" => "Font", "Subtype" => "Type1", "BaseFont" => "Helvetica", "Encoding" => "WinAnsiEncoding" };
+            let face = dictionary! { "Type" => "Font", "Subtype" => "Type1", "BaseFont" => "Helvetica", "Encoding" => "WinAnsiEncoding" };
             return Ok(Some(Object::Reference(doc.add_object(form(
                 [0.0, 0.0, x1 - x0, y1 - y0],
                 opacity,
                 content,
-                dictionary! { "Font" => dictionary! { "Helv" => font } },
+                dictionary! { "Font" => dictionary! { "Helv" => face } },
             )))));
         }
     };
@@ -550,7 +586,10 @@ pub fn add(
         Shape::FreeText(text) => {
             d.set("Subtype", "FreeText");
             d.set("Contents", Object::string_literal(pdf_string(text)));
-            d.set("DA", Object::string_literal(free_text_da(c)));
+            d.set(
+                "DA",
+                Object::string_literal(free_text_da(c, DEFAULT_FONT_SIZE)),
+            );
             let size = [w.max(20.0), h.max(16.0)];
             d.set("Rect", nums(&g.user_rect(u, v, size[0], size[1])));
             matrix = Some(g.form_matrix(u, v, size[1]));
@@ -756,7 +795,7 @@ pub fn list(bytes: &[u8]) -> Result<Vec<Annot>> {
                 kind: String::from_utf8_lossy(kind).into_owned(),
                 contents: text(d, b"Contents"),
                 author: text(d, b"T"),
-                editable: matches!(kind, b"Text" | b"FreeText"),
+                editable: EDITABLE.contains(&kind),
                 rect: top_left(&g, &floats(d, b"Rect")).unwrap_or_default(),
                 color: color(d),
                 covered: markup
@@ -784,7 +823,7 @@ pub fn remove_index(bytes: &[u8], page: u32, index: u32) -> Result<Vec<u8>> {
     Ok(out)
 }
 
-/// Sets the `Contents` of a note or free text annotation. A free text appearance is redrawn with the new text.
+/// Sets the `Contents` of an editable annotation. A free text appearance is redrawn with the new text.
 pub fn set_contents(bytes: &[u8], page: u32, index: u32, contents: &str) -> Result<Vec<u8>> {
     let (mut doc, page_id) = open_page(bytes, page)?;
     let annots = annots_of(&doc, page_id)?;
@@ -795,16 +834,16 @@ pub fn set_contents(bytes: &[u8], page: u32, index: u32, contents: &str) -> Resu
         Object::Reference(r) => *r,
         _ => return Err(bad("direct annotation")),
     };
-    let (kind, rect, color) = {
+    let (kind, rect, color, font) = {
         let d = doc.get_dictionary(id).map_err(bad)?;
         let kind = d
             .get(b"Subtype")
             .and_then(Object::as_name)
             .map_err(bad)?
             .to_vec();
-        (kind, floats(d, b"Rect"), floats(d, b"C"))
+        (kind, floats(d, b"Rect"), floats(d, b"C"), font_size(d))
     };
-    if !matches!(kind.as_slice(), b"Text" | b"FreeText") {
+    if !EDITABLE.contains(&kind.as_slice()) {
         return Err(bad("not editable"));
     }
     let appearance = (kind.as_slice() == b"FreeText" && rect.len() == 4).then(|| {
@@ -833,7 +872,7 @@ pub fn set_contents(bytes: &[u8], page: u32, index: u32, contents: &str) -> Resu
         let matrix: [f32; 6] = old
             .and_then(|m| m.try_into().ok())
             .unwrap_or([1.0, 0.0, 0.0, 1.0, 0.0, 0.0]);
-        doc.add_object(free_text_appearance(contents, size, c, matrix))
+        doc.add_object(free_text_appearance(contents, size, c, font, matrix))
     });
     let d = doc.get_dictionary_mut(id).map_err(bad)?;
     d.set(
@@ -1009,7 +1048,7 @@ pub fn resize_at(
     })
 }
 
-/// Sets color, opacity, and for shapes also stroke width and fill of the topmost annotation under `(u, v)`. `rgb` `None` keeps the color. `fill` `None` keeps the fill, `Some(None)` removes the fill of a Square or Circle, `Some(Some(c))` sets it. Returns `None` if no supported annotation is hit.
+/// Sets color, opacity, for free text also the font size `font_size_pt`, and for shapes also stroke width and fill of the topmost annotation under `(u, v)`. `rgb` `None` keeps the color. `fill` `None` keeps the fill, `Some(None)` removes the fill of a Square or Circle, `Some(Some(c))` sets it. Returns `None` if no supported annotation is hit.
 #[allow(clippy::too_many_arguments)]
 pub fn restyle_at(
     bytes: &[u8],
@@ -1020,6 +1059,7 @@ pub fn restyle_at(
     fill: Option<Option<[u8; 3]>>,
     width: f32,
     opacity: f32,
+    font_size_pt: Option<f32>,
 ) -> Result<Option<Vec<u8>>> {
     let (mut doc, page_id) = open_page(bytes, page)?;
     let (x, y) = geometry(&doc, page_id)?.map(u, v);
@@ -1050,9 +1090,11 @@ pub fn restyle_at(
     if let Some(rgb) = rgb {
         let c = unit(rgb);
         d.set("C", c.iter().map(|&v| Object::Real(v)).collect::<Vec<_>>());
-        if sub == b"FreeText" {
-            d.set("DA", Object::string_literal(free_text_da(c)));
-        }
+    }
+    if sub == b"FreeText" && (rgb.is_some() || font_size_pt.is_some()) {
+        let c: [f32; 3] = dnums(&d, b"C").try_into().unwrap_or([0.0; 3]);
+        let size = font_size_pt.map_or_else(|| font_size(&d), |s| s.clamp(4.0, 200.0));
+        d.set("DA", Object::string_literal(free_text_da(c, size)));
     }
     if matches!(sub.as_slice(), b"Square" | b"Circle") {
         match fill {
@@ -1427,6 +1469,7 @@ mod tests {
             Some(Some([9, 9, 9])),
             4.0,
             0.5,
+            None,
         )
         .unwrap()
         .unwrap();
@@ -1448,7 +1491,7 @@ mod tests {
         for sub in [&b"Underline"[..], b"StrikeOut", b"Squiggly"] {
             let bytes = with_raw_annot(&fixture(), 1, markup(sub, rect));
             let (u, v) = display_center(&bytes, 1, rect);
-            let out = restyle_at(&bytes, 1, u, v, Some([0, 128, 0]), None, 4.0, 1.0)
+            let out = restyle_at(&bytes, 1, u, v, Some([0, 128, 0]), None, 4.0, 1.0, None)
                 .unwrap()
                 .unwrap();
             let (d, ap) = last_annot(&out, 1);
@@ -1488,6 +1531,7 @@ mod tests {
             Some(Some([255, 255, 0])),
             2.0,
             1.0,
+            None,
         )
         .unwrap()
         .unwrap();
@@ -1497,13 +1541,23 @@ mod tests {
         assert!(ap.contains("1 1 0 rg"), "{ap}");
         assert!(ap.contains(" re b\n"), "{ap}");
 
-        let kept = restyle_at(&filled, 1, 65.0, 305.0, Some([0, 0, 255]), None, 2.0, 1.0)
-            .unwrap()
-            .unwrap();
+        let kept = restyle_at(
+            &filled,
+            1,
+            65.0,
+            305.0,
+            Some([0, 0, 255]),
+            None,
+            2.0,
+            1.0,
+            None,
+        )
+        .unwrap()
+        .unwrap();
         let (d, _) = last_annot(&kept, 1);
         assert_eq!(dnums(&d, b"IC"), vec![1.0, 1.0, 0.0]);
 
-        let cleared = restyle_at(&filled, 1, 65.0, 305.0, None, Some(None), 2.0, 1.0)
+        let cleared = restyle_at(&filled, 1, 65.0, 305.0, None, Some(None), 2.0, 1.0, None)
             .unwrap()
             .unwrap();
         let (d, ap) = last_annot(&cleared, 1);
@@ -1535,6 +1589,7 @@ mod tests {
             Some(Some([0, 0, 255])),
             2.0,
             1.0,
+            None,
         )
         .unwrap()
         .unwrap();
@@ -1566,11 +1621,38 @@ mod tests {
             Some(Some([0, 0, 255])),
             2.0,
             1.0,
+            None,
         )
         .unwrap()
         .unwrap();
         let (d, _) = last_annot(&out, 1);
         assert!(d.get(b"IC").is_err());
+    }
+
+    /// REQ-FRM-100
+    #[test]
+    fn freetext_restyle_sets_the_font_size_and_keeps_color() {
+        let bytes = add(
+            &fixture(),
+            1,
+            &Shape::FreeText("note".into()),
+            [60.0, 300.0, 100.0, 50.0],
+            [20, 20, 20],
+            2.0,
+            1.0,
+        )
+        .unwrap();
+        let out = restyle_at(&bytes, 1, 65.0, 305.0, None, None, 2.0, 1.0, Some(20.0))
+            .unwrap()
+            .unwrap();
+        let (d, ap) = last_annot(&out, 1);
+        assert_eq!(font_size(&d), 20.0);
+        assert!(ap.unwrap().contains("/Helv 20 Tf"));
+        assert_eq!(dnums(&d, b"C").len(), 3);
+        let small = restyle_at(&out, 1, 65.0, 305.0, None, None, 2.0, 1.0, None)
+            .unwrap()
+            .unwrap();
+        assert_eq!(font_size(&last_annot(&small, 1).0), 20.0);
     }
 
     /// REQ-FRM-100
@@ -1595,9 +1677,19 @@ mod tests {
             };
             old_ap_matrix(&doc, doc.get_dictionary(*id).unwrap()).unwrap()
         };
-        let out = restyle_at(&bytes, 1, 65.0, 305.0, Some([0, 0, 255]), None, 2.0, 1.0)
-            .unwrap()
-            .unwrap();
+        let out = restyle_at(
+            &bytes,
+            1,
+            65.0,
+            305.0,
+            Some([0, 0, 255]),
+            None,
+            2.0,
+            1.0,
+            None,
+        )
+        .unwrap()
+        .unwrap();
         let doc = Document::load_mem(&out).unwrap();
         let page_id = *doc.get_pages().get(&2).unwrap();
         let annots = annots_of(&doc, page_id).unwrap();
