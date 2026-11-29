@@ -120,7 +120,7 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Type:** Non-functional (ISO 25010: Compatibility)
 - **Priority:** MUST
 - **Status:** Planned
-- **Verification:** Integration with `qpdf --check` and a pdf.js render. `multipage.pdf`.
+- **Verification:** Integration with `qpdf --check` and a pdf.js render. `multipage.pdf`. Gap: qpdf is not installed and pdf.js did not run. Pdfium highlights have no `/AP /N` (see REQ-ANN-220).
 
 ### REQ-ANN-160: Show foreign annotations
 - **Description:** The application shall show annotations that other tools created, including subtypes that the application cannot edit.
@@ -140,8 +140,8 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Description:** When the application saves a document, the application shall keep the dictionary entries and streams of every annotation that the user did not change byte for byte, including subtypes and keys that the application does not know.
 - **Type:** Non-functional (ISO 25010: Reliability)
 - **Priority:** MUST
-- **Status:** Planned
-- **Verification:** Integration with a byte compare of unchanged objects. `annotated-foreign.pdf`, `annotated-acrobat.pdf`.
+- **Status:** Implemented
+- **Verification:** Unit. `annotated-foreign.pdf`. Tests `unchanged_foreign_annotations_keep_their_dictionaries_on_save` and `foreign_annotations_survive_an_engine_save` compare parsed dictionaries of unchanged annotations. Gap: the test does not compare raw bytes. `annotated-acrobat.pdf` is not in `fixtures/`.
 
 ### REQ-ANN-190: Undo and redo
 - **Description:** When the user runs `edit.undo` or `edit.redo`, the application shall revert or repeat the last annotation edit.
@@ -161,21 +161,21 @@ The test plan is in [testing](../plan/testing.md#annotation-conformance).
 - **Type:** Non-functional (ISO 25010: Compatibility)
 - **Priority:** MUST
 - **Status:** Planned
-- **Verification:** External with `qpdf --check` and veraPDF, plus a unit test of the written dictionary. `multipage.pdf`. Gap: unit tests cover every shape written by `annots.rs`, the highlights from pdfium, and the stamp. The external checks did not run. The `/T` value is `Anonymous` when the author setting is empty.
+- **Verification:** External with `qpdf --check` and veraPDF, plus a unit test of the written dictionary. `multipage.pdf`. Gap: unit tests cover the dictionary of every shape written by `annots.rs` and of the stamp. Pdfium highlights have `/Contents` (test `highlight_written_by_the_engine_has_contents_and_appearance`) but lack `/T`, `/NM`, `/M`, and `/F`, because `add_markup` has no author argument. The external checks did not run. The `/T` value is `Anonymous` when the author setting is empty.
 
 ### REQ-ANN-210: QuadPoints for text markup
 - **Description:** When the application writes a `Highlight`, `Underline`, `StrikeOut`, or `Squiggly` annotation, the application shall write `/QuadPoints` with one quadrilateral per covered line in the order that ISO 32000 specifies.
 - **Type:** Non-functional (ISO 25010: Compatibility)
 - **Priority:** MUST
-- **Status:** Planned
-- **Verification:** Unit. `multipage.pdf`, `mixed-pages.pdf`.
+- **Status:** Implemented
+- **Verification:** Unit. `multipage.pdf` (test `markup_over_two_lines_writes_two_quads` checks the ISO point order). Gap: `mixed-pages.pdf` is not in `fixtures/`.
 
 ### REQ-ANN-220: Appearance stream for every annotation
 - **Description:** When the application writes or changes an annotation, the application shall write a normal appearance stream `/AP /N` that shows the annotation without the annotation dictionary.
 - **Type:** Non-functional (ISO 25010: Compatibility)
 - **Priority:** MUST
 - **Status:** Planned
-- **Verification:** External render compare with poppler `pdftoppm`, mutool, and pdf.js. `multipage.pdf`.
+- **Verification:** Unit. `multipage.pdf`. Test `every_written_shape_has_the_standard_dictionary` checks that shapes have `/AP /N`. Gap: pdfium highlights have no `/AP /N`. A manual `pdftoppm` render of a saved `multipage.pdf` with a square and a highlight succeeded; poppler draws the highlight with its own fallback. mutool and pdf.js did not run. No automated render compare exists.
 
 ### REQ-ANN-230: Popup for notes
 - **Description:** When the application writes a sticky note or a markup annotation with a comment, the application shall write a `Popup` annotation and link it with `/Popup` and `/Parent`.
@@ -188,22 +188,22 @@ The test plan is in [testing](../plan/testing.md#annotation-conformance).
 - **Description:** When the user replies to a comment, the application shall write the reply as a `Text` annotation with `/IRT` set to the parent annotation and `/RT /R`.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** MUST
-- **Status:** Planned
-- **Verification:** Integration with a round trip through pdf.js. `annotated-acrobat.pdf`. Gap: unit tests, a store test, and a reply form test exist. The round trip through pdf.js did not run.
+- **Status:** Implemented
+- **Verification:** Unit. `multipage.pdf` (test `reply_points_at_its_parent_with_reply_type`). Gap: unit tests, a store test, and a reply form test exist. The round trip through pdf.js did not run. `annotated-acrobat.pdf` is not in `fixtures/`.
 
 ### REQ-ANN-250: No sidecar storage
 - **Description:** The application shall store all annotations inside the PDF file and shall not need a sidecar file or a private database to show them.
 - **Type:** Non-functional (ISO 25010: Compatibility)
 - **Priority:** MUST
 - **Status:** Planned
-- **Verification:** External render with `pdftoppm` of the saved file alone in an empty folder. `multipage.pdf`.
+- **Verification:** External render with `pdftoppm` of the saved file alone in an empty folder. `multipage.pdf`. Gap: no automated test exists. A manual run succeeded for a saved square and a saved highlight.
 
 ### REQ-ANN-260: Read annotations from other tools
 - **Description:** The application shall show and list the annotations that Adobe Acrobat, Apple Preview, Okular, Foxit, and Zotero write, including replies and popups.
 - **Type:** Non-functional (ISO 25010: Compatibility)
 - **Priority:** MUST
 - **Status:** Planned
-- **Verification:** Golden. `annotated-acrobat.pdf`, `annotated-preview.pdf`, `annotated-okular.pdf`, `annotated-foxit.pdf`, `annotated-zotero.pdf`.
+- **Verification:** Golden. `annotated-acrobat.pdf`, `annotated-preview.pdf`, `annotated-okular.pdf`, `annotated-foxit.pdf`, `annotated-zotero.pdf`. Gap: none of these files is in `fixtures/`. The golden compare did not run.
 
 ### REQ-ANN-270: Overlay is UI only
 - **Description:** When the application saves a document, the application shall write the result as standard annotations and shall not write any state that only the editing overlay can read.
