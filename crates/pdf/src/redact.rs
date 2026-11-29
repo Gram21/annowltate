@@ -487,14 +487,18 @@ impl<'a> Walker<'a> {
         for op in ops {
             self.step(op)?;
         }
-        self.flush();
+        self.flush()?;
         Some(self.out)
     }
 
-    fn flush(&mut self) {
+    fn flush(&mut self) -> Option<()> {
+        if self.path.is_some_and(|b| hits(b, &self.marks)) {
+            return None;
+        }
         self.out.append(&mut self.pending);
         self.path = None;
         self.clip = false;
+        Some(())
     }
 
     fn step(&mut self, op: &Operation) -> Option<()> {
@@ -523,7 +527,7 @@ impl<'a> Walker<'a> {
         ) {
             return self.path_op(op);
         }
-        self.flush();
+        self.flush()?;
         match name {
             "q" => self.stack.push(self.gs.clone()),
             "Q" => {
@@ -1257,6 +1261,20 @@ mod tests {
             },
         );
         assert!(remove_under_marks(&src, 0, &[MARK]).unwrap().is_none());
+    }
+
+    /// REQ-PGE-260, REQ-PGE-310: a path under a mark that another operator interrupts before painting falls back to raster.
+    #[test]
+    fn interrupted_path_under_the_mark_falls_back_to_raster() {
+        for content in ["30 60 m 80 80 l 0 0 1 RG S", "30 60 m 80 80 l"] {
+            let src = page_pdf(content, true, false);
+            assert!(
+                remove_under_marks(&src, 0, &[MARK]).unwrap().is_none(),
+                "{content}"
+            );
+        }
+        let away = page_pdf("1 1 m 5 5 l 0 0 1 RG S", true, false);
+        assert!(remove_under_marks(&away, 0, &[MARK]).unwrap().is_some());
     }
 
     /// REQ-PGE-310: a content stream that does not parse to its end falls back to raster, so no content is lost.
