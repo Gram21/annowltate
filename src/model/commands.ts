@@ -92,3 +92,13 @@ export const ribbonTabs: RibbonTab[] = [
   { id: "forms", label: "ribbon.forms", groups: [] },
   { id: "sign", label: "ribbon.sign", groups: [] },
 ];
+
+export function ribbonStep(current: string, key: string): string | undefined {
+  const ids = ribbonTabs.map((r) => r.id);
+  const at = ids.indexOf(current);
+  if (key === "Home") return ids[0];
+  if (key === "End") return ids[ids.length - 1];
+  if (key === "ArrowRight") return ids[(at + 1) % ids.length];
+  if (key === "ArrowLeft") return ids[(at - 1 + ids.length) % ids.length];
+  return undefined;
+}

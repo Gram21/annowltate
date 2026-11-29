@@ -151,7 +151,7 @@ export function SignAdd() {
   if (!open) return null;
   const t = (k: Key) => translate(locale, k);
   return (
-    <div className="metabox" role="dialog" aria-label={t("sign.add")}>
+    <div className="metabox" role="dialog" aria-modal="true" aria-label={t("sign.add")}>
       <form
         onSubmit={(e) => {
           e.preventDefault();
