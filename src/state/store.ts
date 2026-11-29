@@ -13,7 +13,7 @@ import { appQuit, appPrintAsk, docRedo, docSave, docSaveAs, onCloseRequested, on
 import { docPdfaCheck, docPdfaConvert, type PdfaBlocker } from "../platform/ipc";
 import { docAnnotations, docAnnotationDelete, docAnnotationContents } from "../platform/ipc";
 import { onSynctexTarget, onSynctexError, synctexInverse, synctexEditorGet, synctexEditorSet, type SyncTarget } from "../platform/ipc";
-import { adjacentTab, addTab, closeTab, editGroup, emptyTabs, moveTab, moveToGroup, newGroup, pinTab, toggleGroup, updateTab, type TabsState } from "../model/tabs";
+import { adjacentTab, addTab, closeTab, editGroup, emptyTabs, moveTab, moveToGroup, newGroup, pinTab, reopenTab, toggleGroup, updateTab, type TabsState } from "../model/tabs";
 
 type Store = TabsState & {
   docs: Record<number, DocInfo>;
@@ -72,6 +72,7 @@ type Store = TabsState & {
   setGroup: (id: number, groupId: string | undefined) => void;
   pin: (id: number, pinned: boolean) => void;
   groupTab: (id: number) => void;
+  reopenClosed: () => void;
   ungroupTab: (id: number) => void;
   toggle: (groupId: string) => void;
   rename: (groupId: string, name: string) => void;
@@ -189,6 +190,12 @@ export const useStore = create<Store>((set, get) => ({
       const gid = crypto.randomUUID();
       return newGroup(s, [id], { id: gid, name: `Group ${s.groups.length + 1}`, color: COLORS[s.groups.length % COLORS.length]! });
     }),
+  reopenClosed: () => {
+    if (get().closed.length === 0) return;
+    tabReopen()
+      .then((id) => set((s) => (id === null ? { closed: s.closed.slice(0, -1) } : reopenTab(s, id))))
+      .catch(() => set((s) => ({ closed: s.closed.slice(0, -1) })));
+  },
   ungroupTab: (id) => set((s) => moveToGroup(s, id, undefined)),
   toggle: (groupId) => set((s) => toggleGroup(s, groupId)),
   rename: (groupId, name) => set((s) => editGroup(s, groupId, { name })),
@@ -290,6 +297,9 @@ export function stepHit(d: 1 | -1) {
 export async function closeDoc(id: number): Promise<boolean> {
   const l = useStore.getState().locale;
   const t = (k: Key) => translate(l, k);
+  const s = useStore.getState();
+  const view = id === s.active ? { page: s.current, zoom: s.zoom } : s.views[id];
+  if (view) await docSetView(id, view.page, view.zoom).catch(() => undefined);
   const ok = await docClose(id, t("unsaved.message"), [t("unsaved.save"), t("unsaved.discard"), t("unsaved.cancel")]).catch(() => false);
   if (ok) useStore.getState().close(id);
   return ok;
@@ -446,7 +456,7 @@ export function run(id: string) {
     redo: () => s.active !== null && void docRedo(s.active),
     undo: () => s.active !== null && void docUndo(s.active),
     "tab.new": openDialog,
-    "tab.reopenClosed": () => void tabReopen(),
+    "tab.reopenClosed": () => s.reopenClosed(),
     "tab.close": () => {
       const t = s.tabs.find((x) => x.id === s.active);
       if (t && !t.pinned) void closeDoc(t.id);

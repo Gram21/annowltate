@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { addTab, adjacentTab, closeTab, editGroup, emptyTabs, groupTabIds, moveTab, moveToGroup, newGroup, pinTab, reopenClosed, toggleGroup, type TabsState } from "./tabs";
+import { addTab, adjacentTab, closeTab, editGroup, emptyTabs, groupTabIds, moveTab, moveToGroup, newGroup, pinTab, reopenTab, toggleGroup, type TabsState } from "./tabs";
 
 const three = (): TabsState => [1, 2, 3].reduce((s, id) => addTab(s, { id, title: `t${id}` }), emptyTabs);
 const ids = (s: TabsState) => s.tabs.map((t) => t.id);
@@ -36,10 +36,22 @@ test("REQ-TAB-20 next and previous tab wrap around", () => {
   expect(adjacentTab(emptyTabs, 1)).toBeUndefined();
 });
 
-test("REQ-TAB-70 reopen closed tab at old position", () => {
-  const s = reopenClosed(closeTab(three(), 2));
-  expect(ids(s)).toEqual([1, 2, 3]);
-  expect(s.active).toBe(2);
+test("REQ-TAB-70 reopen closed tab at old position and make it active", () => {
+  const s = reopenTab(closeTab(three(), 2), 7);
+  expect(ids(s)).toEqual([1, 7, 3]);
+  expect(s.active).toBe(7);
+  expect(s.closed).toEqual([]);
+});
+
+test("REQ-TAB-70 reopen restores the group that closed with the tab", () => {
+  const grouped = newGroup(three(), [2, 3], { id: "g", name: "Papers", color: "blue" });
+  let s = closeTab(closeTab(grouped, 3), 2);
+  expect(s.groups).toEqual([]);
+  s = reopenTab(s, 7);
+  expect(s.groups).toEqual([{ id: "g", name: "Papers", color: "blue", collapsed: false }]);
+  expect(groupTabIds(s, "g")).toEqual([7]);
+  expect(ids(reopenTab(s, 8))).toEqual([1, 7, 8]);
+  expect(groupTabIds(reopenTab(s, 8), "g")).toEqual([7, 8]);
 });
 
 describe("groups", () => {

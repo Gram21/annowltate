@@ -54,7 +54,7 @@ The per-window tab model is in the [architecture](../plan/architecture.md#14-tab
 - **Description:** When the user runs `tab.reopenClosed`, the application shall open the last closed tab again at its old position, group, and view state.
 - **Type:** Functional (ISO 25010: Usability)
 - **Priority:** SHOULD
-- **Status:** Planned
+- **Status:** Implemented
 - **Verification:** Unit on the tab model. No fixture.
 
 ## Tab groups

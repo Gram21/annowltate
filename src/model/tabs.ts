@@ -1,6 +1,6 @@
 export type Tab = { id: number; title: string; groupId?: string; pinned?: boolean };
 export type TabGroup = { id: string; name: string; color: string; collapsed: boolean };
-export type ClosedTab = { tab: Tab; index: number };
+export type ClosedTab = { tab: Tab; index: number; group?: TabGroup };
 export type TabsState = { tabs: Tab[]; groups: TabGroup[]; active: number | null; closed: ClosedTab[] };
 
 export const emptyTabs: TabsState = { tabs: [], groups: [], active: null, closed: [] };
@@ -17,16 +17,19 @@ export function closeTab(s: TabsState, id: number): TabsState {
   if (i < 0) return s;
   const tabs = s.tabs.filter((t) => t.id !== id);
   const active = s.active === id ? (tabs[Math.min(i, tabs.length - 1)]?.id ?? null) : s.active;
+  const closing = s.tabs[i]!;
+  const group = s.groups.find((g) => g.id === closing.groupId);
   const groups = s.groups.filter((g) => tabs.some((t) => t.groupId === g.id));
-  return { ...s, tabs, groups, active, closed: [...s.closed, { tab: s.tabs[i]!, index: i }] };
+  return { ...s, tabs, groups, active, closed: [...s.closed, { tab: closing, index: i, group }] };
 }
 
-export function reopenClosed(s: TabsState): TabsState {
+export function reopenTab(s: TabsState, id: number): TabsState {
   const last = s.closed[s.closed.length - 1];
   if (!last) return s;
-  const tabs = [...s.tabs];
-  tabs.splice(Math.min(last.index, tabs.length), 0, last.tab);
-  return { ...s, tabs: pinnedFirst(tabs), active: last.tab.id, closed: s.closed.slice(0, -1) };
+  const groups = last.group && !s.groups.some((g) => g.id === last.group!.id) ? [...s.groups, last.group] : s.groups;
+  const tabs = s.tabs.filter((t) => t.id !== id);
+  tabs.splice(Math.min(last.index, tabs.length), 0, { ...last.tab, ...s.tabs.find((t) => t.id === id), id });
+  return { ...s, groups, tabs: pinnedFirst(tabs), active: id, closed: s.closed.slice(0, -1) };
 }
 
 export function updateTab(s: TabsState, id: number, title: string): TabsState {

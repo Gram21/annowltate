@@ -1341,9 +1341,9 @@ fn doc_search(
 }
 
 #[tauri::command]
-fn tab_reopen(app: AppHandle) -> Result<(), IpcError> {
+fn tab_reopen(app: AppHandle) -> Result<Option<u64>, IpcError> {
     let path = app.state::<App>().closed.lock().unwrap().pop();
-    path.map_or(Ok(()), |p| open_path(&app, p).map(|_| ()))
+    path.map(|p| open_path(&app, p).map(|id| id.0)).transpose()
 }
 
 /// owl://localhost/tile/{doc}/{rev}/{page}/{scale}/{x}/{y}: body is u32 LE width, u32 LE height, then RGBA.
