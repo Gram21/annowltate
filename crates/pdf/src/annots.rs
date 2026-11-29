@@ -796,7 +796,14 @@ fn touch(d: &mut Dictionary) {
     d.set("M", Object::string_literal(pdf_date(SystemTime::now())));
 }
 
+const UNSET_AUTHOR: &str = "Anonymous";
+
 fn stamp(d: &mut Dictionary, author: &str) {
+    let author = if author.trim().is_empty() {
+        UNSET_AUTHOR
+    } else {
+        author
+    };
     static COUNTER: AtomicU64 = AtomicU64::new(0);
     let nanos = SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -2465,6 +2472,14 @@ mod tests {
         assert_eq!(text(&reply, b"Contents"), "agreed");
         assert_eq!(text(&reply, b"T"), "Bob");
         assert!(reply.has(b"NM") && reply.has(b"Popup"));
+    }
+
+    /// REQ-ANN-200 REQ-ANN-240
+    #[test]
+    fn reply_without_author_writes_fallback_title() {
+        let out = reply(&highlight_page(), 1, 0, "agreed", "  ").unwrap();
+        let reply = page_dicts(&out, 1)[1].clone();
+        assert_eq!(text(&reply, b"T"), "Anonymous");
     }
 
     /// REQ-ANN-240
