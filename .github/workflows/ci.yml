@@ -1,6 +1,14 @@
 name: CI
 
 # Workflow only provisions toolchains and calls scripts in scripts/ci, so each job runs locally too.
+#
+# Jobs:
+#   web    - frontend install, typecheck, unit tests, build (scripts/ci/web.sh)
+#   rust   - rustfmt and clippy (scripts/ci/rust.sh)
+#   test   - Rust tests (scripts/ci/test.sh)
+#   arch   - C4 docs are current (scripts/ci/arch.sh)
+#   lint   - actionlint and shellcheck (scripts/ci/lint.sh)
+#   audit  - npm and cargo advisories, licences, SBOM (scripts/ci/audit.sh, scripts/ci/sbom.sh)
 
 on:
   push:

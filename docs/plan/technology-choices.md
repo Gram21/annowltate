@@ -78,9 +78,9 @@ Editor presets: VS Code `code --goto %f:%l:%c`. TeXstudio `texstudio %f --line %
 | zod | 4.6.7 | MIT | `z.toJSONSchema` for the contract test (UNVERIFIED for all used types) |
 | vite | 8.4.0 | MIT | |
 | vitest | 5.1.2 | MIT | |
-| typescript | 7.0.2 | Apache-2.0 | Native compiler. Check vite and ESLint support in M0. |
-| eslint | 10.16 | MIT | With `typescript-eslint` and `eslint-plugin-react-hooks` (versions UNVERIFIED) |
-| dependency-cruiser | 18.9.0 | MIT | Layer rules and graph JSON |
+| typescript | 7.0.2 | Apache-2.0 | Native compiler. Check vite support in M0. Check ESLint support when ESLint is installed. |
+| eslint | 10.16 | MIT | Planned. Not installed. With `typescript-eslint` and `eslint-plugin-react-hooks` (versions UNVERIFIED) |
+| dependency-cruiser | 18.9.0 | MIT | Planned. Not installed. `make arch` uses `scripts/arch` instead. |
 | @tauri-apps/api | 2.13.0 | Apache-2.0 OR MIT | |
 | @tauri-apps/cli | 2.12.6 | Apache-2.0 OR MIT | Lags `tauri` 2.13.0. Check compatibility in M0. |
 | yaml | UNVERIFIED | ISC (UNVERIFIED) | Reads `architecture/model.yaml` |
