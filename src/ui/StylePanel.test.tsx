@@ -1,0 +1,56 @@
+// @vitest-environment jsdom
+import { beforeEach, describe, expect, it } from "vitest";
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import { translate } from "../model/i18n";
+import { styleColors } from "../model/markup";
+import { useStore } from "../state/store";
+import { StylePanel } from "./StylePanel";
+
+const t = (key: Parameters<typeof translate>[1]) => translate("en", key);
+const initial = useStore.getState();
+const strokeSwatches = () => screen.getAllByRole("button", { name: t("style.color") });
+const fillSwatches = () => screen.getAllByRole("button", { name: t("style.fill") });
+
+beforeEach(() => {
+  useStore.setState(initial, true);
+  act(() => {
+    useStore.setState({ style: { ...initial.style, rgb: null, fill: null } });
+  });
+  render(<StylePanel />);
+});
+
+describe("StylePanel", () => {
+  it("REQ-ANN-40 offers at least six stroke and six fill swatches", () => {
+    expect(strokeSwatches().length).toBeGreaterThanOrEqual(6);
+    expect(fillSwatches().length).toBe(strokeSwatches().length);
+  });
+
+  it("selects a stroke color and marks its swatch pressed", () => {
+    fireEvent.click(strokeSwatches()[1]!);
+
+    expect(useStore.getState().style.rgb).toEqual(styleColors[1]);
+    expect(strokeSwatches()[1]!.getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByRole("button", { name: t("style.default") }).getAttribute("aria-pressed")).toBe("false");
+
+    fireEvent.click(screen.getByRole("button", { name: t("style.default") }));
+    expect(useStore.getState().style.rgb).toBeNull();
+  });
+
+  it("selects a fill color and clears it with No fill", () => {
+    fireEvent.click(fillSwatches()[2]!);
+    expect(useStore.getState().style.fill).toEqual(styleColors[2]);
+
+    fireEvent.click(screen.getByRole("button", { name: t("style.noFill") }));
+    expect(useStore.getState().style.fill).toBeNull();
+  });
+
+  it("REQ-NFR-230 gives the width and opacity controls accessible names and updates the style", () => {
+    const width = screen.getByRole("combobox", { name: new RegExp(t("style.width")) });
+    fireEvent.change(width, { target: { value: "4" } });
+    expect(useStore.getState().style.width).toBe(4);
+
+    const opacity = screen.getByRole("slider", { name: t("style.opacity") });
+    fireEvent.change(opacity, { target: { value: "50" } });
+    expect(useStore.getState().style.opacity).toBe(0.5);
+  });
+});
