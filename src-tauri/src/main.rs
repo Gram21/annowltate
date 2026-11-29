@@ -1377,9 +1377,10 @@ fn doc_markup(
     if rects.is_empty() {
         return Ok(());
     }
-    state.engine.add_markup(id, page, kind, &rects, rgb)?;
-    let bytes =
-        annowltate_pdf::stamp_last_annotation(&state.engine.save(id)?, page, &author_of(&app))?;
+    state
+        .engine
+        .add_markup(id, page, kind, &rects, rgb, &author_of(&app))?;
+    let bytes = state.engine.save(id)?;
     commit(&app, id, before, bytes);
     Ok(())
 }

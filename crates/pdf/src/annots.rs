@@ -468,7 +468,16 @@ fn appearance(doc: &mut Document, d: &Dictionary) -> Result<Option<Object>> {
                 Dictionary::new(),
             )))));
         }
-        s if MARKUP.contains(&s) => (markup_body(s, &markup_quads(d), c), Dictionary::new()),
+        s if MARKUP.contains(&s) => {
+            let gs = dictionary! { "Type" => "ExtGState", "BM" => "Multiply", "CA" => opacity, "ca" => opacity };
+            let body = format!("/GS gs\n{}", markup_body(s, &markup_quads(d), c));
+            return Ok(Some(Object::Reference(doc.add_object(form(
+                [x0, y0, x1, y1],
+                1.0,
+                body.into_bytes(),
+                dictionary! { "ExtGState" => dictionary! { "GS" => gs } },
+            )))));
+        }
         b"Ink" => {
             let mut s = format!("{} RG {w} w 1 J 1 j\n", rg(c));
             if let Ok(Object::Array(lists)) = d.get(b"InkList") {
@@ -1078,14 +1087,20 @@ pub fn reply(bytes: &[u8], page: u32, index: u32, contents: &str, author: &str) 
     Ok(out)
 }
 
-/// Stamps `/NM`, `/T`, `/M` and the creation date on the last annotation of the page. Used after an engine appends an annotation.
+/// Completes the last annotation of the page after an engine appended it: `/F` print, `/NM`, `/T`, `/M`, creation date and `/AP /N`.
 pub fn stamp_last(bytes: &[u8], page: u32, author: &str) -> Result<Vec<u8>> {
     let (mut doc, page_id) = open_page(bytes, page)?;
     let id = match annots_of(&doc, page_id)?.last() {
         Some(Object::Reference(r)) => *r,
         _ => return Err(bad("no annotation")),
     };
-    stamp(doc.get_dictionary_mut(id).map_err(bad)?, author);
+    let mut d = doc.get_dictionary(id).map_err(bad)?.clone();
+    d.set("F", 4);
+    stamp(&mut d, author);
+    if let Some(ap) = appearance(&mut doc, &d)? {
+        d.set("AP", dictionary! { "N" => ap });
+    }
+    *doc.get_dictionary_mut(id).map_err(bad)? = d;
     let mut out = Vec::new();
     doc.save_to(&mut out).map_err(bad)?;
     Ok(out)
@@ -1650,7 +1665,7 @@ mod tests {
             .ok()
             .map(|n| {
                 let st = doc.dereference(n).unwrap().1.as_stream().unwrap().clone();
-                String::from_utf8(st.content).unwrap()
+                String::from_utf8(st.decompressed_content().unwrap()).unwrap()
             });
         (d, ap)
     }
@@ -2189,8 +2204,15 @@ mod tests {
         use annowltate_domain::{DocId, MarkupKind, PdfEngine};
         e.open(DocId(41), 1, "m", fixture().into()).unwrap();
         let lines = [[50.0, 50.0, 200.0, 12.0], [50.0, 70.0, 120.0, 12.0]];
-        e.add_markup(DocId(41), 1, MarkupKind::Highlight, &lines, [255, 235, 0])
-            .unwrap();
+        e.add_markup(
+            DocId(41),
+            1,
+            MarkupKind::Highlight,
+            &lines,
+            [255, 235, 0],
+            "",
+        )
+        .unwrap();
         let saved = e.save(DocId(41)).unwrap();
         let (d, _) = last_annot(&saved, 1);
         let quads = markup_quads(&d);
@@ -2205,7 +2227,7 @@ mod tests {
         }
     }
 
-    /// REQ-ANN-200
+    /// REQ-ANN-150, REQ-ANN-200, REQ-ANN-220: a highlight written by the engine has the standard dictionary and a multiply appearance.
     #[test]
     fn highlight_written_by_the_engine_has_contents_and_appearance() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
@@ -2218,12 +2240,67 @@ mod tests {
             MarkupKind::Highlight,
             &[[50.0, 50.0, 200.0, 12.0]],
             [255, 235, 0],
+            "Ada",
         )
         .unwrap();
         let saved = e.save(DocId(42)).unwrap();
-        let (d, _) = last_annot(&saved, 1);
+        let (d, ap) = last_annot(&saved, 1);
         assert_eq!(d.get(b"Subtype").unwrap().as_name().unwrap(), b"Highlight");
         assert!(d.has(b"Contents"));
+        assert_eq!(d.get(b"Type").unwrap().as_name().unwrap(), b"Annot");
+        assert!(d.has(b"C") && d.has(b"CA"));
+        assert_eq!(text(&d, b"T"), "Ada");
+        assert!(text(&d, b"NM").starts_with("annowltate-"));
+        assert!(text(&d, b"M").starts_with("D:"));
+        assert_eq!(d.get(b"F").unwrap().as_i64().unwrap(), 4);
+        let ap = ap.expect("normal appearance");
+        assert!(ap.contains("/GS gs") && ap.contains(" rg "));
+    }
+
+    /// REQ-ANN-200: an engine highlight without an author is titled `Anonymous`.
+    #[test]
+    fn highlight_without_author_is_titled_anonymous() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let e = crate::PdfiumEngine::new(&root.join("vendor/pdfium/current")).unwrap();
+        use annowltate_domain::{DocId, MarkupKind, PdfEngine};
+        e.open(DocId(43), 1, "h", fixture().into()).unwrap();
+        e.add_markup(
+            DocId(43),
+            1,
+            MarkupKind::Highlight,
+            &[[50.0, 50.0, 200.0, 12.0]],
+            [255, 235, 0],
+            "  ",
+        )
+        .unwrap();
+        let saved = e.save(DocId(43)).unwrap();
+        let (d, _) = last_annot(&saved, 1);
+        assert_eq!(text(&d, b"T"), "Anonymous");
+    }
+
+    /// REQ-ANN-220: the box of an engine highlight covers every line it marks.
+    #[test]
+    fn two_line_highlight_box_covers_both_lines() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let e = crate::PdfiumEngine::new(&root.join("vendor/pdfium/current")).unwrap();
+        use annowltate_domain::{DocId, MarkupKind, PdfEngine};
+        e.open(DocId(45), 1, "h", fixture().into()).unwrap();
+        let lines = [[50.0, 50.0, 200.0, 12.0], [50.0, 90.0, 120.0, 12.0]];
+        e.add_markup(
+            DocId(45),
+            1,
+            MarkupKind::Highlight,
+            &lines,
+            [255, 235, 0],
+            "Ada",
+        )
+        .unwrap();
+        let saved = e.save(DocId(45)).unwrap();
+        let (d, _) = last_annot(&saved, 1);
+        let rect = floats(&d, b"Rect");
+        for q in markup_quads(&d) {
+            assert!(rect[0] <= q[0] && rect[1] <= q[1] && rect[2] >= q[2] && rect[3] >= q[3]);
+        }
     }
 
     /// REQ-ANN-180: annotations that a save does not change keep their dictionaries.
@@ -2275,6 +2352,7 @@ mod tests {
             MarkupKind::Highlight,
             &[[50.0, 50.0, 200.0, 12.0]],
             [255, 235, 0],
+            "Ada",
         )
         .unwrap();
         let saved = e.save(DocId(44)).unwrap();

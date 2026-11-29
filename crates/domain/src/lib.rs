@@ -159,7 +159,7 @@ pub trait PdfEngine: Send + Sync {
     fn outline(&self, id: DocId) -> Result<Vec<OutlineItem>>;
     /// All matches in page order, capped at `SEARCH_MAX_HITS`. Rects are `[x, y, width, height]`.
     fn search(&self, id: DocId, query: &str, match_case: bool) -> Result<Vec<SearchHit>>;
-    /// Add a text markup over `rects` (`[x, y, width, height]` from the top-left, PDF points).
+    /// Add a text markup over `rects` (`[x, y, width, height]` from the top-left, PDF points). `author` goes to `/T`; empty means `Anonymous`.
     fn add_markup(
         &self,
         id: DocId,
@@ -167,6 +167,7 @@ pub trait PdfEngine: Send + Sync {
         kind: MarkupKind,
         rects: &[[f32; 4]],
         rgb: [u8; 3],
+        author: &str,
     ) -> Result<()>;
     /// Text line rects whose characters have their center inside `rect`. Same coordinates as `add_markup`.
     fn snap_text(&self, id: DocId, page: u32, rect: [f32; 4]) -> Result<Vec<[f32; 4]>>;
