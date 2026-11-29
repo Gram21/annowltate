@@ -164,6 +164,8 @@ pub struct Settings {
     pub recent: Vec<RecentFile>,
     #[serde(default)]
     pub allowed_domains: Vec<String>,
+    #[serde(default)]
+    pub signatures: Vec<String>,
 }
 
 impl Settings {

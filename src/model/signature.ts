@@ -1,0 +1,27 @@
+const SOFT = 40;
+
+export function removeBackground(rgba: Uint8ClampedArray, threshold: number): void {
+  for (let i = 0; i < rgba.length; i += 4) {
+    const lum = 0.299 * rgba[i]! + 0.587 * rgba[i + 1]! + 0.114 * rgba[i + 2]!;
+    const keep = Math.min(1, Math.max(0, (threshold - lum) / SOFT));
+    rgba[i + 3] = Math.round(rgba[i + 3]! * keep);
+  }
+}
+
+export function opaqueBounds(rgba: Uint8ClampedArray, width: number, height: number): [number, number, number, number] | null {
+  let x0 = width, y0 = height, x1 = -1, y1 = -1;
+  for (let y = 0; y < height; y++)
+    for (let x = 0; x < width; x++)
+      if (rgba[(y * width + x) * 4 + 3]! > 8) {
+        x0 = Math.min(x0, x);
+        y0 = Math.min(y0, y);
+        x1 = Math.max(x1, x);
+        y1 = Math.max(y1, y);
+      }
+  return x1 < 0 ? null : [x0, y0, x1 - x0 + 1, y1 - y0 + 1];
+}
+
+export function signatureRect(cx: number, cy: number, width: number, aspect: number): [number, number, number, number] {
+  const h = width / aspect;
+  return [Math.max(0, cx - width / 2), Math.max(0, cy - h / 2), width, h];
+}

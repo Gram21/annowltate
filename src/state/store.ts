@@ -8,7 +8,7 @@ import { markupColor, shapeKinds, shapeColor, isShape, toggleTool, type Tool } f
 import { translate, type Key } from "../model/i18n";
 import { DocInfo } from "../model/doc";
 import { dropSlot, emptyPick, pick, splitGroups, target, type Pick } from "../model/pages";
-import { appQuit, appPrintAsk, docRedo, docSave, docSaveAs, onCloseRequested, onConflict, onDirty, appPrint, docAnnotate, docAnnotationRemove, docStampImage, docMetadata, docSetMetadata, docRedact, docFormFields, docFormSet, type AnnotationSpec, docPageEdit, docPagesDelete, docPagesMove, docPagesInsertBlank, docPagesInsertFiles, docPagesExtract, docPagesSplit, docText, docUndo, docMarkup, tabReopen, recentList, recentOpen, appReady, docSetView, docView, docClose, docLinks, docOutline, docSearch, openUri, docOpen, fetchTile, onDoc, onReloadFailed } from "../platform/ipc";
+import { appQuit, appPrintAsk, docRedo, docSave, docSaveAs, onCloseRequested, onConflict, onDirty, appPrint, docAnnotate, docAnnotationRemove, sigList, sigAdd, sigRemove, docPlaceSignature, docMetadata, docSetMetadata, docRedact, docFormFields, docFormSet, type AnnotationSpec, docPageEdit, docPagesDelete, docPagesMove, docPagesInsertBlank, docPagesInsertFiles, docPagesExtract, docPagesSplit, docText, docUndo, docMarkup, tabReopen, recentList, recentOpen, appReady, docSetView, docView, docClose, docLinks, docOutline, docSearch, openUri, docOpen, fetchTile, onDoc, onReloadFailed } from "../platform/ipc";
 import { addTab, closeTab, editGroup, emptyTabs, moveToGroup, newGroup, pinTab, toggleGroup, updateTab, type TabsState } from "../model/tabs";
 
 type Store = TabsState & {
@@ -37,6 +37,10 @@ type Store = TabsState & {
   printing: boolean;
   printAnnotations: boolean;
   meta: string[] | null;
+  signatures: string[];
+  signature: number | null;
+  signWidth: number;
+  signAdd: boolean;
   printPages: number[] | null;
   find: { doc: number; query: string; hits: Hit[]; index: number } | null;
   findOpen: boolean;
@@ -87,6 +91,10 @@ export const useStore = create<Store>((set, get) => ({
   printing: false,
   printAnnotations: true,
   meta: null,
+  signatures: [],
+  signature: null,
+  signWidth: 150,
+  signAdd: false,
   printPages: null,
   find: null,
   findOpen: false,
@@ -146,7 +154,7 @@ export const loadOutline = docOutline;
 export function applyMarkup(doc: number, page: number, region: [number, number, number, number]) {
   const kind = useStore.getState().tool;
   if (kind === "select") void docText(doc, page, region).then((t) => (t ? navigator.clipboard.writeText(t) : undefined)).catch(() => undefined);
-  else if (kind && kind !== "eraser" && kind !== "image" && kind !== "redact" && !isShape(kind)) void docMarkup(doc, page, kind, region, markupColor[kind]).catch(() => undefined);
+  else if (kind && kind !== "eraser" && kind !== "sign" && kind !== "redact" && !isShape(kind)) void docMarkup(doc, page, kind, region, markupColor[kind]).catch(() => undefined);
 }
 export const saveMeta = (values: string[]) => {
   const { active } = useStore.getState();
@@ -161,7 +169,14 @@ export function redact(doc: number, page: number, rect: number[]) {
   void docRedact(doc, page, rect, t("redact.confirm"), [t("redact.apply"), t("unsaved.cancel")]).catch(() => undefined);
 }
 export const eraseAt = (doc: number, page: number, x: number, y: number) => void docAnnotationRemove(doc, page, x, y).catch(() => undefined);
-export const stampImage = (doc: number, page: number, rect: number[]) => void docStampImage(doc, page, rect).catch(() => undefined);
+export const placeSignature = (doc: number, page: number, rect: number[], index: number) => {
+  useStore.setState({ tool: null });
+  void docPlaceSignature(doc, page, rect, index).catch(() => undefined);
+};
+export const addSignature = (png: string) => void sigAdd(png).then((signatures) => useStore.setState({ signatures, signAdd: false })).catch(() => undefined);
+export const removeSignature = (index: number) =>
+  void sigRemove(index).then((signatures) => useStore.setState((s) => ({ signatures, signature: s.signature === index ? null : s.signature !== null && s.signature > index ? s.signature - 1 : s.signature, tool: s.signature === index && s.tool === "sign" ? null : s.tool }))).catch(() => undefined);
+export const pickSignature = (index: number) => useStore.setState((s) => (s.tool === "sign" && s.signature === index ? { tool: null } : { tool: "sign", signature: index }));
 export function annotate(doc: number, page: number, spec: Omit<AnnotationSpec, "rgb" | "width">) {
   const kind = spec.kind as keyof typeof shapeColor;
   void docAnnotate(doc, page, { ...spec, rgb: shapeColor[kind], width: 2 }).catch(() => undefined);
@@ -223,6 +238,7 @@ export function subscribeDocs(): () => void {
   subs.push(onConflict((doc) => flag("conflict", doc, true)));
   subs.push(onCloseRequested(() => void closeAll()));
   subs.push(onReloadFailed((d) => useStore.getState().markStale(d.doc)));
+  void sigList().then((signatures) => useStore.setState({ signatures }));
   void Promise.all(subs).then(appReady);
   let timer: ReturnType<typeof setTimeout> | undefined;
   const unsave = useStore.subscribe((n, p) => {
@@ -259,7 +275,6 @@ export function run(id: string) {
     ...Object.fromEntries(shapeKinds.map((k) => [k, () => useStore.setState({ tool: toggleTool(s.tool, k) })])),
     metadata: () => s.active !== null && void docMetadata(s.active).then((meta) => useStore.setState({ meta })).catch(() => undefined),
     redact: () => useStore.setState({ tool: toggleTool(s.tool, "redact") }),
-    image: () => useStore.setState({ tool: toggleTool(s.tool, "image") }),
     eraser: () => useStore.setState({ tool: toggleTool(s.tool, "eraser") }),
     highlight: () => useStore.setState({ tool: toggleTool(s.tool, "highlight") }),
     underline: () => useStore.setState({ tool: toggleTool(s.tool, "underline") }),

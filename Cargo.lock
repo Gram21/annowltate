@@ -74,6 +74,7 @@ dependencies = [
  "annowltate-domain",
  "annowltate-pdf",
  "annowltate-watch",
+ "base64 0.23.1",
  "serde",
  "serde_json",
  "tauri",

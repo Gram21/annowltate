@@ -7,6 +7,7 @@ import { rows } from "../model/views";
 import { FindBar } from "./FindBar";
 import { Outline } from "./Outline";
 import { Page } from "./Page";
+import { SignPanel, SignAdd } from "./Signatures";
 import { Meta } from "./Meta";
 import { Print } from "./Print";
 import { Icon } from "./icons";
@@ -86,6 +87,7 @@ export function App() {
     <div className="app">
       <Print />
       <Meta />
+      <SignAdd />
       <header className="toolbar">
         {defaultToolbar.map((group, g) => (
           <div key={g} className="group">
@@ -112,7 +114,8 @@ export function App() {
               ))}
           </div>
         ))}
-        {!(ribbonTabs.find((r) => r.id === ribbon) ?? ribbonTabs[0]!).groups.length && <span className="soon">{t(ribbon === "forms" ? "ribbon.formsHint" : "ribbon.soon")}</span>}
+        {ribbon === "sign" && <SignPanel />}
+        {ribbon !== "sign" && !(ribbonTabs.find((r) => r.id === ribbon) ?? ribbonTabs[0]!).groups.length && <span className="soon">{t(ribbon === "forms" ? "ribbon.formsHint" : "ribbon.soon")}</span>}
       </div>
       <TabBar />
       {doc && findOpen && <FindBar placeholder={t("find.placeholder")} />}

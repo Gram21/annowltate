@@ -12,7 +12,10 @@ export const docMarkup = (doc: number, page: number, kind: string, region: numbe
 export type AnnotationSpec = { kind: string; rect: number[]; points: number[][]; text: string; rgb: number[]; width: number };
 export const docAnnotate = (doc: number, page: number, spec: AnnotationSpec) => invoke<void>("doc_annotate", { doc, page, spec });
 export const docAnnotationRemove = (doc: number, page: number, x: number, y: number) => invoke<void>("doc_annotation_remove", { doc, page, x, y });
-export const docStampImage = (doc: number, page: number, rect: number[]) => invoke<boolean>("doc_stamp_image", { doc, page, rect });
+export const sigList = () => invoke<string[]>("sig_list");
+export const sigAdd = (png: string) => invoke<string[]>("sig_add", { png });
+export const sigRemove = (index: number) => invoke<string[]>("sig_remove", { index });
+export const docPlaceSignature = (doc: number, page: number, rect: number[], index: number) => invoke<void>("doc_place_signature", { doc, page, rect, index });
 export const docMetadata = (doc: number) => invoke<string[]>("doc_metadata", { doc });
 export const docSetMetadata = (doc: number, values: string[]) => invoke<void>("doc_set_metadata", { doc, values });
 export type FormField = { id: number; kind: "text" | "checkbox"; name: string; value: string; checked: boolean; rect: [number, number, number, number] };

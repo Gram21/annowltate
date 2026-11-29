@@ -745,28 +745,78 @@ fn doc_annotate(app: AppHandle, doc: u64, page: u32, spec: AnnotationSpec) -> Re
     })
 }
 
+const SIGNATURE_MAX_B64: usize = 3_000_000;
+
+fn signatures_edit(
+    app: &AppHandle,
+    f: impl FnOnce(&mut Vec<String>) -> Result<(), IpcError>,
+) -> Result<Vec<String>, IpcError> {
+    let state = app.state::<App>();
+    let mut s = state.settings.lock().unwrap();
+    f(&mut s.signatures)?;
+    let _ = state.store.save(&s);
+    Ok(s.signatures.clone())
+}
+
 #[tauri::command]
-async fn doc_stamp_image(
+fn sig_list(app: AppHandle) -> Vec<String> {
+    app.state::<App>()
+        .settings
+        .lock()
+        .unwrap()
+        .signatures
+        .clone()
+}
+
+#[tauri::command]
+fn sig_add(app: AppHandle, png: String) -> Result<Vec<String>, IpcError> {
+    use base64::Engine;
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(&png)
+        .map_err(|e| DomainError::PdfInvalid(e.to_string()))?;
+    if png.len() > SIGNATURE_MAX_B64 || !bytes.starts_with(&[0x89, b'P', b'N', b'G']) {
+        return Err(DomainError::PdfInvalid("signature image".into()).into());
+    }
+    signatures_edit(&app, |l| {
+        l.push(png);
+        Ok(())
+    })
+}
+
+#[tauri::command]
+fn sig_remove(app: AppHandle, index: usize) -> Result<Vec<String>, IpcError> {
+    signatures_edit(&app, |l| {
+        if index < l.len() {
+            l.remove(index);
+        }
+        Ok(())
+    })
+}
+
+#[tauri::command]
+fn doc_place_signature(
     app: AppHandle,
     doc: u64,
     page: u32,
     rect: [f32; 4],
-) -> Result<bool, IpcError> {
-    let picked = on_dialog(&app, |a| {
-        a.dialog()
-            .file()
-            .add_filter("Image", &["png", "jpg", "jpeg"])
-            .blocking_pick_file()
-    })
-    .await?;
-    let Some(path) = picked.and_then(|p| p.into_path().ok()) else {
-        return Ok(false);
-    };
-    let image = FsSource.read_all(&path)?;
+    index: usize,
+) -> Result<(), IpcError> {
+    use base64::Engine;
+    let png = app
+        .state::<App>()
+        .settings
+        .lock()
+        .unwrap()
+        .signatures
+        .get(index)
+        .cloned()
+        .ok_or_else(|| DomainError::PdfInvalid("signature".into()))?;
+    let image = base64::engine::general_purpose::STANDARD
+        .decode(png)
+        .map_err(|e| DomainError::PdfInvalid(e.to_string()))?;
     edit_bytes(&app, doc, |b| {
         annowltate_pdf::add_image(b, page, rect, &image)
-    })?;
-    Ok(true)
+    })
 }
 
 #[derive(serde::Serialize)]
@@ -963,7 +1013,10 @@ fn main() {
             doc_markup,
             doc_annotate,
             doc_annotation_remove,
-            doc_stamp_image,
+            sig_list,
+            sig_add,
+            sig_remove,
+            doc_place_signature,
             doc_metadata,
             doc_redact,
             doc_form_fields,

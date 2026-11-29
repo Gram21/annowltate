@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { tileGrid, TILE_SIZE } from "../model/tiles";
 import { tileScale } from "../model/zoom";
-import { annotate, eraseAt, redact, loadFields, setField, stampImage, applyMarkup, loadLinks, openLink, loadTile, useStore } from "../state/store";
+import { signatureRect } from "../model/signature";
+import { annotate, eraseAt, redact, loadFields, setField, placeSignature, applyMarkup, loadLinks, openLink, loadTile, useStore } from "../state/store";
 import type { Link } from "../model/doc";
 import type { FormField } from "../state/store";
 import { isShape, NOTE_SIZE, regionOf, toPoints, type Pt, type ShapeKind } from "../model/markup";
@@ -21,6 +22,7 @@ export function Page({ doc, rev, page, width, height, zoom: fixed }: Props) {
       {fixed === undefined && <Links {...{ doc, rev, page, zoom }} />}
       {fixed === undefined && <Fields {...{ doc, rev, page, zoom }} />}
       {fixed === undefined && <Drag {...{ doc, page, zoom }} />}
+      {fixed === undefined && <SignGhost {...{ doc, page, zoom }} />}
       {fixed === undefined && <Marks {...{ doc, page, zoom }} />}
     </div>
   );
@@ -136,7 +138,7 @@ function Drag({ doc, page, zoom }: { doc: number; page: number; zoom: number }) 
   const done = useRef(false);
   const [trail, setTrail] = useState<Pt[]>([]);
   const [pending, setPending] = useState<{ kind: ShapeKind; rect: [number, number, number, number] } | null>(null);
-  if (!tool) return null;
+  if (!tool || tool === "sign") return null;
   const at = (e: React.MouseEvent<HTMLDivElement>): Pt => {
     const r = e.currentTarget.getBoundingClientRect();
     return { x: e.clientX - r.left, y: e.clientY - r.top };
@@ -170,8 +172,6 @@ function Drag({ doc, page, zoom }: { doc: number; page: number; zoom: number }) 
         if (tool === "eraser") return eraseAt(doc, page, r[0], r[1]);
         if (tool === "redact") {
           if (r[2] > 2 && r[3] > 2) redact(doc, page, r);
-        } else if (tool === "image") {
-          if (r[2] > 8 && r[3] > 8) stampImage(doc, page, r);
         } else if (shape === "ink") {
           if (trail.length > 1) annotate(doc, page, { kind: "ink", rect: r, points: toPoints(trail, zoom), text: "" });
           setTrail([]);
@@ -202,6 +202,41 @@ function Drag({ doc, page, zoom }: { doc: number; page: number; zoom: number }) 
             else if (e.key === "Enter" && !e.shiftKey) finish(e.currentTarget.value);
           }}
           onBlur={(e) => finish(e.currentTarget.value)}
+        />
+      )}
+    </div>
+  );
+}
+
+function SignGhost({ doc, page, zoom }: { doc: number; page: number; zoom: number }) {
+  const tool = useStore((s) => s.tool);
+  const png = useStore((s) => (s.signature === null ? undefined : s.signatures[s.signature]));
+  const index = useStore((s) => s.signature);
+  const width = useStore((s) => s.signWidth);
+  const [pos, setPos] = useState<Pt | null>(null);
+  const [aspect, setAspect] = useState(2);
+  if (tool !== "sign" || png === undefined || index === null) return null;
+  const at = (e: React.MouseEvent<HTMLDivElement>): Pt => {
+    const r = e.currentTarget.getBoundingClientRect();
+    return { x: e.clientX - r.left, y: e.clientY - r.top };
+  };
+  return (
+    <div
+      className="drag signghost"
+      onPointerMove={(e) => setPos(at(e))}
+      onPointerLeave={() => setPos(null)}
+      onClick={(e) => {
+        const p = at(e);
+        placeSignature(doc, page, signatureRect(p.x / zoom, p.y / zoom, width, aspect), index);
+      }}
+      onContextMenu={(e) => (e.preventDefault(), useStore.setState({ tool: null }))}
+    >
+      {pos && (
+        <img
+          alt=""
+          src={`data:image/png;base64,${png}`}
+          onLoad={(e) => setAspect(e.currentTarget.naturalWidth / e.currentTarget.naturalHeight)}
+          style={{ left: pos.x - (width * zoom) / 2, top: pos.y - (width * zoom) / aspect / 2, width: width * zoom }}
         />
       )}
     </div>

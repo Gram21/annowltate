@@ -24,7 +24,6 @@ const list: Command[] = [
   { id: "strikeout", label: "cmd.strikeout", icon: "strikeout" },
   { id: "metadata", label: "cmd.metadata", icon: "info" },
   { id: "redact", label: "cmd.redact", icon: "redact" },
-  { id: "image", label: "cmd.image", icon: "image" },
   { id: "eraser", label: "cmd.eraser", icon: "eraser" },
   { id: "rect", label: "cmd.rect", icon: "rect" },
   { id: "ellipse", label: "cmd.ellipse", icon: "ellipse" },
@@ -79,5 +78,5 @@ export const ribbonTabs: RibbonTab[] = [
     ],
   },
   { id: "forms", label: "ribbon.forms", groups: [] },
-  { id: "sign", label: "ribbon.sign", groups: [["image"]] },
+  { id: "sign", label: "ribbon.sign", groups: [] },
 ];
