@@ -3,7 +3,7 @@
 # Layout matches src-tauri/src/main.rs: bin/tesseract (bin/tesseract.exe on Windows), lib/, tessdata/.
 # Prerequisite: tesseract on PATH, installed by the release workflow (.github/workflows/release.yml):
 #   macOS:   brew install tesseract dylibbundler   (dylibs rewritten to @executable_path/../lib)
-#   Linux:   apt-get install tesseract-ocr=<pinned version> patchelf (shared libs copied from ldd, RUNPATH $ORIGIN)
+#   Linux:   apt-get install tesseract-ocr=4.1.1-2.1build1 patchelf (shared libs copied from ldd, RUNPATH $ORIGIN)
 #   Windows: choco install tesseract, run from Git Bash (tesseract.exe and its DLLs copied)
 # Traineddata: TESSERACT_LANGS (default "eng deu") from tessdata_fast at the commit in tessdata.lock.
 #   Each file must match its SHA-256 in tessdata.lock.

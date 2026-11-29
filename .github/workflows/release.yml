@@ -87,7 +87,7 @@ jobs:
         run: brew install tesseract dylibbundler
       - name: Install Tesseract (Linux)
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y tesseract-ocr patchelf
+        run: sudo apt-get update && sudo apt-get install -y tesseract-ocr=4.1.1-2.1build1 patchelf
       - name: Install Tesseract (Windows)
         if: runner.os == 'Windows'
         run: |
