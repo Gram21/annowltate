@@ -76,7 +76,7 @@ Steps:
 2. Map each crate and each `src/` module to one component by `source`.
 3. Derive component edges from crate dependencies and from imports.
 4. Run the checks below.
-5. Render 3 Mermaid diagrams: `C4Context`, `C4Container`, `C4Component` (one per container).
+5. Render 2 Mermaid `flowchart LR` diagrams: the system context, and the containers with their components.
 6. Sort all elements and edges by id. Output is byte-stable for the same input.
 7. Replace only the text between `<!-- c4:begin -->` and `<!-- c4:end -->` markers.
 
@@ -106,8 +106,7 @@ Step 3 fails if a developer changed dependencies but did not run `make arch`.
 
 ## Rendering fallback
 
-UNVERIFIED: GitHub renders Mermaid `C4Context` and related diagram types. Mermaid marks C4 support as experimental.
-Check in M0. If rendering fails, the generator emits `flowchart` diagrams with `subgraph` boundaries instead. The input and checks stay the same.
+The generator emits `flowchart` diagrams with `subgraph` boundaries. It does not emit Mermaid `C4Context`, `C4Container`, or `C4Component`, because Mermaid marks C4 support as experimental.
 
 ## Rejected
 
