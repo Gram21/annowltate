@@ -1011,20 +1011,33 @@ struct AnnotationDto {
     contents: String,
     author: String,
     editable: bool,
+    rect: [f32; 4],
+    color: Option<[u8; 3]>,
+    covered: String,
 }
 
 #[tauri::command]
 fn doc_annotations(app: AppHandle, doc: u64) -> Result<Vec<AnnotationDto>, IpcError> {
-    let bytes = app.state::<App>().engine.save(DocId(doc))?;
+    let state = app.state::<App>();
+    let bytes = state.engine.save(DocId(doc))?;
     Ok(annowltate_pdf::list_annotations(&bytes)?
         .into_iter()
-        .map(|a| AnnotationDto {
-            page: a.page,
-            index: a.index,
-            kind: a.kind,
-            contents: a.contents,
-            author: a.author,
-            editable: a.editable,
+        .map(|a| {
+            let covered = a
+                .covered
+                .and_then(|r| state.engine.text_in(DocId(doc), a.page, r).ok())
+                .unwrap_or_default();
+            AnnotationDto {
+                page: a.page,
+                index: a.index,
+                kind: a.kind,
+                contents: a.contents,
+                author: a.author,
+                editable: a.editable,
+                rect: a.rect,
+                color: a.color,
+                covered,
+            }
         })
         .collect())
 }

@@ -941,6 +941,27 @@ mod tests {
             .is_empty());
     }
 
+    /// REQ-ANN-120
+    #[test]
+    fn lists_covered_text_and_color_of_markups() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let e = PdfiumEngine::new(&root.join("vendor/pdfium/current")).unwrap();
+        let bytes = std::fs::read(root.join("fixtures/multipage.pdf")).unwrap();
+        e.open(DocId(11), 1, "m", bytes.into()).unwrap();
+        let hit = e.search(DocId(11), "body text", false).unwrap()[0].rects[0];
+        e.add_markup(DocId(11), 1, MarkupKind::Highlight, &[hit], [255, 200, 0])
+            .unwrap();
+        let saved = e.save(DocId(11)).unwrap();
+        let items = list_annotations(&saved).unwrap();
+        let mark = items.iter().find(|a| a.kind == "Highlight").unwrap();
+        assert_eq!(mark.color, Some([255, 200, 0]));
+        let covered = mark.covered.unwrap();
+        for (got, want) in covered.iter().zip(hit) {
+            assert!((got - want).abs() < 0.5, "{covered:?} != {hit:?}");
+        }
+        assert_eq!(e.text_in(DocId(11), 1, covered).unwrap(), "Body text");
+    }
+
     /// REQ-VIW-310
     #[test]
     fn reads_text_inside_a_region() {
