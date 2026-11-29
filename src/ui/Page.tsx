@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { tileGrid, TILE_SIZE } from "../model/tiles";
 import { tileScale } from "../model/zoom";
 import { resizeKeepingAspect, signatureRect } from "../model/signature";
-import { moveAnnotation, resizeAnnotation, restyleAnnotation, annotate, eraseAt, redact, loadFields, setField, placeSignature, applyMarkup, loadLinks, openLink, loadTile, inverseSearch, useStore } from "../state/store";
+import { moveAnnotation, resizeAnnotation, restyleAnnotation, annotate, eraseAt, redact, loadFields, setField, placeSignature, applyMarkup, loadLinks, openLink, loadTile, inverseSearch, setCursor, useStore } from "../state/store";
 import { isInverseClick } from "../model/synctex";
 import type { Link } from "../model/doc";
 import type { FormField } from "../state/store";
@@ -24,6 +24,12 @@ export function Page({ doc, rev, page, width, height, zoom: fixed }: Props) {
         if (fixed === undefined && isInverseClick(e, navigator.userAgent.includes("Mac"))) {
           const r = e.currentTarget.getBoundingClientRect();
           inverseSearch(doc, page, (e.clientX - r.left) / zoom, (e.clientY - r.top) / zoom);
+        }
+      }}
+      onPointerMove={(e) => {
+        if (fixed === undefined) {
+          const r = e.currentTarget.getBoundingClientRect();
+          setCursor(doc, page, (e.clientX - r.left) / zoom, (e.clientY - r.top) / zoom);
         }
       }}
     >

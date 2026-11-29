@@ -28,6 +28,7 @@ type Store = TabsState & {
   theme: Theme;
   settings: Settings;
   settingsOpen: boolean;
+  settingsFocus: "synctex" | null;
   mode: ViewMode;
   returnMode: ViewMode;
   current: number;
@@ -157,6 +158,7 @@ export const useStore = create<Store>((set, get) => ({
   theme: parseTheme(localStorage.getItem("theme")),
   settings: parseSettings(localStorage.getItem("settings")),
   settingsOpen: false,
+  settingsFocus: null,
   cycleTheme: () =>
     set((s) => {
       const theme = nextTheme(s.theme);
@@ -234,6 +236,11 @@ export const setAnnotationContents = (doc: number, page: number, index: number, 
 export const loadEditorCommand = () => synctexEditorGet();
 export const saveEditorCommand = (editor: string[]) => synctexEditorSet(editor);
 export const exportProfileFile = (p: Profile) => settingsExport(`${p.name}.json`, exportProfile(p));
+
+let cursor: { doc: number; page: number; x: number; y: number } | null = null;
+export function setCursor(doc: number, page: number, x: number, y: number) {
+  cursor = { doc, page, x, y };
+}
 
 export function inverseSearch(doc: number, page: number, x: number, y: number) {
   void synctexInverse(doc, page, x, y).catch((e: { code: string; detail: string }) => useStore.setState({ synctexNotice: e }));
@@ -489,6 +496,11 @@ export function run(id: string) {
     fitPage: () => fit(true),
     settings: () => useStore.setState({ settingsOpen: true }),
     "settings.reset": () => commitSettings(() => defaultSettings()),
+    "synctex.setEditor": () => useStore.setState({ settingsOpen: true, settingsFocus: "synctex" }),
+    "synctex.inverseAtCursor": () => {
+      const c = cursor;
+      if (c && c.doc === s.active) inverseSearch(c.doc, c.page, c.x, c.y);
+    },
   };
   actions[id]?.();
 }

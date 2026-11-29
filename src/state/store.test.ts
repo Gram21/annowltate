@@ -1,6 +1,6 @@
 import { beforeAll, beforeEach, expect, test, vi } from "vitest";
 
-const ipc = vi.hoisted(() => ({ docSearch: vi.fn(), docClose: vi.fn(), settingsExport: vi.fn() }));
+const ipc = vi.hoisted(() => ({ docSearch: vi.fn(), docClose: vi.fn(), settingsExport: vi.fn(), synctexInverse: vi.fn() }));
 vi.mock("../platform/ipc", async (orig) => ({ ...(await orig<object>()), ...ipc }));
 
 type Store = typeof import("./store");
@@ -128,4 +128,20 @@ test("REQ-TAB-110 tab.moveToGroup opens the move dialog and group commands need 
   expect(useStore.getState().groupEdit).toBeNull();
   store.run("tab.moveToGroup");
   expect(useStore.getState().groupEdit).toEqual({ mode: "move", tab: 1 });
+});
+
+test("REQ-SYN-50 inverse at cursor searches the last pointer position on the active document", () => {
+  open(1);
+  ipc.synctexInverse.mockReset().mockResolvedValue(undefined);
+  store.setCursor(2, 2, 30, 40);
+  store.run("synctex.inverseAtCursor");
+  expect(ipc.synctexInverse).not.toHaveBeenCalled();
+  store.setCursor(1, 2, 30, 40);
+  store.run("synctex.inverseAtCursor");
+  expect(ipc.synctexInverse).toHaveBeenCalledWith(1, 2, 30, 40);
+});
+
+test("REQ-SYN-60 synctex.setEditor opens the settings with the editor command focused", () => {
+  store.run("synctex.setEditor");
+  expect(store.useStore.getState()).toMatchObject({ settingsOpen: true, settingsFocus: "synctex" });
 });

@@ -139,9 +139,13 @@ export function Settings() {
   }, [open]);
   const close = () => {
     setError(null);
-    useStore.setState({ settingsOpen: false });
+    useStore.setState({ settingsOpen: false, settingsFocus: null });
   };
   const root = useDialog(open, close);
+  const focus = useStore((s) => s.settingsFocus);
+  useEffect(() => {
+    if (open && focus === "synctex") document.getElementById("synctex-command")?.focus();
+  }, [open, focus]);
   if (!open) return null;
   const t = (k: Key) => translate(locale, k);
   const active = activeProfile(settings);
@@ -213,7 +217,7 @@ export function Settings() {
         </label>
         <label>
           {t("settings.synctexCommand")}
-          <textarea value={editorText} onChange={(e) => {
+          <textarea id="synctex-command" value={editorText} onChange={(e) => {
             setEditorText(e.target.value);
             setPreset(presetOf(parseEditor(e.target.value)));
           }} />
