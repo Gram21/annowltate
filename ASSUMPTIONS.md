@@ -107,9 +107,9 @@ SaiLoR (`~/Projects/repos/Rand/slr-helper`) is the reference project. These conf
 | S8 | `translations.md`: do not use left or right in CSS | `index.css` uses `margin-left` and `text-align: left` at lines 614, 642, 3833, 3837, 3863 |
 | S9 | `tauri-migration.md:416`: updater pubkey is a placeholder | `tauri.conf.json:42` holds a real key |
 | S10 | `tauri-migration.md` section 18.5 and line 430 name `useElectronCloseGuard` | The hook is `useCloseGuard.ts` |
-| S11 | `platform.md` line citations: REQ-PLT-190 cites `adapter.ts:169-175`. Other citations: `version.ts:1-177`, `recents.ts:7-69`, `unsupported.ts:4-28`. | Code is at `adapter.ts:203-208`. `version.ts` has 197 lines, `recents.ts` has 87 lines, the cited code in `unsupported.ts` is at 16-50. |
+| S11 | `traceability.md` line citations: REQ-PLT-190 (defined in SaiLoR `platform.md`) cites `adapter.ts:169-175`. Other citations: `version.ts:1-177`, `recents.ts:7-69`, `unsupported.ts:4-28`. | Code is at `adapter.ts:203-208`. `version.ts` has 197 lines, `recents.ts` has 87 lines, the cited code in `unsupported.ts` is at 16-50. |
 | S12 | `adapter.ts:3-5` describes a browser mode with `fsapi` and download | That mode is discontinued. `recents.ts:3` refers to `idb.ts`, which does not exist. |
-| S13 | 18 `eslint-disable` comments in `src/` | The project has no ESLint |
+| S13 | 22 `eslint-disable-next-line` comments in SaiLoR `src/` | SaiLoR has no ESLint config file and no ESLint dependency in `package.json` |
 | S14 | Atomic write in `paths.rs` | No `fsync` before or after rename. Learning, not a conflict. annowltate syncs file and folder. |
 
 ## Review round 2 (user answers)
