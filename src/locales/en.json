@@ -81,6 +81,8 @@
   "pdfa.page": "page {}",
   "pdfa.convert": "Convert",
   "pdfa.convertGs": "Convert with Ghostscript",
+  "pdfa.convertAnyway": "Convert anyway",
+  "signature.rewrite": "The PDF/A copy is a full rewrite. Existing signatures do not carry over and become invalid. The source file stays unchanged.",
   "pdfa.noGs": "Install Ghostscript to convert this document.",
   "pdfa.close": "Close",
   "pdfa.failed": "The conversion failed.",

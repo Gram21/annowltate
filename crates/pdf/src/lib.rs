@@ -1848,6 +1848,38 @@ mod tests {
 
     /// REQ-SIG-130
     #[test]
+    fn deleted_pages_are_freed_in_the_signature_update() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let plain = std::fs::read(root.join("fixtures/multipage.pdf")).unwrap();
+        let signed = signed_fixture(&plain);
+        let before = lopdf::Document::load_mem(&signed).unwrap();
+        let count = before.get_pages().len() as u32;
+        let edited = rebuild(&signed, |n| (0..n - 1).collect()).unwrap();
+        let saved = append_update(&signed, &edited).unwrap();
+        assert_signed_ranges_unchanged(&signed, &saved);
+        assert!(has_digital_signature(&saved).unwrap());
+        let after = lopdf::Document::load_mem(&saved).unwrap();
+        assert_eq!(after.get_pages().len() as u32, count - 1);
+        let edited = lopdf::Document::load_mem(&edited).unwrap();
+        let freed: Vec<_> = before
+            .objects
+            .keys()
+            .filter(|id| !edited.objects.contains_key(id))
+            .collect();
+        assert!(!freed.is_empty());
+        let update = String::from_utf8_lossy(&saved[signed.len()..]).into_owned();
+        for id in freed {
+            assert!(
+                update.contains(&format!("\n{} 1\n0000000000 00001 f \n", id.0)),
+                "{id:?} not freed"
+            );
+        }
+        let e = PdfiumEngine::new(&root.join("vendor/pdfium/current")).unwrap();
+        e.open(DocId(63), 1, "s", saved.into()).unwrap();
+    }
+
+    /// REQ-SIG-130
+    #[test]
     fn pdfium_save_of_a_signed_document_keeps_the_signed_ranges() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
         let e = PdfiumEngine::new(&root.join("vendor/pdfium/current")).unwrap();

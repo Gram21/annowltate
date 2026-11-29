@@ -32,7 +32,7 @@ export const docMetadata = (doc: number) => invoke<string[]>("doc_metadata", { d
 export const docSetMetadata = (doc: number, values: string[]) => invoke<void>("doc_set_metadata", { doc, values });
 export type PdfaBlocker = { page: number | null; code: string; detail: string; removable: boolean };
 export const docPdfaCheck = (doc: number, unicode: boolean) => invoke<{ blockers: PdfaBlocker[]; ghostscript: boolean }>("doc_pdfa_check", { doc, unicode });
-export const docPdfaConvert = (doc: number, ghostscript: boolean, unicode: boolean) => invoke<string[] | null>("doc_pdfa_convert", { doc, ghostscript, unicode });
+export const docPdfaConvert = (doc: number, ghostscript: boolean, unicode: boolean, confirmed: boolean) => invoke<string[] | null>("doc_pdfa_convert", { doc, ghostscript, unicode, confirmed });
 export type FormField = { id: number; kind: "text" | "checkbox" | "radio" | "choice"; name: string; value: string; checked: boolean; multiline: boolean; rect: [number, number, number, number]; options: string[] };
 export const docFormFields = (doc: number, page: number) => invoke<FormField[]>("doc_form_fields", { doc, page });
 export const docFormSet = (doc: number, id: number, value: string) => invoke<void>("doc_form_set", { doc, id, value });

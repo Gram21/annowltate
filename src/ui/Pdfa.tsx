@@ -30,7 +30,7 @@ export function Pdfa() {
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          void convertPdfa(hard.length > 0);
+          void convertPdfa(hard.length > 0, pdfa.error === "signature.rewrite");
         }}
       >
         {pdfa.removed ? (
@@ -73,9 +73,9 @@ export function Pdfa() {
         )}
         {pdfa.error && <p role="alert">{translate(locale, pdfa.error as Key) ?? `${t("pdfa.failed")} (${pdfa.error})`}</p>}
         <div className="actions">
-          <button type="button" onClick={close}>{pdfa.removed ? t("pdfa.close") : t("meta.cancel")}</button>
+          <button type="button" autoFocus onClick={close}>{pdfa.removed ? t("pdfa.close") : t("meta.cancel")}</button>
           {!pdfa.removed && (hard.length === 0 || (pdfa.ghostscript && !pdfa.unicode)) && (
-            <button type="submit">{hard.length > 0 ? t("pdfa.convertGs") : t("pdfa.convert")}</button>
+            <button type="submit">{pdfa.error === "signature.rewrite" ? t("pdfa.convertAnyway") : hard.length > 0 ? t("pdfa.convertGs") : t("pdfa.convert")}</button>
           )}
         </div>
       </form>

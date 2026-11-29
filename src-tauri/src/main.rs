@@ -1157,6 +1157,7 @@ async fn doc_pdfa_convert(
     doc: u64,
     ghostscript: bool,
     unicode: bool,
+    confirmed: bool,
 ) -> Result<Option<Vec<String>>, IpcError> {
     if ghostscript && unicode {
         return Err(IpcError {
@@ -1166,6 +1167,12 @@ async fn doc_pdfa_convert(
     }
     let state = app.state::<App>();
     let bytes = state.engine.save(DocId(doc))?;
+    if !confirmed && annowltate_pdf::has_digital_signature(&bytes)? {
+        return Err(IpcError {
+            code: "signature.rewrite",
+            detail: String::new(),
+        });
+    }
     let (out, removed) = if ghostscript {
         pdfa_ghostscript(&bytes)?
     } else {
