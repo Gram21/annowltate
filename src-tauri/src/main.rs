@@ -1517,6 +1517,7 @@ fn doc_annotation_style(
     keep_fill: bool,
     width: f32,
     opacity: f32,
+    font_size: Option<f32>,
 ) -> Result<(), IpcError> {
     let id = DocId(doc);
     let before = app.state::<App>().engine.save(id)?;
@@ -1529,6 +1530,7 @@ fn doc_annotation_style(
         (!keep_fill).then_some(fill),
         width.clamp(0.5, 40.0),
         opacity.clamp(0.0, 1.0),
+        font_size,
     )? {
         commit(&app, id, before, bytes);
     }

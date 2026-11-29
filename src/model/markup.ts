@@ -17,9 +17,10 @@ export const NOTE_SIZE = 24;
 export const wantsText = (t: ShapeKind) => t === "note" || t === "freetext";
 export type Pt = { x: number; y: number };
 
-export type AnnotationStyle = { rgb: [number, number, number] | null; fill?: [number, number, number] | null; width: number; opacity: number };
+export type AnnotationStyle = { rgb: [number, number, number] | null; fill?: [number, number, number] | null; width: number; opacity: number; fontSize?: number };
 export const defaultStyle: AnnotationStyle = { rgb: null, width: 2, opacity: 1 };
 export const styleColors: [number, number, number][] = [
+  [255, 235, 0],
   [220, 40, 40],
   [255, 190, 0],
   [30, 120, 255],
@@ -37,6 +38,12 @@ export const markupColor: Record<MarkupKind, [number, number, number]> = {
   underline: [30, 120, 255],
   strikeout: [230, 40, 40],
 };
+
+export const hexToRgb = (hex: string): [number, number, number] | null => {
+  const m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex);
+  return m ? [parseInt(m[1]!, 16), parseInt(m[2]!, 16), parseInt(m[3]!, 16)] : null;
+};
+export const withColor = (palette: [number, number, number][], c: [number, number, number]) => (palette.some((p) => p.join() === c.join()) ? palette : [...palette, c]);
 
 export function regionOf(a: Pt, b: Pt, zoom: number): [number, number, number, number] {
   return [Math.min(a.x, b.x) / zoom, Math.min(a.y, b.y) / zoom, Math.abs(a.x - b.x) / zoom, Math.abs(a.y - b.y) / zoom];

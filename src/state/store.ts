@@ -54,6 +54,7 @@ type Store = TabsState & {
   signature: number | null;
   signWidth: number;
   style: AnnotationStyle;
+  customColors: [number, number, number][];
   signAdd: boolean;
   signNotice: boolean;
   ocr: { done: number; total: number } | null;
@@ -141,6 +142,7 @@ export const useStore = create<Store>((set, get) => ({
   signature: null,
   signWidth: 150,
   style: defaultStyle,
+  customColors: [],
   signAdd: false,
   signNotice: false,
   ocr: null,
@@ -232,7 +234,7 @@ export const loadOutline = docOutline;
 export function applyMarkup(doc: number, page: number, region: [number, number, number, number]) {
   const kind = useStore.getState().tool;
   if (kind === "select") void docText(doc, page, region).then((t) => (t ? navigator.clipboard.writeText(t) : undefined)).catch(() => undefined);
-  else if (kind && kind !== "eraser" && kind !== "move" && kind !== "resize" && kind !== "style" && kind !== "sign" && kind !== "redact" && !isShape(kind)) void docMarkup(doc, page, kind, region, markupColor[kind]).catch(() => undefined);
+  else if (kind && kind !== "eraser" && kind !== "move" && kind !== "resize" && kind !== "style" && kind !== "sign" && kind !== "redact" && !isShape(kind)) void docMarkup(doc, page, kind, region, useStore.getState().style.rgb ?? markupColor[kind]).catch(() => undefined);
 }
 export const saveMeta = (values: string[]) => {
   const { active } = useStore.getState();
@@ -321,7 +323,7 @@ export function annotate(doc: number, page: number, spec: Omit<AnnotationSpec, "
 }
 export function restyleAnnotation(doc: number, page: number, at: number[]) {
   const { style } = useStore.getState();
-  void docAnnotationStyle(doc, page, at, style.rgb, style.fill, style.width, style.opacity).catch(() => undefined);
+  void docAnnotationStyle(doc, page, at, style.rgb, style.fill, style.width, style.opacity, style.fontSize).catch(() => undefined);
 }
 export const printNow = appPrint;
 export const loadRecent = recentList;

@@ -1156,7 +1156,7 @@ mod tests {
         }
     }
 
-    /// REQ-ANN-30, REQ-ANN-40, REQ-ANN-50
+    /// REQ-FRM-120, REQ-FRM-130, REQ-FRM-160, REQ-FRM-170
     #[test]
     fn shapes_ink_notes_and_free_text_render() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
@@ -1202,7 +1202,7 @@ mod tests {
         .is_err());
     }
 
-    /// REQ-ANN-60
+    /// REQ-ANN-100, REQ-FRM-150
     #[test]
     fn removes_the_annotation_under_the_point() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
@@ -1279,13 +1279,26 @@ mod tests {
             [
                 ("Text", 1, 0, true),
                 ("FreeText", 1, 1, true),
-                ("Square", 1, 2, false)
+                ("Square", 1, 2, true)
             ]
         );
         assert_eq!(items[0].contents, "hello");
         assert!(list_annotations(&multi).unwrap().is_empty());
 
-        assert!(set_annotation_contents(&both, 1, 2, "x").is_err());
+        let squared = set_annotation_contents(&both, 1, 2, "x").unwrap();
+        assert_eq!(list_annotations(&squared).unwrap()[2].contents, "x");
+        let ink = add_annotation(
+            &multi,
+            1,
+            &Shape::Ink(vec![[60.0, 300.0], [120.0, 340.0]]),
+            [60.0, 300.0, 140.0, 60.0],
+            [200, 0, 0],
+            2.0,
+            1.0,
+        )
+        .unwrap();
+        assert!(!list_annotations(&ink).unwrap()[0].editable);
+        assert!(set_annotation_contents(&ink, 1, 0, "x").is_err());
         assert!(set_annotation_contents(&both, 1, 9, "x").is_err());
         e.open(DocId(70), 1, "m", both.clone().into()).unwrap();
         let before = e.render(DocId(70), 1, 1.0).unwrap();
@@ -1863,13 +1876,23 @@ mod tests {
         };
         let before = rect(&last(&with));
         assert!(
-            restyle_annotation_at(&with, 1, 5.0, 5.0, None, None, 4.0, 0.5)
+            restyle_annotation_at(&with, 1, 5.0, 5.0, None, None, 4.0, 0.5, None)
                 .unwrap()
                 .is_none()
         );
-        let out = restyle_annotation_at(&with, 1, 65.0, 305.0, Some([0, 0, 255]), None, 4.0, 0.5)
-            .unwrap()
-            .unwrap();
+        let out = restyle_annotation_at(
+            &with,
+            1,
+            65.0,
+            305.0,
+            Some([0, 0, 255]),
+            None,
+            4.0,
+            0.5,
+            None,
+        )
+        .unwrap()
+        .unwrap();
         let a = last(&out);
         let color: Vec<f32> = a
             .get(b"C")

@@ -36,7 +36,7 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Description:** The application shall offer a palette of at least six markup colors and use yellow as the default.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** MUST
-- **Status:** Planned
+- **Status:** Implemented
 - **Verification:** Unit. No fixture.
 
 ### REQ-ANN-50: Change color
@@ -50,7 +50,7 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Description:** The application shall let the user add a color by RGB value to the palette.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** COULD
-- **Status:** Planned
+- **Status:** Implemented
 - **Verification:** Unit. No fixture.
 
 ## Comments and notes

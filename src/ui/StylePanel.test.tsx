@@ -58,4 +58,21 @@ describe("StylePanel", () => {
     fireEvent.change(opacity, { target: { value: "50" } });
     expect(useStore.getState().style.opacity).toBe(0.5);
   });
+
+  it("REQ-ANN-60 adds a custom RGB color to both palettes and selects it", () => {
+    fireEvent.change(screen.getByLabelText(t("style.custom")), { target: { value: "#0a0b0c" } });
+    fireEvent.click(screen.getByRole("button", { name: t("style.addColor") }));
+    expect(useStore.getState().style.rgb).toEqual([10, 11, 12]);
+    expect(useStore.getState().customColors).toEqual([[10, 11, 12]]);
+    expect(strokeSwatches().length).toBe(styleColors.length + 1);
+    expect(fillSwatches().length).toBe(styleColors.length + 1);
+  });
+
+  it("REQ-FRM-100 sets and clears the free text font size", () => {
+    const size = screen.getByLabelText(t("style.fontSize"));
+    fireEvent.change(size, { target: { value: "18" } });
+    expect(useStore.getState().style.fontSize).toBe(18);
+    fireEvent.change(size, { target: { value: "" } });
+    expect(useStore.getState().style.fontSize).toBeUndefined();
+  });
 });
