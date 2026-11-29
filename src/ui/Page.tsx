@@ -249,7 +249,10 @@ export function Drag({ doc, page, zoom }: { doc: number; page: number; zoom: num
       onPointerMove={(e) => {
         if (!drag) return;
         setDrag({ ...drag, b: at(e) });
-        if (shape === "ink") setTrail((t) => [...t, at(e)]);
+        if (shape === "ink") {
+          const p = at(e);
+          setTrail((t) => [...t, p]);
+        }
         else if (shape === "line" || shape === "arrow") setTrail([drag.a, at(e)]);
       }}
       onPointerUp={(e) => {
