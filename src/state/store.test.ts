@@ -250,6 +250,13 @@ test("REQ-LIV-60 reload with fewer pages shows the last page and keeps the zoom"
   expect(store.useStore.getState()).toMatchObject({ current: 3, zoom: 2 });
 });
 
+test("REQ-LIV-50 reload keeps the page, zoom and view mode", () => {
+  open(1, 10);
+  store.useStore.setState({ current: 4, zoom: 2, mode: "single" });
+  reloadTo(12);
+  expect(store.useStore.getState()).toMatchObject({ current: 4, zoom: 2, mode: "single" });
+});
+
 test("REQ-LIV-60 reload with enough pages keeps the current page", () => {
   open(1, 10);
   store.useStore.setState({ current: 8 });
