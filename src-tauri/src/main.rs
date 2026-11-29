@@ -512,6 +512,12 @@ fn doc_redo(app: AppHandle, doc: u64) -> Result<(), IpcError> {
     step(&app, doc, false)
 }
 
+fn saved_bytes(app: &AppHandle, id: DocId, source: &Path) -> Result<Vec<u8>, IpcError> {
+    let edited = app.state::<App>().engine.save(id)?;
+    let base = FsSource.read_all(source)?;
+    Ok(annowltate_pdf::append_update(&base, &edited)?)
+}
+
 fn save_doc(app: &AppHandle, id: DocId) -> Result<(), IpcError> {
     let state = app.state::<App>();
     let path = state
@@ -521,7 +527,7 @@ fn save_doc(app: &AppHandle, id: DocId) -> Result<(), IpcError> {
         .get(&id)
         .map(|e| e.path.clone())
         .ok_or(DomainError::UnknownDoc)?;
-    let bytes = state.engine.save(id)?;
+    let bytes = saved_bytes(app, id, &path)?;
     write_file(app, id, &path, &bytes)?;
     state
         .edits
@@ -558,7 +564,15 @@ async fn doc_save_as(app: AppHandle, doc: u64) -> Result<bool, IpcError> {
     let Some(path) = picked.and_then(|p| p.into_path().ok()) else {
         return Ok(false);
     };
-    let bytes = app.state::<App>().engine.save(DocId(doc))?;
+    let source = app
+        .state::<App>()
+        .docs
+        .lock()
+        .unwrap()
+        .get(&DocId(doc))
+        .map(|e| e.path.clone())
+        .ok_or(DomainError::UnknownDoc)?;
+    let bytes = saved_bytes(&app, DocId(doc), &source)?;
     annowltate_watch::atomic_write(&path, &bytes).map_err(|e| IpcError {
         code: "file_unwritable",
         detail: e.to_string(),

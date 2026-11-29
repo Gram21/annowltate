@@ -19,7 +19,7 @@ pub use forms::{
     fields as form_fields, flatten as flatten_form, reset as reset_form,
     set_field as set_form_field, Field as FormField,
 };
-pub use meta::{has_digital_signature, metadata, set_metadata};
+pub use meta::{append_update, has_digital_signature, metadata, set_metadata};
 pub use ocr::add_text_layer;
 pub use pages::{insert, moved_order, page_count, rebuild};
 pub use pdfa::{check as pdfa_check, claims_pdfa, convert as pdfa_convert, srgb_icc};
@@ -1257,6 +1257,89 @@ mod tests {
         let mut signed = Vec::new();
         doc.save_to(&mut signed).unwrap();
         assert!(has_digital_signature(&signed).unwrap());
+    }
+
+    /// Appends a signature revision whose ByteRange covers everything except the /Contents hex string.
+    fn signed_fixture(plain: &[u8]) -> Vec<u8> {
+        let mut inc = lopdf::IncrementalDocument::load_from(plain).unwrap();
+        let id = inc.new_document.add_object(lopdf::Object::Null);
+        let mut range = [0i64; 4];
+        loop {
+            let mut sig = lopdf::Dictionary::new();
+            sig.set("Type", lopdf::Object::Name(b"Sig".to_vec()));
+            sig.set(
+                "ByteRange",
+                lopdf::Object::Array(range.iter().map(|&n| n.into()).collect()),
+            );
+            sig.set(
+                "Contents",
+                lopdf::Object::String(vec![0; 8], lopdf::StringFormat::Hexadecimal),
+            );
+            inc.new_document.set_object(id, sig);
+            let mut out = Vec::new();
+            inc.save_to(&mut out).unwrap();
+            let key = out.windows(9).position(|w| w == b"/Contents").unwrap();
+            let start = key + out[key..].iter().position(|&b| b == b'<').unwrap();
+            let end = start + out[start..].iter().position(|&b| b == b'>').unwrap() + 1;
+            let next = [0, start as i64, end as i64, (out.len() - end) as i64];
+            if next == range {
+                return out;
+            }
+            range = next;
+        }
+    }
+
+    fn assert_signed_ranges_unchanged(signed: &[u8], saved: &[u8]) {
+        assert!(saved.starts_with(signed));
+        let at = signed.windows(10).position(|w| w == b"/ByteRange").unwrap();
+        let open = at + signed[at..].iter().position(|&b| b == b'[').unwrap();
+        let close = open + signed[open..].iter().position(|&b| b == b']').unwrap();
+        let r: Vec<usize> = std::str::from_utf8(&signed[open + 1..close])
+            .unwrap()
+            .split_whitespace()
+            .map(|n| n.parse().unwrap())
+            .collect();
+        assert_eq!(&saved[..r[1]], &signed[..r[1]]);
+        assert_eq!(&saved[r[2]..r[2] + r[3]], &signed[r[2]..r[2] + r[3]]);
+    }
+
+    /// REQ-SIG-130
+    #[test]
+    fn save_keeps_the_signed_byte_range_as_a_prefix() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let plain = std::fs::read(root.join("fixtures/multipage.pdf")).unwrap();
+        let signed = signed_fixture(&plain);
+        assert!(has_digital_signature(&signed).unwrap());
+        let edited = set_metadata(
+            &signed,
+            &[
+                "Changed".into(),
+                String::new(),
+                String::new(),
+                String::new(),
+            ],
+        )
+        .unwrap();
+        let saved = append_update(&signed, &edited).unwrap();
+        assert_signed_ranges_unchanged(&signed, &saved);
+        assert_eq!(metadata(&saved).unwrap()[0], "Changed");
+        assert_eq!(append_update(&plain, &edited).unwrap(), edited);
+    }
+
+    /// REQ-SIG-130
+    #[test]
+    fn pdfium_save_of_a_signed_document_keeps_the_signed_ranges() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let e = PdfiumEngine::new(&root.join("vendor/pdfium/current")).unwrap();
+        let plain = std::fs::read(root.join("fixtures/multipage.pdf")).unwrap();
+        let signed = signed_fixture(&plain);
+        e.open(DocId(60), 1, "s", signed.clone().into()).unwrap();
+        let edited = e.save(DocId(60)).unwrap();
+        let saved = append_update(&signed, &edited).unwrap();
+        assert_signed_ranges_unchanged(&signed, &saved);
+        assert!(has_digital_signature(&saved).unwrap());
+        let pages = |b: &[u8]| lopdf::Document::load_mem(b).unwrap().get_pages().len();
+        assert_eq!(pages(&saved), pages(&plain));
     }
 
     /// REQ-SIG-110
