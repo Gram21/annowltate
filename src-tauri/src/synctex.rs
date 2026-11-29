@@ -1,5 +1,7 @@
 use crate::{open_path, App, IpcError};
-use annowltate_domain::{DocId, DomainError, SourceFiles, SourceLocation, SourceMap};
+use annowltate_domain::{
+    DocId, DomainError, SettingsStore, SourceFiles, SourceLocation, SourceMap,
+};
 use annowltate_synctex::SyncTexParser;
 use annowltate_watch::{existing_file, synctex_file, FsSource};
 use std::path::{Path, PathBuf};
@@ -178,9 +180,72 @@ pub fn inverse(app: &AppHandle, doc: u64, page: u32, x: f32, y: f32) -> Result<(
     run_editor(&editor, &SourceLocation { file, ..loc })
 }
 
+#[tauri::command]
+pub fn synctex_editor_get(app: AppHandle) -> Vec<String> {
+    app.state::<App>()
+        .settings
+        .lock()
+        .unwrap()
+        .synctex_editor
+        .clone()
+}
+
+#[tauri::command]
+pub fn synctex_editor_set(app: AppHandle, editor: Vec<String>) -> Result<(), IpcError> {
+    if editor
+        .first()
+        .is_some_and(|program| program.trim().is_empty())
+    {
+        return Err(IpcError {
+            code: "synctex.editor_unset",
+            detail: String::new(),
+        });
+    }
+    let state = app.state::<App>();
+    let mut s = state.settings.lock().unwrap();
+    s.synctex_editor = editor;
+    Ok(state.store.save(&s)?)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn scratch_dir(name: &str) -> PathBuf {
+        let dir =
+            std::env::temp_dir().join(format!("annowltate-synctex-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    /// REQ-SYN-110
+    #[test]
+    fn missing_synctex_file_is_named_in_the_error() {
+        let dir = scratch_dir("missing");
+        let pdf = dir.join("main.pdf");
+        annowltate_watch::atomic_write(&pdf, b"%PDF-1.4").unwrap();
+        let err = read_synctex(&pdf).err().unwrap();
+        assert_eq!(err.code, "synctex.missing");
+        assert_eq!(err.detail, dir.join("main.synctex.gz").to_string_lossy());
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// REQ-SYN-120
+    #[test]
+    fn synctex_is_read_again_after_the_pdf_is_replaced() {
+        let dir = scratch_dir("reload");
+        let pdf = dir.join("main.pdf");
+        let synctex = dir.join("main.synctex");
+        annowltate_watch::atomic_write(&pdf, b"%PDF-1.4").unwrap();
+        annowltate_watch::atomic_write(&synctex, b"first").unwrap();
+        assert_eq!(read_synctex(&pdf).ok().unwrap(), b"first");
+        annowltate_watch::atomic_write(&synctex, b"second").unwrap();
+        assert_eq!(read_synctex(&pdf).ok().unwrap(), b"second");
+        std::fs::remove_file(&synctex).unwrap();
+        assert_eq!(read_synctex(&pdf).err().unwrap().code, "synctex.missing");
+        std::fs::remove_dir_all(dir).unwrap();
+    }
 
     /// REQ-SYN-10, REQ-SYN-40
     #[test]

@@ -52,6 +52,8 @@ export const docSearch = async (doc: number, query: string, matchCase: boolean) 
   z.array(SearchHit).parse(await invoke("doc_search", { doc, query, matchCase }));
 export const openUri = (uri: string, message: string, labels: string[]) => invoke<void>("open_uri", { uri, message, labels });
 export const synctexInverse = (doc: number, page: number, x: number, y: number) => invoke<void>("synctex_inverse", { doc, page, x, y });
+export const synctexEditorGet = () => invoke<string[]>("synctex_editor_get");
+export const synctexEditorSet = (editor: string[]) => invoke<void>("synctex_editor_set", { editor });
 const SyncTarget = z.object({ doc: z.number(), page: z.number(), rect: z.tuple([z.number(), z.number(), z.number(), z.number()]) });
 export type SyncTarget = z.infer<typeof SyncTarget>;
 export const onSynctexTarget = (cb: (t: SyncTarget) => void) => listen<unknown>("synctex:target", (e) => cb(SyncTarget.parse(e.payload)));

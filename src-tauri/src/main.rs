@@ -1408,6 +1408,8 @@ fn main() {
             doc_set_view,
             doc_search,
             synctex_inverse,
+            synctex::synctex_editor_get,
+            synctex::synctex_editor_set,
             open_uri,
             app_ready
         ])

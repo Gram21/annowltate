@@ -1,7 +1,8 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { translate, type Key } from "../model/i18n";
 import { activeProfile, allProfiles, copyProfile, deleteProfile, exportProfile, importProfile, isBuiltin, setActive } from "../model/profiles";
-import { commitSettings, run, useStore } from "../state/store";
+import { editorPresets, parseEditor, presetOf, type EditorPreset } from "../model/synctex";
+import { commitSettings, loadEditorCommand, run, saveEditorCommand, useStore } from "../state/store";
 
 export function Settings() {
   const open = useStore((s) => s.settingsOpen);
@@ -9,6 +10,17 @@ export function Settings() {
   const locale = useStore((s) => s.locale);
   const [text, setText] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [editorText, setEditorText] = useState("");
+  const [preset, setPreset] = useState<EditorPreset>("custom");
+  useEffect(() => {
+    if (!open) return;
+    void loadEditorCommand()
+      .then((argv) => {
+        setEditorText(argv.join("\n"));
+        setPreset(presetOf(argv));
+      })
+      .catch(() => undefined);
+  }, [open]);
   if (!open) return null;
   const t = (k: Key) => translate(locale, k);
   const active = activeProfile(settings);
@@ -49,6 +61,31 @@ export function Settings() {
           <textarea value={text} onChange={(e) => setText(e.target.value)} />
         </label>
         <p>{t("settings.hint")}</p>
+        <h3>{t("settings.synctex")}</h3>
+        <label>
+          {t("settings.synctexPreset")}
+          <select value={preset} onChange={(e) => {
+            const next = e.target.value as EditorPreset;
+            setPreset(next);
+            if (next !== "custom") setEditorText(editorPresets[next].join("\n"));
+          }}>
+            <option value="vscode">VS Code</option>
+            <option value="texstudio">TeXstudio</option>
+            <option value="vim">Vim</option>
+            <option value="emacs">Emacs</option>
+            <option value="custom">{t("settings.synctexCustom")}</option>
+          </select>
+        </label>
+        <label>
+          {t("settings.synctexCommand")}
+          <textarea value={editorText} onChange={(e) => {
+            setEditorText(e.target.value);
+            setPreset(presetOf(parseEditor(e.target.value)));
+          }} />
+        </label>
+        <div className="actions">
+          <button type="button" onClick={() => void saveEditorCommand(parseEditor(editorText)).then(() => setError(null), () => setError(t("settings.synctexSaveFailed")))}>{t("settings.synctexSave")}</button>
+        </div>
         {error && <p role="alert">{error}</p>}
         <div className="actions">
           <button type="button" disabled={!text} onClick={() => attempt(() => {

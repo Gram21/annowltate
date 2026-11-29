@@ -12,7 +12,7 @@ import { dropSlot, emptyPick, pick, splitGroups, target, type Pick } from "../mo
 import { appQuit, appPrintAsk, docRedo, docSave, docSaveAs, onCloseRequested, onConflict, onDirty, appPrint, docAnnotate, docAnnotationRemove, docAnnotationMove, docAnnotationResize, docAnnotationStyle, docSigned, docOcr, ocrCancel, onOcrProgress, sigList, sigAdd, sigRemove, docPlaceSignature, docMetadata, docSetMetadata, docRedact, docFormFields, docFormSet, type AnnotationSpec, docPageEdit, docPagesDelete, docPagesMove, docPagesInsertBlank, docPagesInsertFiles, docPagesExtract, docPagesSplit, docText, docUndo, docMarkup, tabReopen, recentList, recentOpen, appReady, docSetView, docView, docClose, docLinks, docOutline, docSearch, openUri, docOpen, fetchTile, onDoc, onReloadFailed } from "../platform/ipc";
 import { docPdfaCheck, docPdfaConvert, type PdfaBlocker } from "../platform/ipc";
 import { docAnnotations, docAnnotationDelete, docAnnotationContents } from "../platform/ipc";
-import { onSynctexTarget, onSynctexError, synctexInverse, type SyncTarget } from "../platform/ipc";
+import { onSynctexTarget, onSynctexError, synctexInverse, synctexEditorGet, synctexEditorSet, type SyncTarget } from "../platform/ipc";
 import { addTab, closeTab, editGroup, emptyTabs, moveToGroup, newGroup, pinTab, toggleGroup, updateTab, type TabsState } from "../model/tabs";
 
 type Store = TabsState & {
@@ -193,6 +193,9 @@ export function redact(doc: number, page: number, rect: number[]) {
 export const loadAnnotations = docAnnotations;
 export const deleteAnnotation = (doc: number, page: number, index: number) => void docAnnotationDelete(doc, page, index).catch(() => undefined);
 export const setAnnotationContents = (doc: number, page: number, index: number, contents: string) => void docAnnotationContents(doc, page, index, contents).catch(() => undefined);
+export const loadEditorCommand = () => synctexEditorGet();
+export const saveEditorCommand = (editor: string[]) => synctexEditorSet(editor);
+
 export function inverseSearch(doc: number, page: number, x: number, y: number) {
   void synctexInverse(doc, page, x, y).catch((e: { code: string; detail: string }) => useStore.setState({ synctexNotice: e }));
 }
