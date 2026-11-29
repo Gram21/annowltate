@@ -5,7 +5,7 @@ import { closeDoc, useStore } from "../state/store";
 import { Icon } from "./icons";
 
 export function TabBar() {
-  const { dirty, reloaded, tabs, groups, active, locale, activate, pin, groupTab, ungroupTab, toggle, rename, reorder, setGroup } = useStore();
+  const { dirty, reloaded, tabs, groups, active, locale, activate, pin, groupTab, ungroupTab, toggle, reorder, setGroup } = useStore();
   const t = (k: Parameters<typeof translate>[1]) => translate(locale, k);
   const visible = tabs.filter((x) => !groups.find((g) => g.id === x.groupId)?.collapsed || x.id === active);
   const [menu, setMenu] = useState<{ tabId: number; x: number; y: number } | null>(null);
@@ -72,10 +72,7 @@ export function TabBar() {
                   e.preventDefault();
                   setGroup(Number(e.dataTransfer.getData("text/plain")), group.id);
                 }}
-                onDoubleClick={() => {
-                  const name = prompt(t("group.rename"), group.name);
-                  if (name) rename(group.id, name);
-                }}
+                onDoubleClick={() => useStore.setState({ groupEdit: { mode: "rename", tab: tab.id } })}
               >
                 {group.name}
               </span>

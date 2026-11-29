@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { translate } from "../model/i18n";
 import { useStore } from "../state/store";
@@ -71,5 +71,18 @@ describe("TabBar keyboard menu", () => {
     expect(useStore.getState().tabs.find((x) => x.id === 1)?.pinned).toBe(true);
     expect(menu()).toBeNull();
     expect(document.activeElement?.classList.contains("tab-select")).toBe(true);
+  });
+});
+
+describe("TabBar group rename", () => {
+  it("REQ-TAB-90 opens the group dialog on double click and does not call window.prompt", () => {
+    const prompt = vi.spyOn(window, "prompt");
+    act(() => {
+      useStore.setState({ groups: [{ id: "g", name: "Work", color: "#c00", collapsed: false }], tabs: [{ id: 1, title: "a.pdf", groupId: "g" }, { id: 2, title: "b.pdf" }] });
+    });
+    fireEvent.doubleClick(screen.getByText("Work"));
+
+    expect(useStore.getState().groupEdit).toEqual({ mode: "rename", tab: 1 });
+    expect(prompt).not.toHaveBeenCalled();
   });
 });
