@@ -32,7 +32,7 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Description:** The application shall let the user edit title, author, subject, and keywords.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** MUST
-- **Status:** Planned
+- **Status:** Implemented
 - **Verification:** E2E. `metadata.pdf`.
 
 ### REQ-MET-50: Write Info and XMP together
@@ -76,7 +76,7 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Description:** Where every font in the document has a Unicode mapping, the application shall offer conversion to PDF/A-2u.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** SHOULD
-- **Status:** Planned
+- **Status:** Implemented
 - **Verification:** External with veraPDF. `pdfa-candidate-embedded.pdf`.
 
 ### REQ-PDA-40: No false claims
