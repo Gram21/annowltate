@@ -1,5 +1,5 @@
 use annowltate_domain::{DomainError, Result};
-use lopdf::{Dictionary, Document, Object};
+use lopdf::{Dictionary, Document, IncrementalDocument, Object, ObjectId};
 
 pub const FIELDS: [&str; 4] = ["Title", "Author", "Subject", "Keywords"];
 
@@ -41,6 +41,35 @@ pub fn has_digital_signature(bytes: &[u8]) -> Result<bool> {
         o.as_dict()
             .is_ok_and(|d| d.has(b"ByteRange") && d.has(b"Contents"))
     }))
+}
+
+pub fn append_update(signed: &[u8], edited: &[u8]) -> Result<Vec<u8>> {
+    if !has_digital_signature(signed)? {
+        return Ok(edited.to_vec());
+    }
+    let mut inc = IncrementalDocument::load_from(signed).map_err(bad)?;
+    let edited = Document::load_mem(edited).map_err(bad)?;
+    let changed: Vec<(ObjectId, Object)> = edited
+        .objects
+        .iter()
+        .filter(|(id, obj)| {
+            inc.get_prev_documents()
+                .get_object(**id)
+                .map_or(true, |old| old != *obj)
+        })
+        .map(|(id, obj)| (*id, obj.clone()))
+        .collect();
+    for (id, obj) in changed {
+        inc.new_document.set_object(id, obj);
+    }
+    for key in [&b"Root"[..], b"Info"] {
+        if let Ok(value) = edited.trailer.get(key) {
+            inc.new_document.trailer.set(key, value.clone());
+        }
+    }
+    let mut out = Vec::new();
+    inc.save_to(&mut out).map_err(bad)?;
+    Ok(out)
 }
 
 pub fn metadata(bytes: &[u8]) -> Result<[String; 4]> {
