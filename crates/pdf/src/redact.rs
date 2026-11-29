@@ -36,9 +36,27 @@ pub fn remove_under_marks(bytes: &[u8], page: u32, rects: &[[f32; 4]]) -> Result
     };
     let resources = page_resources(&doc, page_id);
     let walker = Walker::new(&doc, resources, marks.clone(), &budget);
-    let Some(mut ops) = walker.run(&content.operations) else {
+    let Some((mut ops, images)) = walker.run(&content.operations) else {
         return Ok(None);
     };
+    if !images.is_empty() {
+        let mut res = merged_resources(&doc, page_id);
+        let mut xobjects = match res.get(b"XObject") {
+            Ok(Object::Dictionary(d)) => d.clone(),
+            _ => return Ok(None),
+        };
+        for (name, (mut dict, data)) in images {
+            dict.remove(b"Filter");
+            dict.remove(b"Length");
+            let mut image = Stream::new(dict, data);
+            let _ = image.compress();
+            xobjects.set(name, doc.add_object(image));
+        }
+        res.set("XObject", xobjects);
+        doc.get_dictionary_mut(page_id)
+            .map_err(bad)?
+            .set("Resources", res);
+    }
     ops.extend(paint(&marks));
     drop_annots(&mut doc, page_id, |d| {
         d.and_then(annot_rect).is_none_or(|r| hits(r, &marks))
@@ -112,6 +130,22 @@ const IDENTITY: Matrix = [1.0, 0.0, 0.0, 1.0, 0.0, 0.0];
 const UNIT: [f32; 4] = [0.0, 0.0, 1.0, 1.0];
 const MAX_DEPTH: usize = 16;
 const MAX_CONTENT: usize = 16 << 20;
+const IMAGE_KEYS: [&[u8]; 12] = [
+    b"Type",
+    b"Subtype",
+    b"Width",
+    b"Height",
+    b"ColorSpace",
+    b"BitsPerComponent",
+    b"Filter",
+    b"Length",
+    b"Interpolate",
+    b"Intent",
+    b"Name",
+    b"StructParent",
+];
+
+type Images = HashMap<Vec<u8>, (Dictionary, Vec<u8>)>;
 
 fn mul(a: Matrix, b: Matrix) -> Matrix {
     [
@@ -139,6 +173,24 @@ fn bbox(m: Matrix, [x0, y0, x1, y1]: [f32; 4]) -> [f32; 4] {
         xs.into_iter().fold(f32::MIN, f32::max),
         ys.into_iter().fold(f32::MIN, f32::max),
     ]
+}
+
+fn invert([a, b, c, d, e, f]: Matrix) -> Option<Matrix> {
+    let det = a * d - b * c;
+    let inv = [
+        d / det,
+        -b / det,
+        -c / det,
+        a / det,
+        (c * f - d * e) / det,
+        (b * e - a * f) / det,
+    ];
+    (det.is_normal() && inv.iter().all(|v| v.is_finite())).then_some(inv)
+}
+
+fn span(lo: f32, hi: f32, size: usize) -> std::ops::Range<usize> {
+    let scaled = |v: f32| v.clamp(0.0, 1.0) * size as f32;
+    (scaled(lo).floor() as usize).min(size)..(scaled(hi).ceil() as usize).min(size)
 }
 
 fn union(a: Option<[f32; 4]>, b: [f32; 4]) -> Option<[f32; 4]> {
@@ -221,6 +273,27 @@ fn page_resources(doc: &Document, page: ObjectId) -> Vec<&Dictionary> {
                 .collect()
         })
         .unwrap_or_default()
+}
+
+fn merged_resources(doc: &Document, page: ObjectId) -> Dictionary {
+    let mut res = Dictionary::new();
+    for d in page_resources(doc, page) {
+        for (key, value) in d.iter() {
+            let value = doc.dereference(value).map_or(value, |(_, o)| o);
+            match (value, res.get_mut(key)) {
+                (Object::Dictionary(src), Ok(Object::Dictionary(dst))) => {
+                    for (name, o) in src.iter() {
+                        if !dst.has(name) {
+                            dst.set(name.clone(), o.clone());
+                        }
+                    }
+                }
+                (_, Err(_)) => res.set(key.clone(), value.clone()),
+                _ => {}
+            }
+        }
+    }
+    res
 }
 
 fn page_frame(doc: &Document, page: ObjectId) -> Option<[f32; 4]> {
@@ -479,6 +552,7 @@ struct Walker<'a> {
     clip: bool,
     out: Vec<Operation>,
     marked: Vec<bool>,
+    images: Images,
     text: bool,
 }
 
@@ -524,11 +598,12 @@ impl<'a> Walker<'a> {
             clip: false,
             out: Vec::new(),
             marked: Vec::new(),
+            images: HashMap::new(),
             text: false,
         }
     }
 
-    fn run(mut self, ops: &[Operation]) -> Option<Vec<Operation>> {
+    fn run(mut self, ops: &[Operation]) -> Option<(Vec<Operation>, Images)> {
         self.out.push(Operation::new("q", vec![]));
         for op in ops {
             self.step(op)?;
@@ -540,7 +615,7 @@ impl<'a> Walker<'a> {
         for _ in 0..=self.stack.len() {
             self.out.push(Operation::new("Q", vec![]));
         }
-        Some(self.out)
+        Some((self.out, self.images))
     }
 
     fn flush(&mut self) -> Option<()> {
@@ -847,7 +922,7 @@ impl<'a> Walker<'a> {
         loaded
     }
 
-    fn xobject(&self, name: &[u8]) -> Option<()> {
+    fn xobject(&mut self, name: &[u8]) -> Option<()> {
         let doc = self.doc;
         let Object::Stream(stream) = self
             .resource(b"XObject", name)
@@ -856,12 +931,70 @@ impl<'a> Walker<'a> {
         else {
             return None;
         };
-        let region = match stream.dict.get(b"Subtype").ok()?.as_name().ok()? {
-            b"Image" => bbox(self.gs.ctm, UNIT),
-            b"Form" => return self.form(stream),
+        match stream.dict.get(b"Subtype").ok()?.as_name().ok()? {
+            b"Image" => self.image(name, stream),
+            b"Form" => self.form(stream),
+            _ => None,
+        }
+    }
+
+    fn image(&mut self, name: &[u8], stream: &Stream) -> Option<()> {
+        if !hits(bbox(self.gs.ctm, UNIT), &self.marks) {
+            return Some(());
+        }
+        if self.locked() {
+            return None;
+        }
+        let doc = self.doc;
+        let dict = &stream.dict;
+        if dict
+            .iter()
+            .any(|(k, _)| !IMAGE_KEYS.contains(&k.as_slice()))
+        {
+            return None;
+        }
+        let int = |key: &[u8]| usize::try_from(field(doc, dict, key)?.as_i64().ok()?).ok();
+        let (w, h) = (int(b"Width")?, int(b"Height")?);
+        let n = match field(doc, dict, b"ColorSpace")?.as_name().ok()? {
+            b"DeviceGray" => 1,
+            b"DeviceRGB" => 3,
+            b"DeviceCMYK" => 4,
             _ => return None,
         };
-        (!hits(region, &self.marks)).then_some(())
+        if int(b"BitsPerComponent")? != 8 {
+            return None;
+        }
+        match field(doc, dict, b"Filter") {
+            None => {}
+            Some(Object::Name(f)) if f == b"FlateDecode" => {}
+            Some(Object::Array(a)) if matches!(a.as_slice(), [Object::Name(f)] if f == b"FlateDecode") =>
+                {}
+            _ => return None,
+        }
+        let len = w.checked_mul(h)?.checked_mul(n)?;
+        let inv = invert(self.gs.ctm)?;
+        if !self.images.contains_key(name) {
+            let mut data = self.content(stream)?;
+            if data.len() < len {
+                return None;
+            }
+            data.truncate(len);
+            self.images.insert(name.to_vec(), (dict.clone(), data));
+        }
+        let data = &mut self.images.get_mut(name)?.1;
+        for m in &self.marks {
+            let [u0, v0, u1, v1] = bbox(inv, *m);
+            for y in span(1.0 - v1, 1.0 - v0, h) {
+                for x in span(u0, u1, w) {
+                    let px = &mut data[(y * w + x) * n..][..n];
+                    px.fill(0);
+                    if n == 4 {
+                        px[3] = 255;
+                    }
+                }
+            }
+        }
+        Some(())
     }
 
     fn form(&self, stream: &'a Stream) -> Option<()> {
@@ -1233,8 +1366,63 @@ mod tests {
         assert!(remove_under_marks(&no_widths, 0, &[MARK])
             .unwrap()
             .is_none());
-        let image = page_pdf("q 60 0 0 60 10 40 cm /Im0 Do Q", true, false);
-        assert!(remove_under_marks(&image, 0, &[MARK]).unwrap().is_none());
+        for (key, value) in [
+            ("SMask", Object::Null),
+            ("Filter", "DCTDecode".into()),
+            ("BitsPerComponent", 16.into()),
+            ("ColorSpace", "Indexed".into()),
+        ] {
+            let image = with_resource("q 60 0 0 60 10 40 cm /Im0 Do Q", "XObject", "Im0", |doc| {
+                let mut dict = rgb_image(1, 1);
+                dict.set(key, value);
+                doc.add_object(Stream::new(dict, vec![0; 3])).into()
+            });
+            assert!(
+                remove_under_marks(&image, 0, &[MARK]).unwrap().is_none(),
+                "{key}"
+            );
+        }
+    }
+
+    fn rgb_image(width: i64, height: i64) -> Dictionary {
+        dictionary! {
+            "Type" => "XObject", "Subtype" => "Image", "Width" => width, "Height" => height,
+            "ColorSpace" => "DeviceRGB", "BitsPerComponent" => 8,
+        }
+    }
+
+    /// REQ-PGE-260: image pixels inside a mark are set to the fill color in the saved file, the
+    /// original pixels leave the file, and the pixels and content outside the mark stay.
+    #[test]
+    fn exact_removal_fills_image_pixels_under_the_mark() {
+        let src = with_resource(
+            "q 200 0 0 100 0 0 cm /Im1 Do Q BT /F1 24 Tf 20 20 Td (keep) Tj ET",
+            "XObject",
+            "Im1",
+            |doc| {
+                let pixels = [&b"SECRETPIXELS"[..], b"keep-pixels!"].concat();
+                let mut stream = Stream::new(rgb_image(4, 2), pixels);
+                stream.compress().unwrap();
+                doc.add_object(stream).into()
+            },
+        );
+        let out = remove_under_marks(&src, 0, &[MARK])
+            .unwrap()
+            .expect("exact removal");
+        let doc = Document::load_mem(&out).unwrap();
+        let streams: Vec<Vec<u8>> = doc
+            .objects
+            .values()
+            .filter_map(|o| o.as_stream().ok())
+            .map(|s| s.get_plain_content().unwrap())
+            .collect();
+        assert!(!streams.iter().any(|s| s.windows(6).any(|w| w == b"SECRET")));
+        let mut filled = vec![0u8; 12];
+        filled.extend_from_slice(b"keep-pixels!");
+        assert!(streams.contains(&filled));
+        let content = page_content(&out);
+        assert!(content.contains("/Im1 Do"), "{content}");
+        assert!(content.contains("(keep) Tj"), "{content}");
     }
 
     fn with_form(form: &str, bbox: [i64; 4], own_resources: bool) -> Vec<u8> {
