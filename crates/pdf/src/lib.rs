@@ -2196,7 +2196,7 @@ mod tests {
         );
     }
 
-    /// REQ-RED-10, REQ-RED-20
+    /// REQ-PGE-250, REQ-PGE-280
     #[test]
     fn redaction_removes_the_text_under_the_box() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");

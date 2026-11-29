@@ -1,5 +1,5 @@
 use annowltate_domain::{DomainError, Result};
-use lopdf::{dictionary, Document, Stream};
+use lopdf::{dictionary, Dictionary, Document, Object, ObjectId, Stream};
 
 fn bad(e: impl ToString) -> DomainError {
     DomainError::PdfInvalid(e.to_string())
@@ -58,6 +58,16 @@ pub fn flatten_page(
     );
     let _ = image.compress();
     let image_id = doc.add_object(image);
+    let page_annots: Vec<ObjectId> = doc
+        .get_dictionary(page_id)
+        .ok()
+        .and_then(|d| d.get(b"Annots").ok())
+        .and_then(|o| doc.dereference(o).ok())
+        .and_then(|(_, o)| o.as_array().ok())
+        .into_iter()
+        .flatten()
+        .filter_map(|o| o.as_reference().ok())
+        .collect();
     let (w, h) = (width as f32 / scale, height as f32 / scale);
     let contents = doc.add_object(Stream::new(
         dictionary! {},
@@ -75,7 +85,118 @@ pub fn flatten_page(
         "Resources",
         dictionary! { "XObject" => dictionary! { "Im0" => image_id } },
     );
+    unlink_annots(&mut doc, &page_annots);
+    doc.prune_objects();
     let mut out = Vec::new();
     doc.save_to(&mut out).map_err(bad)?;
     Ok(out)
+}
+
+fn unlink_annots(doc: &mut Document, annots: &[ObjectId]) {
+    for obj in doc.objects.values_mut() {
+        match obj {
+            Object::Dictionary(d) => unlink_dict(d, annots),
+            Object::Stream(s) => unlink_dict(&mut s.dict, annots),
+            _ => {}
+        }
+    }
+}
+
+fn unlink_dict(dict: &mut Dictionary, annots: &[ObjectId]) {
+    for key in [&b"Kids"[..], b"Fields"] {
+        if let Ok(Object::Array(items)) = dict.get_mut(key) {
+            items.retain(|o| !o.as_reference().is_ok_and(|r| annots.contains(&r)));
+        }
+    }
+    if let Ok(Object::Dictionary(form)) = dict.get_mut(b"AcroForm") {
+        unlink_dict(form, annots);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use lopdf::Object;
+
+    const SECRET: &str = "SECRET-4711";
+
+    fn needles() -> Vec<Vec<u8>> {
+        let hex: String = SECRET.bytes().map(|b| format!("{b:02X}")).collect();
+        let utf16: Vec<u8> = SECRET.encode_utf16().flat_map(u16::to_be_bytes).collect();
+        vec![SECRET.as_bytes().to_vec(), hex.into_bytes(), utf16]
+    }
+
+    fn secret_page(field: bool) -> Vec<u8> {
+        let mut doc = Document::with_version("1.7");
+        let font = doc.add_object(dictionary! {
+            "Type" => "Font", "Subtype" => "Type1", "BaseFont" => "Helvetica",
+        });
+        let mut content = Stream::new(
+            dictionary! {},
+            format!("BT /F1 24 Tf 20 60 Td ({SECRET}) Tj ET").into_bytes(),
+        );
+        let _ = content.compress();
+        let contents = doc.add_object(content);
+        let pages = doc.new_object_id();
+        let page = doc.new_object_id();
+        let mut catalog = dictionary! { "Type" => "Catalog", "Pages" => pages };
+        let mut page_dict = dictionary! {
+            "Type" => "Page", "Parent" => pages,
+            "MediaBox" => vec![0.into(), 0.into(), 200.into(), 100.into()],
+            "Contents" => contents,
+            "Resources" => dictionary! { "Font" => dictionary! { "F1" => font } },
+        };
+        if field {
+            let widget = doc.add_object(dictionary! {
+                "Type" => "Annot", "Subtype" => "Widget", "FT" => "Tx", "T" => Object::string_literal("f"),
+                "V" => Object::string_literal(SECRET), "Rect" => vec![10.into(), 10.into(), 190.into(), 40.into()],
+                "P" => page,
+            });
+            page_dict.set("Annots", vec![widget.into()]);
+            catalog.set("AcroForm", dictionary! { "Fields" => vec![widget.into()] });
+        }
+        doc.objects.insert(page, page_dict.into());
+        doc.objects.insert(
+            pages,
+            dictionary! { "Type" => "Pages", "Kids" => vec![page.into()], "Count" => 1 }.into(),
+        );
+        let catalog = doc.add_object(catalog);
+        doc.trailer.set("Root", catalog);
+        let mut out = Vec::new();
+        doc.save_to(&mut out).unwrap();
+        out
+    }
+
+    fn leaks(bytes: &[u8]) -> bool {
+        let mut doc = Document::load_mem(bytes).unwrap();
+        doc.decompress();
+        let mut raw = Vec::new();
+        doc.save_to(&mut raw).unwrap();
+        needles()
+            .iter()
+            .any(|n| raw.windows(n.len()).any(|w| w == n.as_slice()))
+    }
+
+    /// REQ-PGE-250, REQ-PGE-290: the saved bytes hold no text under the mark.
+    fn flatten_fixture(src: &[u8]) -> Vec<u8> {
+        let (w, h) = (200, 100);
+        let rgba = vec![255u8; (w * h * 4) as usize];
+        flatten_page(src, 0, &rgba, w, h, 1.0).unwrap()
+    }
+
+    /// REQ-PGE-250, REQ-PGE-290: the saved bytes hold no text under the mark.
+    #[test]
+    fn flattened_page_leaves_no_text_bytes() {
+        let src = secret_page(false);
+        assert!(leaks(&src), "fixture must contain the secret");
+        assert!(!leaks(&flatten_fixture(&src)));
+    }
+
+    /// REQ-PGE-270: a form field on the redacted page keeps no value bytes.
+    #[test]
+    fn flattened_page_drops_field_values() {
+        let src = secret_page(true);
+        assert!(leaks(&src), "fixture must contain the secret");
+        assert!(!leaks(&flatten_fixture(&src)));
+    }
 }
