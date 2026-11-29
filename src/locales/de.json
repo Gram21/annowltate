@@ -100,6 +100,8 @@
   "redact.markPage": "Seite {}",
   "redact.remove": "Markierung {} entfernen",
   "redact.clear": "Alle Markierungen entfernen",
+  "redact.failed": "Schwärzen fehlgeschlagen. Die Datei wurde nicht geändert.",
+  "redact.saveFailed": "Die geschwärzte Kopie konnte nicht gespeichert werden.",
   "cmd.formReset": "Formularfelder auf Standardwerte zurücksetzen",
   "cmd.formFlatten": "Formularfelder in die Seite reduzieren",
   "flatten.confirm": "Reduzieren macht die Felder zu festem Seiteninhalt. Sie können dies bis zum Speichern rückgängig machen.",

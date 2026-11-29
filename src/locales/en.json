@@ -100,6 +100,8 @@
   "redact.markPage": "Page {}",
   "redact.remove": "Remove mark {}",
   "redact.clear": "Remove all marks",
+  "redact.failed": "Redaction failed. The file was not changed.",
+  "redact.saveFailed": "The redacted copy could not be saved.",
   "cmd.formReset": "Reset form fields to defaults",
   "cmd.formFlatten": "Flatten form fields into the page",
   "flatten.confirm": "Flattening makes the fields permanent page content. You can undo this until you save.",

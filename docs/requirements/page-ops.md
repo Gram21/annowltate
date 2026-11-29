@@ -108,7 +108,7 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 ## Redaction
 
 ### REQ-PGE-200: Mark area
-- **Description:** When the user runs `redact.markArea` and drags on a page, the application shall create a redaction mark for that area.
+- **Description:** When the user runs `redact.markArea` and drags on a page, the application shall create a redaction mark for that area. If a mark with the same page and area exists, the application shall not add a second one.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** MUST
 - **Status:** Implemented
@@ -122,21 +122,21 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Verification:** Unit. No fixture.
 
 ### REQ-PGE-220: Mark search matches
-- **Description:** When the user runs `redact.markMatches` after a search, the application shall create a redaction mark for every match in the document. If no search results exist, the application shall open the search bar.
+- **Description:** When the user runs `redact.markMatches` after a search, the application shall create a redaction mark for every match in the document. Repeated runs shall not add duplicate marks. If no search results exist, the application shall open the search bar.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** SHOULD
 - **Status:** Implemented
 - **Verification:** Unit. No fixture.
 
 ### REQ-PGE-230: Review marks
-- **Description:** While redaction marks exist, the application shall show them as outlines and in a list by page. The application shall let the user delete single marks or all marks. Marks stay in the application and are not written to the file until the user applies them.
+- **Description:** While redaction marks exist, the application shall show them as outlines and in a list by page. The application shall let the user delete single marks or all marks. Marks stay in the application and are not written to the file until the user applies them. When the user deletes, moves or inserts pages, the application shall move each mark with its page and drop the marks of deleted or rotated pages. When the user runs undo or redo, or reloads the file from disk, the application shall drop all marks of that document. When the user closes the document, the application shall drop its marks.
 - **Type:** Functional (ISO 25010: Usability)
 - **Priority:** MUST
 - **Status:** Implemented
 - **Verification:** Unit. No fixture.
 
 ### REQ-PGE-240: Confirm before applying
-- **Description:** When the user runs `redact.apply`, the application shall warn that the removal is permanent and that the original file stays unchanged. After the user confirms, the application shall apply the redaction and ask for a target file with a new file name as default.
+- **Description:** When the user runs `redact.apply`, the application shall warn that the removal is permanent and that the original file stays unchanged. After the user confirms, the application shall apply the redaction to all marked pages in one step and ask for a target file with a new file name as default. If the redaction fails, the application shall leave the document unchanged, keep the marks and show the error. The redaction shall be one undo step.
 - **Type:** Non-functional (ISO 25010: Security)
 - **Priority:** MUST
 - **Status:** Implemented
