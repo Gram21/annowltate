@@ -25,6 +25,11 @@ const paths: Record<string, string> = {
   split: "M12 3v18M4 7h5M4 12h5M4 17h5M15 7h5M15 12h5M15 17h5",
   undo: "M9 14L4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3",
   redo: "M15 14l5-5-5-5M20 9H10a6 6 0 0 0 0 12h3",
+  rect: "M5 6h14v12H5z",
+  ellipse: "M12 5c4.4 0 8 3.1 8 7s-3.6 7-8 7-8-3.1-8-7 3.6-7 8-7z",
+  ink: "M4 18c3-8 5-8 6-3s3 4 5-3l5-7",
+  note: "M5 4h14v12h-6l-4 4v-4H5z",
+  freetext: "M5 6V4h14v2M12 4v16M9 20h6",
   close: "M6 6l12 12M18 6L6 18",
 };
 

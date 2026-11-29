@@ -4,7 +4,9 @@ use annowltate_domain::{
     PageSize, PdfEngine, Result, SearchHit, SEARCH_MAX_HITS, TILE_SIZE,
 };
 use pdfium_render::prelude::*;
+mod annots;
 mod pages;
+pub use annots::{add as add_annotation, Shape};
 pub use pages::{insert, moved_order, page_count, rebuild};
 use std::collections::HashMap;
 use std::path::Path;
@@ -1002,5 +1004,31 @@ mod tests {
                 .render_tile(DocId(3), pages as u32 - 1, 1.0, 0, 0)
                 .is_ok());
         }
+    }
+
+    /// REQ-ANN-30, REQ-ANN-40, REQ-ANN-50
+    #[test]
+    fn shapes_ink_notes_and_free_text_render() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let e = PdfiumEngine::new(&root.join("vendor/pdfium/current")).unwrap();
+        let multi = std::fs::read(root.join("fixtures/multipage.pdf")).unwrap();
+        e.open(DocId(30), 1, "m", multi.clone().into()).unwrap();
+        let before = e.render(DocId(30), 1, 1.0).unwrap();
+        let shapes = [
+            Shape::Rect,
+            Shape::Ellipse,
+            Shape::Ink(vec![[60.0, 300.0], [120.0, 340.0], [200.0, 310.0]]),
+            Shape::Note("hello".into()),
+            Shape::FreeText("free text".into()),
+        ];
+        for (k, shape) in shapes.iter().enumerate() {
+            let bytes = add_annotation(&multi, 1, shape, [60.0, 300.0, 140.0, 60.0], [200, 0, 0], 2.0).unwrap();
+            let id = 31 + k as u64;
+            e.open(DocId(id), 1, "m", bytes.into()).unwrap();
+            let after = e.render(DocId(id), 1, 1.0).unwrap();
+            assert_ne!(before.rgba, after.rgba, "{shape:?}");
+        }
+        assert!(add_annotation(&multi, 99, &Shape::Rect, [0.0; 4], [0; 3], 1.0).is_err());
+        assert!(add_annotation(&multi, 0, &Shape::Ink(vec![[1.0, 1.0]]), [0.0; 4], [0; 3], 1.0).is_err());
     }
 }

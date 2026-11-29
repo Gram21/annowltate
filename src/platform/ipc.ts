@@ -9,6 +9,8 @@ export const docLinks = async (doc: number, page: number) => z.array(Link).parse
 export const docOutline = async (doc: number) => z.array(OutlineItem).parse(await invoke("doc_outline", { doc }));
 export const docMarkup = (doc: number, page: number, kind: string, region: number[], rgb: number[]) =>
   invoke<void>("doc_markup", { doc, page, kind, region, rgb });
+export type AnnotationSpec = { kind: string; rect: number[]; points: number[][]; text: string; rgb: number[]; width: number };
+export const docAnnotate = (doc: number, page: number, spec: AnnotationSpec) => invoke<void>("doc_annotate", { doc, page, spec });
 export const docText = (doc: number, page: number, region: number[]) => invoke<string>("doc_text", { doc, page, region });
 export const docPageEdit = (doc: number, pages: number[], edit: "rotateCw" | "rotateCcw") => invoke<void>("doc_page_edit", { doc, pages, edit });
 export const docPagesDelete = (doc: number, pages: number[]) => invoke<void>("doc_pages_delete", { doc, pages });

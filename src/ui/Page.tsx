@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { tileGrid, TILE_SIZE } from "../model/tiles";
 import { tileScale } from "../model/zoom";
-import { applyMarkup, loadLinks, openLink, loadTile, useStore } from "../state/store";
+import { annotate, applyMarkup, loadLinks, openLink, loadTile, useStore } from "../state/store";
 import type { Link } from "../model/doc";
-import { regionOf, type Pt } from "../model/markup";
+import { isShape, NOTE_SIZE, regionOf, toPoints, type Pt, type ShapeKind } from "../model/markup";
 
 type Props = { doc: number; rev: number; page: number; width: number; height: number; zoom?: number };
 
@@ -98,30 +98,72 @@ function Marks({ doc, page, zoom }: { doc: number; page: number; zoom: number })
 function Drag({ doc, page, zoom }: { doc: number; page: number; zoom: number }) {
   const tool = useStore((s) => s.tool);
   const [drag, setDrag] = useState<{ a: Pt; b: Pt } | null>(null);
+  const done = useRef(false);
+  const [trail, setTrail] = useState<Pt[]>([]);
+  const [pending, setPending] = useState<{ kind: ShapeKind; rect: [number, number, number, number] } | null>(null);
   if (!tool) return null;
   const at = (e: React.MouseEvent<HTMLDivElement>): Pt => {
     const r = e.currentTarget.getBoundingClientRect();
     return { x: e.clientX - r.left, y: e.clientY - r.top };
   };
   const box = drag && regionOf(drag.a, drag.b, 1);
+  const shape = isShape(tool) ? tool : null;
+  const finish = (text: string) => {
+    if (done.current) return;
+    done.current = true;
+    if (pending && text.trim()) annotate(doc, page, { kind: pending.kind, rect: pending.rect, points: [], text });
+    setPending(null);
+  };
   return (
     <div
       className="drag"
       onPointerDown={(e) => {
+        if (pending) return;
         e.currentTarget.setPointerCapture(e.pointerId);
         setDrag({ a: at(e), b: at(e) });
+        if (shape === "ink") setTrail([at(e)]);
       }}
-      onPointerMove={(e) => drag && setDrag({ ...drag, b: at(e) })}
+      onPointerMove={(e) => {
+        if (!drag) return;
+        setDrag({ ...drag, b: at(e) });
+        if (shape === "ink") setTrail((t) => [...t, at(e)]);
+      }}
       onPointerUp={(e) => {
         const r = drag && regionOf(drag.a, at(e), zoom);
-        if (r && (r[2] > 0 || r[3] > 0)) applyMarkup(doc, page, r);
         setDrag(null);
+        if (!r) return;
+        if (shape === "ink") {
+          if (trail.length > 1) annotate(doc, page, { kind: "ink", rect: r, points: toPoints(trail, zoom), text: "" });
+          setTrail([]);
+        } else if (shape === "note") (done.current = false, setPending({ kind: "note", rect: [r[0], r[1], NOTE_SIZE, NOTE_SIZE] }));
+        else if (shape === "freetext") (done.current = false, setPending({ kind: "freetext", rect: [r[0], r[1], Math.max(r[2], 120), Math.max(r[3], 24)] }));
+        else if (shape) {
+          if (r[2] > 2 && r[3] > 2) annotate(doc, page, { kind: shape, rect: r, points: [], text: "" });
+        } else if (r[2] > 0 || r[3] > 0) applyMarkup(doc, page, r);
       }}
       onDoubleClick={(e) => {
         if (tool === "select") applyMarkup(doc, page, regionOf(at(e), at(e), zoom));
       }}
     >
-      {box && <div className="dragbox" style={{ left: box[0], top: box[1], width: box[2], height: box[3] }} />}
+      {box && !shape?.match(/^(ink|note)$/) && <div className="dragbox" style={{ left: box[0], top: box[1], width: box[2], height: box[3] }} />}
+      {trail.length > 1 && (
+        <svg className="trail">
+          <polyline points={trail.map((p) => `${p.x},${p.y}`).join(" ")} />
+        </svg>
+      )}
+      {pending && (
+        <textarea
+          className="notebox"
+          autoFocus
+          style={{ left: pending.rect[0] * zoom, top: pending.rect[1] * zoom, width: Math.max(pending.rect[2] * zoom, 140), height: Math.max(pending.rect[3] * zoom, 48) }}
+          onPointerDown={(e) => e.stopPropagation()}
+          onKeyDown={(e) => {
+            if (e.key === "Escape") setPending(null);
+            else if (e.key === "Enter" && !e.shiftKey) finish(e.currentTarget.value);
+          }}
+          onBlur={(e) => finish(e.currentTarget.value)}
+        />
+      )}
     </div>
   );
 }

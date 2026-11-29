@@ -1,5 +1,18 @@
 export type MarkupKind = "highlight" | "underline" | "strikeout";
-export type Tool = MarkupKind | "select";
+export type ShapeKind = "rect" | "ellipse" | "ink" | "note" | "freetext";
+export type Tool = MarkupKind | ShapeKind | "select";
+
+export const shapeKinds: ShapeKind[] = ["rect", "ellipse", "ink", "note", "freetext"];
+export const isShape = (t: Tool | null): t is ShapeKind => t !== null && (shapeKinds as string[]).includes(t);
+export const shapeColor: Record<ShapeKind, [number, number, number]> = {
+  rect: [220, 40, 40],
+  ellipse: [220, 40, 40],
+  ink: [30, 120, 255],
+  note: [255, 190, 0],
+  freetext: [20, 20, 20],
+};
+export const NOTE_SIZE = 24;
+export const wantsText = (t: ShapeKind) => t === "note" || t === "freetext";
 export type Pt = { x: number; y: number };
 
 export const markupColor: Record<MarkupKind, [number, number, number]> = {
@@ -11,5 +24,7 @@ export const markupColor: Record<MarkupKind, [number, number, number]> = {
 export function regionOf(a: Pt, b: Pt, zoom: number): [number, number, number, number] {
   return [Math.min(a.x, b.x) / zoom, Math.min(a.y, b.y) / zoom, Math.abs(a.x - b.x) / zoom, Math.abs(a.y - b.y) / zoom];
 }
+
+export const toPoints = (pts: Pt[], zoom: number): [number, number][] => pts.map((p) => [p.x / zoom, p.y / zoom]);
 
 export const toggleTool = (current: Tool | null, next: Tool): Tool | null => (current === next ? null : next);

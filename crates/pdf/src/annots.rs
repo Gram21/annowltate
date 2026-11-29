@@ -1,0 +1,188 @@
+use annowltate_domain::{DomainError, Result};
+use lopdf::{dictionary, Dictionary, Document, Object, Stream};
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Shape {
+    Rect,
+    Ellipse,
+    Ink(Vec<[f32; 2]>),
+    Note(String),
+    FreeText(String),
+}
+
+fn bad(e: impl ToString) -> DomainError {
+    DomainError::PdfInvalid(e.to_string())
+}
+
+fn num(o: &Object) -> Option<f32> {
+    match o {
+        Object::Integer(i) => Some(*i as f32),
+        Object::Real(r) => Some(*r),
+        _ => None,
+    }
+}
+
+struct Geometry {
+    x0: f32,
+    y0: f32,
+    w: f32,
+    h: f32,
+    rotate: i64,
+}
+
+impl Geometry {
+    fn map(&self, u: f32, v: f32) -> (f32, f32) {
+        match self.rotate {
+            90 => (self.x0 + v, self.y0 + u),
+            180 => (self.x0 + self.w - u, self.y0 + v),
+            270 => (self.x0 + self.w - v, self.y0 + self.h - u),
+            _ => (self.x0 + u, self.y0 + self.h - v),
+        }
+    }
+}
+
+fn geometry(doc: &Document, page: lopdf::ObjectId) -> Result<Geometry> {
+    let mut node = page;
+    let (mut media, mut rotate) = (None, None);
+    for _ in 0..64 {
+        let d = doc.get_dictionary(node).map_err(bad)?;
+        media = media.or_else(|| d.get(b"MediaBox").ok().cloned());
+        rotate = rotate.or_else(|| d.get(b"Rotate").ok().and_then(|r| r.as_i64().ok()));
+        match d.get(b"Parent").and_then(Object::as_reference) {
+            Ok(p) => node = p,
+            Err(_) => break,
+        }
+    }
+    let media = media.ok_or_else(|| bad("no page size"))?;
+    let media = doc.dereference(&media).map_err(bad)?.1.as_array().map_err(bad)?.clone();
+    let v: Vec<f32> = media
+        .iter()
+        .map(|o| doc.dereference(o).ok().and_then(|(_, o)| num(o)).ok_or_else(|| bad("page size")))
+        .collect::<Result<_>>()?;
+    if v.len() != 4 {
+        return Err(bad("page size"));
+    }
+    let (x0, y0) = (v[0].min(v[2]), v[1].min(v[3]));
+    Ok(Geometry {
+        x0,
+        y0,
+        w: (v[2] - v[0]).abs(),
+        h: (v[3] - v[1]).abs(),
+        rotate: rotate.unwrap_or(0).rem_euclid(360) / 90 * 90,
+    })
+}
+
+fn pdf_string(s: &str) -> Vec<u8> {
+    s.chars().map(|c| if (c as u32) < 256 { c as u8 } else { b'?' }).collect()
+}
+
+fn escape(s: &[u8]) -> Vec<u8> {
+    s.iter()
+        .flat_map(|&b| match b {
+            b'(' | b')' | b'\\' => vec![b'\\', b],
+            b'\r' | b'\n' => vec![b' '],
+            _ => vec![b],
+        })
+        .collect()
+}
+
+fn free_text_appearance(text: &str, size: [f32; 2], c: [f32; 3]) -> Stream {
+    let mut content = format!("BT /Helv 12 Tf {} {} {} rg 14 TL 2 {} Td\n", c[0], c[1], c[2], size[1] - 14.0).into_bytes();
+    for line in text.lines() {
+        content.push(b'(');
+        content.extend(escape(&pdf_string(line)));
+        content.extend_from_slice(b") Tj T*\n");
+    }
+    content.extend_from_slice(b"ET");
+    let font = dictionary! { "Type" => "Font", "Subtype" => "Type1", "BaseFont" => "Helvetica", "Encoding" => "WinAnsiEncoding" };
+    Stream::new(
+        dictionary! {
+            "Type" => "XObject",
+            "Subtype" => "Form",
+            "BBox" => vec![0.into(), 0.into(), size[0].into(), size[1].into()],
+            "Resources" => dictionary! { "Font" => dictionary! { "Helv" => font } },
+        },
+        content,
+    )
+}
+
+/// Adds an annotation. `rect` is `[x, y, w, h]` from the top-left of the displayed page, in points.
+pub fn add(bytes: &[u8], page: u32, shape: &Shape, rect: [f32; 4], rgb: [u8; 3], width: f32) -> Result<Vec<u8>> {
+    let mut doc = Document::load_mem(bytes).map_err(bad)?;
+    if doc.is_encrypted() {
+        return Err(bad("encrypted"));
+    }
+    let page_id = *doc.get_pages().get(&(page + 1)).ok_or(DomainError::PageOutOfRange)?;
+    let g = geometry(&doc, page_id)?;
+    let c = [f32::from(rgb[0]) / 255.0, f32::from(rgb[1]) / 255.0, f32::from(rgb[2]) / 255.0];
+    let color: Vec<Object> = c.iter().map(|&v| v.into()).collect();
+    let pad = width.max(1.0);
+    let points = |pts: &[(f32, f32)]| -> Vec<Object> {
+        let xs = pts.iter().map(|p| p.0);
+        let ys = pts.iter().map(|p| p.1);
+        vec![
+            (xs.clone().fold(f32::MAX, f32::min) - pad).into(),
+            (ys.clone().fold(f32::MAX, f32::min) - pad).into(),
+            (xs.fold(f32::MIN, f32::max) + pad).into(),
+            (ys.fold(f32::MIN, f32::max) + pad).into(),
+        ]
+    };
+    let (u, v, w, h) = (rect[0], rect[1], rect[2], rect[3]);
+    let corners = [g.map(u, v), g.map(u + w, v + h)];
+    let mut d = dictionary! {
+        "Type" => "Annot",
+        "F" => 4,
+        "C" => color.clone(),
+        "BS" => dictionary! { "W" => width },
+    };
+    match shape {
+        Shape::Rect | Shape::Ellipse => {
+            d.set("Subtype", if *shape == Shape::Rect { "Square" } else { "Circle" });
+            d.set("Rect", points(&corners));
+        }
+        Shape::Ink(pts) => {
+            if pts.len() < 2 {
+                return Err(bad("ink needs two points"));
+            }
+            let mapped: Vec<(f32, f32)> = pts.iter().map(|p| g.map(p[0], p[1])).collect();
+            let flat: Vec<Object> = mapped.iter().flat_map(|p| [p.0.into(), p.1.into()]).collect();
+            d.set("Subtype", "Ink");
+            d.set("InkList", vec![Object::Array(flat)]);
+            d.set("Rect", points(&mapped));
+        }
+        Shape::Note(text) => {
+            d.set("Subtype", "Text");
+            d.set("Name", "Note");
+            d.set("Contents", Object::string_literal(pdf_string(text)));
+            let (x, y) = g.map(u, v);
+            d.set("Rect", vec![x.into(), (y - 24.0).into(), (x + 24.0).into(), y.into()]);
+        }
+        Shape::FreeText(text) => {
+            d.set("Subtype", "FreeText");
+            d.set("Contents", Object::string_literal(pdf_string(text)));
+            d.set("DA", Object::string_literal(format!("/Helv 12 Tf {} {} {} rg", c[0], c[1], c[2])));
+            let size = [w.max(20.0), h.max(16.0)];
+            let (x, y) = g.map(u, v);
+            // ponytail: appearance assumes an unrotated page; rotated pages need a matrix on the form
+            d.set("Rect", vec![x.into(), (y - size[1]).into(), (x + size[0]).into(), y.into()]);
+            let ap = doc.add_object(free_text_appearance(text, size, c));
+            d.set("AP", dictionary! { "N" => ap });
+        }
+    }
+    let annot = doc.add_object(d);
+    let page_dict: &mut Dictionary = doc.get_dictionary_mut(page_id).map_err(bad)?;
+    match page_dict.get_mut(b"Annots") {
+        Ok(Object::Array(a)) => a.push(annot.into()),
+        Ok(Object::Reference(r)) => {
+            let r = *r;
+            match doc.get_object_mut(r) {
+                Ok(Object::Array(a)) => a.push(annot.into()),
+                _ => return Err(bad("bad Annots")),
+            }
+        }
+        _ => page_dict.set("Annots", vec![annot.into()]),
+    }
+    let mut out = Vec::new();
+    doc.save_to(&mut out).map_err(bad)?;
+    Ok(out)
+}

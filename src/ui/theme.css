@@ -86,6 +86,9 @@ button.icon:disabled { color: var(--muted); opacity: 0.45; cursor: default; }
 .recent button:hover { background: var(--hover, rgba(128,128,128,.15)); }
 
 .drag { position: absolute; inset: 0; cursor: text; touch-action: none; }
+.trail { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.trail polyline { fill: none; stroke: #1e78ff; stroke-width: 2; }
+.notebox { position: absolute; font: inherit; font-size: 13px; padding: 4px; background: #fffbe6; color: #111; border: 1px solid #c9a400; border-radius: 3px; resize: both; }
 .dragbox { position: absolute; border: 1px solid #1e78ff; background: rgba(30,120,255,.15); }
 
 .printroot { display: none; }

@@ -707,6 +707,37 @@ fn doc_markup(
     })
 }
 
+#[derive(serde::Deserialize)]
+struct AnnotationSpec {
+    kind: String,
+    rect: [f32; 4],
+    points: Vec<[f32; 2]>,
+    text: String,
+    rgb: [u8; 3],
+    width: f32,
+}
+
+#[tauri::command]
+fn doc_annotate(app: AppHandle, doc: u64, page: u32, spec: AnnotationSpec) -> Result<(), IpcError> {
+    let AnnotationSpec { kind, rect, points, text, rgb, width } = spec;
+    let shape = match kind.as_str() {
+        "rect" => annowltate_pdf::Shape::Rect,
+        "ellipse" => annowltate_pdf::Shape::Ellipse,
+        "ink" => annowltate_pdf::Shape::Ink(points),
+        "note" => annowltate_pdf::Shape::Note(text),
+        "freetext" => annowltate_pdf::Shape::FreeText(text),
+        _ => {
+            return Err(IpcError {
+                code: "annotation.kind",
+                detail: kind,
+            })
+        }
+    };
+    edit_bytes(&app, doc, |b| {
+        annowltate_pdf::add_annotation(b, page, &shape, rect, rgb, width.clamp(0.5, 40.0))
+    })
+}
+
 #[tauri::command]
 fn doc_page_edit(
     app: AppHandle,
@@ -812,6 +843,7 @@ fn main() {
             doc_links,
             doc_outline,
             doc_markup,
+            doc_annotate,
             doc_undo,
             doc_redo,
             doc_save,
