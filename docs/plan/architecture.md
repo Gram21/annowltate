@@ -62,7 +62,7 @@ Command names use `snake_case` like SaiLoR. The frontend never sends a file path
 | `doc_view`, `doc_set_view` (page and zoom of a document) | `ManageSession` | TAB-160--180 |
 | `doc_outline`, `doc_links`, `doc_metadata`, `doc_signed` | `DescribeDocument` | VIW-100, VIW-220--300, MET-10--30 |
 | `owl://localhost/tile/{doc}/{rev}/{page}/{scale}/{x}/{y}` | `RenderTile` | VIW-90, VIW-140, NFR-30 |
-| `doc_text { doc, page, region }`: text in a region | `ExtractText` | VIW-310, ANN-10--30 |
+| `doc_text { doc, page, region }`: text in a region. `doc_text_rects { doc, page, region }`: one rectangle per text line in a region | `ExtractText` | VIW-310, ANN-10--30, PGE-210 |
 | `doc_search { doc, query }` | `SearchText` | VIW-320, PGE-220 |
 | `open_uri` (the core checks the scheme) | `OpenLink` | VIW-250--270 |
 | `doc_markup`, `doc_annotate`, `doc_annotations`, `doc_annotation_move`, `doc_annotation_resize`, `doc_annotation_style`, `doc_annotation_contents`, `doc_annotation_delete`, `doc_annotation_remove`, `doc_place_signature` | `ApplyEdit` | ANN, SIG-90--110, MET-40 |
@@ -74,7 +74,7 @@ Command names use `snake_case` like SaiLoR. The frontend never sends a file path
 | CLI `--synctex-forward` and second-instance argv, event `synctex:target { doc, page, rects }` | `ForwardSearch` | SYN-10--40, SYN-90--130 |
 | `doc_undo`, `doc_redo` | `Undo`, `Redo` | ANN-190, FRM-180, PGE-140 |
 | `doc_save`, `doc_save_as` | `SaveDocument` | PLT-70--100, SIG-130, MET-50--60 |
-| `doc_redact { doc, page, rect, sanitize, confirmed }`. Returns `{ applied, raster_page }`. | `ApplyRedaction` | PGE-240--310 |
+| `doc_redact { doc, page, rects, sanitize, confirmed }`: one call per page with marks. Returns `{ applied, raster_page }`. | `ApplyRedaction` | PGE-240--310 |
 | `doc_pages_extract`, `doc_pages_split` | `ExtractPages`, `SplitFile` | PGE-70--100 |
 | `doc_ocr`, `ocr_cancel` | `RunOcr` | OCR-10--100 |
 | `sig_list`, `sig_add`, `sig_remove` | `ManageSignatures` | SIG-10--80 |

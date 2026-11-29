@@ -821,6 +821,19 @@ fn doc_text(app: AppHandle, doc: u64, page: u32, region: [f32; 4]) -> Result<Str
 }
 
 #[tauri::command]
+fn doc_text_rects(
+    app: AppHandle,
+    doc: u64,
+    page: u32,
+    region: [f32; 4],
+) -> Result<Vec<[f32; 4]>, IpcError> {
+    Ok(app
+        .state::<App>()
+        .engine
+        .snap_text(DocId(doc), page, region)?)
+}
+
+#[tauri::command]
 fn app_quit(app: AppHandle) {
     app.exit(0);
 }
@@ -1473,7 +1486,7 @@ struct RedactReport {
 fn redact_page(
     before: &[u8],
     page: u32,
-    rect: [f32; 4],
+    rects: &[[f32; 4]],
     exact: Result<Option<Vec<u8>>, DomainError>,
     render: impl FnOnce(f32) -> Result<Bitmap, DomainError>,
 ) -> Result<(Vec<u8>, Option<u32>), DomainError> {
@@ -1482,7 +1495,7 @@ fn redact_page(
     }
     const SCALE: f32 = 2.0;
     let mut bmp = render(SCALE)?;
-    annowltate_pdf::burn(&mut bmp.rgba, bmp.width, bmp.height, SCALE, &[rect]);
+    annowltate_pdf::burn(&mut bmp.rgba, bmp.width, bmp.height, SCALE, rects);
     let bytes =
         annowltate_pdf::flatten_page(before, page, &bmp.rgba, bmp.width, bmp.height, SCALE)?;
     Ok((bytes, Some(page)))
@@ -1493,7 +1506,7 @@ fn doc_redact(
     app: AppHandle,
     doc: u64,
     page: u32,
-    rect: [f32; 4],
+    rects: Vec<[f32; 4]>,
     sanitize: bool,
     confirmed: bool,
 ) -> Result<RedactReport, IpcError> {
@@ -1505,8 +1518,8 @@ fn doc_redact(
             detail: String::new(),
         });
     }
-    let exact = annowltate_pdf::remove_under_marks(&before, page, &[rect]);
-    let (bytes, raster_page) = redact_page(&before, page, rect, exact, |scale| {
+    let exact = annowltate_pdf::remove_under_marks(&before, page, &rects);
+    let (bytes, raster_page) = redact_page(&before, page, &rects, exact, |scale| {
         app.state::<App>().engine.render(id, page, scale)
     })?;
     let bytes = if sanitize {
@@ -1849,6 +1862,7 @@ fn main() {
             doc_save_as,
             settings_export,
             doc_text,
+            doc_text_rects,
             app_print,
             app_print_ask,
             app_quit,
@@ -1959,13 +1973,14 @@ mod tests {
     fn failed_exact_removal_falls_back_to_raster() {
         let src = include_bytes!("../../fixtures/multipage.pdf");
         let failed = Err(DomainError::PdfInvalid("walker".into()));
-        let (bytes, raster) = redact_page(src, 0, [10.0, 10.0, 50.0, 50.0], failed, white).unwrap();
+        let (bytes, raster) =
+            redact_page(src, 0, &[[10.0, 10.0, 50.0, 50.0]], failed, white).unwrap();
         assert_eq!(raster, Some(0));
         assert_eq!(
             annowltate_pdf::page_count(&bytes).unwrap(),
             annowltate_pdf::page_count(src).unwrap()
         );
-        let exact = redact_page(src, 0, [0.0; 4], Ok(Some(b"x".to_vec())), white).unwrap();
+        let exact = redact_page(src, 0, &[[0.0; 4]], Ok(Some(b"x".to_vec())), white).unwrap();
         assert_eq!(exact, (b"x".to_vec(), None));
     }
 
@@ -1973,7 +1988,7 @@ mod tests {
     #[test]
     fn unreadable_document_aborts_redaction() {
         let failed = Err(DomainError::PdfInvalid("load".into()));
-        assert!(redact_page(b"not a pdf", 0, [0.0; 4], failed, white).is_err());
+        assert!(redact_page(b"not a pdf", 0, &[[0.0; 4]], failed, white).is_err());
     }
 
     /// REQ-TAB-30

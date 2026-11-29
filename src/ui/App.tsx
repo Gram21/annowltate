@@ -18,6 +18,7 @@ import { StylePanel } from "./StylePanel";
 import { Meta } from "./Meta";
 import { Unlock } from "./Unlock";
 import { Pdfa } from "./Pdfa";
+import { RedactReview } from "./Redact";
 import { Print } from "./Print";
 import { Settings } from "./Settings";
 import { Icon } from "./icons";
@@ -192,9 +193,10 @@ export function App() {
       </div>
       <TabBar />
       {doc && findOpen && <FindBar placeholder={t("find.placeholder")} />}
+      {doc && <RedactReview doc={doc.id} t={t} />}
       {doc && signed[doc.id] && <div className="banner" role="alert">{t("sign.signedDoc")}</div>}
       {ocr && <div className="banner" role="status">{t("ocr.running")} {ocr.done}/{ocr.total}<button onClick={cancelOcr}>{t("ocr.cancel")}</button></div>}
-      {redactNotice !== null && <div className="banner" role="status">{t("redact.raster").replace("{}", String(redactNotice + 1))}<button aria-label={t("banner.dismiss")} onClick={() => useStore.setState({ redactNotice: null })}>×</button></div>}
+      {redactNotice !== null && <div className="banner" role="status">{t("redact.raster").replace("{}", redactNotice.map((p) => p + 1).join(", "))}<button aria-label={t("banner.dismiss")} onClick={() => useStore.setState({ redactNotice: null })}>×</button></div>}
       {doc && signNotice && <div className="banner" role="status">{t("sign.notice")}<button aria-label={t("banner.dismiss")} onClick={() => useStore.setState({ signNotice: false })}>×</button></div>}
       {synctexNotice && <div className="banner" role="status">{t(noticeKey(synctexNotice.code))} {synctexNotice.detail}<button onClick={() => useStore.setState({ synctexNotice: null })}>×</button></div>}
       {openError && <div className="banner" role="alert">{t("open.failed").replace("{}", openError.name)} {t(openReasonKey(openError.code))}<button aria-label={t("banner.dismiss")} onClick={() => useStore.setState({ openError: null })}>×</button></div>}
