@@ -44,7 +44,7 @@ Record spike results here and update the affected entry.
 | A23 | A lopdf fix-up converts typical candidates to PDF/A-2b. | No GPL-compatible converter library exists. | Few files convert | Convert only candidates that pass the pre-check (REQ-PDA-40). Optional external Ghostscript. |
 | A24 | Raw pdfium object removal plus a full rewrite removes all redacted content. | `remove_object` in `pdfium-render` is not public. | Data leak | Byte search test in CI. Raster fallback (REQ-PGE-310). |
 | A25 | GitHub renders Mermaid `C4Context`. | Mermaid C4 support is experimental. | Diagrams show as code | Fallback to `flowchart` output |
-| A26 | TypeScript 7.0.2 works with Vite 8.4.0 and ESLint 10.16. | New native compiler | Toolchain errors | Check in M0. Fallback: last TypeScript 5.x. |
+| A26 | TypeScript 7.0.2 works with Vite 8.4.0. ESLint 10.16 is planned and not installed. | New native compiler | Toolchain errors | Check in M0. Fallback: last TypeScript 5.x. |
 | A27 | `@tauri-apps/cli` 2.12.6 works with `tauri` 2.13.0. | The CLI version lags. | Build errors | Check in M0 |
 | A28 | The zod 4 `z.toJSONSchema` output can be compared with `schemars` output. | Settings contract test | Test needs normalization | Compare after normalization. Fallback: compare sample documents. |
 | A30 | `synctex-parser` 0.1.3 parses a `.synctex.gz` file from bytes. | The port takes bytes, so no file handle stays open (REQ-SYN-120). API UNVERIFIED. | Parser needs a path | Spike in M2. Fallback: C `synctex_parser.c` on a temp copy ([technology-choices.md](docs/plan/technology-choices.md#synctex)). |
