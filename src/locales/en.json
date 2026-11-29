@@ -235,7 +235,6 @@
   "cmd.printSelection": "Print selected pages",
   "cmd.tabNew": "New tab",
   "cmd.tabPin": "Pin or unpin tab",
-  "cmd.tabDetach": "Detach tab",
   "cmd.tabMoveToGroup": "Move tab to group",
   "cmd.groupNew": "New tab group",
   "cmd.groupRename": "Rename tab group",

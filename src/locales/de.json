@@ -235,7 +235,6 @@
   "cmd.printSelection": "Ausgewählte Seiten drucken",
   "cmd.tabNew": "Neuer Tab",
   "cmd.tabPin": "Tab anheften oder lösen",
-  "cmd.tabDetach": "Tab abtrennen",
   "cmd.tabMoveToGroup": "Tab in Gruppe verschieben",
   "cmd.groupNew": "Neue Tab-Gruppe",
   "cmd.groupRename": "Tab-Gruppe umbenennen",
