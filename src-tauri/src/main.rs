@@ -1928,7 +1928,9 @@ fn main() {
 
 #[cfg(test)]
 mod tests {
-    use super::{dedup_session_tabs, doc_for_path, is_web_uri, link_host, restore_status, RestoreStatus};
+    use super::{
+        dedup_session_tabs, doc_for_path, is_web_uri, link_host, restore_status, RestoreStatus,
+    };
     use annowltate_domain::DocId;
     use std::path::{Path, PathBuf};
 
