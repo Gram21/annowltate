@@ -72,7 +72,7 @@ relations:
 
 Steps:
 
-1. Read `model.yaml`, cargo metadata, and dependency-cruiser JSON.
+1. Read `model.yaml`, cargo metadata, and a text scan of `src/` imports.
 2. Map each crate and each `src/` module to one component by `source`.
 3. Derive component edges from crate dependencies and from imports.
 4. Run the checks below.
@@ -88,7 +88,9 @@ Checks:
 | No ghost | A component `source` matches no crate or folder |
 | Allowed edges | A derived edge is not in `allowed` |
 | Domain purity | `annowltate-domain` has a dependency other than `serde` or `thiserror` |
-| No cycles | dependency-cruiser reports a cycle |
+| Tauri imports | A non-test file outside `src/platform` imports `@tauri-apps/*` |
+
+A cycle check is planned. It needs `dependency-cruiser`, which is not installed.
 
 Tests in `scripts/arch/c4.test.mjs` (run by `vitest`) seed one violation per check and one stale diagram.
 

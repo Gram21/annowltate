@@ -27,7 +27,7 @@ Extraction trigger: SaiLoR starts to use the package. Steps:
 | `owl-ui/tauri` | Parts that call Tauri APIs |
 | `owl-ui/theme.css` | Theme tokens |
 
-dependency-cruiser enforces that the root export never imports `@tauri-apps/*`.
+Planned: a check that the root export never imports `@tauri-apps/*`. `dependency-cruiser` is not installed.
 
 ## Content
 
