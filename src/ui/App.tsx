@@ -19,6 +19,7 @@ import { Settings } from "./Settings";
 import { Icon } from "./icons";
 import { TabBar } from "./TabBar";
 import { MenuBar } from "./MenuBar";
+import { GroupDialog } from "./GroupDialog";
 
 const pageOps = ["movePageUp", "movePageDown", "insertBlank", "insertPages", "mergeFiles", "extractPages", "splitDoc"];
 
@@ -104,6 +105,7 @@ export function App() {
       <Meta />
       <Pdfa />
       <Settings />
+      <GroupDialog />
       <SignAdd />
       <MenuBar />
       <header className="toolbar">

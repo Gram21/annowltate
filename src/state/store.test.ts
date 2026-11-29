@@ -18,7 +18,7 @@ beforeAll(async () => {
 });
 
 beforeEach(() => {
-  store.useStore.setState({ tabs: [], groups: [], active: null, closed: [], docs: {}, views: {}, current: 0, zoom: 1, find: null, history: { back: [], forward: [] }, mode: "continuous", returnMode: "continuous" });
+  store.useStore.setState({ tabs: [], groups: [], active: null, closed: [], docs: {}, views: {}, current: 0, zoom: 1, find: null, groupEdit: null, history: { back: [], forward: [] }, mode: "continuous", returnMode: "continuous" });
   ipc.docSearch.mockReset().mockResolvedValue([]);
   ipc.docClose.mockReset().mockResolvedValue(true);
 });
@@ -105,4 +105,27 @@ test("REQ-CFG-150 export hands the profile JSON and its file name to the native 
   const profile = { name: "Mine", toolbar: [], shortcuts: {} };
   await expect(store.exportProfileFile(profile)).resolves.toBe(true);
   expect(ipc.settingsExport).toHaveBeenCalledWith("Mine.json", JSON.stringify(profile, null, 2));
+});
+
+test("REQ-TAB-90 group.rename and group.setColor edit the group of the active tab", () => {
+  const { useStore } = store;
+  open(1);
+  useStore.getState().groupTab(1);
+  const id = useStore.getState().groups[0]!.id;
+  store.run("group.rename");
+  expect(useStore.getState().groupEdit).toEqual({ mode: "rename", tab: 1 });
+  useStore.getState().rename(id, "Read");
+  store.run("group.setColor");
+  expect(useStore.getState().groupEdit).toEqual({ mode: "color", tab: 1 });
+  useStore.getState().recolor(id, "#6aa84f");
+  expect(useStore.getState().groups[0]).toMatchObject({ name: "Read", color: "#6aa84f" });
+});
+
+test("REQ-TAB-110 tab.moveToGroup opens the move dialog and group commands need a group", () => {
+  const { useStore } = store;
+  open(1);
+  store.run("group.rename");
+  expect(useStore.getState().groupEdit).toBeNull();
+  store.run("tab.moveToGroup");
+  expect(useStore.getState().groupEdit).toEqual({ mode: "move", tab: 1 });
 });

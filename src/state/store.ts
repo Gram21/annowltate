@@ -75,9 +75,11 @@ type Store = TabsState & {
   ungroupTab: (id: number) => void;
   toggle: (groupId: string) => void;
   rename: (groupId: string, name: string) => void;
+  recolor: (groupId: string, color: string) => void;
+  groupEdit: { mode: "rename" | "color" | "move"; tab: number } | null;
 };
 
-const COLORS = ["#3d7a9c", "#e8823f", "#6aa84f", "#a64d79", "#c9a227"];
+export const COLORS = ["#3d7a9c", "#e8823f", "#6aa84f", "#a64d79", "#c9a227"];
 
 function switchTo(s: Store, active: number | null): Partial<Store> {
   if (active === s.active) return {};
@@ -96,6 +98,7 @@ export const useStore = create<Store>((set, get) => ({
   conflict: {},
   synctex: null,
   synctexNotice: null,
+  groupEdit: null,
   markStale: (id) => set((s) => ({ stale: { ...s.stale, [id]: true } })),
   locale: navigator.language,
   zoom: 1,
@@ -192,6 +195,7 @@ export const useStore = create<Store>((set, get) => ({
   ungroupTab: (id) => set((s) => moveToGroup(s, id, undefined)),
   toggle: (groupId) => set((s) => toggleGroup(s, groupId)),
   rename: (groupId, name) => set((s) => editGroup(s, groupId, { name })),
+  recolor: (groupId, color) => set((s) => editGroup(s, groupId, { color })),
 }));
 
 export const openDialog = () => void docOpen();
@@ -454,6 +458,9 @@ export function run(id: string) {
     "tab.pin": () => s.active !== null && s.pin(s.active, !s.tabs.find((x) => x.id === s.active)?.pinned),
     "group.new": () => s.active !== null && s.groupTab(s.active),
     "group.collapse": () => activeGroup !== undefined && s.toggle(activeGroup),
+    "group.rename": () => activeGroup !== undefined && s.active !== null && useStore.setState({ groupEdit: { mode: "rename", tab: s.active } }),
+    "group.setColor": () => activeGroup !== undefined && s.active !== null && useStore.setState({ groupEdit: { mode: "color", tab: s.active } }),
+    "tab.moveToGroup": () => s.active !== null && useStore.setState({ groupEdit: { mode: "move", tab: s.active } }),
     zoomIn: () => s.setZoom(zoomIn(s.zoom)),
     theme: s.cycleTheme,
     find: () => useStore.setState({ findOpen: true }),
