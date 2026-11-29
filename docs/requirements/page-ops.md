@@ -60,7 +60,7 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Description:** When the user runs `file.split` with page ranges, the application shall write one file per range.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** MUST
-- **Status:** Planned
+- **Status:** Implemented
 - **Verification:** Integration. `multipage.pdf`.
 
 ### REQ-PGE-90: Split every N pages
@@ -74,7 +74,7 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Description:** When the user runs `page.extract`, the application shall write the selected pages to a new file and keep the current document unchanged.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** MUST
-- **Status:** Planned
+- **Status:** Implemented
 - **Verification:** Integration. `multipage.pdf`.
 
 ### REQ-PGE-110: Rotate pages
@@ -102,7 +102,7 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Description:** When the user runs `edit.undo` or `edit.redo`, the application shall revert or repeat the last unsaved page operation.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** MUST
-- **Status:** Planned
+- **Status:** Implemented
 - **Verification:** Unit. No fixture.
 
 ## Redaction
@@ -136,57 +136,57 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Verification:** E2E. `redact-secrets.pdf`.
 
 ### REQ-PGE-240: Confirm before applying
-- **Description:** When the user runs `redact.apply`, the application shall warn that the removal is permanent and ask for a target file, with a new file name as default.
+- **Description:** When the user runs `redact.apply`, the application shall warn that the removal is permanent and that the original file stays unchanged. After the user confirms, the application shall apply the redaction and ask for a target file with a new file name as default.
 - **Type:** Non-functional (ISO 25010: Security)
 - **Priority:** MUST
-- **Status:** Planned
-- **Verification:** E2E. `redact-secrets.pdf`.
+- **Status:** Implemented
+- **Verification:** Unit. No fixture.
 
 ### REQ-PGE-250: Remove text under marks
 - **Description:** When the application applies redaction, the application shall remove every glyph whose bounds intersect a redaction mark from the page content.
 - **Type:** Non-functional (ISO 25010: Security)
 - **Priority:** MUST
 - **Status:** Implemented
-- **Verification:** Integration with text extraction and a raw byte search of the decompressed file. `redact-secrets.pdf`.
+- **Verification:** Integration with text extraction and a raw byte search of the decompressed file. Pages built in the test.
 
 ### REQ-PGE-260: Remove graphics under marks
 - **Description:** When the application applies redaction, the application shall remove vector paths that intersect a redaction mark and set image pixels inside the mark to the fill color.
 - **Type:** Non-functional (ISO 25010: Security)
 - **Priority:** MUST
 - **Status:** Implemented
-- **Verification:** Integration. `redact-secrets.pdf`.
+- **Verification:** Integration. Pages built in the test.
 
 ### REQ-PGE-270: Remove annotations and fields under marks
 - **Description:** When the application applies redaction, the application shall remove annotations and form fields that intersect a redaction mark.
 - **Type:** Non-functional (ISO 25010: Security)
 - **Priority:** MUST
 - **Status:** Implemented
-- **Verification:** Integration. `redact-secrets.pdf`.
+- **Verification:** Integration. Pages built in the test.
 
 ### REQ-PGE-280: Fill marked areas
 - **Description:** When the application applies redaction, the application shall paint each redaction mark with the fill color, black by default.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** MUST
 - **Status:** Implemented
-- **Verification:** Golden. `redact-secrets.pdf`.
+- **Verification:** Golden. Pages built in the test.
 
 ### REQ-PGE-290: No earlier revisions
 - **Description:** When the application applies redaction, the application shall write the result as a full rewrite without earlier revisions and without unreferenced objects.
 - **Type:** Non-functional (ISO 25010: Security)
 - **Priority:** MUST
 - **Status:** Implemented
-- **Verification:** Integration with a raw byte search. `redact-secrets.pdf`, `incremental-revisions.pdf`.
+- **Verification:** Integration with a raw byte search. Pages built in the test, with an incremental update.
 
 ### REQ-PGE-300: Sanitize option
 - **Description:** Where the user selects `redact.sanitize`, the application shall also remove document metadata, embedded files, and JavaScript.
 - **Type:** Non-functional (ISO 25010: Security)
 - **Priority:** SHOULD
 - **Status:** Implemented
-- **Verification:** Integration. `redact-secrets.pdf`.
+- **Verification:** Integration. Pages built in the test.
 
 ### REQ-PGE-310: Raster fallback
 - **Description:** If the application cannot remove content under a mark exactly, then the application shall replace that page with a raster image of the redacted page and report the page number.
 - **Type:** Non-functional (ISO 25010: Security)
 - **Priority:** SHOULD
 - **Status:** Implemented
-- **Verification:** Integration. `redact-secrets.pdf`.
+- **Verification:** Integration. Pages built in the test.

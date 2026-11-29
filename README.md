@@ -14,7 +14,7 @@ Status: early development (version 0.0.1). The features below work in the code a
 | Annotations | Highlight, underline, strike-out, rectangle, ellipse, ink, note, and free text. The app writes standard PDF annotations that other readers can open. |
 | Forms | Fills text fields and check boxes. |
 | Signatures | Keeps a list of signature images, removes their background, and recolors them. Shows a preview at the cursor while you place one. The app embeds an applied signature in the page content, so it is hard to remove. It is not a digital signature. |
-| Redaction | Burns selected page areas into the page. The page becomes an image, so the covered text is gone. |
+| Redaction | Removes text, vector paths, annotations, and form fields under a selected page area, and fills image pixels. The result is a full rewrite without earlier revisions. If the app cannot remove content exactly, it replaces that page with an image. |
 | Page operations | Rotate, delete, move, insert blank pages, insert pages from another file, merge, extract, and split. |
 | OCR | Recognizes text on scanned pages with Tesseract and adds an invisible text layer. English and German data ship with the app. |
 | PDF/A | Checks a document for PDF/A-2b blockers. Converts to PDF/A-2b, or to PDF/A-2u when every font has a Unicode mapping. Writes a new file and keeps the source. |

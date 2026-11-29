@@ -22,7 +22,7 @@ test("REQ-PGE-20 drop slot counts only the pages that stay", () => {
   expect(dropSlot([1, 2], 0)).toBe(0);
 });
 
-test("REQ-PGE-90 split starts a part at each selected page", () => {
+test("REQ-PGE-80 split starts a part at each selected page", () => {
   expect(splitGroups(5, [2, 4])).toEqual([[0, 1], [2, 3], [4]]);
   expect(splitGroups(3, [])).toEqual([[0], [1], [2]]);
 });

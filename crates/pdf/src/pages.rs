@@ -63,6 +63,14 @@ pub fn rebuild(bytes: &[u8], order: impl FnOnce(u32) -> Vec<u32>) -> Result<Vec<
     finish(doc, &keep)
 }
 
+/// One document per group of 0-based pages, in the order of `groups`.
+pub fn split(bytes: &[u8], groups: &[Vec<u32>]) -> Result<Vec<Vec<u8>>> {
+    groups
+        .iter()
+        .map(|g| rebuild(bytes, |_| g.clone()))
+        .collect()
+}
+
 /// Insert pages `pages` of `other` (all pages if empty) before page `at`; `other: None` inserts one blank page.
 pub fn insert(bytes: &[u8], at: u32, other: Option<(&[u8], &[u32])>) -> Result<Vec<u8>> {
     let mut doc = load(bytes)?;

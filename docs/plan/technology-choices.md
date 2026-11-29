@@ -26,7 +26,7 @@ Hardest first. Each risk has a spike or check in [roadmap.md](roadmap.md).
 | Feature | Choice | License | Maturity | Size impact | Rejected and why |
 |---|---|---|---|---|---|
 | Render, text, search, forms | `pdfium-render` 0.9.6 plus bblanchon `pdfium-binaries` `chromium/8179` | MIT OR Apache-2.0. PDFium BSD-3-Clause. Binary repo MIT. | Mature. Chromium engine. | about 6 MB per platform (UNVERIFIED) | `hayro` 0.9 (still in development, no forms). `pdf.js` (second engine, see [architecture.md](architecture.md#3-rendering)). |
-| Structure edits, incremental save | `lopdf` 0.47.0 | MIT | Mature. `IncrementalDocument` exists. | small | pdfium save (no incremental save in pdfium-render, TODO in `document.rs`) |
+| Structure edits, incremental save | `lopdf` 0.46.0 | MIT | Mature. `IncrementalDocument` exists. | small | pdfium save (no incremental save in pdfium-render, TODO in `document.rs`) |
 | Form filling | pdfium form API through `pdfium-render` | as above | Wrapper coverage UNVERIFIED | none | If the wrapper lacks setters: lopdf writes `/V` and a generated appearance stream |
 | File watch | `notify` 9.0.0 plus `notify-debouncer-full` 0.8.0 | CC0-1.0, MIT OR Apache-2.0 | Mature | small | Own polling only (slower, kept as fallback) |
 | Hash | `blake3` 1.8.8 | CC0-1.0 OR Apache-2.0 | Mature | small | `sha2` 0.11.2 (slower, used only in release scripts) |
