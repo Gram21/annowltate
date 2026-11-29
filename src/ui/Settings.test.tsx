@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { translate } from "../model/i18n";
 import { defaultSettings } from "../model/profiles";
-import { saveRestoreSession, useStore } from "../state/store";
+import { saveAuthor, saveRestoreSession, useStore } from "../state/store";
 import { Settings } from "./Settings";
 
 vi.mock("../state/store", async (importOriginal) => ({
@@ -12,6 +12,8 @@ vi.mock("../state/store", async (importOriginal) => ({
   saveEditorCommand: vi.fn(async () => undefined),
   loadRestoreSession: vi.fn(async () => true),
   saveRestoreSession: vi.fn(async () => undefined),
+  loadAuthor: vi.fn(async () => "Ada"),
+  saveAuthor: vi.fn(async () => undefined),
 }));
 
 const t = (key: Parameters<typeof translate>[1]) => translate("en", key);
@@ -39,6 +41,18 @@ describe("Settings dialog", () => {
 
     fireEvent.click(box);
     expect(saveRestoreSession).toHaveBeenCalledWith(false);
+  });
+
+  it("REQ-ANN-110 loads the author name and saves an edited one", async () => {
+    render(<Settings />);
+    openSettings();
+    const input = (await screen.findByLabelText(t("settings.author"))) as HTMLInputElement;
+    await act(async () => undefined);
+    expect(input.value).toBe("Ada");
+
+    fireEvent.change(input, { target: { value: "Bob" } });
+    fireEvent.click(screen.getByRole("button", { name: t("settings.authorSave") }));
+    expect(saveAuthor).toHaveBeenCalledWith("Bob");
   });
 
   it("renders nothing while closed and closes with the Close button", () => {

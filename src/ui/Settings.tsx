@@ -3,7 +3,7 @@ import { translate, type Key } from "../model/i18n";
 import { commands, defaultMenu, ribbonTabs } from "../model/commands";
 import { activeProfile, addIn, allProfiles, copyProfile, defaultRibbon, deleteProfile, importProfile, isBuiltin, moveIn, removeIn, saveProfile, setActive, shortcutConflicts, shortcutOf, validateProfile, type Groups, type Profile } from "../model/profiles";
 import { editorPresets, parseEditor, presetOf, type EditorPreset } from "../model/synctex";
-import { commitSettings, exportProfileFile, loadEditorCommand, loadRestoreSession, run, saveEditorCommand, saveRestoreSession, useStore } from "../state/store";
+import { commitSettings, exportProfileFile, loadAuthor, loadEditorCommand, loadRestoreSession, run, saveAuthor, saveEditorCommand, saveRestoreSession, useStore } from "../state/store";
 import { useDialog } from "./useDialog";
 
 type T = (k: Key) => string;
@@ -129,6 +129,7 @@ export function Settings() {
   const [editorText, setEditorText] = useState("");
   const [preset, setPreset] = useState<EditorPreset>("custom");
   const [restore, setRestore] = useState(true);
+  const [author, setAuthor] = useState("");
   useEffect(() => {
     if (!open) return;
     void loadEditorCommand()
@@ -138,6 +139,7 @@ export function Settings() {
       })
       .catch(() => undefined);
     void loadRestoreSession().then(setRestore, () => undefined);
+    void loadAuthor().then(setAuthor, () => undefined);
   }, [open]);
   const close = () => {
     setError(null);
@@ -221,6 +223,13 @@ export function Settings() {
           <input type="checkbox" checked={settings.coverPage} onChange={(e) => commitSettings((s) => ({ ...s, coverPage: e.target.checked }))} />
           {t("settings.coverPage")}
         </label>
+        <label>
+          {t("settings.author")}
+          <input value={author} onChange={(e) => setAuthor(e.target.value)} />
+        </label>
+        <div className="actions">
+          <button type="button" onClick={() => void saveAuthor(author).then(() => setError(null), () => setError(t("settings.authorSaveFailed")))}>{t("settings.authorSave")}</button>
+        </div>
         <h3>{t("settings.synctex")}</h3>
         <label>
           {t("settings.synctexPreset")}

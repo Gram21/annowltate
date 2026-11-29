@@ -1,6 +1,6 @@
 import { beforeEach, expect, test, vi } from "vitest";
 
-const ipc = vi.hoisted(() => ({ docAnnotationDelete: vi.fn(async () => undefined), docAnnotationContents: vi.fn(async () => undefined), docAnnotationRemove: vi.fn(async () => undefined) }));
+const ipc = vi.hoisted(() => ({ docAnnotationDelete: vi.fn(async () => undefined), docAnnotationContents: vi.fn(async () => undefined), docAnnotationRemove: vi.fn(async () => undefined), docAnnotationReply: vi.fn(async () => undefined) }));
 vi.hoisted(() => {
   vi.stubGlobal("localStorage", { getItem: () => null, setItem: () => undefined, removeItem: () => undefined });
   vi.stubGlobal("document", { getElementById: () => null, querySelector: () => null });
@@ -9,7 +9,7 @@ vi.mock("../platform/ipc", async (importOriginal) => ({ ...(await importOriginal
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn(async () => undefined) }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn(async () => () => undefined) }));
 
-import { deleteAnnotation, eraseAt, setAnnotationContents, useStore } from "./store";
+import { deleteAnnotation, eraseAt, replyAnnotation, setAnnotationContents, useStore } from "./store";
 
 const sel = { doc: 1, page: 2, index: 0, rect: [10, 10, 20, 20] as [number, number, number, number] };
 
@@ -21,6 +21,7 @@ beforeEach(() => {
   ipc.docAnnotationDelete.mockClear();
   ipc.docAnnotationContents.mockClear();
   ipc.docAnnotationRemove.mockClear();
+  ipc.docAnnotationReply.mockClear();
 });
 
 test("REQ-ANN-130 jumping to an annotation and selecting it keeps the selection", () => {
@@ -48,6 +49,13 @@ test("editing the contents of an annotation clears the selection", () => {
   useStore.setState({ annotSel: sel });
   setAnnotationContents(1, 2, 0, "text");
   expect(useStore.getState().annotSel).toBeNull();
+});
+
+test("REQ-ANN-240 replying sends the text for the parent annotation and keeps the selection", () => {
+  useStore.setState({ annotSel: sel });
+  replyAnnotation(1, 2, 0, "agreed");
+  expect(ipc.docAnnotationReply).toHaveBeenCalledWith(1, 2, 0, "agreed");
+  expect(useStore.getState().annotSel).toEqual(sel);
 });
 
 test("changing the page clears the selection, but a repeat of the same page keeps it", () => {
