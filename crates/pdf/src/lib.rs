@@ -790,7 +790,7 @@ mod tests {
         ));
     }
 
-    /// REQ-NFR-80, REQ-NFR-100, REQ-NFR-110: hostile actions are inert and do not stop the engine.
+    /// REQ-NFR-100, REQ-NFR-110: hostile actions are inert and do not stop the engine.
     #[test]
     fn opens_document_with_javascript_and_launch_actions() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
@@ -802,6 +802,7 @@ mod tests {
         assert!(engine.render_tile(DocId(7), 0, 1.0, 0, 0).is_ok());
     }
 
+    /// REQ-NFR-80
     #[test]
     fn malformed_input_is_an_error_not_a_crash() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");

@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { MAX_ZOOM, MIN_ZOOM, fitWidth, tileScale, zoomIn, zoomOut } from "./zoom";
 
-test("REQ-VIW zoom steps are clamped", () => {
+test("REQ-VIW-110 zoom steps are clamped", () => {
   expect(zoomIn(1)).toBe(1.25);
   expect(zoomIn(MAX_ZOOM)).toBe(MAX_ZOOM);
   expect(zoomOut(MIN_ZOOM)).toBe(MIN_ZOOM);
