@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { tileGrid, TILE_SIZE } from "../model/tiles";
 import { tileScale } from "../model/zoom";
-import { annotate, eraseAt, loadFields, setField, stampImage, applyMarkup, loadLinks, openLink, loadTile, useStore } from "../state/store";
+import { annotate, eraseAt, redact, loadFields, setField, stampImage, applyMarkup, loadLinks, openLink, loadTile, useStore } from "../state/store";
 import type { Link } from "../model/doc";
-import type { FormField } from "../platform/ipc";
+import type { FormField } from "../state/store";
 import { isShape, NOTE_SIZE, regionOf, toPoints, type Pt, type ShapeKind } from "../model/markup";
 
 type Props = { doc: number; rev: number; page: number; width: number; height: number; zoom?: number };
@@ -168,7 +168,9 @@ function Drag({ doc, page, zoom }: { doc: number; page: number; zoom: number }) 
         setDrag(null);
         if (!r) return;
         if (tool === "eraser") return eraseAt(doc, page, r[0], r[1]);
-        if (tool === "image") {
+        if (tool === "redact") {
+          if (r[2] > 2 && r[3] > 2) redact(doc, page, r);
+        } else if (tool === "image") {
           if (r[2] > 8 && r[3] > 8) stampImage(doc, page, r);
         } else if (shape === "ink") {
           if (trail.length > 1) annotate(doc, page, { kind: "ink", rect: r, points: toPoints(trail, zoom), text: "" });

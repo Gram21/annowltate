@@ -18,6 +18,7 @@ export const docSetMetadata = (doc: number, values: string[]) => invoke<void>("d
 export type FormField = { id: number; kind: "text" | "checkbox"; name: string; value: string; checked: boolean; rect: [number, number, number, number] };
 export const docFormFields = (doc: number, page: number) => invoke<FormField[]>("doc_form_fields", { doc, page });
 export const docFormSet = (doc: number, id: number, value: string) => invoke<void>("doc_form_set", { doc, id, value });
+export const docRedact = (doc: number, page: number, rect: number[], message: string, labels: string[]) => invoke<boolean>("doc_redact", { doc, page, rect, message, labels });
 export const docText = (doc: number, page: number, region: number[]) => invoke<string>("doc_text", { doc, page, region });
 export const docPageEdit = (doc: number, pages: number[], edit: "rotateCw" | "rotateCcw") => invoke<void>("doc_page_edit", { doc, pages, edit });
 export const docPagesDelete = (doc: number, pages: number[]) => invoke<void>("doc_pages_delete", { doc, pages });

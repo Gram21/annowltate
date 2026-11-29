@@ -801,6 +801,35 @@ fn doc_form_set(app: AppHandle, doc: u64, id: u32, value: String) -> Result<(), 
 }
 
 #[tauri::command]
+async fn doc_redact(
+    app: AppHandle,
+    doc: u64,
+    page: u32,
+    rect: [f32; 4],
+    message: String,
+    labels: [String; 2],
+) -> Result<bool, IpcError> {
+    let [ok, cancel] = labels;
+    let sure = on_dialog(&app, move |a| {
+        a.dialog()
+            .message(message)
+            .buttons(MessageDialogButtons::OkCancelCustom(ok, cancel))
+            .blocking_show()
+    })
+    .await?;
+    if !sure {
+        return Ok(false);
+    }
+    const SCALE: f32 = 2.0;
+    let mut bmp = app.state::<App>().engine.render(DocId(doc), page, SCALE)?;
+    annowltate_pdf::burn(&mut bmp.rgba, bmp.width, bmp.height, SCALE, &[rect]);
+    edit_bytes(&app, doc, |b| {
+        annowltate_pdf::flatten_page(b, page, &bmp.rgba, bmp.width, bmp.height, SCALE)
+    })?;
+    Ok(true)
+}
+
+#[tauri::command]
 fn doc_metadata(app: AppHandle, doc: u64) -> Result<[String; 4], IpcError> {
     let bytes = app.state::<App>().engine.save(DocId(doc))?;
     Ok(annowltate_pdf::metadata(&bytes)?)
@@ -936,6 +965,7 @@ fn main() {
             doc_annotation_remove,
             doc_stamp_image,
             doc_metadata,
+            doc_redact,
             doc_form_fields,
             doc_form_set,
             doc_set_metadata,

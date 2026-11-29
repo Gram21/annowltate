@@ -8,10 +8,12 @@ mod annots;
 mod forms;
 mod meta;
 mod pages;
+mod redact;
 pub use annots::{add as add_annotation, add_image, remove_at as remove_annotation_at, Shape};
 pub use forms::{fields as form_fields, set_field as set_form_field, Field as FormField};
 pub use meta::{metadata, set_metadata};
 pub use pages::{insert, moved_order, page_count, rebuild};
+pub use redact::{burn, flatten_page};
 use std::collections::HashMap;
 use std::path::Path;
 use std::sync::mpsc::{channel, Sender};
@@ -1175,5 +1177,33 @@ mod tests {
         let cleared = set_form_field(&filled, f[1].id, "").unwrap();
         assert!(!form_fields(&cleared, 0).unwrap()[1].checked);
         assert!(set_form_field(&bytes, 99999, "x").is_err());
+    }
+
+    /// REQ-RED-10, REQ-RED-20
+    #[test]
+    fn redaction_removes_the_text_under_the_box() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let e = PdfiumEngine::new(&root.join("vendor/pdfium/current")).unwrap();
+        let multi = std::fs::read(root.join("fixtures/multipage.pdf")).unwrap();
+        e.open(DocId(70), 1, "m", multi.clone().into()).unwrap();
+        let info = e.render(DocId(70), 0, 2.0).unwrap();
+        let (w, h) = (info.width, info.height);
+        let mut px = info.rgba.clone();
+        burn(&mut px, w, h, 2.0, &[[0.0, 0.0, 10_000.0, 10_000.0]]);
+        let out = flatten_page(&multi, 0, &px, w, h, 2.0).unwrap();
+        e.open(DocId(71), 2, "m", out.clone().into()).unwrap();
+        assert_eq!(page_count(&out).unwrap(), 4);
+        let all = [0.0, 0.0, 10_000.0, 10_000.0];
+        assert!(!e.text_in(DocId(70), 0, all).unwrap().trim().is_empty());
+        assert!(e.text_in(DocId(71), 0, all).unwrap().trim().is_empty());
+        let after = e.render(DocId(71), 0, 2.0).unwrap();
+        assert!(after
+            .rgba
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .all(|p| p[..3] == [0, 0, 0]));
+        assert!(flatten_page(&multi, 9, &px, w, h, 2.0).is_err());
+        assert!(flatten_page(&multi, 0, &px[..8], w, h, 2.0).is_err());
     }
 }
