@@ -31,7 +31,7 @@ Test levels, fixtures, and benchmarks. Requirement `Verification` fields name a 
 
 ## Live reload tests
 
-The `latex/` fixture contains `main.tex` and `rebuild.py`. The script simulates a LaTeX rebuild without a TeX installation.
+The planned `latex/` fixture contains `main.tex` and `rebuild.py`. It does not exist yet. The script simulates a LaTeX rebuild without a TeX installation.
 
 | Mode | Behavior | Requirements |
 |---|---|---|
@@ -98,7 +98,7 @@ Run this checklist before each release with the free Adobe Acrobat Reader on mac
 4. Check that replies show under their parent comment.
 5. Add a reply in Acrobat and save the file.
 6. Open the file in annowltate. Check that the reply shows.
-7. Open `acroform.pdf` after a save in annowltate. Check that all field values show without a click.
+7. Open `acroform.pdf` (planned, not present) after a save in annowltate. Check that all field values show without a click.
 8. Close an unchanged file. Check that Acrobat does not ask to save.
 
 ## SyncTeX tests
@@ -136,7 +136,7 @@ The seed corpus is `fixtures/*.pdf` plus `broken-xref.pdf`. CI runs 5 minutes pe
 
 ## Fixture corpus
 
-All fixtures live in `fixtures/`. Files marked Planned do not exist yet.
+All fixtures live in `fixtures/`. Files in the Planned table do not exist yet. They include `acroform.pdf`, `mixed-pages.pdf`, `large-1000p.pdf`, and `latex/`.
 Two scripts in `scripts/fixtures/` write `javascript-launch.pdf` and the two `pdfa-candidate-*.pdf` files. They use the Python standard library only.
 The other committed files have no generator script.
 Committed files are listed in `fixtures/SHA256SUMS`. `make fixtures-check` verifies the hashes. It does not regenerate files.
