@@ -1,6 +1,7 @@
 use annowltate_domain::{DomainError, Result};
 use lopdf::content::{Content, Operation};
 use lopdf::{dictionary, Dictionary, Document, Object, ObjectId, Stream, StringFormat};
+use std::cell::Cell;
 use std::collections::HashMap;
 use std::rc::Rc;
 
@@ -25,11 +26,16 @@ pub fn remove_under_marks(bytes: &[u8], page: u32, rects: &[[f32; 4]]) -> Result
         return Ok(None);
     };
     let marks: Vec<[f32; 4]> = rects.iter().map(|r| to_user(frame, *r)).collect();
-    let Ok(content) = Content::decode_strict(&doc.get_page_content(page_id)) else {
+    let Ok(bytes) = doc.get_page_content_with_limit(page_id, MAX_CONTENT) else {
+        return Ok(None);
+    };
+    let budget = Cell::new(MAX_CONTENT.saturating_sub(bytes.len()));
+    let Ok(content) = Content::decode_strict(&bytes) else {
         return Ok(None);
     };
     let resources = page_resources(&doc, page_id);
-    let Some(mut ops) = Walker::new(&doc, resources, marks.clone()).run(&content.operations) else {
+    let walker = Walker::new(&doc, resources, marks.clone(), &budget);
+    let Some(mut ops) = walker.run(&content.operations) else {
         return Ok(None);
     };
     ops.extend(paint(&marks));
@@ -104,6 +110,7 @@ type Matrix = [f32; 6];
 const IDENTITY: Matrix = [1.0, 0.0, 0.0, 1.0, 0.0, 0.0];
 const UNIT: [f32; 4] = [0.0, 0.0, 1.0, 1.0];
 const MAX_DEPTH: usize = 16;
+const MAX_CONTENT: usize = 16 << 20;
 
 fn mul(a: Matrix, b: Matrix) -> Matrix {
     [
@@ -455,6 +462,7 @@ struct Gs {
 struct Walker<'a> {
     doc: &'a Document,
     resources: Vec<&'a Dictionary>,
+    budget: &'a Cell<usize>,
     depth: usize,
     marks: Vec<[f32; 4]>,
     fonts: HashMap<Vec<u8>, Option<Rc<Shaped>>>,
@@ -475,10 +483,16 @@ fn string(bytes: Vec<u8>) -> Object {
 }
 
 impl<'a> Walker<'a> {
-    fn new(doc: &'a Document, resources: Vec<&'a Dictionary>, marks: Vec<[f32; 4]>) -> Self {
+    fn new(
+        doc: &'a Document,
+        resources: Vec<&'a Dictionary>,
+        marks: Vec<[f32; 4]>,
+        budget: &'a Cell<usize>,
+    ) -> Self {
         Walker {
             doc,
             resources,
+            budget,
             depth: 0,
             marks,
             fonts: HashMap::new(),
@@ -836,14 +850,23 @@ impl<'a> Walker<'a> {
         let resources = field(doc, &stream.dict, b"Resources")
             .and_then(|o| o.as_dict().ok())
             .map_or_else(|| self.resources.clone(), |d| vec![d]);
-        let content = Content::decode_strict(&stream.get_plain_content().ok()?).ok()?;
-        let mut inner = Walker::new(doc, resources, self.marks.clone());
+        let content = Content::decode_strict(&self.content(stream)?).ok()?;
+        let mut inner = Walker::new(doc, resources, self.marks.clone(), self.budget);
         inner.gs = Gs {
             ctm: mul(m, self.gs.ctm),
             ..self.gs.clone()
         };
         inner.depth = self.depth + 1;
         inner.run(&content.operations).map(|_| ())
+    }
+
+    fn content(&self, stream: &Stream) -> Option<Vec<u8>> {
+        let data = stream
+            .get_plain_content_with_limit(self.budget.get())
+            .ok()?;
+        self.budget
+            .set(self.budget.get().saturating_sub(data.len()));
+        Some(data)
     }
 
     fn locked(&self) -> bool {
@@ -1190,6 +1213,28 @@ mod tests {
         }
         let cycle = with_form("/Fm0 Do", [0, 0, 5, 5], false);
         assert!(remove_under_marks(&cycle, 0, &[MARK]).unwrap().is_none());
+    }
+
+    /// REQ-PGE-310: content that decompresses beyond the size limit falls back to raster instead of
+    /// exhausting memory, in the page and in form XObjects.
+    #[test]
+    fn oversized_content_falls_back_to_raster() {
+        let huge = format!(
+            "BT /F1 24 Tf 20 20 Td (keep) Tj ET{}",
+            " ".repeat(MAX_CONTENT + 1)
+        );
+        let page = edited("", |doc, page| {
+            let mut stream = Stream::new(dictionary! {}, huge.clone().into_bytes());
+            stream.compress().unwrap();
+            let contents = doc.add_object(stream);
+            doc.get_dictionary_mut(page)
+                .unwrap()
+                .set("Contents", contents);
+        });
+        assert!(page.len() < MAX_CONTENT / 100, "{}", page.len());
+        assert!(remove_under_marks(&page, 0, &[MARK]).unwrap().is_none());
+        let form = with_form(&huge, [0, 0, 5, 5], true);
+        assert!(remove_under_marks(&form, 0, &[MARK]).unwrap().is_none());
     }
 
     /// REQ-PGE-250: a form XObject whose box overlaps a mark but whose content lies outside it is kept.
