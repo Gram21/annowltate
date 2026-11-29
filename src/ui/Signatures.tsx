@@ -179,6 +179,7 @@ export function SignAdd() {
         )}
         {mode === "image" && <input
           type="file"
+          aria-label={t("sign.file")}
           accept="image/png,image/jpeg"
           onChange={(e) => {
             const f = e.target.files?.[0];
@@ -202,7 +203,7 @@ export function SignAdd() {
         <label className="check">
           <input type="checkbox" checked={tint} onChange={(e) => setTint(e.target.checked)} />
           {t("sign.recolor")}
-          <input type="color" value={ink} onChange={(e) => (setInk(e.target.value), setTint(true))} />
+          <input type="color" aria-label={t("sign.recolor")} value={ink} onChange={(e) => (setInk(e.target.value), setTint(true))} />
         </label>
         <div className="sigpreview">{img ? <canvas ref={canvas} /> : <span className="soon">{t("sign.pick")}</span>}</div>
         <div className="actions">

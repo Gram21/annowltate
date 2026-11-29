@@ -76,6 +76,7 @@
   "sign.removeBg": "Remove background",
   "sign.threshold": "Background threshold",
   "sign.pick": "Choose a PNG or JPEG image.",
+  "sign.file": "Signature image file",
   "sign.recolor": "Ink color",
   "sign.notice": "A placed signature image is not a digital signature. It does not prove who signed.",
   "cmd.ocr": "Recognize text (OCR) on scanned pages",
