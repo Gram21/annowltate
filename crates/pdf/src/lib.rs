@@ -1034,6 +1034,8 @@ mod tests {
             Shape::Rect,
             Shape::Ellipse,
             Shape::Ink(vec![[60.0, 300.0], [120.0, 340.0], [200.0, 310.0]]),
+            Shape::Line([[60.0, 300.0], [200.0, 340.0]], false),
+            Shape::Line([[60.0, 300.0], [200.0, 340.0]], true),
             Shape::Note("hello".into()),
             Shape::FreeText("free text".into()),
         ];

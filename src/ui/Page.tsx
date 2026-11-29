@@ -158,12 +158,13 @@ function Drag({ doc, page, zoom }: { doc: number; page: number; zoom: number }) 
         if (pending) return;
         e.currentTarget.setPointerCapture(e.pointerId);
         setDrag({ a: at(e), b: at(e) });
-        if (shape === "ink") setTrail([at(e)]);
+        if (shape === "ink" || shape === "line" || shape === "arrow") setTrail([at(e)]);
       }}
       onPointerMove={(e) => {
         if (!drag) return;
         setDrag({ ...drag, b: at(e) });
         if (shape === "ink") setTrail((t) => [...t, at(e)]);
+        else if (shape === "line" || shape === "arrow") setTrail([drag.a, at(e)]);
       }}
       onPointerUp={(e) => {
         const r = drag && regionOf(drag.a, at(e), zoom);
@@ -175,6 +176,9 @@ function Drag({ doc, page, zoom }: { doc: number; page: number; zoom: number }) 
         } else if (shape === "ink") {
           if (trail.length > 1) annotate(doc, page, { kind: "ink", rect: r, points: toPoints(trail, zoom), text: "" });
           setTrail([]);
+        } else if (shape === "line" || shape === "arrow") {
+          if (drag && (r[2] > 2 || r[3] > 2)) annotate(doc, page, { kind: shape, rect: r, points: toPoints([drag.a, at(e)], zoom), text: "" });
+          setTrail([]);
         } else if (shape === "note") (done.current = false, setPending({ kind: "note", rect: [r[0], r[1], NOTE_SIZE, NOTE_SIZE] }));
         else if (shape === "freetext") (done.current = false, setPending({ kind: "freetext", rect: [r[0], r[1], Math.max(r[2], 120), Math.max(r[3], 24)] }));
         else if (shape) {
@@ -185,7 +189,7 @@ function Drag({ doc, page, zoom }: { doc: number; page: number; zoom: number }) 
         if (tool === "select") applyMarkup(doc, page, regionOf(at(e), at(e), zoom));
       }}
     >
-      {box && !shape?.match(/^(ink|note)$/) && <div className="dragbox" style={{ left: box[0], top: box[1], width: box[2], height: box[3] }} />}
+      {box && !shape?.match(/^(ink|note|line|arrow)$/) && <div className="dragbox" style={{ left: box[0], top: box[1], width: box[2], height: box[3] }} />}
       {trail.length > 1 && (
         <svg className="trail">
           <polyline points={trail.map((p) => `${p.x},${p.y}`).join(" ")} />

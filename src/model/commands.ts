@@ -30,6 +30,8 @@ const list: Command[] = [
   { id: "eraser", label: "cmd.eraser", icon: "eraser" },
   { id: "rect", label: "cmd.rect", icon: "rect" },
   { id: "ellipse", label: "cmd.ellipse", icon: "ellipse" },
+  { id: "line", label: "cmd.line", icon: "line" },
+  { id: "arrow", label: "cmd.arrow", icon: "arrow" },
   { id: "ink", label: "cmd.ink", icon: "ink" },
   { id: "note", label: "cmd.note", icon: "note" },
   { id: "freetext", label: "cmd.freetext", icon: "freetext" },
@@ -68,7 +70,7 @@ export const defaultToolbar: string[][] = [
 export type RibbonTab = { id: string; label: string; groups: string[][] };
 
 export const ribbonTabs: RibbonTab[] = [
-  { id: "annotate", label: "ribbon.annotate", groups: [["select", "highlight", "underline", "strikeout"], ["rect", "ellipse", "ink", "note", "freetext"], ["eraser"]] },
+  { id: "annotate", label: "ribbon.annotate", groups: [["select", "highlight", "underline", "strikeout"], ["rect", "ellipse", "line", "arrow", "ink", "note", "freetext"], ["eraser"]] },
   {
     id: "organize",
     label: "ribbon.organize",

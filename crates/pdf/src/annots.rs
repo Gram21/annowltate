@@ -6,6 +6,7 @@ pub enum Shape {
     Rect,
     Ellipse,
     Ink(Vec<[f32; 2]>),
+    Line([[f32; 2]; 2], bool),
     Note(String),
     FreeText(String),
 }
@@ -108,6 +109,43 @@ pub(crate) fn escape(s: &[u8]) -> Vec<u8> {
         .collect()
 }
 
+fn line_appearance(
+    p: [(f32, f32); 2],
+    arrow: bool,
+    width: f32,
+    c: [f32; 3],
+    bbox: [f32; 4],
+) -> Stream {
+    let ((x0, y0), (x1, y1)) = (p[0], p[1]);
+    let mut s = format!(
+        "{} {} {} RG {width} w 1 J {x0} {y0} m {x1} {y1} l S\n",
+        c[0], c[1], c[2]
+    );
+    if arrow {
+        let (dx, dy) = (x0 - x1, y0 - y1);
+        let len = dx.hypot(dy).max(0.001);
+        let head = (6.0 + 3.0 * width).min(len);
+        let (ux, uy) = (dx / len, dy / len);
+        for sign in [-1.0f32, 1.0] {
+            let (cos, sin) = (0.8660254f32, 0.5 * sign);
+            let (rx, ry) = (ux * cos - uy * sin, ux * sin + uy * cos);
+            s.push_str(&format!(
+                "{x1} {y1} m {} {} l S\n",
+                x1 + rx * head,
+                y1 + ry * head
+            ));
+        }
+    }
+    Stream::new(
+        dictionary! {
+            "Type" => "XObject",
+            "Subtype" => "Form",
+            "BBox" => bbox.iter().map(|&v| v.into()).collect::<Vec<Object>>(),
+        },
+        s.into_bytes(),
+    )
+}
+
 fn free_text_appearance(text: &str, size: [f32; 2], c: [f32; 3]) -> Stream {
     let mut content = format!(
         "BT /Helv 12 Tf {} {} {} rg 14 TL 2 {} Td\n",
@@ -189,6 +227,44 @@ pub fn add(
                 },
             );
             d.set("Rect", points(&corners));
+        }
+        Shape::Line(ends, arrow) => {
+            let mapped = [g.map(ends[0][0], ends[0][1]), g.map(ends[1][0], ends[1][1])];
+            let grow = if *arrow { 6.0 + 3.0 * width } else { 0.0 };
+            let r = points(&mapped);
+            let bbox: Vec<f32> = r
+                .iter()
+                .enumerate()
+                .map(|(i, o)| num(o).unwrap_or(0.0) + if i < 2 { -grow } else { grow })
+                .collect();
+            let bbox = [bbox[0], bbox[1], bbox[2], bbox[3]];
+            d.set("Subtype", "Line");
+            d.set(
+                "L",
+                vec![
+                    mapped[0].0.into(),
+                    mapped[0].1.into(),
+                    mapped[1].0.into(),
+                    mapped[1].1.into(),
+                ],
+            );
+            d.set(
+                "LE",
+                vec![
+                    Object::Name(b"None".to_vec()),
+                    Object::Name(if *arrow {
+                        b"OpenArrow".to_vec()
+                    } else {
+                        b"None".to_vec()
+                    }),
+                ],
+            );
+            d.set(
+                "Rect",
+                bbox.iter().map(|&v| v.into()).collect::<Vec<Object>>(),
+            );
+            let ap = doc.add_object(line_appearance(mapped, *arrow, width, c, bbox));
+            d.set("AP", dictionary! { "N" => ap });
         }
         Shape::Ink(pts) => {
             if pts.len() < 2 {

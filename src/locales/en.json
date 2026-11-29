@@ -26,6 +26,8 @@
   "ribbon.formsHint": "Click a highlighted field on the page to fill it in.",
   "ribbon.soon": "Not available yet.",
   "cmd.rect": "Rectangle",
+  "cmd.line": "Line",
+  "cmd.arrow": "Arrow",
   "cmd.ellipse": "Ellipse",
   "cmd.ink": "Freehand",
   "cmd.note": "Sticky note",

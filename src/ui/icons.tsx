@@ -26,6 +26,8 @@ const paths: Record<string, string> = {
   undo: "M9 14L4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3",
   redo: "M15 14l5-5-5-5M20 9H10a6 6 0 0 0 0 12h3",
   rect: "M5 6h14v12H5z",
+  line: "M5 19L19 5",
+  arrow: "M5 19L19 5M10 5h9v9",
   ellipse: "M12 5c4.4 0 8 3.1 8 7s-3.6 7-8 7-8-3.1-8-7 3.6-7 8-7z",
   ink: "M4 18c3-8 5-8 6-3s3 4 5-3l5-7",
   note: "M5 4h14v12h-6l-4 4v-4H5z",

@@ -830,6 +830,15 @@ fn doc_annotate(app: AppHandle, doc: u64, page: u32, spec: AnnotationSpec) -> Re
         "rect" => annowltate_pdf::Shape::Rect,
         "ellipse" => annowltate_pdf::Shape::Ellipse,
         "ink" => annowltate_pdf::Shape::Ink(points),
+        "line" | "arrow" => match points[..] {
+            [a, b] => annowltate_pdf::Shape::Line([a, b], kind == "arrow"),
+            _ => {
+                return Err(IpcError {
+                    code: "annotation.kind",
+                    detail: kind,
+                })
+            }
+        },
         "note" => annowltate_pdf::Shape::Note(text),
         "freetext" => annowltate_pdf::Shape::FreeText(text),
         _ => {

@@ -26,6 +26,8 @@
   "ribbon.formsHint": "Klicken Sie auf ein markiertes Feld auf der Seite, um es auszufüllen.",
   "ribbon.soon": "Noch nicht verfügbar.",
   "cmd.rect": "Rechteck",
+  "cmd.line": "Linie",
+  "cmd.arrow": "Pfeil",
   "cmd.ellipse": "Ellipse",
   "cmd.ink": "Freihand",
   "cmd.note": "Haftnotiz",
