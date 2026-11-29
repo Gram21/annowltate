@@ -1061,11 +1061,21 @@ async fn doc_save_as(app: AppHandle, doc: u64, suffix: Option<String>) -> Result
 }
 
 #[tauri::command]
-async fn settings_export(app: AppHandle, name: String, json: String) -> Result<bool, IpcError> {
+async fn settings_export(
+    app: AppHandle,
+    name: String,
+    json: String,
+    ext: Option<String>,
+) -> Result<bool, IpcError> {
+    let ext = if ext.as_deref() == Some("md") {
+        "md"
+    } else {
+        "json"
+    };
     let picked = on_dialog(&app, move |a| {
         a.dialog()
             .file()
-            .add_filter("JSON", &["json"])
+            .add_filter(ext.to_uppercase(), &[ext])
             .set_file_name(name)
             .blocking_save_file()
     })

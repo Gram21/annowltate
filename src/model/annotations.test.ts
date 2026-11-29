@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import type { AnnotationItem } from "./doc";
-import { annotationEntry } from "./annotations";
+import { annotationEntry, annotationsMarkdown } from "./annotations";
 import { translate } from "./i18n";
 
 const item = (over: Partial<AnnotationItem>): AnnotationItem => ({
@@ -27,4 +27,13 @@ test("REQ-ANN-120 unknown types keep their PDF name and empty covered text is om
   const e = annotationEntry(item({ kind: "Caret" }), t);
   expect(e).toEqual({ label: "Caret", swatch: null, covered: null });
   expect(annotationEntry(item({ kind: "Squiggly" }), t).label).toBe("Squiggly underline");
+});
+
+test("REQ-ANN-140 markdown lists page, type, quoted text and comment of each annotation", () => {
+  const t = (k: Parameters<typeof translate>[1]) => translate("en", k);
+  const md = annotationsMarkdown(
+    [item({ page: 1, covered: "Line one\nLine two", contents: "Check this" }), item({ page: 3, kind: "Text", contents: "Note only" }), item({ kind: "Underline" })],
+    t,
+  );
+  expect(md).toBe("## Page 2: Highlight\n\n> Line one\n> Line two\n\nCheck this\n\n## Page 4: Sticky note\n\nNote only\n\n## Page 1: Underline\n");
 });

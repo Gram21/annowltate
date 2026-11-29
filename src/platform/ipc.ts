@@ -99,6 +99,7 @@ export const settleSet = (ms: number) => invoke<void>("settle_set", { ms });
 export const docRedo = (doc: number) => invoke<void>("doc_redo", { doc });
 export const appQuit = () => invoke<void>("app_quit");
 export const settingsExport = (name: string, json: string) => invoke<boolean>("settings_export", { name, json });
+export const markdownExport = (name: string, text: string) => invoke<boolean>("settings_export", { name, json: text, ext: "md" });
 
 const DocFlag = z.object({ doc: z.number() });
 const Dirty = DocFlag.extend({ dirty: z.boolean() });

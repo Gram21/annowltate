@@ -19,6 +19,15 @@ const TYPE_KEYS: Record<string, Key> = {
 
 export type AnnotationEntry = { label: string; swatch: string | null; covered: string | null };
 
+export function annotationsMarkdown(items: AnnotationItem[], t: (k: Key) => string): string {
+  const quote = (s: string) => s.split(/\r?\n/).map((l) => `> ${l}`).join("\n");
+  const blocks = items.map((a) => {
+    const { label, covered } = annotationEntry(a, t);
+    return [`## ${t("annotations.page")} ${a.page + 1}: ${label}`, covered && quote(covered), a.contents].filter(Boolean).join("\n\n");
+  });
+  return `${blocks.join("\n\n")}\n`;
+}
+
 export function annotationEntry(a: AnnotationItem, t: (k: Key) => string): AnnotationEntry {
   const key = TYPE_KEYS[a.kind];
   return {

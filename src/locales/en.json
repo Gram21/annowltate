@@ -242,6 +242,7 @@
   "cmd.invertPages": "Dark page rendering",
   "cmd.viewMode": "Switch view mode",
   "cmd.outline": "Outline",
+  "cmd.annotExportMarkdown": "Export annotations as Markdown",
   "cmd.annotations": "Annotations",
   "annotations.none": "No annotations",
   "annotations.page": "Page",

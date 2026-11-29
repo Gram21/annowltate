@@ -110,8 +110,8 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Description:** When the user runs `annot.exportMarkdown`, the application shall write a Markdown file with page, covered text, and comment of each annotation.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** COULD
-- **Status:** Planned
-- **Verification:** Unit. `annotated-foreign.pdf`.
+- **Status:** Implemented
+- **Verification:** Unit. `annotated-foreign.pdf`. Gap: unit tests cover the Markdown builder and the command with a mocked save. The native save dialog and `annotated-foreign.pdf` did not run. The file name is fixed to `annotations.md`.
 
 ## Interoperability
 

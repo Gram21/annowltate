@@ -242,6 +242,7 @@
   "cmd.invertPages": "Dunkle Seitendarstellung",
   "cmd.viewMode": "Ansicht wechseln",
   "cmd.outline": "Gliederung",
+  "cmd.annotExportMarkdown": "Anmerkungen als Markdown exportieren",
   "cmd.annotations": "Anmerkungen",
   "annotations.none": "Keine Anmerkungen",
   "annotations.page": "Seite",
