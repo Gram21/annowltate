@@ -15,6 +15,9 @@ const paths: Record<string, string> = {
   highlight: "M14 4l6 6-8 8H6v-6zM4 21h16",
   underline: "M7 4v7a5 5 0 0 0 10 0V4M5 20h14",
   strikeout: "M4 12h16M16 7a4 4 0 0 0-8 1c0 3 8 2 8 6a4 4 0 0 1-8 1",
+  rotateCw: "M20 5v6h-6M19 11a7 7 0 1 0-2 6",
+  rotateCcw: "M4 5v6h6M5 11a7 7 0 1 1 2 6",
+  trash: "M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13",
   close: "M6 6l12 12M18 6L6 18",
 };
 

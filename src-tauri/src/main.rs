@@ -1,7 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use annowltate_domain::{
-    DocId, DomainError, MarkupKind, PdfEngine, Settings, SettingsStore, SourceFiles,
+    DocId, DomainError, MarkupKind, PageEdit, PdfEngine, Settings, SettingsStore, SourceFiles,
 };
 use annowltate_pdf::PdfiumEngine;
 use annowltate_watch::{FileWatch, FsSource, JsonSettings};
@@ -295,14 +295,10 @@ fn doc_undo(app: AppHandle, doc: u64) -> Result<(), IpcError> {
     Ok(())
 }
 
-#[tauri::command]
-fn doc_markup(
-    app: AppHandle,
+fn edit_doc(
+    app: &AppHandle,
     doc: u64,
-    page: u32,
-    kind: MarkupKind,
-    region: [f32; 4],
-    rgb: [u8; 3],
+    change: impl FnOnce(&PdfiumEngine) -> Result<bool, DomainError>,
 ) -> Result<(), IpcError> {
     let state = app.state::<App>();
     let path = state
@@ -312,16 +308,12 @@ fn doc_markup(
         .get(&DocId(doc))
         .map(|e| e.path.clone())
         .ok_or(DomainError::UnknownDoc)?;
-    let rects = state.engine.snap_text(DocId(doc), page, region)?;
-    if rects.is_empty() {
+    let before = state.engine.save(DocId(doc))?;
+    if !change(&state.engine)? {
         return Ok(());
     }
-    let before = state.engine.save(DocId(doc))?;
-    state
-        .engine
-        .add_markup(DocId(doc), page, kind, &rects, rgb)?;
     let bytes = state.engine.save(DocId(doc))?;
-    write_file(&app, DocId(doc), &path, &bytes)?;
+    write_file(app, DocId(doc), &path, &bytes)?;
     {
         let mut undo = state.undo.lock().unwrap();
         let stack = undo.entry(DocId(doc)).or_default();
@@ -330,8 +322,35 @@ fn doc_markup(
             stack.remove(0);
         }
     }
-    reload(&app, DocId(doc), bytes);
+    reload(app, DocId(doc), bytes);
     Ok(())
+}
+
+#[tauri::command]
+fn doc_markup(
+    app: AppHandle,
+    doc: u64,
+    page: u32,
+    kind: MarkupKind,
+    region: [f32; 4],
+    rgb: [u8; 3],
+) -> Result<(), IpcError> {
+    edit_doc(&app, doc, |engine| {
+        let rects = engine.snap_text(DocId(doc), page, region)?;
+        if rects.is_empty() {
+            return Ok(false);
+        }
+        engine.add_markup(DocId(doc), page, kind, &rects, rgb)?;
+        Ok(true)
+    })
+}
+
+#[tauri::command]
+fn doc_page_edit(app: AppHandle, doc: u64, page: u32, edit: PageEdit) -> Result<(), IpcError> {
+    edit_doc(&app, doc, |engine| {
+        engine.edit_page(DocId(doc), page, edit)?;
+        Ok(true)
+    })
 }
 
 #[tauri::command]
@@ -432,6 +451,7 @@ fn main() {
             doc_markup,
             doc_undo,
             doc_text,
+            doc_page_edit,
             tab_reopen,
             recent_list,
             recent_open,

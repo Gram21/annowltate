@@ -18,6 +18,9 @@ const list: Command[] = [
   { id: "highlight", label: "cmd.highlight", icon: "highlight", keys: ["mod+shift+h"] },
   { id: "underline", label: "cmd.underline", icon: "underline" },
   { id: "strikeout", label: "cmd.strikeout", icon: "strikeout" },
+  { id: "rotateCw", label: "cmd.rotateCw", icon: "rotateCw", keys: ["mod+shift+r"] },
+  { id: "rotateCcw", label: "cmd.rotateCcw", icon: "rotateCcw", keys: ["mod+shift+e"] },
+  { id: "deletePage", label: "cmd.deletePage", icon: "trash" },
   { id: "outline", label: "cmd.outline", icon: "outline" },
   { id: "find", label: "cmd.find", icon: "search", keys: ["mod+f"] },
   { id: "findNext", label: "cmd.findNext", keys: ["mod+g"] },
@@ -37,6 +40,7 @@ export const defaultToolbar: string[][] = [
   ["zoomOut", "@zoom", "zoomIn"],
   ["find", "viewMode"],
   ["select", "highlight", "underline", "strikeout"],
+  ["rotateCcw", "rotateCw", "deletePage"],
   ["theme"],
 ];
 

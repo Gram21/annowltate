@@ -1,7 +1,7 @@
 //! pdfium adapter. One actor thread owns `Pdfium` and every loaded document.
 use annowltate_domain::{
-    Bitmap, DocId, DocInfo, DomainError, Link, LinkTarget, MarkupKind, OutlineItem, PageSize,
-    PdfEngine, Result, SearchHit, SEARCH_MAX_HITS, TILE_SIZE,
+    Bitmap, DocId, DocInfo, DomainError, Link, LinkTarget, MarkupKind, OutlineItem, PageEdit,
+    PageSize, PdfEngine, Result, SearchHit, SEARCH_MAX_HITS, TILE_SIZE,
 };
 use pdfium_render::prelude::*;
 use std::collections::HashMap;
@@ -41,6 +41,12 @@ enum Msg {
         query: String,
         match_case: bool,
         reply: Reply<Vec<SearchHit>>,
+    },
+    EditPage {
+        id: DocId,
+        page: u32,
+        edit: PageEdit,
+        reply: Reply<()>,
     },
     Markup {
         id: DocId,
@@ -119,6 +125,14 @@ impl PdfiumEngine {
                             reply,
                         } => {
                             let _ = reply.send(search(&docs, id, &query, match_case));
+                        }
+                        Msg::EditPage {
+                            id,
+                            page,
+                            edit,
+                            reply,
+                        } => {
+                            let _ = reply.send(edit_page(&docs, id, page, edit));
                         }
                         Msg::Markup {
                             id,
@@ -402,6 +416,36 @@ fn text_in(
     Ok(out)
 }
 
+fn edit_page(
+    docs: &HashMap<DocId, PdfDocument<'_>>,
+    id: DocId,
+    page: u32,
+    edit: PageEdit,
+) -> Result<()> {
+    let doc = docs.get(&id).ok_or(DomainError::UnknownDoc)?;
+    let pages = doc.pages();
+    let mut page = pages
+        .get(i32::try_from(page).map_err(|_| DomainError::PageOutOfRange)?)
+        .map_err(|_| DomainError::PageOutOfRange)?;
+    let bad = |e: PdfiumError| DomainError::PdfInvalid(e.to_string());
+    if edit == PageEdit::Delete {
+        if pages.len() < 2 {
+            return Err(DomainError::PageOutOfRange);
+        }
+        return page.delete().map_err(bad);
+    }
+    let turns = |r: PdfPageRenderRotation| (r.as_degrees() as i32) / 90;
+    let now = turns(page.rotation().map_err(bad)?);
+    let next = (now + if edit == PageEdit::RotateCw { 1 } else { 3 }) % 4;
+    page.set_rotation(match next {
+        0 => PdfPageRenderRotation::None,
+        1 => PdfPageRenderRotation::Degrees90,
+        2 => PdfPageRenderRotation::Degrees180,
+        _ => PdfPageRenderRotation::Degrees270,
+    });
+    Ok(())
+}
+
 fn markup(
     docs: &HashMap<DocId, PdfDocument<'_>>,
     id: DocId,
@@ -586,6 +630,14 @@ impl PdfEngine for PdfiumEngine {
             kind,
             rects: rects.to_vec(),
             rgb,
+            reply,
+        })
+    }
+    fn edit_page(&self, id: DocId, page: u32, edit: PageEdit) -> Result<()> {
+        self.call(|reply| Msg::EditPage {
+            id,
+            page,
+            edit,
             reply,
         })
     }
@@ -789,6 +841,26 @@ mod tests {
             e.text_in(DocId(10), 1, [0.0, 700.0, 600.0, 20.0]).unwrap(),
             ""
         );
+    }
+
+    /// REQ-PGE-110, REQ-PGE-40
+    #[test]
+    fn rotates_and_deletes_pages() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let e = PdfiumEngine::new(&root.join("vendor/pdfium/current")).unwrap();
+        let bytes = std::fs::read(root.join("fixtures/multipage.pdf")).unwrap();
+        let info = e.open(DocId(11), 1, "m", bytes.into()).unwrap();
+        let before = info.pages[0];
+        e.edit_page(DocId(11), 0, PageEdit::RotateCw).unwrap();
+        let saved = e.save(DocId(11)).unwrap();
+        let again = e.open(DocId(11), 2, "m", saved.into()).unwrap();
+        assert_eq!(again.pages.len(), info.pages.len());
+        let after = again.pages[0];
+        assert_eq!((after.width, after.height), (before.height, before.width));
+        e.edit_page(DocId(11), 0, PageEdit::Delete).unwrap();
+        let saved = e.save(DocId(11)).unwrap();
+        let fewer = e.open(DocId(11), 3, "m", saved.into()).unwrap();
+        assert_eq!(fewer.pages.len(), info.pages.len() - 1);
     }
 
     /// REQ-ANN-10, REQ-ANN-20

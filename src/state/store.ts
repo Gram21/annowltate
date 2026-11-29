@@ -6,7 +6,7 @@ import { emptyHistory, goBack, goForward, jump, type History } from "../model/hi
 import { firstFrom, wrapIndex, type Hit } from "../model/search";
 import { markupColor, toggleTool, type Tool } from "../model/markup";
 import { DocInfo } from "../model/doc";
-import { docText, docUndo, docMarkup, tabReopen, recentList, recentOpen, appReady, docSetView, docView, docClose, docLinks, docOutline, docSearch, openUri, docOpen, fetchTile, onDoc, onReloadFailed } from "../platform/ipc";
+import { docPageEdit, docText, docUndo, docMarkup, tabReopen, recentList, recentOpen, appReady, docSetView, docView, docClose, docLinks, docOutline, docSearch, openUri, docOpen, fetchTile, onDoc, onReloadFailed } from "../platform/ipc";
 import { addTab, closeTab, editGroup, emptyTabs, moveToGroup, newGroup, pinTab, toggleGroup, updateTab, type TabsState } from "../model/tabs";
 
 type Store = TabsState & {
@@ -180,6 +180,9 @@ export function run(id: string) {
     highlight: () => useStore.setState({ tool: toggleTool(s.tool, "highlight") }),
     underline: () => useStore.setState({ tool: toggleTool(s.tool, "underline") }),
     strikeout: () => useStore.setState({ tool: toggleTool(s.tool, "strikeout") }),
+    rotateCw: () => s.active !== null && void docPageEdit(s.active, s.current, "rotateCw"),
+    rotateCcw: () => s.active !== null && void docPageEdit(s.active, s.current, "rotateCcw"),
+    deletePage: () => s.active !== null && void docPageEdit(s.active, s.current, "delete").catch(() => undefined),
     undo: () => s.active !== null && void docUndo(s.active),
     reopenTab: () => void tabReopen(),
     closeTab: () => s.active !== null && closeDoc(s.active),

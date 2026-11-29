@@ -90,6 +90,14 @@ pub struct OutlineItem {
     pub children: Vec<OutlineItem>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum PageEdit {
+    RotateCw,
+    RotateCcw,
+    Delete,
+}
+
 /// Port: parse and render PDF documents. Implemented in `annowltate-pdf`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -123,6 +131,8 @@ pub trait PdfEngine: Send + Sync {
     fn snap_text(&self, id: DocId, page: u32, rect: [f32; 4]) -> Result<Vec<[f32; 4]>>;
     /// Text of the characters whose center is inside `rect`. Lines are joined with `\n`.
     fn text_in(&self, id: DocId, page: u32, rect: [f32; 4]) -> Result<String>;
+    /// Rotate or delete one page. The last page cannot be deleted.
+    fn edit_page(&self, id: DocId, page: u32, edit: PageEdit) -> Result<()>;
     /// Serialize the document with all edits.
     fn save(&self, id: DocId) -> Result<Vec<u8>>;
     fn close(&self, id: DocId);
