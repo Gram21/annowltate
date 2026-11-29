@@ -1,7 +1,9 @@
 use annowltate_domain::{DomainError, Result};
 use lopdf::content::{Content, Operation};
 use lopdf::{dictionary, Dictionary, Document, Object, ObjectId, Stream, StringFormat};
+use std::cell::Cell;
 use std::collections::HashMap;
+use std::f32::consts::SQRT_2;
 use std::rc::Rc;
 
 fn bad(e: impl ToString) -> DomainError {
@@ -25,12 +27,36 @@ pub fn remove_under_marks(bytes: &[u8], page: u32, rects: &[[f32; 4]]) -> Result
         return Ok(None);
     };
     let marks: Vec<[f32; 4]> = rects.iter().map(|r| to_user(frame, *r)).collect();
-    let Ok(content) = Content::decode_strict(&doc.get_page_content(page_id)) else {
+    let Ok(bytes) = doc.get_page_content_with_limit(page_id, MAX_CONTENT) else {
         return Ok(None);
     };
-    let Some(mut ops) = Walker::new(&doc, page_id, marks.clone()).run(&content.operations) else {
+    let budget = Cell::new(MAX_CONTENT.saturating_sub(bytes.len()));
+    let Ok(content) = Content::decode_strict(&bytes) else {
         return Ok(None);
     };
+    let resources = page_resources(&doc, page_id);
+    let walker = Walker::new(&doc, resources, marks.clone(), &budget);
+    let Some((mut ops, images)) = walker.run(&content.operations) else {
+        return Ok(None);
+    };
+    if !images.is_empty() {
+        let mut res = merged_resources(&doc, page_id);
+        let mut xobjects = match res.get(b"XObject") {
+            Ok(Object::Dictionary(d)) => d.clone(),
+            _ => return Ok(None),
+        };
+        for (name, (mut dict, data)) in images {
+            dict.remove(b"Filter");
+            dict.remove(b"Length");
+            let mut image = Stream::new(dict, data);
+            let _ = image.compress();
+            xobjects.set(name, doc.add_object(image));
+        }
+        res.set("XObject", xobjects);
+        doc.get_dictionary_mut(page_id)
+            .map_err(bad)?
+            .set("Resources", res);
+    }
     ops.extend(paint(&marks));
     drop_annots(&mut doc, page_id, |d| {
         d.and_then(annot_rect).is_none_or(|r| hits(r, &marks))
@@ -102,6 +128,24 @@ type Matrix = [f32; 6];
 
 const IDENTITY: Matrix = [1.0, 0.0, 0.0, 1.0, 0.0, 0.0];
 const UNIT: [f32; 4] = [0.0, 0.0, 1.0, 1.0];
+const MAX_DEPTH: usize = 16;
+const MAX_CONTENT: usize = 16 << 20;
+const IMAGE_KEYS: [&[u8]; 12] = [
+    b"Type",
+    b"Subtype",
+    b"Width",
+    b"Height",
+    b"ColorSpace",
+    b"BitsPerComponent",
+    b"Filter",
+    b"Length",
+    b"Interpolate",
+    b"Intent",
+    b"Name",
+    b"StructParent",
+];
+
+type Images = HashMap<Vec<u8>, (Dictionary, Vec<u8>)>;
 
 fn mul(a: Matrix, b: Matrix) -> Matrix {
     [
@@ -129,6 +173,24 @@ fn bbox(m: Matrix, [x0, y0, x1, y1]: [f32; 4]) -> [f32; 4] {
         xs.into_iter().fold(f32::MIN, f32::max),
         ys.into_iter().fold(f32::MIN, f32::max),
     ]
+}
+
+fn invert([a, b, c, d, e, f]: Matrix) -> Option<Matrix> {
+    let det = a * d - b * c;
+    let inv = [
+        d / det,
+        -b / det,
+        -c / det,
+        a / det,
+        (c * f - d * e) / det,
+        (b * e - a * f) / det,
+    ];
+    (det.is_normal() && inv.iter().all(|v| v.is_finite())).then_some(inv)
+}
+
+fn span(lo: f32, hi: f32, size: usize) -> std::ops::Range<usize> {
+    let scaled = |v: f32| v.clamp(0.0, 1.0) * size as f32;
+    (scaled(lo).floor() as usize).min(size)..(scaled(hi).ceil() as usize).min(size)
 }
 
 fn union(a: Option<[f32; 4]>, b: [f32; 4]) -> Option<[f32; 4]> {
@@ -202,20 +264,36 @@ fn field<'a>(doc: &'a Document, d: &'a Dictionary, key: &[u8]) -> Option<&'a Obj
     doc.dereference(d.get(key).ok()?).ok().map(|(_, o)| o)
 }
 
-fn resource<'a>(
-    doc: &'a Document,
-    page: ObjectId,
-    category: &[u8],
-    name: &[u8],
-) -> Option<&'a Object> {
-    let (direct, ids) = doc.get_page_resources(page).ok()?;
-    direct
-        .into_iter()
-        .chain(ids.iter().filter_map(|id| doc.get_dictionary(*id).ok()))
-        .find_map(|res| {
-            let cat = field(doc, res, category)?.as_dict().ok()?;
-            cat.get(name).ok()
+fn page_resources(doc: &Document, page: ObjectId) -> Vec<&Dictionary> {
+    doc.get_page_resources(page)
+        .map(|(direct, ids)| {
+            direct
+                .into_iter()
+                .chain(ids.iter().filter_map(|id| doc.get_dictionary(*id).ok()))
+                .collect()
         })
+        .unwrap_or_default()
+}
+
+fn merged_resources(doc: &Document, page: ObjectId) -> Dictionary {
+    let mut res = Dictionary::new();
+    for d in page_resources(doc, page) {
+        for (key, value) in d.iter() {
+            let value = doc.dereference(value).map_or(value, |(_, o)| o);
+            match (value, res.get_mut(key)) {
+                (Object::Dictionary(src), Ok(Object::Dictionary(dst))) => {
+                    for (name, o) in src.iter() {
+                        if !dst.has(name) {
+                            dst.set(name.clone(), o.clone());
+                        }
+                    }
+                }
+                (_, Err(_)) => res.set(key.clone(), value.clone()),
+                _ => {}
+            }
+        }
+    }
+    res
 }
 
 fn page_frame(doc: &Document, page: ObjectId) -> Option<[f32; 4]> {
@@ -451,11 +529,18 @@ struct Gs {
     tl: f32,
     ts: f32,
     tr: i64,
+    pattern: [bool; 2],
+    smask: bool,
+    lw: f32,
+    ml: f32,
+    lj: f32,
 }
 
 struct Walker<'a> {
     doc: &'a Document,
-    page: ObjectId,
+    resources: Vec<&'a Dictionary>,
+    budget: &'a Cell<usize>,
+    depth: usize,
     marks: Vec<[f32; 4]>,
     fonts: HashMap<Vec<u8>, Option<Rc<Shaped>>>,
     gs: Gs,
@@ -467,6 +552,7 @@ struct Walker<'a> {
     clip: bool,
     out: Vec<Operation>,
     marked: Vec<bool>,
+    images: Images,
     text: bool,
 }
 
@@ -475,10 +561,17 @@ fn string(bytes: Vec<u8>) -> Object {
 }
 
 impl<'a> Walker<'a> {
-    fn new(doc: &'a Document, page: ObjectId, marks: Vec<[f32; 4]>) -> Self {
+    fn new(
+        doc: &'a Document,
+        resources: Vec<&'a Dictionary>,
+        marks: Vec<[f32; 4]>,
+        budget: &'a Cell<usize>,
+    ) -> Self {
         Walker {
             doc,
-            page,
+            resources,
+            budget,
+            depth: 0,
             marks,
             fonts: HashMap::new(),
             gs: Gs {
@@ -491,6 +584,11 @@ impl<'a> Walker<'a> {
                 tl: 0.0,
                 ts: 0.0,
                 tr: 0,
+                pattern: [false; 2],
+                smask: false,
+                lw: 1.0,
+                ml: 10.0,
+                lj: 0.0,
             },
             stack: Vec::new(),
             tm: IDENTITY,
@@ -500,11 +598,12 @@ impl<'a> Walker<'a> {
             clip: false,
             out: Vec::new(),
             marked: Vec::new(),
+            images: HashMap::new(),
             text: false,
         }
     }
 
-    fn run(mut self, ops: &[Operation]) -> Option<Vec<Operation>> {
+    fn run(mut self, ops: &[Operation]) -> Option<(Vec<Operation>, Images)> {
         self.out.push(Operation::new("q", vec![]));
         for op in ops {
             self.step(op)?;
@@ -516,7 +615,7 @@ impl<'a> Walker<'a> {
         for _ in 0..=self.stack.len() {
             self.out.push(Operation::new("Q", vec![]));
         }
-        Some(self.out)
+        Some((self.out, self.images))
     }
 
     fn flush(&mut self) -> Option<()> {
@@ -644,6 +743,13 @@ impl<'a> Walker<'a> {
                     return None;
                 }
             }
+            "scn" => self.gs.pattern[0] = matches!(args.last(), Some(Object::Name(_))),
+            "SCN" => self.gs.pattern[1] = matches!(args.last(), Some(Object::Name(_))),
+            "cs" | "sc" | "g" | "rg" | "k" => self.gs.pattern[0] = false,
+            "CS" | "SC" | "G" | "RG" | "K" => self.gs.pattern[1] = false,
+            "w" => self.gs.lw = nums::<1>(args)?[0],
+            "M" => self.gs.ml = nums::<1>(args)?[0],
+            "j" => self.gs.lj = nums::<1>(args)?[0],
             "gs" => self.ext_gstate(args.first()?.as_name().ok()?)?,
             "BMC" => self.marked.push(false),
             "BDC" => {
@@ -667,9 +773,12 @@ impl<'a> Walker<'a> {
                 self.clip = true;
                 self.pending.push(op.clone());
             }
-            "n" | "f" | "F" | "f*" | "S" | "s" | "B" | "B*" | "b" | "b*" => {
+            paint @ ("n" | "f" | "F" | "f*" | "S" | "s" | "B" | "B*" | "b" | "b*") => {
+                if matches!(paint, "S" | "s" | "B" | "B*" | "b" | "b*") {
+                    self.path = self.path.map(|b| self.stroke(b));
+                }
                 if self.path.is_some_and(|b| hits(b, &self.marks)) {
-                    if self.clip || self.tagged() {
+                    if self.clip || self.locked() {
                         return None;
                     }
                     self.pending.clear();
@@ -696,6 +805,19 @@ impl<'a> Walker<'a> {
             }
         }
         Some(())
+    }
+
+    fn stroke(&self, b: [f32; 4]) -> [f32; 4] {
+        let [a, bb, c, d, _, _] = self.gs.ctm;
+        let join = if self.gs.lj == 0.0 {
+            self.gs.ml.max(SQRT_2)
+        } else {
+            SQRT_2
+        };
+        let r = self.gs.lw.abs() / 2.0 * join;
+        let dx = r * a.hypot(c);
+        let dy = r * bb.hypot(d);
+        [b[0] - dx, b[1] - dy, b[2] + dx, b[3] + dy]
     }
 
     fn move_line(&mut self, x: f32, y: f32) {
@@ -765,7 +887,7 @@ impl<'a> Walker<'a> {
                 [0.0, low, w / 1000.0, high],
             );
             if hits(glyph, &self.marks) {
-                if tr >= 4 || self.tagged() {
+                if tr >= 4 || self.locked() {
                     return None;
                 }
                 hit = true;
@@ -790,7 +912,8 @@ impl<'a> Walker<'a> {
             return font.clone();
         }
         let doc = self.doc;
-        let loaded = resource(doc, self.page, b"Font", &name)
+        let loaded = self
+            .resource(b"Font", &name)
             .and_then(|o| doc.dereference(o).ok())
             .and_then(|(_, o)| o.as_dict().ok())
             .and_then(|d| load_font(doc, d))
@@ -799,37 +922,132 @@ impl<'a> Walker<'a> {
         loaded
     }
 
-    fn xobject(&self, name: &[u8]) -> Option<()> {
+    fn xobject(&mut self, name: &[u8]) -> Option<()> {
         let doc = self.doc;
-        let Object::Stream(stream) = resource(doc, self.page, b"XObject", name)
+        let Object::Stream(stream) = self
+            .resource(b"XObject", name)
             .and_then(|o| doc.dereference(o).ok())
             .map(|(_, o)| o)?
         else {
             return None;
         };
-        let region = match stream.dict.get(b"Subtype").ok()?.as_name().ok()? {
-            b"Image" => bbox(self.gs.ctm, UNIT),
-            b"Form" => {
-                let bounds = nums::<4>(field(doc, &stream.dict, b"BBox")?.as_array().ok()?)?;
-                let m = field(doc, &stream.dict, b"Matrix")
-                    .and_then(|o| o.as_array().ok())
-                    .and_then(|a| nums::<6>(a))
-                    .unwrap_or(IDENTITY);
-                bbox(mul(m, self.gs.ctm), bounds)
-            }
-            _ => return None,
-        };
-        (!hits(region, &self.marks)).then_some(())
+        match stream.dict.get(b"Subtype").ok()?.as_name().ok()? {
+            b"Image" => self.image(name, stream),
+            b"Form" => self.form(stream),
+            _ => None,
+        }
     }
 
-    fn tagged(&self) -> bool {
-        self.marked.contains(&true)
+    fn image(&mut self, name: &[u8], stream: &Stream) -> Option<()> {
+        if !hits(bbox(self.gs.ctm, UNIT), &self.marks) {
+            return Some(());
+        }
+        if self.locked() {
+            return None;
+        }
+        let doc = self.doc;
+        let dict = &stream.dict;
+        if dict
+            .iter()
+            .any(|(k, _)| !IMAGE_KEYS.contains(&k.as_slice()))
+        {
+            return None;
+        }
+        let int = |key: &[u8]| usize::try_from(field(doc, dict, key)?.as_i64().ok()?).ok();
+        let (w, h) = (int(b"Width")?, int(b"Height")?);
+        let n = match field(doc, dict, b"ColorSpace")?.as_name().ok()? {
+            b"DeviceGray" => 1,
+            b"DeviceRGB" => 3,
+            b"DeviceCMYK" => 4,
+            _ => return None,
+        };
+        if int(b"BitsPerComponent")? != 8 {
+            return None;
+        }
+        match field(doc, dict, b"Filter") {
+            None => {}
+            Some(Object::Name(f)) if f == b"FlateDecode" => {}
+            Some(Object::Array(a)) if matches!(a.as_slice(), [Object::Name(f)] if f == b"FlateDecode") =>
+                {}
+            _ => return None,
+        }
+        let len = w.checked_mul(h)?.checked_mul(n)?;
+        let inv = invert(self.gs.ctm)?;
+        if !self.images.contains_key(name) {
+            let mut data = self.content(stream)?;
+            if data.len() < len {
+                return None;
+            }
+            data.truncate(len);
+            self.images.insert(name.to_vec(), (dict.clone(), data));
+        }
+        let data = &mut self.images.get_mut(name)?.1;
+        for m in &self.marks {
+            let [u0, v0, u1, v1] = bbox(inv, *m);
+            for y in span(1.0 - v1, 1.0 - v0, h) {
+                for x in span(u0, u1, w) {
+                    let px = &mut data[(y * w + x) * n..][..n];
+                    px.fill(0);
+                    if n == 4 {
+                        px[3] = 255;
+                    }
+                }
+            }
+        }
+        Some(())
+    }
+
+    fn form(&self, stream: &'a Stream) -> Option<()> {
+        if self.depth >= MAX_DEPTH {
+            return None;
+        }
+        let doc = self.doc;
+        let m = field(doc, &stream.dict, b"Matrix")
+            .and_then(|o| o.as_array().ok())
+            .and_then(|a| nums::<6>(a))
+            .unwrap_or(IDENTITY);
+        let resources = field(doc, &stream.dict, b"Resources")
+            .and_then(|o| o.as_dict().ok())
+            .map_or_else(|| self.resources.clone(), |d| vec![d]);
+        let content = Content::decode_strict(&self.content(stream)?).ok()?;
+        let mut inner = Walker::new(doc, resources, self.marks.clone(), self.budget);
+        inner.gs = Gs {
+            ctm: mul(m, self.gs.ctm),
+            ..self.gs.clone()
+        };
+        inner.depth = self.depth + 1;
+        inner.run(&content.operations).map(|_| ())
+    }
+
+    fn content(&self, stream: &Stream) -> Option<Vec<u8>> {
+        let data = stream
+            .get_plain_content_with_limit(self.budget.get())
+            .ok()?;
+        self.budget
+            .set(self.budget.get().saturating_sub(data.len()));
+        Some(data)
+    }
+
+    fn locked(&self) -> bool {
+        self.depth > 0
+            || self.gs.smask
+            || self.gs.pattern.contains(&true)
+            || self.marked.contains(&true)
+    }
+
+    fn resource(&self, category: &[u8], name: &[u8]) -> Option<&'a Object> {
+        let doc = self.doc;
+        self.resources.iter().find_map(|res| {
+            let cat = field(doc, res, category)?.as_dict().ok()?;
+            cat.get(name).ok()
+        })
     }
 
     fn alternate(&self, props: &Object) -> bool {
         let doc = self.doc;
         let dict = match props {
-            Object::Name(name) => resource(doc, self.page, b"Properties", name)
+            Object::Name(name) => self
+                .resource(b"Properties", name)
                 .and_then(|o| doc.dereference(o).ok())
                 .and_then(|(_, o)| o.as_dict().ok()),
             other => other.as_dict().ok(),
@@ -837,12 +1055,34 @@ impl<'a> Walker<'a> {
         dict.is_none_or(|d| [&b"ActualText"[..], b"Alt", b"E"].iter().any(|k| d.has(k)))
     }
 
-    fn ext_gstate(&self, name: &[u8]) -> Option<()> {
+    fn ext_gstate(&mut self, name: &[u8]) -> Option<()> {
         let doc = self.doc;
-        let dict = resource(doc, self.page, b"ExtGState", name)
+        let dict = self
+            .resource(b"ExtGState", name)
             .and_then(|o| doc.dereference(o).ok())
             .and_then(|(_, o)| o.as_dict().ok())?;
-        dict.get(b"Font").is_err().then_some(())
+        if dict.has(b"Font") {
+            return None;
+        }
+        for (key, value) in [
+            (&b"LW"[..], &mut self.gs.lw),
+            (b"ML", &mut self.gs.ml),
+            (b"LJ", &mut self.gs.lj),
+        ] {
+            if let Some(o) = field(doc, dict, key) {
+                *value = num(o)?;
+            }
+        }
+        match field(doc, dict, b"SMask") {
+            None => {}
+            Some(Object::Name(n)) if n == b"None" => self.gs.smask = false,
+            Some(mask) => {
+                let g = field(doc, mask.as_dict().ok()?, b"G")?.as_stream().ok()?;
+                self.form(g)?;
+                self.gs.smask = true;
+            }
+        }
+        Some(())
     }
 }
 
@@ -1074,6 +1314,29 @@ mod tests {
         assert!(content.contains("(keep) Tj"), "{content}");
     }
 
+    /// REQ-PGE-260: a stroked path whose line width reaches into a mark is removed, also when an
+    /// ExtGState sets the width or the matrix scales it; a thin stroke nearby stays.
+    #[test]
+    fn exact_removal_counts_the_stroke_width() {
+        for content in [
+            "20 w 1 j 30 45 m 80 45 l S",
+            "q 10 0 0 10 0 0 cm 2 w 1 j 3 4.5 m 8 4.5 l S Q",
+            "/GS0 gs 30 45 m 80 45 l S",
+        ] {
+            let src = with_resource(content, "ExtGState", "GS0", |_| {
+                dictionary! { "Type" => "ExtGState", "LW" => 20, "LJ" => 1 }.into()
+            });
+            let out = remove_under_marks(&src, 0, &[MARK])
+                .unwrap()
+                .expect("exact removal");
+            let left = page_content(&out);
+            assert!(!left.contains(" l"), "{content}: {left}");
+        }
+        let thin = page_pdf("30 40 m 80 40 l S", true, false);
+        let out = remove_under_marks(&thin, 0, &[MARK]).unwrap().unwrap();
+        assert!(page_content(&out).contains("80 40 l"));
+    }
+
     /// REQ-PGE-270: an annotation and form field that intersect a mark are removed, value included.
     #[test]
     fn exact_removal_drops_annotations_and_fields_under_the_mark() {
@@ -1103,8 +1366,245 @@ mod tests {
         assert!(remove_under_marks(&no_widths, 0, &[MARK])
             .unwrap()
             .is_none());
-        let image = page_pdf("q 60 0 0 60 10 40 cm /Im0 Do Q", true, false);
-        assert!(remove_under_marks(&image, 0, &[MARK]).unwrap().is_none());
+        for (key, value) in [
+            ("SMask", Object::Null),
+            ("Filter", "DCTDecode".into()),
+            ("BitsPerComponent", 16.into()),
+            ("ColorSpace", "Indexed".into()),
+        ] {
+            let image = with_resource("q 60 0 0 60 10 40 cm /Im0 Do Q", "XObject", "Im0", |doc| {
+                let mut dict = rgb_image(1, 1);
+                dict.set(key, value);
+                doc.add_object(Stream::new(dict, vec![0; 3])).into()
+            });
+            assert!(
+                remove_under_marks(&image, 0, &[MARK]).unwrap().is_none(),
+                "{key}"
+            );
+        }
+    }
+
+    fn rgb_image(width: i64, height: i64) -> Dictionary {
+        dictionary! {
+            "Type" => "XObject", "Subtype" => "Image", "Width" => width, "Height" => height,
+            "ColorSpace" => "DeviceRGB", "BitsPerComponent" => 8,
+        }
+    }
+
+    /// REQ-PGE-260: image pixels inside a mark are set to the fill color in the saved file, the
+    /// original pixels leave the file, and the pixels and content outside the mark stay.
+    #[test]
+    fn exact_removal_fills_image_pixels_under_the_mark() {
+        let src = with_resource(
+            "q 200 0 0 100 0 0 cm /Im1 Do Q BT /F1 24 Tf 20 20 Td (keep) Tj ET",
+            "XObject",
+            "Im1",
+            |doc| {
+                let pixels = [&b"SECRETPIXELS"[..], b"keep-pixels!"].concat();
+                let mut stream = Stream::new(rgb_image(4, 2), pixels);
+                stream.compress().unwrap();
+                doc.add_object(stream).into()
+            },
+        );
+        let out = remove_under_marks(&src, 0, &[MARK])
+            .unwrap()
+            .expect("exact removal");
+        let doc = Document::load_mem(&out).unwrap();
+        let streams: Vec<Vec<u8>> = doc
+            .objects
+            .values()
+            .filter_map(|o| o.as_stream().ok())
+            .map(|s| s.get_plain_content().unwrap())
+            .collect();
+        assert!(!streams.iter().any(|s| s.windows(6).any(|w| w == b"SECRET")));
+        let mut filled = vec![0u8; 12];
+        filled.extend_from_slice(b"keep-pixels!");
+        assert!(streams.contains(&filled));
+        let content = page_content(&out);
+        assert!(content.contains("/Im1 Do"), "{content}");
+        assert!(content.contains("(keep) Tj"), "{content}");
+    }
+
+    fn with_form(form: &str, bbox: [i64; 4], own_resources: bool) -> Vec<u8> {
+        edited("q 1 0 0 1 0 0 cm /Fm0 Do Q", |doc, page| {
+            let res = doc.get_dictionary(page).unwrap().get(b"Resources").unwrap();
+            let font = res.as_dict().unwrap().get(b"Font").unwrap().clone();
+            let mut dict = dictionary! {
+                "Type" => "XObject", "Subtype" => "Form",
+                "BBox" => bbox.map(Object::from).to_vec(),
+            };
+            if own_resources {
+                dict.set("Resources", dictionary! { "Font" => font });
+            }
+            let form = doc.add_object(Stream::new(dict, form.as_bytes().to_vec()));
+            let page = doc.get_dictionary_mut(page).unwrap();
+            let res = page.get_mut(b"Resources").unwrap().as_dict_mut().unwrap();
+            let xobjects = res.get_mut(b"XObject").unwrap().as_dict_mut().unwrap();
+            xobjects.set("Fm0", form);
+        })
+    }
+
+    /// REQ-PGE-250, REQ-PGE-310: text in a form XObject under a mark falls back to raster,
+    /// also when the form box clips the text out of sight.
+    #[test]
+    fn form_content_under_the_mark_falls_back_to_raster() {
+        let shown = format!("BT /F1 24 Tf 20 60 Td ({SECRET}) Tj ET");
+        for own in [true, false] {
+            let src = with_form(&shown, [0, 0, 5, 5], own);
+            assert!(leaks(&src), "fixture must contain the secret");
+            assert!(
+                remove_under_marks(&src, 0, &[MARK]).unwrap().is_none(),
+                "{own}"
+            );
+        }
+        let cycle = with_form("/Fm0 Do", [0, 0, 5, 5], false);
+        assert!(remove_under_marks(&cycle, 0, &[MARK]).unwrap().is_none());
+    }
+
+    /// REQ-PGE-310: content that decompresses beyond the size limit falls back to raster instead of
+    /// exhausting memory, in the page and in form XObjects.
+    #[test]
+    fn oversized_content_falls_back_to_raster() {
+        let huge = format!(
+            "BT /F1 24 Tf 20 20 Td (keep) Tj ET{}",
+            " ".repeat(MAX_CONTENT + 1)
+        );
+        let page = edited("", |doc, page| {
+            let mut stream = Stream::new(dictionary! {}, huge.clone().into_bytes());
+            stream.compress().unwrap();
+            let contents = doc.add_object(stream);
+            doc.get_dictionary_mut(page)
+                .unwrap()
+                .set("Contents", contents);
+        });
+        assert!(page.len() < MAX_CONTENT / 100, "{}", page.len());
+        assert!(remove_under_marks(&page, 0, &[MARK]).unwrap().is_none());
+        let form = with_form(&huge, [0, 0, 5, 5], true);
+        assert!(remove_under_marks(&form, 0, &[MARK]).unwrap().is_none());
+    }
+
+    /// REQ-PGE-250: a form XObject whose box overlaps a mark but whose content lies outside it is kept.
+    #[test]
+    fn form_content_outside_the_mark_is_kept() {
+        let src = with_form(
+            "BT /F1 24 Tf 20 20 Td (keep me) Tj ET",
+            [0, 0, 200, 100],
+            true,
+        );
+        let out = remove_under_marks(&src, 0, &[MARK])
+            .unwrap()
+            .expect("exact removal");
+        assert!(text(&out, KEEP_TLBR).contains("keep"));
+    }
+
+    fn with_resource(
+        content: &str,
+        category: &str,
+        name: &str,
+        make: impl FnOnce(&mut Document) -> Object,
+    ) -> Vec<u8> {
+        edited(content, |doc, page| {
+            let id = make(doc);
+            let page = doc.get_dictionary_mut(page).unwrap();
+            let res = page.get_mut(b"Resources").unwrap().as_dict_mut().unwrap();
+            res.set(category, dictionary! { name => id });
+        })
+    }
+
+    fn secret_form(subtype: &str) -> Dictionary {
+        dictionary! {
+            "Type" => subtype, "BBox" => vec![0.into(), 0.into(), 200.into(), 100.into()],
+            "Subtype" => "Form", "PatternType" => 1, "PaintType" => 1, "TilingType" => 1,
+            "XStep" => 200, "YStep" => 100,
+        }
+    }
+
+    /// REQ-PGE-260, REQ-PGE-310: a path or text painted with a pattern under a mark falls back to raster,
+    /// because the pattern content would stay in the page resources.
+    #[test]
+    fn pattern_paint_under_the_mark_falls_back_to_raster() {
+        let pattern = |doc: &mut Document| {
+            let mut dict = secret_form("Pattern");
+            dict.remove(b"Subtype");
+            let shown = format!("BT /F1 24 Tf 20 60 Td ({SECRET}) Tj ET");
+            doc.add_object(Stream::new(dict, shown.into_bytes())).into()
+        };
+        for content in [
+            "/Pattern cs /P0 scn 30 60 20 20 re f",
+            "/Pattern CS /P0 SCN 2 w 30 60 m 80 80 l S",
+            "/Pattern cs /P0 scn BT /F1 24 Tf 20 60 Td (x) Tj ET",
+        ] {
+            let src = with_resource(content, "Pattern", "P0", pattern);
+            assert!(
+                remove_under_marks(&src, 0, &[MARK]).unwrap().is_none(),
+                "{content}"
+            );
+        }
+        let reset = with_resource(
+            "/Pattern cs /P0 scn 0 g 30 60 20 20 re f",
+            "Pattern",
+            "P0",
+            pattern,
+        );
+        assert!(remove_under_marks(&reset, 0, &[MARK]).unwrap().is_some());
+    }
+
+    /// REQ-PGE-260, REQ-PGE-310: content under a mark painted through a soft mask, or a soft mask
+    /// whose own content lies under a mark, falls back to raster.
+    #[test]
+    fn soft_mask_under_the_mark_falls_back_to_raster() {
+        let state = |g: &str| {
+            let g = g.as_bytes().to_vec();
+            move |doc: &mut Document| {
+                let mut form = secret_form("XObject");
+                let font = dictionary! {
+                    "Type" => "Font", "Subtype" => "Type1", "BaseFont" => "Helvetica",
+                    "FirstChar" => 32, "LastChar" => 126, "Widths" => vec![556.into(); 95],
+                };
+                form.set(
+                    "Resources",
+                    dictionary! { "Font" => dictionary! { "F1" => font } },
+                );
+                let g = doc.add_object(Stream::new(form, g));
+                dictionary! {
+                    "Type" => "ExtGState",
+                    "SMask" => dictionary! { "Type" => "Mask", "S" => "Luminosity", "G" => g },
+                }
+                .into()
+            }
+        };
+        let shown = format!("BT /F1 24 Tf 20 60 Td ({SECRET}) Tj ET");
+        for (content, g) in [
+            ("/GS0 gs 30 60 20 20 re f", "0 0 1 1 re f"),
+            ("/GS0 gs 1 1 2 2 re f", shown.as_str()),
+        ] {
+            let src = with_resource(content, "ExtGState", "GS0", state(g));
+            assert!(
+                remove_under_marks(&src, 0, &[MARK]).unwrap().is_none(),
+                "{content}"
+            );
+        }
+        let none = with_resource("/GS0 gs 30 60 20 20 re f", "ExtGState", "GS0", |_| {
+            dictionary! { "Type" => "ExtGState", "SMask" => "None" }.into()
+        });
+        assert!(remove_under_marks(&none, 0, &[MARK]).unwrap().is_some());
+    }
+
+    /// REQ-PGE-250, REQ-PGE-310: text in a Type 3 font falls back to raster, because its glyphs are content streams.
+    #[test]
+    fn type3_text_falls_back_to_raster() {
+        let src = font_edited(&format!("BT /F1 24 Tf 20 60 Td ({SECRET}) Tj ET"), |f| {
+            f.set("Subtype", "Type3");
+            f.set(
+                "FontMatrix",
+                [0.001, 0.0, 0.0, 0.001, 0.0, 0.0]
+                    .map(Object::Real)
+                    .to_vec(),
+            );
+            f.set("FontBBox", [0, 0, 1000, 1000].map(Object::from).to_vec());
+            f.set("CharProcs", dictionary! {});
+        });
+        assert!(remove_under_marks(&src, 0, &[MARK]).unwrap().is_none());
     }
 
     /// REQ-PGE-290: the output holds no bytes of an earlier revision that the redaction replaced.

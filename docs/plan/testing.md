@@ -171,7 +171,7 @@ Planned fixtures:
 | `metadata.pdf` | Info dictionary and XMP with different titles and authors | Generated | MET tests |
 | `large-1000p.pdf` | 1,000 pages, text and vector graphics | Generated in CI. Not committed. | NFR-20, NFR-30, NFR-50 |
 | `broken-xref.pdf` | Valid content with a damaged cross-reference table | `multipage.pdf` with offsets changed by script | VIW-80, NFR-80 |
-| `redact-secrets.pdf` | The secret `SECRET-4711` in page text, a vector path, an image, an annotation, metadata, and an earlier incremental revision | Generated, then incremental update with qpdf | PGE-200--310 |
+| `redact-secrets.pdf` | The secret `SECRET-4711` in page text, a vector path, an image, an annotation, metadata, and an earlier incremental revision | Generated, then incremental update with qpdf | PGE-200--240. The PGE-250--310 tests build their pages in code in `crates/pdf/src/redact.rs` and `crates/pdf/src/lib.rs`. |
 | `incremental-revisions.pdf` | 3 incremental updates | Generated, then qpdf | ANN-180, SIG-130 |
 | `annotated-acrobat.pdf` | Highlight with popup, reply chain with `/IRT`, sticky note, ink, stamp | Made once in Adobe Acrobat by hand. Source note in `fixtures/SOURCES.md`. License UNVERIFIED. | ANN-180, ANN-240, ANN-260 |
 | `annotated-preview.pdf` | Highlight, underline, note, shapes from Apple Preview | Made once in Preview by hand | ANN-260 |

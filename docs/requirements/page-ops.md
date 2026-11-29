@@ -153,7 +153,7 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Description:** When the application applies redaction, the application shall remove vector paths that intersect a redaction mark and set image pixels inside the mark to the fill color.
 - **Type:** Non-functional (ISO 25010: Security)
 - **Priority:** MUST
-- **Status:** Planned
+- **Status:** Implemented
 - **Verification:** Integration. `redact-secrets.pdf`.
 
 ### REQ-PGE-270: Remove annotations and fields under marks
@@ -167,7 +167,7 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Description:** When the application applies redaction, the application shall paint each redaction mark with the fill color, black by default.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** MUST
-- **Status:** Planned
+- **Status:** Implemented
 - **Verification:** Golden. `redact-secrets.pdf`.
 
 ### REQ-PGE-290: No earlier revisions
@@ -181,12 +181,12 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Description:** Where the user selects `redact.sanitize`, the application shall also remove document metadata, embedded files, and JavaScript.
 - **Type:** Non-functional (ISO 25010: Security)
 - **Priority:** SHOULD
-- **Status:** Planned
+- **Status:** Implemented
 - **Verification:** Integration. `redact-secrets.pdf`.
 
 ### REQ-PGE-310: Raster fallback
 - **Description:** If the application cannot remove content under a mark exactly, then the application shall replace that page with a raster image of the redacted page and report the page number.
 - **Type:** Non-functional (ISO 25010: Security)
 - **Priority:** SHOULD
-- **Status:** Planned
+- **Status:** Implemented
 - **Verification:** Integration. `redact-secrets.pdf`.
