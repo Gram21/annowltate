@@ -38,7 +38,7 @@ export const docFormFields = (doc: number, page: number) => invoke<FormField[]>(
 export const docFormSet = (doc: number, id: number, value: string) => invoke<void>("doc_form_set", { doc, id, value });
 export const docFormReset = (doc: number) => invoke<void>("doc_form_reset", { doc });
 export const docFormFlatten = (doc: number) => invoke<void>("doc_form_flatten", { doc });
-export const docRedact = (doc: number, page: number, rect: number[], message: string, labels: string[]) => invoke<boolean>("doc_redact", { doc, page, rect, message, labels });
+export const docRedact = (doc: number, page: number, rect: number[], message: string, labels: string[]) => invoke<{ applied: boolean; raster_page: number | null }>("doc_redact", { doc, page, rect, message, labels });
 export const docText = (doc: number, page: number, region: number[]) => invoke<string>("doc_text", { doc, page, region });
 export const docPageEdit = (doc: number, pages: number[], edit: "rotateCw" | "rotateCcw") => invoke<void>("doc_page_edit", { doc, pages, edit });
 export const docPagesDelete = (doc: number, pages: number[]) => invoke<void>("doc_pages_delete", { doc, pages });
