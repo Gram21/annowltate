@@ -449,6 +449,7 @@ struct Walker<'a> {
     path: Option<[f32; 4]>,
     clip: bool,
     out: Vec<Operation>,
+    marked: Vec<bool>,
 }
 
 fn string(bytes: Vec<u8>) -> Object {
@@ -480,6 +481,7 @@ impl<'a> Walker<'a> {
             path: None,
             clip: false,
             out: Vec::new(),
+            marked: Vec::new(),
         }
     }
 
@@ -616,6 +618,14 @@ impl<'a> Walker<'a> {
                 }
             }
             "gs" => self.ext_gstate(args.first()?.as_name().ok()?)?,
+            "BMC" => self.marked.push(false),
+            "BDC" => {
+                let alternate = self.alternate(args.get(1)?);
+                self.marked.push(alternate);
+            }
+            "EMC" => {
+                self.marked.pop();
+            }
             _ => {}
         }
         self.out.push(op.clone());
@@ -632,7 +642,7 @@ impl<'a> Walker<'a> {
             }
             "n" | "f" | "F" | "f*" | "S" | "s" | "B" | "B*" | "b" | "b*" => {
                 if self.path.is_some_and(|b| hits(b, &self.marks)) {
-                    if self.clip {
+                    if self.clip || self.tagged() {
                         return None;
                     }
                     self.pending.clear();
@@ -727,7 +737,7 @@ impl<'a> Walker<'a> {
                 [0.0, -0.3, w / 1000.0, 1.0],
             );
             if hits(glyph, &self.marks) {
-                if tr >= 4 {
+                if tr >= 4 || self.tagged() {
                     return None;
                 }
                 hit = true;
@@ -782,6 +792,21 @@ impl<'a> Walker<'a> {
             _ => return None,
         };
         (!hits(region, &self.marks)).then_some(())
+    }
+
+    fn tagged(&self) -> bool {
+        self.marked.contains(&true)
+    }
+
+    fn alternate(&self, props: &Object) -> bool {
+        let doc = self.doc;
+        let dict = match props {
+            Object::Name(name) => resource(doc, self.page, b"Properties", name)
+                .and_then(|o| doc.dereference(o).ok())
+                .and_then(|(_, o)| o.as_dict().ok()),
+            other => other.as_dict().ok(),
+        };
+        dict.is_none_or(|d| [&b"ActualText"[..], b"Alt", b"E"].iter().any(|k| d.has(k)))
     }
 
     fn ext_gstate(&self, name: &[u8]) -> Option<()> {
@@ -1275,6 +1300,38 @@ mod tests {
         }
         let away = page_pdf("1 1 m 5 5 l 0 0 1 RG S", true, false);
         assert!(remove_under_marks(&away, 0, &[MARK]).unwrap().is_some());
+    }
+
+    /// REQ-PGE-250, REQ-PGE-310: removed glyphs inside marked content with a replacement text fall back to raster,
+    /// because the replacement text would keep the secret.
+    #[test]
+    fn marked_content_with_replacement_text_falls_back_to_raster() {
+        let show = format!("BT /F1 24 Tf 20 60 Td ({SECRET}) Tj ET EMC");
+        for props in [
+            format!("<< /ActualText ({SECRET}) >>"),
+            format!("<< /Alt ({SECRET}) >>"),
+            "/P0".to_owned(),
+            "/Missing".to_owned(),
+        ] {
+            let src = edited(&format!("/Span {props} BDC {show}"), |doc, page| {
+                let page = doc.get_dictionary_mut(page).unwrap();
+                let res = page.get_mut(b"Resources").unwrap().as_dict_mut().unwrap();
+                res.set(
+                    "Properties",
+                    dictionary! { "P0" => dictionary! { "ActualText" => Object::string_literal(SECRET) } },
+                );
+            });
+            assert!(
+                remove_under_marks(&src, 0, &[MARK]).unwrap().is_none(),
+                "{props}"
+            );
+        }
+        let plain = page_pdf(
+            &format!("/Span << /MCID 0 >> BDC {show} /Tag BMC EMC"),
+            true,
+            false,
+        );
+        assert_redacted(&plain, MARK, MARK_TLBR);
     }
 
     /// REQ-PGE-310: a content stream that does not parse to its end falls back to raster, so no content is lost.
