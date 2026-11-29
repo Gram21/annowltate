@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import type { AnnotationItem } from "../model/doc";
+import { annotationEntry } from "../model/annotations";
 import type { Key } from "../model/i18n";
 import { deleteAnnotation, loadAnnotations, setAnnotationContents, useStore } from "../state/store";
 import { Icon } from "./icons";
@@ -14,29 +15,41 @@ export function Annotations({ doc, rev, t }: { doc: number; rev: number; t: (k: 
     };
   }, [doc, rev]);
   const jumpTo = useStore((s) => s.jumpTo);
+  const selectAnnot = useStore((s) => s.selectAnnot);
   if (!items.length) return <p className="muted">{t("annotations.none")}</p>;
   return (
     <ul className="annots">
-      {items.map((a) => (
-        <li key={`${rev}-${a.page}-${a.index}`}>
-          <button className="annot-jump" onClick={() => jumpTo(a.page)}>
-            <strong>{a.kind}</strong> · {t("annotations.page")} {a.page + 1}
-            {a.author && <span className="muted"> · {a.author}</span>}
-          </button>
-          {a.editable ? (
-            <textarea
-              aria-label={t("annotations.contents")}
-              defaultValue={a.contents}
-              onBlur={(e) => e.currentTarget.value !== a.contents && setAnnotationContents(doc, a.page, a.index, e.currentTarget.value)}
-            />
-          ) : (
-            a.contents && <p className="muted">{a.contents}</p>
-          )}
-          <button className="annot-delete" title={t("annotations.delete")} aria-label={t("annotations.delete")} onClick={() => deleteAnnotation(doc, a.page, a.index)}>
-            <Icon name="trash" size={14} />
-          </button>
-        </li>
-      ))}
+      {items.map((a) => {
+        const e = annotationEntry(a, t);
+        return (
+          <li key={`${rev}-${a.page}-${a.index}`}>
+            <button
+              className="annot-jump"
+              onClick={() => {
+                jumpTo(a.page);
+                selectAnnot({ doc, page: a.page, index: a.index, rect: a.rect });
+              }}
+            >
+              {e.swatch && <span aria-hidden="true" style={{ display: "inline-block", width: 10, height: 10, borderRadius: 2, background: e.swatch, marginInlineEnd: 4 }} />}
+              <strong>{e.label}</strong> · {t("annotations.page")} {a.page + 1}
+              {a.author && <span className="muted"> · {a.author}</span>}
+            </button>
+            {e.covered && <p className="muted">{e.covered}</p>}
+              {a.editable ? (
+              <textarea
+                aria-label={t("annotations.contents")}
+                defaultValue={a.contents}
+                onBlur={(ev) => ev.currentTarget.value !== a.contents && setAnnotationContents(doc, a.page, a.index, ev.currentTarget.value)}
+              />
+            ) : (
+              a.contents && <p className="muted">{a.contents}</p>
+            )}
+            <button className="annot-delete" title={t("annotations.delete")} aria-label={t("annotations.delete")} onClick={() => deleteAnnotation(doc, a.page, a.index)}>
+              <Icon name="trash" size={14} />
+            </button>
+          </li>
+        );
+      })}
     </ul>
   );
 }

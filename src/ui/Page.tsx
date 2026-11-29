@@ -35,6 +35,7 @@ export function Page({ doc, rev, page, width, height, zoom: fixed }: Props) {
       {fixed === undefined && <Drag {...{ doc, page, zoom }} />}
       {fixed === undefined && <SignGhost {...{ doc, page, zoom }} />}
       {fixed === undefined && <Marks {...{ doc, page, zoom }} />}
+      {fixed === undefined && <AnnotMark {...{ doc, page, zoom }} />}
       {fixed === undefined && <SyncMark {...{ doc, page, zoom }} />}
     </div>
   );
@@ -149,6 +150,17 @@ function Fields({ doc, rev, page, zoom }: { doc: number; rev: number; page: numb
       })}
     </>
   );
+}
+
+function AnnotMark({ doc, page, zoom }: { doc: number; page: number; zoom: number }) {
+  const sel = useStore((s) => s.annotSel);
+  const ref = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    ref.current?.scrollIntoView({ block: "center" });
+  }, [sel]);
+  if (!sel || sel.doc !== doc || sel.page !== page) return null;
+  const [x, y, w, ht] = sel.rect;
+  return <span ref={ref} className="mark cur" style={{ left: x * zoom, top: y * zoom, width: w * zoom, height: Math.max(ht, 2) * zoom }} />;
 }
 
 function Marks({ doc, page, zoom }: { doc: number; page: number; zoom: number }) {
