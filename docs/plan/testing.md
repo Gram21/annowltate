@@ -98,7 +98,7 @@ Run this checklist before each release with the free Adobe Acrobat Reader on mac
 4. Check that replies show under their parent comment.
 5. Add a reply in Acrobat and save the file.
 6. Open the file in annowltate. Check that the reply shows.
-7. Open `acroform.pdf` (planned, not present) after a save in annowltate. Check that all field values show without a click.
+7. Open `acroform.pdf` after a save in annowltate. Check that all field values show without a click.
 8. Close an unchanged file. Check that Acrobat does not ask to save.
 
 ## SyncTeX tests
@@ -136,7 +136,7 @@ The seed corpus is `fixtures/*.pdf` plus `broken-xref.pdf`. CI runs 5 minutes pe
 
 ## Fixture corpus
 
-All fixtures live in `fixtures/`. Files in the Planned table do not exist yet. They include `acroform.pdf`, `mixed-pages.pdf`, `large-1000p.pdf`, and `latex/`.
+All fixtures live in `fixtures/`. Files in the Planned table do not exist yet. They include `mixed-pages.pdf`, `large-1000p.pdf`, and `latex/`.
 Two scripts in `scripts/fixtures/` write `javascript-launch.pdf` and the two `pdfa-candidate-*.pdf` files. They use the Python standard library only.
 The other committed files have no generator script.
 Committed files are listed in `fixtures/SHA256SUMS`. `make fixtures-check` verifies the hashes. It does not regenerate files.
@@ -152,6 +152,10 @@ Committed fixtures:
 | `javascript-launch.pdf` | `OpenAction` JavaScript, a `Launch` action, an `http` URI, a `file://` URI | `scripts/fixtures/javascript_launch.py` | VIW-270, NFR-100, NFR-110 |
 | `pdfa-candidate-embedded.pdf` | Type 3 font, RGB image with `Interpolate`, link without print flag, Info dates | `scripts/fixtures/pdfa_candidates.py` | PDA-10--60 |
 | `pdfa-candidate-unembedded.pdf` | Helvetica not embedded, transparency group, document JavaScript | `scripts/fixtures/pdfa_candidates.py` | PDA-10, PDA-40, PDA-50 |
+| `acroform.pdf` | Text field, multiline field, check box, radio group, combo box, list box, one unsigned signature field | `scripts/fixtures/forms.py` | FRM-10--80 |
+| `acroform-needappearances.pdf` | `acroform.pdf` with `/NeedAppearances true` and no `/AP` on text and choice fields | `scripts/fixtures/forms.py` | FRM-190, FRM-200 |
+| `xfa-stub.pdf` | AcroForm with a synthetic `/XFA` entry and one text field | `scripts/fixtures/forms.py` | FRM-60 |
+| `annotated-foreign.pdf` | `Highlight`, `Text`, `FreeText`, `Square`, `Circle`, `Ink`, `Link`, and one `FileAttachment`. Author `Other`. | `scripts/fixtures/forms.py` | ANN-160--180, PLT-70--100 |
 | `metadata.pdf` | Tagged, claims PDF/A-2B in XMP, Info and XMP differ in title and author | `scripts/fixtures/metadata.py` | MET-20, MET-30 |
 | `synctex/` | `main.tex`, `chapter.tex`, `main.pdf`, `main.synctex.gz` | Made once with `pdflatex -synctex=1` | SYN tests |
 
@@ -161,9 +165,6 @@ Planned fixtures:
 |---|---|---|---|
 | `mixed-pages.pdf` | A4 portrait, Letter, A3 landscape, one page with `/Rotate 90` | Generated | VIW-100, PGE-110, PGE-120 |
 | `latex/` | `main.tex`, a prebuilt `main.pdf` in 2 versions, `rebuild.py` with 3 modes | Generated | LIV tests, NFR-40 |
-| `annotated-foreign.pdf` | `Highlight`, `Text`, `FreeText`, `Square`, `Circle`, `Ink`, `Link`, and one `FileAttachment` (unsupported). Author `Other`. | Generated, then annotations added with qpdf JSON | ANN-160--180, PLT-70--100 |
-| `acroform.pdf` | Text field, multiline field, checkbox, radio group, combo box, list box, one unsigned signature field | Generated (reportlab AcroForm) | FRM-10--80 |
-| `xfa-stub.pdf` | AcroForm with a synthetic `/XFA` entry | Generated | FRM-60 |
 | `signed.pdf` | One PAdES digital signature | Generated with pyHanko (license UNVERIFIED). If the license fails, use a self-made test certificate and a short Rust test helper. | SIG-130 |
 | `scanned-en-de.pdf` | 2 scanned pages, 300 dpi, English and German text, no text layer | Rendered from `multipage.pdf` page text, printed and scanned once. Committed. | OCR tests |
 | `scanned-en-de.txt` | Ground truth text for `scanned-en-de.pdf` | Hand-checked | OCR-50 |
@@ -178,7 +179,6 @@ Planned fixtures:
 | `annotated-okular.pdf` | Highlight, note, inline note, ink from Okular | Made once in Okular by hand | ANN-260 |
 | `annotated-foxit.pdf` | Highlight with reply, typewriter text, shapes from Foxit PDF Reader | Made once in Foxit by hand. License UNVERIFIED. | ANN-260 |
 | `annotated-zotero.pdf` | Highlights and notes from the Zotero PDF reader after "Export PDF" | Made once in Zotero by hand | ANN-260 |
-| `acroform-needappearances.pdf` | `acroform.pdf` with `/NeedAppearances true` and no field `/AP` | Generated, qpdf | FRM-190, FRM-200 |
 
 External corpora (veraPDF corpus CC BY 4.0, pdf.js test files with per-file licenses UNVERIFIED) are not committed. A weekly CI job may download the veraPDF corpus for extra PDF/A checks. No such job exists.
 

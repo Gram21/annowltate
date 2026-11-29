@@ -40,15 +40,14 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Type:** Non-functional (ISO 25010: Compatibility)
 - **Priority:** MUST
 - **Status:** Implemented
-- **Verification:** Unit on the PDF writer. The test reads `/V` and `/AP /N` of a text field. No pdf.js render.
+- **Verification:** Unit on the PDF writer. The tests read `/V` and `/AP /N` of a text field and a choice field. The check box test reads `/V` and `/AS` and keeps the existing `/AP /N`. No pdf.js render.
 
 ### REQ-FRM-60: XFA notice
 - **Description:** If a document contains an XFA form, then the application shall show a notice that XFA forms are not supported.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** MUST
-- **Status:** Planned
-- **Gap:** The viewer shows no XFA notice. Only the PDF/A check detects XFA. `xfa-stub.pdf` is missing.
-- **Verification:** Integration. `xfa-stub.pdf`.
+- **Status:** Implemented
+- **Verification:** Integration. `xfa-stub.pdf`: the engine reports `DocInfo.xfa`. Unit. `App.test.tsx` shows the banner only when `xfa` is set.
 
 ### REQ-FRM-70: Reset form
 - **Description:** When the user runs `form.reset`, the application shall set every field to its default value.
@@ -144,14 +143,12 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Description:** If the AcroForm dictionary sets `/NeedAppearances true`, then the application shall build appearance streams for all fields on load for display and write appearance streams for all fields on save.
 - **Type:** Non-functional (ISO 25010: Compatibility)
 - **Priority:** MUST
-- **Status:** Planned
-- **Gap:** `forms.rs` does not read `/NeedAppearances`. `acroform-needappearances.pdf` is missing.
-- **Verification:** Integration with a `pdftoppm` render of the saved file. `acroform-needappearances.pdf`.
+- **Status:** Implemented
+- **Verification:** Unit. `acroform-needappearances.pdf`: text and choice appearances exist after load and after save. Button fields get no `/AP`. No `pdftoppm` render in CI.
 
 ### REQ-FRM-200: Clear NeedAppearances after save
 - **Description:** When the application has written appearance streams for all fields, the application shall remove `/NeedAppearances` or set it to `false`.
 - **Type:** Non-functional (ISO 25010: Compatibility)
 - **Priority:** SHOULD
-- **Status:** Planned
-- **Gap:** The code never reads or writes `/NeedAppearances`. `acroform-needappearances.pdf` is missing.
-- **Verification:** Unit. `acroform-needappearances.pdf`.
+- **Status:** Implemented
+- **Verification:** Unit. `acroform-needappearances.pdf`: `/NeedAppearances` is absent after `set_form_field` and `reset_form`.

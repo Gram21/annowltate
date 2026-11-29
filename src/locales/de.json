@@ -86,6 +86,7 @@
   "ocr.all": "Alle Seiten erkennen",
   "ocr.selected": "Ausgewählte Seiten erkennen",
   "sign.signedDoc": "Dieses Dokument hat eine digitale Signatur. Jede Änderung schreibt die Datei neu und macht die Signatur ungültig.",
+  "xfa.notice": "Dieses Dokument enthält ein XFA-Formular. XFA-Formulare werden in diesem Viewer nicht unterstützt.",
   "meta.cancel": "Abbrechen",
   "cmd.redact": "Bereich zum Schwärzen markieren (Rahmen aufziehen)",
   "cmd.redactText": "Text zum Schwärzen markieren (über Text ziehen)",

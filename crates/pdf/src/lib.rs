@@ -23,7 +23,7 @@ pub use annots::{
     Annot as AnnotationItem, Shape,
 };
 pub use forms::{
-    fields as form_fields, flatten as flatten_form, reset as reset_form,
+    fields as form_fields, flatten as flatten_form, has_xfa as form_has_xfa, reset as reset_form,
     set_field as set_form_field, Field as FormField,
 };
 pub use meta::{append_update, has_digital_signature, metadata, set_metadata};
@@ -243,8 +243,10 @@ fn open<'a>(
     bytes: Arc<[u8]>,
     password: Option<&str>,
 ) -> Result<DocInfo> {
+    let xfa = forms::has_xfa(&bytes);
+    let shown = forms::display_appearances(&bytes);
     let doc = pdfium
-        .load_pdf_from_byte_vec(bytes.to_vec(), password)
+        .load_pdf_from_byte_vec(shown.unwrap_or_else(|| bytes.to_vec()), password)
         .map_err(|e| match e {
             PdfiumError::PdfiumLibraryInternalError(PdfiumInternalError::PasswordError) => {
                 DomainError::PasswordRequired
@@ -277,6 +279,7 @@ fn open<'a>(
         title,
         pages,
         labels,
+        xfa,
     })
 }
 
@@ -2286,6 +2289,139 @@ mod tests {
         let ap = doc.dereference(n).unwrap().1.as_stream().unwrap();
         let content = String::from_utf8(ap.decompressed_content().unwrap()).unwrap();
         assert!(content.contains("(Zoe) Tj"));
+    }
+
+    fn fixture(name: &str) -> Vec<u8> {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        std::fs::read(root.join("fixtures").join(name)).unwrap()
+    }
+
+    fn field_id(bytes: &[u8], name: &str) -> u32 {
+        form_fields(bytes, 0)
+            .unwrap()
+            .into_iter()
+            .find(|f| f.name == name)
+            .unwrap()
+            .id
+    }
+
+    fn normal_appearance(bytes: &[u8], id: u32) -> Option<String> {
+        let doc = lopdf::Document::load_mem(bytes).unwrap();
+        let n = doc
+            .get_dictionary((id, 0))
+            .ok()?
+            .get(b"AP")
+            .ok()?
+            .as_dict()
+            .ok()?
+            .get(b"N")
+            .ok()?;
+        let s = doc.dereference(n).ok()?.1.as_stream().ok()?;
+        String::from_utf8(s.decompressed_content().ok()?).ok()
+    }
+
+    fn need_appearances(bytes: &[u8]) -> Option<bool> {
+        let doc = lopdf::Document::load_mem(bytes).unwrap();
+        let root = doc.trailer.get(b"Root").ok()?.as_reference().ok()?;
+        let form = doc.get_dictionary(root).ok()?.get(b"AcroForm").ok()?;
+        let form = doc.dereference(form).ok()?.1.as_dict().ok()?;
+        form.get(b"NeedAppearances").ok()?.as_bool().ok()
+    }
+
+    /// REQ-FRM-60
+    #[test]
+    fn xfa_entry_is_reported_in_doc_info() {
+        assert!(form_has_xfa(&fixture("xfa-stub.pdf")));
+        assert!(!form_has_xfa(&fixture("acroform.pdf")));
+        assert!(!form_has_xfa(&fixture("multipage.pdf")));
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let e = PdfiumEngine::new(&root.join("vendor/pdfium/current")).unwrap();
+        assert!(
+            e.open(DocId(90), 1, "xfa", fixture("xfa-stub.pdf").into())
+                .unwrap()
+                .xfa
+        );
+        assert!(
+            !e.open(DocId(91), 1, "plain", fixture("acroform.pdf").into())
+                .unwrap()
+                .xfa
+        );
+    }
+
+    /// REQ-FRM-190
+    #[test]
+    fn need_appearances_builds_text_appearances_on_load_and_save() {
+        let bytes = fixture("acroform-needappearances.pdf");
+        let name = field_id(&bytes, "name");
+        assert_eq!(normal_appearance(&bytes, name), None);
+        let shown = forms::display_appearances(&bytes).unwrap();
+        assert!(normal_appearance(&shown, name)
+            .unwrap()
+            .contains("(Prefilled) Tj"));
+        let remarks = field_id(&bytes, "remarks");
+        let saved = set_form_field(&bytes, remarks, "New").unwrap();
+        assert!(normal_appearance(&saved, remarks)
+            .unwrap()
+            .contains("(New) Tj"));
+        assert!(normal_appearance(&saved, name)
+            .unwrap()
+            .contains("(Prefilled) Tj"));
+    }
+
+    /// REQ-FRM-200
+    #[test]
+    fn save_clears_need_appearances() {
+        let bytes = fixture("acroform-needappearances.pdf");
+        assert_eq!(need_appearances(&bytes), Some(true));
+        let saved = set_form_field(&bytes, field_id(&bytes, "name"), "Zoe").unwrap();
+        assert_eq!(need_appearances(&saved), None);
+        let reset = reset_form(&bytes).unwrap();
+        assert_eq!(need_appearances(&reset), None);
+        assert_eq!(need_appearances(&fixture("acroform.pdf")), None);
+    }
+
+    /// REQ-FRM-50, REQ-FRM-20
+    #[test]
+    fn checked_box_gets_value_and_on_state() {
+        let bytes = fixture("acroform.pdf");
+        let id = field_id(&bytes, "agree");
+        let out = set_form_field(&bytes, id, "1").unwrap();
+        let agree = form_fields(&out, 0)
+            .unwrap()
+            .into_iter()
+            .find(|f| f.name == "agree")
+            .unwrap();
+        assert!(agree.checked);
+        let doc = lopdf::Document::load_mem(&out).unwrap();
+        let w = doc.get_dictionary((id, 0)).unwrap();
+        assert_eq!(w.get(b"V").unwrap().as_name().unwrap(), b"Yes");
+        assert_eq!(w.get(b"AS").unwrap().as_name().unwrap(), b"Yes");
+    }
+
+    /// REQ-FRM-50, REQ-FRM-30
+    #[test]
+    fn chosen_combo_and_list_values_get_value_and_appearance() {
+        let bytes = fixture("acroform.pdf");
+        let size = field_id(&bytes, "size");
+        let out = set_form_field(&bytes, size, "Large").unwrap();
+        let f = form_fields(&out, 0).unwrap();
+        let combo = f.iter().find(|f| f.name == "size").unwrap();
+        assert_eq!(combo.value, "Large");
+        assert_eq!(combo.options, ["Small", "Medium", "Large"]);
+        assert!(normal_appearance(&out, size)
+            .unwrap()
+            .contains("(Large) Tj"));
+        let tags = field_id(&out, "tags");
+        let out = set_form_field(&out, tags, "Three").unwrap();
+        let list = form_fields(&out, 0)
+            .unwrap()
+            .into_iter()
+            .find(|f| f.name == "tags")
+            .unwrap();
+        assert_eq!(list.value, "Three");
+        assert!(normal_appearance(&out, tags)
+            .unwrap()
+            .contains("(Three) Tj"));
     }
 
     /// REQ-FRM-10, REQ-FRM-20

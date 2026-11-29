@@ -214,6 +214,7 @@ export function App() {
       {doc && findOpen && <FindBar placeholder={t("find.placeholder")} />}
       {doc && <RedactReview doc={doc.id} t={t} />}
       {doc && signed[doc.id] && <div className="banner" role="alert">{t("sign.signedDoc")}</div>}
+      {doc?.xfa && <div className="banner" role="status">{t("xfa.notice")}</div>}
       {ocrAsk && ocrAsk.doc === active && (
         <div className="banner" role="group" aria-label={t("ocr.options")}>
           {ocrAsk.available.map((l) => (

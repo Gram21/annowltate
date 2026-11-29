@@ -307,7 +307,41 @@ pub fn set_field(bytes: &[u8], id: u32, value: &str) -> Result<Vec<u8>> {
         .find(|k| k.0 == id)
         .ok_or_else(|| bad("unknown field"))?;
     set_value(&mut doc, widget, value)?;
+    settle(&mut doc)?;
     save(doc)
+}
+
+fn widget_size(doc: &Document, widget: ObjectId) -> Option<[f32; 2]> {
+    let rect: Vec<f32> = doc
+        .get_dictionary(widget)
+        .ok()?
+        .get(b"Rect")
+        .ok()?
+        .as_array()
+        .ok()?
+        .iter()
+        .filter_map(num)
+        .collect();
+    (rect.len() == 4).then(|| [(rect[2] - rect[0]).abs(), (rect[3] - rect[1]).abs()])
+}
+
+fn set_text_appearance(
+    doc: &mut Document,
+    widget: ObjectId,
+    chain: &[ObjectId],
+    value: &str,
+    size: [f32; 2],
+) -> Result<()> {
+    let ap = doc.add_object(text_appearance(
+        value,
+        size,
+        font_size(doc, chain),
+        multiline(doc, chain),
+    ));
+    doc.get_dictionary_mut(widget)
+        .map_err(bad)?
+        .set("AP", dictionary! { "N" => ap });
+    Ok(())
 }
 
 fn set_value(doc: &mut Document, widget: ObjectId, value: &str) -> Result<()> {
@@ -315,29 +349,11 @@ fn set_value(doc: &mut Document, widget: ObjectId, value: &str) -> Result<()> {
     let kind = kind_of(doc, &chain).ok_or_else(|| bad("unsupported field"))?;
     let holder = holder_of(doc, &chain, widget);
     if matches!(kind, "text" | "choice") {
-        let rect: Vec<f32> = doc
-            .get_dictionary(widget)
-            .ok()
-            .and_then(|d| d.get(b"Rect").ok()?.as_array().ok())
-            .map(|a| a.iter().filter_map(num).collect())
-            .unwrap_or_default();
-        if rect.len() != 4 {
-            return Err(bad("field rect"));
-        }
-        let size = [(rect[2] - rect[0]).abs(), (rect[3] - rect[1]).abs()];
-        let multiline = multiline(doc, &chain);
-        let ap = doc.add_object(text_appearance(
-            value,
-            size,
-            font_size(doc, &chain),
-            multiline,
-        ));
+        let size = widget_size(doc, widget).ok_or_else(|| bad("field rect"))?;
         doc.get_dictionary_mut(holder)
             .map_err(bad)?
             .set("V", Object::string_literal(encode(value)));
-        doc.get_dictionary_mut(widget)
-            .map_err(bad)?
-            .set("AP", dictionary! { "N" => ap });
+        set_text_appearance(doc, widget, &chain, value, size)?;
     } else if kind == "radio" {
         let own = on_state(doc, widget).ok_or_else(|| bad("radio without on state"))?;
         let chosen = if value.is_empty() {
@@ -379,6 +395,90 @@ fn set_value(doc: &mut Document, widget: ObjectId, value: &str) -> Result<()> {
     Ok(())
 }
 
+fn need_appearances(doc: &Document) -> bool {
+    acroform(doc)
+        .and_then(|f| f.get(b"NeedAppearances").ok()?.as_bool().ok())
+        .unwrap_or(false)
+}
+
+fn acroform(doc: &Document) -> Option<&Dictionary> {
+    let root = doc.trailer.get(b"Root").ok()?.as_reference().ok()?;
+    let form = doc.get_dictionary(root).ok()?.get(b"AcroForm").ok()?;
+    doc.dereference(form).ok()?.1.as_dict().ok()
+}
+
+fn build_text_appearances(doc: &mut Document) -> Result<()> {
+    let pages: Vec<ObjectId> = doc.get_pages().values().copied().collect();
+    let widgets: Vec<ObjectId> = {
+        let d: &Document = doc;
+        pages.iter().flat_map(|p| page_widgets(d, *p)).collect()
+    };
+    for widget in widgets {
+        let chain = ancestors(doc, widget);
+        let Some(kind) = kind_of(doc, &chain) else {
+            continue;
+        };
+        let Some(size) = widget_size(doc, widget) else {
+            continue;
+        };
+        if !matches!(kind, "text" | "choice") {
+            continue;
+        }
+        let value = inherited(doc, &chain, b"V")
+            .and_then(|o| o.as_str().ok())
+            .map(decode)
+            .unwrap_or_default();
+        set_text_appearance(doc, widget, &chain, &value, size)?;
+    }
+    Ok(())
+}
+
+/// Writes appearances for all fields and removes `/NeedAppearances`, when the AcroForm sets it.
+fn settle(doc: &mut Document) -> Result<()> {
+    if !need_appearances(doc) {
+        return Ok(());
+    }
+    build_text_appearances(doc)?;
+    let root = doc
+        .trailer
+        .get(b"Root")
+        .and_then(Object::as_reference)
+        .map_err(bad)?;
+    let form = doc
+        .get_dictionary(root)
+        .map_err(bad)?
+        .get(b"AcroForm")
+        .and_then(Object::as_reference);
+    match form {
+        Ok(id) => doc
+            .get_dictionary_mut(id)
+            .map_err(bad)?
+            .remove(b"NeedAppearances"),
+        Err(_) => doc
+            .get_dictionary_mut(root)
+            .map_err(bad)?
+            .get_mut(b"AcroForm")
+            .and_then(Object::as_dict_mut)
+            .map_err(bad)?
+            .remove(b"NeedAppearances"),
+    };
+    Ok(())
+}
+
+/// Returns the document with text and choice appearances built, when the AcroForm sets `/NeedAppearances`.
+pub fn display_appearances(bytes: &[u8]) -> Option<Vec<u8>> {
+    let mut doc = Document::load_mem(bytes).ok()?;
+    if doc.is_encrypted() || !need_appearances(&doc) {
+        return None;
+    }
+    build_text_appearances(&mut doc).ok()?;
+    save(doc).ok()
+}
+
+pub fn has_xfa(bytes: &[u8]) -> bool {
+    Document::load_mem(bytes).is_ok_and(|doc| acroform(&doc).is_some_and(|f| f.has(b"XFA")))
+}
+
 /// Sets every field to its default value (`DV`), or to empty when the field has no default.
 pub fn reset(bytes: &[u8]) -> Result<Vec<u8>> {
     let mut doc = load_editable(bytes)?;
@@ -417,6 +517,7 @@ pub fn reset(bytes: &[u8]) -> Result<Vec<u8>> {
                 .set("AS", Object::Name(state));
         }
     }
+    settle(&mut doc)?;
     save(doc)
 }
 
