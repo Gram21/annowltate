@@ -6,6 +6,7 @@
   "error.reload": "Die Datei hat sich geändert, ist aber noch nicht lesbar.",
   "group.rename": "Gruppe umbenennen",
   "cmd.closeTab": "Tab schließen",
+  "cmd.reopenTab": "Geschlossenen Tab wieder öffnen",
   "cmd.zoomIn": "Vergrößern",
   "cmd.zoomOut": "Verkleinern",
   "cmd.nextTab": "Nächster Tab",

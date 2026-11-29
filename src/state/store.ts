@@ -5,7 +5,7 @@ import { clampPage, nextMode, type ViewMode } from "../model/views";
 import { emptyHistory, goBack, goForward, jump, type History } from "../model/history";
 import { firstFrom, wrapIndex, type Hit } from "../model/search";
 import { DocInfo } from "../model/doc";
-import { recentList, recentOpen, appReady, docSetView, docView, docClose, docLinks, docOutline, docSearch, openUri, docOpen, fetchTile, onDoc, onReloadFailed } from "../platform/ipc";
+import { tabReopen, recentList, recentOpen, appReady, docSetView, docView, docClose, docLinks, docOutline, docSearch, openUri, docOpen, fetchTile, onDoc, onReloadFailed } from "../platform/ipc";
 import { addTab, closeTab, editGroup, emptyTabs, moveToGroup, newGroup, pinTab, toggleGroup, updateTab, type TabsState } from "../model/tabs";
 
 type Store = TabsState & {
@@ -168,6 +168,7 @@ export function run(id: string) {
   const go = (d: number) => s.tabs.length && s.activate(s.tabs[(i + d + s.tabs.length) % s.tabs.length]!.id);
   const actions: Record<string, () => void> = {
     open: openDialog,
+    reopenTab: () => void tabReopen(),
     closeTab: () => s.active !== null && closeDoc(s.active),
     zoomIn: () => s.setZoom(zoomIn(s.zoom)),
     theme: s.cycleTheme,

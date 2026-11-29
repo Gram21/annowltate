@@ -5,6 +5,7 @@ export type Command = { id: string; label: Key; icon?: string; keys?: string[] }
 const list: Command[] = [
   { id: "open", label: "cmd.open", icon: "open", keys: ["mod+o"] },
   { id: "closeTab", label: "cmd.closeTab", keys: ["mod+w"] },
+  { id: "reopenTab", label: "cmd.reopenTab", keys: ["mod+shift+t"] },
   { id: "zoomIn", label: "cmd.zoomIn", icon: "plus", keys: ["mod+=", "mod++"] },
   { id: "zoomOut", label: "cmd.zoomOut", icon: "minus", keys: ["mod+-"] },
   { id: "viewMode", label: "cmd.viewMode", icon: "view" },

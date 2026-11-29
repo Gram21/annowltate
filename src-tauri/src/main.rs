@@ -26,6 +26,7 @@ struct App {
     next_id: AtomicU64,
     startup: Mutex<Option<PathBuf>>,
     settings: Mutex<Settings>,
+    closed: Mutex<Vec<PathBuf>>,
     store: JsonSettings,
 }
 
@@ -246,9 +247,17 @@ fn doc_search(
 }
 
 #[tauri::command]
+fn tab_reopen(app: AppHandle) -> Result<(), IpcError> {
+    let path = app.state::<App>().closed.lock().unwrap().pop();
+    path.map_or(Ok(()), |p| open_path(&app, p))
+}
+
+#[tauri::command]
 fn doc_close(app: AppHandle, doc: u64) {
     let state = app.state::<App>();
-    state.docs.lock().unwrap().remove(&DocId(doc));
+    if let Some(entry) = state.docs.lock().unwrap().remove(&DocId(doc)) {
+        state.closed.lock().unwrap().push(entry.path);
+    }
     state.engine.close(DocId(doc));
 }
 
@@ -318,6 +327,7 @@ fn main() {
             doc_close,
             doc_links,
             doc_outline,
+            tab_reopen,
             recent_list,
             recent_open,
             doc_view,
@@ -347,6 +357,7 @@ fn main() {
             );
             app.manage(App {
                 settings: Mutex::new(store.load()),
+                closed: Mutex::new(Vec::new()),
                 store,
                 engine: Arc::new(engine),
                 docs: Mutex::new(HashMap::new()),

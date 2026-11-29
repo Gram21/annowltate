@@ -14,6 +14,7 @@ export const recentList = async () => z.array(z.string()).parse(await invoke("re
 export const recentOpen = (index: number) => invoke<void>("recent_open", { index });
 export const docView = async (doc: number) => z.tuple([z.number(), z.number()]).nullable().parse(await invoke("doc_view", { doc }));
 export const docSetView = (doc: number, page: number, zoom: number) => invoke<void>("doc_set_view", { doc, page, zoom });
+export const tabReopen = () => invoke<void>("tab_reopen");
 export const docClose = (doc: number) => invoke<void>("doc_close", { doc });
 
 export function onDoc(event: "doc:opened" | "doc:reloaded", cb: (d: DocInfo) => void) {

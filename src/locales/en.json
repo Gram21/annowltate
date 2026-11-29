@@ -6,6 +6,7 @@
   "error.reload": "The file changed but cannot be read yet.",
   "group.rename": "Rename group",
   "cmd.closeTab": "Close tab",
+  "cmd.reopenTab": "Reopen closed tab",
   "cmd.zoomIn": "Zoom in",
   "cmd.zoomOut": "Zoom out",
   "cmd.nextTab": "Next tab",
