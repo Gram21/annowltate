@@ -11,7 +11,7 @@ import { Icon } from "./icons";
 import { TabBar } from "./TabBar";
 
 export function App() {
-  const { active, docs, locale, zoom, stale, theme, mode, current, sidebar, panel, findOpen, openFromGrid, setCurrent, goPage } = useStore();
+  const { tool, active, docs, locale, zoom, stale, theme, mode, current, sidebar, panel, findOpen, openFromGrid, setCurrent, goPage } = useStore();
   const t = (k: Key) => translate(locale, k);
 
   useEffect(subscribeDocs, []);
@@ -87,7 +87,7 @@ export function App() {
               id.startsWith("@") ? (
                 widget(id)
               ) : (
-                <button key={id} className="icon" title={t(commands[id]!.label)} aria-label={t(commands[id]!.label)} disabled={id !== "open" && id !== "theme" && !doc} onClick={() => run(id)}>
+                <button key={id} className="icon" aria-pressed={commands[id]!.icon && tool === id ? true : undefined} title={t(commands[id]!.label)} aria-label={t(commands[id]!.label)} disabled={id !== "open" && id !== "theme" && !doc} onClick={() => run(id)}>
                   <Icon name={commands[id]!.icon ?? "plus"} />
                 </button>
               ),

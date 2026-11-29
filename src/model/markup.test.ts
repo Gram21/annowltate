@@ -1,0 +1,12 @@
+import { expect, test } from "vitest";
+import { regionOf, toggleTool } from "./markup";
+
+test("REQ-ANN-10 drag in any direction gives a page-point region", () => {
+  expect(regionOf({ x: 200, y: 100 }, { x: 100, y: 40 }, 2)).toEqual([50, 20, 50, 30]);
+});
+
+test("REQ-ANN-20 selecting the active tool again turns it off", () => {
+  expect(toggleTool("highlight", "highlight")).toBeNull();
+  expect(toggleTool("highlight", "underline")).toBe("underline");
+  expect(toggleTool(null, "strikeout")).toBe("strikeout");
+});

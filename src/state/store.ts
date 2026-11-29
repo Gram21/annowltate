@@ -4,8 +4,9 @@ import { nextTheme, parseTheme, type Theme } from "../model/theme";
 import { clampPage, nextMode, type ViewMode } from "../model/views";
 import { emptyHistory, goBack, goForward, jump, type History } from "../model/history";
 import { firstFrom, wrapIndex, type Hit } from "../model/search";
+import { markupColor, toggleTool, type MarkupKind } from "../model/markup";
 import { DocInfo } from "../model/doc";
-import { tabReopen, recentList, recentOpen, appReady, docSetView, docView, docClose, docLinks, docOutline, docSearch, openUri, docOpen, fetchTile, onDoc, onReloadFailed } from "../platform/ipc";
+import { docMarkup, tabReopen, recentList, recentOpen, appReady, docSetView, docView, docClose, docLinks, docOutline, docSearch, openUri, docOpen, fetchTile, onDoc, onReloadFailed } from "../platform/ipc";
 import { addTab, closeTab, editGroup, emptyTabs, moveToGroup, newGroup, pinTab, toggleGroup, updateTab, type TabsState } from "../model/tabs";
 
 type Store = TabsState & {
@@ -24,6 +25,7 @@ type Store = TabsState & {
   openFromGrid: (page: number) => void;
   goPage: (page: number) => void;
   panel: "thumbs" | "outline";
+  tool: MarkupKind | null;
   find: { doc: number; query: string; hits: Hit[]; index: number } | null;
   findOpen: boolean;
   history: History;
@@ -57,6 +59,7 @@ export const useStore = create<Store>((set, get) => ({
   setMode: (mode) => set((s) => ({ mode, returnMode: mode === "grid" ? s.returnMode : mode })),
   openFromGrid: (page) => set((s) => ({ mode: s.returnMode, current: page })),
   panel: "thumbs",
+  tool: null,
   find: null,
   findOpen: false,
   history: emptyHistory,
@@ -109,6 +112,10 @@ export const loadTile = fetchTile;
 export const loadLinks = docLinks;
 export const openLink = openUri;
 export const loadOutline = docOutline;
+export function applyMarkup(doc: number, page: number, region: [number, number, number, number]) {
+  const kind = useStore.getState().tool;
+  if (kind) void docMarkup(doc, page, kind, region, markupColor[kind]).catch(() => undefined);
+}
 export const loadRecent = recentList;
 export const openRecent = recentOpen;
 
@@ -168,6 +175,9 @@ export function run(id: string) {
   const go = (d: number) => s.tabs.length && s.activate(s.tabs[(i + d + s.tabs.length) % s.tabs.length]!.id);
   const actions: Record<string, () => void> = {
     open: openDialog,
+    highlight: () => useStore.setState({ tool: toggleTool(s.tool, "highlight") }),
+    underline: () => useStore.setState({ tool: toggleTool(s.tool, "underline") }),
+    strikeout: () => useStore.setState({ tool: toggleTool(s.tool, "strikeout") }),
     reopenTab: () => void tabReopen(),
     closeTab: () => s.active !== null && closeDoc(s.active),
     zoomIn: () => s.setZoom(zoomIn(s.zoom)),

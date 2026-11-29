@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { tileGrid, TILE_SIZE } from "../model/tiles";
 import { tileScale } from "../model/zoom";
-import { loadLinks, openLink, loadTile, useStore } from "../state/store";
+import { applyMarkup, loadLinks, openLink, loadTile, useStore } from "../state/store";
 import type { Link } from "../model/doc";
+import { regionOf, type Pt } from "../model/markup";
 
 type Props = { doc: number; rev: number; page: number; width: number; height: number; zoom?: number };
 
@@ -17,6 +18,7 @@ export function Page({ doc, rev, page, width, height, zoom: fixed }: Props) {
         <TileCanvas key={`${scale}-${x}-${y}`} {...{ doc, rev, page, scale, x, y, css }} />
       ))}
       {fixed === undefined && <Links {...{ doc, rev, page, zoom }} />}
+      {fixed === undefined && <Drag {...{ doc, page, zoom }} />}
       {fixed === undefined && <Marks {...{ doc, page, zoom }} />}
     </div>
   );
@@ -90,5 +92,32 @@ function Marks({ doc, page, zoom }: { doc: number; page: number; zoom: number })
             )),
       )}
     </>
+  );
+}
+
+function Drag({ doc, page, zoom }: { doc: number; page: number; zoom: number }) {
+  const tool = useStore((s) => s.tool);
+  const [drag, setDrag] = useState<{ a: Pt; b: Pt } | null>(null);
+  if (!tool) return null;
+  const at = (e: React.PointerEvent<HTMLDivElement>): Pt => {
+    const r = e.currentTarget.getBoundingClientRect();
+    return { x: e.clientX - r.left, y: e.clientY - r.top };
+  };
+  const box = drag && regionOf(drag.a, drag.b, 1);
+  return (
+    <div
+      className="drag"
+      onPointerDown={(e) => {
+        e.currentTarget.setPointerCapture(e.pointerId);
+        setDrag({ a: at(e), b: at(e) });
+      }}
+      onPointerMove={(e) => drag && setDrag({ ...drag, b: at(e) })}
+      onPointerUp={(e) => {
+        if (drag) applyMarkup(doc, page, regionOf(drag.a, at(e), zoom));
+        setDrag(null);
+      }}
+    >
+      {box && <div className="dragbox" style={{ left: box[0], top: box[1], width: box[2], height: box[3] }} />}
+    </div>
   );
 }

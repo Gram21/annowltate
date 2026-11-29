@@ -32,6 +32,7 @@ body { margin: 0; background: var(--canvas); color: var(--fg); font: 13px system
 .group:last-child { margin-left: auto; border-right: 0; padding-right: 0; margin-right: 0; }
 button.icon { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; border: 0; border-radius: 6px; background: none; color: var(--fg); cursor: pointer; }
 button.icon:hover:not(:disabled) { background: var(--hover); }
+button.icon[aria-pressed="true"] { background: var(--hover); color: var(--accent, var(--fg)); }
 button.icon:disabled { color: var(--muted); opacity: 0.45; cursor: default; }
 .pager { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); }
 .pager input { width: 44px; height: 26px; text-align: center; border: 1px solid var(--line); border-radius: 6px; background: var(--canvas); color: var(--fg); font: inherit; }
@@ -74,3 +75,6 @@ button.icon:disabled { color: var(--muted); opacity: 0.45; cursor: default; }
 .recent { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-direction: column; gap: 2px; max-width: 360px; }
 .recent button { all: unset; cursor: pointer; padding: 4px 10px; border-radius: 6px; color: var(--muted, inherit); max-width: 340px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .recent button:hover { background: var(--hover, rgba(128,128,128,.15)); }
+
+.drag { position: absolute; inset: 0; cursor: text; touch-action: none; }
+.dragbox { position: absolute; border: 1px solid #1e78ff; background: rgba(30,120,255,.15); }
