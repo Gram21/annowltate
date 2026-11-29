@@ -25,7 +25,9 @@ pub fn remove_under_marks(bytes: &[u8], page: u32, rects: &[[f32; 4]]) -> Result
         return Ok(None);
     };
     let marks: Vec<[f32; 4]> = rects.iter().map(|r| to_user(frame, *r)).collect();
-    let content = Content::decode(&doc.get_page_content(page_id)).map_err(bad)?;
+    let Ok(content) = Content::decode_strict(&doc.get_page_content(page_id)) else {
+        return Ok(None);
+    };
     let Some(mut ops) = Walker::new(&doc, page_id, marks.clone()).run(&content.operations) else {
         return Ok(None);
     };
@@ -1253,6 +1255,19 @@ mod tests {
                     .unwrap()
                     .set("Rotate", Object::Real(90.5));
             },
+        );
+        assert!(remove_under_marks(&src, 0, &[MARK]).unwrap().is_none());
+    }
+
+    /// REQ-PGE-310: a content stream that does not parse to its end falls back to raster, so no content is lost.
+    #[test]
+    fn unparseable_content_falls_back_to_raster() {
+        let src = page_pdf(
+            &format!(
+                "BT /F1 24 Tf 20 60 Td ({SECRET}) Tj ET ] BT /F1 24 Tf 20 20 Td (keep me) Tj ET"
+            ),
+            true,
+            false,
         );
         assert!(remove_under_marks(&src, 0, &[MARK]).unwrap().is_none());
     }
