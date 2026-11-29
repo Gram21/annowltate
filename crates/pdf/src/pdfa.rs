@@ -282,6 +282,9 @@ fn fix(doc: &mut Document, unicode: bool) -> Vec<PdfaBlocker> {
         doc.encryption_state = None;
         found.insert((None, "encryption", String::new(), true));
     }
+    if crate::forms::settle(doc).is_err() {
+        found.insert((None, "need_appearances", String::new(), false));
+    }
     let pages = page_map(doc);
     let mut actions = HashMap::new();
     let mut appearances = HashSet::new();
@@ -813,6 +816,23 @@ mod tests {
     }
 
     /// REQ-PDA-20, REQ-PDA-30: writes the PDF/A-2b and PDF/A-2u conversions for scripts/verapdf-check.sh.
+    /// REQ-FRM-190: field appearances are built before `/NeedAppearances` is removed.
+    #[test]
+    fn conversion_builds_field_appearances_for_need_appearances() {
+        let mut doc = Document::load_mem(&fixture("acroform-needappearances.pdf")).unwrap();
+        let found = fix(&mut doc, false);
+        assert!(!codes(&found).contains(&"need_appearances"));
+        let built = doc
+            .objects
+            .values()
+            .filter_map(|o| o.as_stream().ok())
+            .any(|s| {
+                s.decompressed_content()
+                    .is_ok_and(|c| String::from_utf8_lossy(&c).contains("(Prefilled) Tj"))
+            });
+        assert!(built);
+    }
+
     #[test]
     #[ignore]
     #[allow(clippy::disallowed_methods)]
