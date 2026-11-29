@@ -9,6 +9,7 @@ const ipc = vi.hoisted(() => ({
   sigList: vi.fn(() => Promise.resolve([])),
   appReady: vi.fn(() => Promise.resolve(null)),
   docPagesMove: vi.fn(() => Promise.resolve()),
+  sessionSave: vi.fn(() => Promise.resolve()),
   docPagesSplit: vi.fn(() => Promise.resolve(true)),
   docPagesInsertFiles: vi.fn(() => Promise.resolve(true)),
   filesMerge: vi.fn(() => Promise.resolve(true)),
@@ -111,6 +112,19 @@ test("REQ-PGE-70 file.merge creates a new document and does not append to the op
   store.run("mergeFiles");
   expect(ipc.filesMerge).toHaveBeenCalledTimes(1);
   expect(ipc.docPagesInsertFiles).not.toHaveBeenCalled();
+});
+
+test("REQ-SYN-30 a forward search target activates its tab and is marked for two seconds", () => {
+  vi.useFakeTimers();
+  store.useStore.setState({ docs: { 2: { id: 2, rev: 0, title: "b", pages: [{ width: 600, height: 800 }, { width: 600, height: 800 }] } } });
+  handlers.get("synctex:target")!({ payload: { doc: 2, page: 1, rect: [1, 2, 3, 4] } });
+  expect(store.useStore.getState().active).toBe(2);
+  expect(store.useStore.getState().synctex).toEqual({ doc: 2, page: 1, rect: [1, 2, 3, 4] });
+  vi.advanceTimersByTime(1999);
+  expect(store.useStore.getState().synctex).not.toBeNull();
+  vi.advanceTimersByTime(1);
+  expect(store.useStore.getState().synctex).toBeNull();
+  vi.useRealTimers();
 });
 
 test("REQ-TAB-120 closing a group closes each tab of the group under the close guard and leaves other tabs", async () => {
