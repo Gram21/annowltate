@@ -17,11 +17,12 @@ Status: early development (version 0.0.1). The features below work in the code a
 | Redaction | Burns selected page areas into the page. The page becomes an image, so the covered text is gone. |
 | Page operations | Rotate, delete, move, insert blank pages, insert pages from another file, merge, extract, and split. |
 | OCR | Recognizes text on scanned pages with Tesseract and adds an invisible text layer. English and German data ship with the app. |
+| PDF/A | Checks a document for PDF/A-2b blockers. Converts to PDF/A-2b, or to PDF/A-2u when every font has a Unicode mapping. Writes a new file and keeps the source. |
 | Metadata | Shows and edits the document information. |
 | Printing | Prints through the system dialog. |
 | Editing | Undo and redo for all edits, with English and German interface text. |
 
-Planned but not built: PDF/A conversion, SyncTeX links to LaTeX editors, move and resize of placed objects, and a configurable toolbar. The [requirements](docs/requirements/index.md) list the status of each item.
+Planned but not built: SyncTeX links to LaTeX editors, move and resize of placed objects, and a configurable toolbar. The [requirements](docs/requirements/index.md) list the status of each item.
 
 ## Documents
 
@@ -44,6 +45,60 @@ Requirements: Rust (stable), Node.js 24, and the [Tauri 2 prerequisites](https:/
 6. Run `make help` to list all targets.
 
 If you skip step 3, OCR uses a `tesseract` found on the `PATH`.
+
+## Bundled components
+
+The app bundles two components. Each one comes from a pinned source.
+
+| Component | Pin | Build command |
+|---|---|---|
+| pdfium | Release tag and SHA-256 per platform in `pdfium.lock` | `make pdfium` |
+| Tesseract program | Linux: `tesseract-ocr=4.1.1-2.1build1` in `.github/workflows/release.yml`. macOS and Windows use the version that Homebrew or Chocolatey installs. | `make tesseract` |
+| Tesseract language data | Commit and SHA-256 per file in `tessdata.lock` | `make tesseract` |
+
+`make tesseract` writes the bundle to `vendor/tesseract/current`. The bundle has three folders: `bin/`, `lib/`, and `tessdata/`.
+
+The release build copies `vendor/pdfium/current` and `vendor/tesseract/current` into the app resources.
+
+At run time, the app uses the bundled Tesseract. If no bundle exists, the app uses `tesseract` from the `PATH`.
+
+To use another Tesseract folder, set `ANNOWLTATE_TESSERACT_DIR`. The folder must have the same layout.
+
+To check the language data without a download, run `scripts/tesseract/vendor.sh --verify`.
+
+To add a language, run `shasum -a 256` on its `.traineddata` file and add the hash to `tessdata.lock`.
+
+Warning: `make tesseract` removes the old bundle before it builds a new one.
+
+## OCR
+
+OCR uses Tesseract to recognize text on scanned pages. It adds an invisible text layer to each page.
+
+The default language data is English (`eng`) and German (`deu`). To change the languages at build time, set `TESSERACT_LANGS`, for example `TESSERACT_LANGS="eng fra" make tesseract`.
+
+Each language must have a pin in `tessdata.lock`.
+
+## PDF/A
+
+The app checks and converts documents to PDF/A.
+
+Conversion writes a new file. The source file does not change.
+
+The built-in check lists each item that blocks PDF/A-2b. Some items the converter removes, for example JavaScript and launch actions. Other items block the conversion, for example a font that is not embedded.
+
+PDF/A-2u requires a Unicode mapping for every font. Only the built-in converter produces PDF/A-2u.
+
+If Ghostscript is installed, the app offers it as an external converter for PDF/A-2b. The app checks the Ghostscript result with the built-in check before it offers the file. Ghostscript is not bundled.
+
+Warning: The built-in check does not replace a full validator. Use veraPDF for final validation.
+
+To validate the fixture conversions with veraPDF, complete these steps:
+
+1. Install veraPDF.
+2. Add `verapdf` to the `PATH`.
+3. Run `scripts/verapdf-check.sh`.
+
+If `verapdf` is not on the `PATH`, the script skips the validation. CI does not run this script.
 
 ## Architecture in short
 
