@@ -202,6 +202,60 @@ mod tests {
         );
     }
 
+    fn watch(path: &Path, settle_ms: u64) -> (FileWatch, std::sync::mpsc::Receiver<Vec<u8>>) {
+        let (tx, rx) = channel();
+        let w = FileWatch::start(
+            path.to_path_buf(),
+            &pdf("v1"),
+            Duration::from_millis(settle_ms),
+            move |b| tx.send(b).unwrap(),
+        )
+        .unwrap();
+        (w, rx)
+    }
+
+    /// REQ-LIV-30: a changed file is delivered within 1 s of the write.
+    #[test]
+    fn reload_arrives_within_one_second_of_the_settle_interval() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("a.pdf");
+        atomic_write(&path, &pdf("v1")).unwrap();
+        let (_w, rx) = watch(&path, 300);
+        let start = std::time::Instant::now();
+        std::fs::write(&path, pdf("v2")).unwrap();
+        assert_eq!(rx.recv_timeout(Duration::from_secs(5)).unwrap(), pdf("v2"));
+        assert!(start.elapsed() < Duration::from_secs(1), "{:?}", start.elapsed());
+    }
+
+    /// REQ-LIV-80: replacing the file by rename reloads like an in-place write.
+    #[test]
+    fn rename_over_the_source_file_reloads() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("a.pdf");
+        atomic_write(&path, &pdf("v1")).unwrap();
+        let (_w, rx) = watch(&path, 100);
+        let tmp = dir.path().join("build.tmp");
+        std::fs::write(&tmp, pdf("v2")).unwrap();
+        std::fs::rename(&tmp, &path).unwrap();
+        assert_eq!(rx.recv_timeout(Duration::from_secs(5)).unwrap(), pdf("v2"));
+    }
+
+    /// REQ-LIV-90: a new timestamp with identical content does not reload.
+    #[test]
+    fn touching_the_file_without_a_content_change_does_not_reload() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("a.pdf");
+        atomic_write(&path, &pdf("v1")).unwrap();
+        let (_w, rx) = watch(&path, 100);
+        std::fs::File::options()
+            .write(true)
+            .open(&path)
+            .unwrap()
+            .set_modified(std::time::SystemTime::now() + Duration::from_secs(5))
+            .unwrap();
+        assert!(rx.recv_timeout(Duration::from_millis(800)).is_err());
+    }
+
     #[test]
     fn rejects_truncated_pdf() {
         assert!(!looks_like_pdf(b"%PDF-1.4\npartial"));
