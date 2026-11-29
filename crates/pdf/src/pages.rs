@@ -86,8 +86,13 @@ pub fn insert(bytes: &[u8], at: u32, other: Option<(&[u8], &[u32])>) -> Result<V
             other.renumber_objects_with(doc.max_id + 1);
             doc.max_id = other.max_id;
             let theirs: Vec<ObjectId> = other.get_pages().into_values().collect();
+            let theirs_form = other
+                .catalog()
+                .ok()
+                .and_then(|c| c.get(b"AcroForm").ok())
+                .cloned();
             doc.objects.extend(other.objects);
-            if pages.is_empty() {
+            let added: Vec<ObjectId> = if pages.is_empty() {
                 theirs
             } else {
                 pages
@@ -99,11 +104,121 @@ pub fn insert(bytes: &[u8], at: u32, other: Option<(&[u8], &[u32])>) -> Result<V
                             .ok_or(DomainError::PageOutOfRange)
                     })
                     .collect::<Result<_>>()?
+            };
+            if let Some(form) = theirs_form {
+                adopt_fields(&mut doc, &form, &added)?;
             }
+            added
         }
     };
     keep.splice(at..at, add);
     finish(doc, &keep)
+}
+
+/// One document with the pages of all `files` in order.
+pub fn merge(files: &[&[u8]]) -> Result<Vec<u8>> {
+    let (first, rest) = files.split_first().ok_or(DomainError::PageOutOfRange)?;
+    rest.iter()
+        .try_fold(rebuild(first, |n| (0..n).collect())?, |acc, f| {
+            let end = page_count(&acc)?;
+            insert(&acc, end, Some((f, &[])))
+        })
+}
+
+fn root_field(doc: &Document, mut id: ObjectId) -> ObjectId {
+    for _ in 0..64 {
+        match doc
+            .get_dictionary(id)
+            .ok()
+            .and_then(|d| d.get(b"Parent").ok())
+            .and_then(|p| p.as_reference().ok())
+        {
+            Some(parent) => id = parent,
+            None => break,
+        }
+    }
+    id
+}
+
+fn adopt_fields(doc: &mut Document, form: &Object, added: &[ObjectId]) -> Result<()> {
+    let mut roots: Vec<ObjectId> = Vec::new();
+    for &page in added {
+        let Ok(annots) = doc.get_dictionary(page).and_then(|d| d.get(b"Annots")) else {
+            continue;
+        };
+        let list = match doc.dereference(annots).map(|x| x.1) {
+            Ok(Object::Array(a)) => a.clone(),
+            _ => continue,
+        };
+        for a in list {
+            let Ok(id) = a.as_reference() else { continue };
+            let is_widget = doc
+                .get_dictionary(id)
+                .and_then(|d| d.get(b"Subtype"))
+                .and_then(Object::as_name)
+                .is_ok_and(|n| n == b"Widget");
+            let root = root_field(doc, id);
+            if is_widget && !roots.contains(&root) {
+                roots.push(root);
+            }
+        }
+    }
+    if roots.is_empty() {
+        return Ok(());
+    }
+    let base = match doc.catalog().map_err(bad)?.get(b"AcroForm") {
+        Ok(Object::Reference(id)) => *id,
+        Ok(Object::Dictionary(d)) => {
+            let d = d.clone();
+            doc.add_object(d)
+        }
+        _ => {
+            let mut d = match doc.dereference(form).map(|x| x.1) {
+                Ok(Object::Dictionary(d)) => d.clone(),
+                _ => Dictionary::new(),
+            };
+            d.remove(b"Fields");
+            doc.add_object(d)
+        }
+    };
+    doc.catalog_mut()
+        .map_err(bad)?
+        .set("AcroForm", Object::Reference(base));
+    let held = doc
+        .get_dictionary(base)
+        .map_err(bad)?
+        .get(b"Fields")
+        .ok()
+        .and_then(|f| f.as_reference().ok());
+    let mut fields = match held {
+        Some(id) => doc
+            .get_object(id)
+            .map_err(bad)?
+            .as_array()
+            .map_err(bad)?
+            .clone(),
+        None => doc
+            .get_dictionary(base)
+            .map_err(bad)?
+            .get(b"Fields")
+            .and_then(Object::as_array)
+            .cloned()
+            .unwrap_or_default(),
+    };
+    for r in roots {
+        if !fields.contains(&Object::Reference(r)) {
+            fields.push(Object::Reference(r));
+        }
+    }
+    match held {
+        Some(id) => *doc.get_object_mut(id).map_err(bad)? = Object::Array(fields),
+        None => {
+            doc.get_dictionary_mut(base)
+                .map_err(bad)?
+                .set("Fields", Object::Array(fields));
+        }
+    }
+    Ok(())
 }
 
 pub fn page_count(bytes: &[u8]) -> Result<u32> {
@@ -381,4 +496,119 @@ fn drop_dead_outline(doc: &mut Document, live: &HashSet<ObjectId>) -> Result<()>
         doc.catalog_mut().map_err(bad)?.remove(b"Outlines");
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn form_pdf(field: &str) -> Vec<u8> {
+        let mut doc = Document::with_version("1.5");
+        let pages = doc.new_object_id();
+        let widget = doc.add_object(dictionary! {
+            "Type" => "Annot", "Subtype" => "Widget", "FT" => "Tx",
+            "T" => Object::string_literal(field), "V" => Object::string_literal("v"),
+            "Rect" => vec![0.into(), 0.into(), 50.into(), 20.into()],
+        });
+        let note = doc.add_object(dictionary! {
+            "Type" => "Annot", "Subtype" => "Text",
+            "Contents" => Object::string_literal(format!("note-{field}")),
+            "Rect" => vec![0.into(), 0.into(), 10.into(), 10.into()],
+        });
+        let page = doc.add_object(dictionary! {
+            "Type" => "Page", "Parent" => pages,
+            "MediaBox" => vec![0.into(), 0.into(), 200.into(), 200.into()],
+            "Annots" => vec![widget.into(), note.into()],
+        });
+        doc.objects.insert(
+            pages,
+            Object::Dictionary(dictionary! {
+                "Type" => "Pages", "Kids" => vec![page.into()], "Count" => 1,
+            }),
+        );
+        let form = doc.add_object(dictionary! { "Fields" => vec![widget.into()] });
+        let root = doc.add_object(dictionary! {
+            "Type" => "Catalog", "Pages" => pages, "AcroForm" => form,
+        });
+        doc.trailer.set("Root", root);
+        let mut out = Vec::new();
+        doc.save_to(&mut out).unwrap();
+        out
+    }
+
+    fn plain_pdf() -> Vec<u8> {
+        let mut doc = Document::load_mem(&form_pdf("x")).unwrap();
+        doc.catalog_mut().unwrap().remove(b"AcroForm");
+        let mut out = Vec::new();
+        doc.save_to(&mut out).unwrap();
+        out
+    }
+
+    fn field_names(bytes: &[u8]) -> Vec<String> {
+        let doc = Document::load_mem(bytes).unwrap();
+        let form = doc.catalog().unwrap().get(b"AcroForm").unwrap();
+        let form = doc.dereference(form).unwrap().1.as_dict().unwrap();
+        let fields = doc.dereference(form.get(b"Fields").unwrap()).unwrap().1;
+        fields
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|f| {
+                let d = doc.dereference(f).unwrap().1.as_dict().unwrap();
+                String::from_utf8_lossy(d.get(b"T").unwrap().as_str().unwrap()).into_owned()
+            })
+            .collect()
+    }
+
+    fn notes(bytes: &[u8]) -> Vec<String> {
+        let doc = Document::load_mem(bytes).unwrap();
+        doc.get_pages()
+            .values()
+            .flat_map(|&p| doc.get_page_annotations(p).unwrap())
+            .filter_map(|a| {
+                let s = a.get(b"Contents").ok()?.as_str().ok()?;
+                Some(String::from_utf8_lossy(s).into_owned())
+            })
+            .collect()
+    }
+
+    /// REQ-PGE-120: pages inserted into a document with an AcroForm add their fields to it and keep their annotations.
+    #[test]
+    fn insert_adds_fields_of_the_inserted_pages_to_an_existing_acroform() {
+        let out = insert(&form_pdf("a"), 1, Some((&form_pdf("b"), &[]))).unwrap();
+        assert_eq!(page_count(&out).unwrap(), 2);
+        assert_eq!(field_names(&out), ["a", "b"]);
+        assert_eq!(notes(&out), ["note-a", "note-b"]);
+    }
+
+    /// REQ-PGE-120: a document without an AcroForm gets the form of the inserted pages.
+    #[test]
+    fn insert_creates_the_acroform_when_the_target_has_none() {
+        let out = insert(&plain_pdf(), 0, Some((&form_pdf("b"), &[]))).unwrap();
+        assert_eq!(field_names(&out), ["b"]);
+    }
+
+    /// REQ-PGE-120: moving and splitting pages keep fields and annotations.
+    #[test]
+    fn move_and_split_keep_fields_and_annotations() {
+        let two = insert(&form_pdf("a"), 1, Some((&form_pdf("b"), &[]))).unwrap();
+        let moved = rebuild(&two, |n| moved_order(n, &[1], 0)).unwrap();
+        assert_eq!(field_names(&moved).len(), 2);
+        assert_eq!(notes(&moved), ["note-b", "note-a"]);
+        let parts = split(&two, &[vec![1]]).unwrap();
+        assert_eq!(notes(&parts[0]), ["note-b"]);
+        assert!(field_names(&parts[0]).contains(&"b".to_string()));
+    }
+
+    /// REQ-PGE-70: merge creates one document with the pages of all files in order.
+    #[test]
+    fn merge_joins_files_in_order_with_their_fields() {
+        let (a, b, c) = (form_pdf("a"), form_pdf("b"), form_pdf("c"));
+        let out = merge(&[&a, &b, &c]).unwrap();
+        assert_eq!(page_count(&out).unwrap(), 3);
+        assert_eq!(notes(&out), ["note-a", "note-b", "note-c"]);
+        assert_eq!(field_names(&out), ["a", "b", "c"]);
+        assert_eq!(page_count(&merge(&[&a]).unwrap()).unwrap(), 1);
+        assert!(merge(&[]).is_err());
+    }
 }
