@@ -219,6 +219,14 @@ fn restore_default() -> bool {
     true
 }
 
+pub const SETTLE_MIN_MS: u64 = 100;
+pub const SETTLE_MAX_MS: u64 = 5000;
+pub const SETTLE_DEFAULT_MS: u64 = 300;
+
+fn settle_default() -> u64 {
+    SETTLE_DEFAULT_MS
+}
+
 /// Persistent user state. Most recent file first.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Settings {
@@ -234,6 +242,8 @@ pub struct Settings {
     pub synctex_editor: Vec<String>,
     #[serde(default = "restore_default")]
     pub restore_session: bool,
+    #[serde(default = "settle_default")]
+    pub settle_ms: u64,
 }
 
 impl Default for Settings {
@@ -245,11 +255,21 @@ impl Default for Settings {
             signatures: Vec::new(),
             synctex_editor: Vec::new(),
             restore_session: true,
+            settle_ms: SETTLE_DEFAULT_MS,
         }
     }
 }
 
 impl Settings {
+    /// Settle interval for live reload, kept inside 100 ms to 5000 ms (REQ-LIV-40).
+    pub fn settle(&self) -> u64 {
+        self.settle_ms.clamp(SETTLE_MIN_MS, SETTLE_MAX_MS)
+    }
+
+    pub fn set_settle(&mut self, ms: u64) {
+        self.settle_ms = ms.clamp(SETTLE_MIN_MS, SETTLE_MAX_MS);
+    }
+
     /// Move `path` to the front, keeping its stored view. Cap the list at `RECENT_MAX`.
     pub fn touch(&mut self, path: &str) {
         let entry = match self.recent.iter().position(|r| r.path == path) {
