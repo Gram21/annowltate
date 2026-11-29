@@ -1,6 +1,11 @@
 #!/usr/bin/env bash
 # Build a self-contained Tesseract tree in vendor/tesseract/current (bin/, lib/, tessdata/).
-# Needs an installed tesseract: brew (macOS, plus dylibbundler), apt (Linux), choco/scoop (Windows).
+# Layout matches src-tauri/src/main.rs: bin/tesseract (bin/tesseract.exe on Windows), lib/, tessdata/.
+# Prerequisite: tesseract on PATH, installed by the release workflow (.github/workflows/release.yml):
+#   macOS:   brew install tesseract dylibbundler   (dylibs rewritten to @executable_path/../lib)
+#   Linux:   apt-get install tesseract-ocr patchelf (shared libs copied from ldd, RUNPATH $ORIGIN)
+#   Windows: choco install tesseract, run from Git Bash (tesseract.exe and its DLLs copied)
+# Traineddata: TESSERACT_LANGS (default "eng deu") from tessdata_fast.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 out=vendor/tesseract/current
@@ -20,11 +25,13 @@ case "$(uname -s)" in
     cp "$exe" "$out/bin/tesseract"
     ldd "$exe" | awk '/=> \//{print $3}' | grep -Ev '/(libc|libm|libpthread|libdl|librt|libgcc_s|libstdc\+\+)\.so' \
       | xargs -I{} cp -L {} "$out/lib/"
-    command -v patchelf >/dev/null && patchelf --set-rpath '$ORIGIN/../lib' "$out/bin/tesseract"
+    command -v patchelf >/dev/null || { echo "install patchelf (apt)" >&2; exit 1; }
+    patchelf --set-rpath '$ORIGIN/../lib' "$out/bin/tesseract"
+    for lib in "$out"/lib/*; do patchelf --set-rpath '$ORIGIN' "$lib"; done
     ;;
   *)
-    d="$(dirname "$exe")"
-    cp "$d"/*.exe "$d"/*.dll "$out/bin/"
+    cp "$exe" "$out/bin/tesseract.exe"
+    cp "$(dirname "$exe")"/*.dll "$out/bin/"
     ;;
 esac
 
