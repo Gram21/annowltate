@@ -311,7 +311,7 @@ enum Font {
     Simple {
         first: u32,
         widths: Vec<f32>,
-        missing: f32,
+        missing: Option<f32>,
     },
     Cid {
         widths: HashMap<u32, f32>,
@@ -327,19 +327,17 @@ impl Font {
                 first,
                 widths,
                 missing,
-            } => Some(
-                bytes
-                    .iter()
-                    .map(|&b| {
-                        let w = u32::from(b)
-                            .checked_sub(*first)
-                            .and_then(|i| widths.get(i as usize))
-                            .copied()
-                            .unwrap_or(*missing);
-                        (vec![b], true, w)
-                    })
-                    .collect(),
-            ),
+            } => bytes
+                .iter()
+                .map(|&b| {
+                    let w = u32::from(b)
+                        .checked_sub(*first)
+                        .and_then(|i| widths.get(i as usize))
+                        .copied()
+                        .or(*missing)?;
+                    Some((vec![b], true, w))
+                })
+                .collect(),
             Font::Cid { widths, dw } => {
                 if !bytes.len().is_multiple_of(2) {
                     return None;
@@ -363,18 +361,19 @@ impl Font {
 fn load_font(doc: &Document, dict: &Dictionary) -> Option<Font> {
     match dict.get(b"Subtype").ok()?.as_name().ok()? {
         b"Type1" | b"TrueType" | b"MMType1" => {
-            let widths = field(doc, dict, b"Widths")?
+            let mut widths = field(doc, dict, b"Widths")?
                 .as_array()
                 .ok()?
                 .iter()
                 .map(num)
                 .collect::<Option<Vec<f32>>>()?;
             let first = field(doc, dict, b"FirstChar").and_then(num).unwrap_or(0.0) as u32;
+            let last = field(doc, dict, b"LastChar").and_then(num).unwrap_or(0.0) as u32;
+            widths.truncate((last + 1).saturating_sub(first) as usize);
             let missing = field(doc, dict, b"FontDescriptor")
                 .and_then(|d| d.as_dict().ok())
                 .and_then(|d| field(doc, d, b"MissingWidth"))
-                .and_then(num)
-                .unwrap_or(0.0);
+                .and_then(num);
             Some(Font::Simple {
                 first,
                 widths,
@@ -1332,6 +1331,39 @@ mod tests {
             false,
         );
         assert_redacted(&plain, MARK, MARK_TLBR);
+    }
+
+    fn font_edited(content: &str, edit: impl FnOnce(&mut Dictionary)) -> Vec<u8> {
+        edited(content, |doc, page| {
+            let res = doc.get_dictionary(page).unwrap().get(b"Resources").unwrap();
+            let fonts = res
+                .as_dict()
+                .unwrap()
+                .get(b"Font")
+                .unwrap()
+                .as_dict()
+                .unwrap();
+            let id = fonts.get(b"F1").unwrap().as_reference().unwrap();
+            edit(doc.get_dictionary_mut(id).unwrap());
+        })
+    }
+
+    /// REQ-PGE-310: a glyph without a known width falls back to raster, because later glyph positions are unknown.
+    #[test]
+    fn glyph_without_width_falls_back_to_raster() {
+        let shown = format!("BT /F1 24 Tf 20 60 Td (\\310{SECRET}) Tj ET");
+        let outside = page_pdf(&shown, true, false);
+        assert!(remove_under_marks(&outside, 0, &[MARK]).unwrap().is_none());
+        let short = font_edited(&shown.replace("\\310", ""), |f| f.set("LastChar", 64));
+        assert!(remove_under_marks(&short, 0, &[MARK]).unwrap().is_none());
+        let missing = font_edited(&shown, |f| {
+            f.set("LastChar", 64);
+            f.set(
+                "FontDescriptor",
+                dictionary! { "Type" => "FontDescriptor", "FontName" => "Helvetica", "MissingWidth" => 556 },
+            );
+        });
+        assert_redacted(&missing, MARK, MARK_TLBR);
     }
 
     /// REQ-PGE-310: a content stream that does not parse to its end falls back to raster, so no content is lost.
