@@ -343,6 +343,25 @@ fn app_quit(app: AppHandle) {
 }
 
 #[tauri::command]
+async fn app_print_ask(
+    app: AppHandle,
+    message: String,
+    labels: [String; 3],
+) -> Result<Option<bool>, IpcError> {
+    let answer = tauri::async_runtime::spawn_blocking(move || ask_unsaved(&app, message, labels))
+        .await
+        .map_err(|e| IpcError {
+            code: "print.failed",
+            detail: e.to_string(),
+        })?;
+    Ok(match answer {
+        MessageDialogResult::Yes => Some(true),
+        MessageDialogResult::No => Some(false),
+        _ => None,
+    })
+}
+
+#[tauri::command]
 fn app_print(window: tauri::WebviewWindow) -> Result<(), IpcError> {
     window.print().map_err(|e| IpcError {
         code: "print.failed",
@@ -576,6 +595,10 @@ fn tab_reopen(app: AppHandle) -> Result<(), IpcError> {
 /// owl://localhost/tile/{doc}/{rev}/{page}/{scale}/{x}/{y}: body is u32 LE width, u32 LE height, then RGBA.
 fn tile(app: &AppHandle, path: &str) -> Result<Vec<u8>, StatusCode> {
     let parts: Vec<&str> = path.trim_start_matches('/').split('/').collect();
+    let (parts, annotations) = match parts.as_slice() {
+        [.., "plain"] => (&parts[..parts.len() - 1], false),
+        _ => (&parts[..], true),
+    };
     let ["tile", doc, rev, page, scale, x, y] = parts[..] else {
         return Err(StatusCode::NOT_FOUND);
     };
@@ -597,7 +620,7 @@ fn tile(app: &AppHandle, path: &str) -> Result<Vec<u8>, StatusCode> {
     }
     let bmp = state
         .engine
-        .render_tile(DocId(doc), page, scale, x, y)
+        .render_tile_with(DocId(doc), page, scale, x, y, annotations)
         .map_err(|e| match e {
             DomainError::PageOutOfRange => StatusCode::NOT_FOUND,
             _ => StatusCode::INTERNAL_SERVER_ERROR,
@@ -646,6 +669,7 @@ fn main() {
             doc_save_as,
             doc_text,
             app_print,
+            app_print_ask,
             app_quit,
             doc_page_edit,
             tab_reopen,

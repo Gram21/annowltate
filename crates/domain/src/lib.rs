@@ -111,7 +111,19 @@ pub trait PdfEngine: Send + Sync {
     fn open(&self, id: DocId, rev: u32, name: &str, bytes: Arc<[u8]>) -> Result<DocInfo>;
     fn render(&self, id: DocId, page: u32, scale: f32) -> Result<Bitmap>;
     /// Render tile `(x, y)` of the page at `scale`. Tiles are `TILE_SIZE` px squares; edge tiles are smaller.
-    fn render_tile(&self, id: DocId, page: u32, scale: f32, x: u32, y: u32) -> Result<Bitmap>;
+    fn render_tile(&self, id: DocId, page: u32, scale: f32, x: u32, y: u32) -> Result<Bitmap> {
+        self.render_tile_with(id, page, scale, x, y, true)
+    }
+    /// Like `render_tile`, but `annotations: false` leaves annotation appearances out.
+    fn render_tile_with(
+        &self,
+        id: DocId,
+        page: u32,
+        scale: f32,
+        x: u32,
+        y: u32,
+        annotations: bool,
+    ) -> Result<Bitmap>;
     /// Links of one page. Only page jumps and http, https or mailto URIs are returned.
     fn links(&self, id: DocId, page: u32) -> Result<Vec<Link>>;
     /// Document outline as a tree. Empty if the document has none.

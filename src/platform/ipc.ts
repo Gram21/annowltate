@@ -11,6 +11,7 @@ export const docMarkup = (doc: number, page: number, kind: string, region: numbe
   invoke<void>("doc_markup", { doc, page, kind, region, rgb });
 export const docText = (doc: number, page: number, region: number[]) => invoke<string>("doc_text", { doc, page, region });
 export const docPageEdit = (doc: number, page: number, edit: string) => invoke<void>("doc_page_edit", { doc, page, edit });
+export const appPrintAsk = (message: string, labels: string[]) => invoke<boolean | null>("app_print_ask", { message, labels });
 export const appPrint = () => invoke<void>("app_print");
 export const docUndo = (doc: number) => invoke<void>("doc_undo", { doc });
 export const docSearch = async (doc: number, query: string, matchCase: boolean) =>
@@ -43,8 +44,8 @@ export function onReloadFailed(cb: (d: ReloadFailed) => void) {
 
 const tileBase = navigator.userAgent.includes("Windows") ? "http://owl.localhost" : "owl://localhost";
 
-export async function fetchTile(doc: number, rev: number, page: number, scale: number, x: number, y: number): Promise<ImageData | null> {
-  const res = await fetch(`${tileBase}/tile/${doc}/${rev}/${page}/${scale}/${x}/${y}`);
+export async function fetchTile(doc: number, rev: number, page: number, scale: number, x: number, y: number, annotations = true): Promise<ImageData | null> {
+  const res = await fetch(`${tileBase}/tile/${doc}/${rev}/${page}/${scale}/${x}/${y}${annotations ? "" : "/plain"}`);
   if (!res.ok) return null;
   const buf = await res.arrayBuffer();
   const [w, h] = new Uint32Array(buf.slice(0, 8));

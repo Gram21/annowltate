@@ -25,6 +25,7 @@ enum Msg {
         page: u32,
         scale: f32,
         tile: Option<(u32, u32)>,
+        annotations: bool,
         reply: Reply<Bitmap>,
     },
     Links {
@@ -108,9 +109,10 @@ impl PdfiumEngine {
                             page,
                             scale,
                             tile,
+                            annotations,
                             reply,
                         } => {
-                            let _ = reply.send(render(&docs, id, page, scale, tile));
+                            let _ = reply.send(render(&docs, id, page, scale, tile, annotations));
                         }
                         Msg::Links { id, page, reply } => {
                             let _ = reply.send(links(&docs, id, page));
@@ -574,6 +576,7 @@ fn render(
     page: u32,
     scale: f32,
     tile: Option<(u32, u32)>,
+    annotations: bool,
 ) -> Result<Bitmap> {
     let doc = docs.get(&id).ok_or(DomainError::UnknownDoc)?;
     let page = doc
@@ -582,7 +585,8 @@ fn render(
         .map_err(|_| DomainError::PageOutOfRange)?;
     let config = PdfRenderConfig::new()
         .set_format(PdfBitmapFormat::BGRA)
-        .render_form_data(true);
+        .render_form_data(annotations)
+        .render_annotations(annotations);
     let bmp = match tile {
         None => page.render_with_config(&config.scale_page_by_factor(scale)),
         Some((x, y)) => {
@@ -628,15 +632,25 @@ impl PdfEngine for PdfiumEngine {
             page,
             scale,
             tile: None,
+            annotations: true,
             reply,
         })
     }
-    fn render_tile(&self, id: DocId, page: u32, scale: f32, x: u32, y: u32) -> Result<Bitmap> {
+    fn render_tile_with(
+        &self,
+        id: DocId,
+        page: u32,
+        scale: f32,
+        x: u32,
+        y: u32,
+        annotations: bool,
+    ) -> Result<Bitmap> {
         self.call(|reply| Msg::Render {
             id,
             page,
             scale,
             tile: Some((x, y)),
+            annotations,
             reply,
         })
     }
@@ -922,6 +936,9 @@ mod tests {
         e.open(DocId(8), 1, "m", saved.into()).unwrap();
         let after = e.render(DocId(8), 1, 1.0).unwrap();
         assert_ne!(before.rgba, after.rgba);
+        let plain = e.render_tile_with(DocId(8), 1, 1.0, 0, 0, false).unwrap();
+        let full = e.render_tile_with(DocId(8), 1, 1.0, 0, 0, true).unwrap();
+        assert_ne!(plain.rgba, full.rgba);
         assert!(e
             .add_markup(DocId(7), 99, MarkupKind::Highlight, &[], [0, 0, 0])
             .is_err());

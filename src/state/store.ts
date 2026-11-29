@@ -7,7 +7,7 @@ import { firstFrom, wrapIndex, type Hit } from "../model/search";
 import { markupColor, toggleTool, type Tool } from "../model/markup";
 import { translate, type Key } from "../model/i18n";
 import { DocInfo } from "../model/doc";
-import { appQuit, docRedo, docSave, docSaveAs, onCloseRequested, onConflict, onDirty, appPrint, docPageEdit, docText, docUndo, docMarkup, tabReopen, recentList, recentOpen, appReady, docSetView, docView, docClose, docLinks, docOutline, docSearch, openUri, docOpen, fetchTile, onDoc, onReloadFailed } from "../platform/ipc";
+import { appQuit, appPrintAsk, docRedo, docSave, docSaveAs, onCloseRequested, onConflict, onDirty, appPrint, docPageEdit, docText, docUndo, docMarkup, tabReopen, recentList, recentOpen, appReady, docSetView, docView, docClose, docLinks, docOutline, docSearch, openUri, docOpen, fetchTile, onDoc, onReloadFailed } from "../platform/ipc";
 import { addTab, closeTab, editGroup, emptyTabs, moveToGroup, newGroup, pinTab, toggleGroup, updateTab, type TabsState } from "../model/tabs";
 
 type Store = TabsState & {
@@ -30,6 +30,7 @@ type Store = TabsState & {
   panel: "thumbs" | "outline";
   tool: Tool | null;
   printing: boolean;
+  printAnnotations: boolean;
   find: { doc: number; query: string; hits: Hit[]; index: number } | null;
   findOpen: boolean;
   history: History;
@@ -67,6 +68,7 @@ export const useStore = create<Store>((set, get) => ({
   panel: "thumbs",
   tool: null,
   printing: false,
+  printAnnotations: true,
   find: null,
   findOpen: false,
   history: emptyHistory,
@@ -211,7 +213,13 @@ export function run(id: string) {
     rotateCw: () => s.active !== null && void docPageEdit(s.active, s.current, "rotateCw"),
     rotateCcw: () => s.active !== null && void docPageEdit(s.active, s.current, "rotateCcw"),
     deletePage: () => s.active !== null && void docPageEdit(s.active, s.current, "delete").catch(() => undefined),
-    print: () => s.active !== null && useStore.setState({ printing: true }),
+    print: () => {
+      if (s.active === null) return;
+      const t = (k: Key) => translate(s.locale, k);
+      void appPrintAsk(t("print.message"), [t("print.with"), t("print.without"), t("unsaved.cancel")]).then(
+        (annotations) => annotations !== null && useStore.setState({ printing: true, printAnnotations: annotations }),
+      );
+    },
     save: () => s.active !== null && void docSave(s.active),
     saveAs: () => s.active !== null && void docSaveAs(s.active).then((ok) => ok && closeDoc(s.active!)),
     redo: () => s.active !== null && void docRedo(s.active),
