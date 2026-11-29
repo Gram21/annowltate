@@ -30,7 +30,7 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Description:** The application shall recognize English and German text, and the user shall be able to select one or both languages.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** MUST
-- **Status:** Planned
+- **Status:** Implemented
 - **Verification:** Integration. `scanned-en-de.pdf`.
 
 ### REQ-OCR-50: Accuracy
@@ -44,7 +44,7 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Description:** If a selected page already has extractable text, then the application shall skip the page unless the user selects `ocr.force`.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** SHOULD
-- **Status:** Planned
+- **Status:** Implemented
 - **Verification:** Integration. `multipage.pdf`.
 
 ### REQ-OCR-70: Progress and cancel
