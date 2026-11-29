@@ -1525,6 +1525,53 @@ mod tests {
         }
     }
 
+    /// REQ-VIW-100, REQ-FRM-150
+    #[test]
+    fn freetext_moves_and_resizes_where_it_is_drawn_on_rotated_pages() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let e = PdfiumEngine::new(&root.join("vendor/pdfium/current")).unwrap();
+        let add_at = |base: &[u8], rect: [f32; 4]| {
+            add_annotation(
+                base,
+                1,
+                &Shape::FreeText("hi".into()),
+                rect,
+                [200, 0, 0],
+                1.0,
+                1.0,
+            )
+            .unwrap()
+        };
+        let mut id = 2000;
+        for rotate in [0, 90, 180, 270] {
+            for crop in [false, true] {
+                let ctx = format!("rotate {rotate} crop {crop}");
+                let base = rotated_fixture(rotate, crop);
+                let text = add_at(&base, [60.0, 300.0, 100.0, 40.0]);
+                assert_display_box(&text, [60.0, 300.0, 100.0, 40.0]);
+                let before = rendered_red(&e, &mut id, &text);
+                assert!(before[0] < before[2], "{ctx}: nothing rendered");
+
+                let moved = move_annotation_at(&text, 1, 110.0, 325.0, 10.0, 20.0)
+                    .unwrap()
+                    .unwrap();
+                assert_display_box(&moved, [70.0, 320.0, 100.0, 40.0]);
+                assert_near(
+                    rendered_red(&e, &mut id, &moved),
+                    rendered_red(&e, &mut id, &add_at(&base, [70.0, 320.0, 100.0, 40.0])),
+                    &format!("moved {ctx}"),
+                );
+
+                let resized = resize_annotation_at(&text, 1, 110.0, 325.0, 50.0, 10.0)
+                    .unwrap()
+                    .unwrap();
+                assert_display_box(&resized, [60.0, 300.0, 150.0, 50.0]);
+                let after = rendered_red(&e, &mut id, &resized);
+                assert!(after[0] < after[2], "resized {ctx}: nothing rendered");
+            }
+        }
+    }
+
     fn rendered_red(e: &PdfiumEngine, id: &mut u64, bytes: &[u8]) -> [u32; 4] {
         *id += 1;
         e.open(DocId(*id), 1, "s.pdf", bytes.to_vec().into())
