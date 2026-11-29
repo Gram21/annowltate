@@ -1,6 +1,6 @@
 # annowltate: Software Requirements
 
-These requirements describe annowltate before implementation starts.
+These requirements describe annowltate. The status of each requirement shows if code implements it.
 New requirements start with the status `Planned`.
 The format follows SaiLoR (`docs/requirements/` in the SaiLoR repository).
 The format adds the fields `Priority` and `Verification`.
@@ -39,7 +39,7 @@ The format adds the fields `Priority` and `Verification`.
 | Description | One EARS sentence with `shall` | Patterns below. One behavior per requirement. |
 | Type | `Functional` or `Non-functional`, plus the ISO 25010 characteristic | Same labels as SaiLoR |
 | Priority | `MUST`, `SHOULD`, `COULD` | MoSCoW without `WON'T`. Out-of-scope items go to [ASSUMPTIONS.md](../../ASSUMPTIONS.md). |
-| Status | `Planned`, `Implemented`, `Dropped` | All entries start as `Planned` |
+| Status | `Planned`, `Implemented`, `Dropped` | New entries start as `Planned`. Counts: 168 `Implemented`, 86 `Planned`, 1 `Dropped`. |
 | Verification | Method plus fixture | Methods below |
 
 EARS patterns:
