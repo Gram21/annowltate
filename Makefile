@@ -26,7 +26,7 @@ test: pdfium ## Run Rust and frontend unit tests
 lint: ## Run rustfmt and clippy
 	scripts/ci/rust.sh
 
-arch: ## Regenerate the C4 diagrams
+arch: ## Regenerate the architecture diagrams
 	node scripts/arch/c4.mjs
 
 fixtures-check: ## Verify fixture hashes against fixtures/SHA256SUMS

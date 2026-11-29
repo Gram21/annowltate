@@ -15,7 +15,7 @@ Record spike results here and update the affected entry.
 | A5 | Printing is a MUST with the native OS dialog (REQ-VIW-360--380). Confirmed by the user. | The WebView print path renders HTML, not PDF pages. Native print needs per-OS code. | Print quality or effort differs per OS | Spike in M2, feature in M3. macOS prints vector by PDFKit. Windows and Linux print raster pages. Fallback: WebView print ([architecture.md](docs/plan/architecture.md#15-print)). |
 | A6 | Document JavaScript never runs. | Security (REQ-NFR-100). Few legitimate uses in readers. | Forms with calculated fields show stale values | Non-V8 pdfium build |
 | A7 | Mobile platforms are out of scope. | User listed desktop targets only. | none | Desktop only |
-| A29 | Saved annotations and form values follow ISO 32000. The overlay is UI only (REQ-ANN-200--270, REQ-FRM-190). Confirmed by the user. | Other viewers must show the same content. | Annotations look different or are lost in other viewers | `conformance` CI job ([testing.md](docs/plan/testing.md#annotation-conformance)) |
+| A29 | Saved annotations and form values follow ISO 32000. The overlay is UI only (REQ-ANN-200--270, REQ-FRM-190). Confirmed by the user. | Other viewers must show the same content. | Annotations look different or are lost in other viewers | Planned `conformance` CI job, not yet in `ci.yml` ([testing.md](docs/plan/testing.md#annotation-conformance)) |
 
 ## Platforms and environment
 
@@ -43,7 +43,7 @@ Record spike results here and update the affected entry.
 | A22 | Bundled OCR data (`tessdata_fast` eng and deu, about 5.6 MB) is accurate enough for REQ-OCR-50 (95 % of words). | Fast models trade accuracy for size. | Accuracy target fails | Measure in M6. Fallback: `tessdata_best` (bigger). |
 | A23 | A lopdf fix-up converts typical candidates to PDF/A-2b. | No GPL-compatible converter library exists. | Few files convert | Convert only candidates that pass the pre-check (REQ-PDA-40). Optional external Ghostscript. |
 | A24 | Raw pdfium object removal plus a full rewrite removes all redacted content. | `remove_object` in `pdfium-render` is not public. | Data leak | Byte search test in CI. Raster fallback (REQ-PGE-310). |
-| A25 | GitHub renders Mermaid `C4Context`. | Mermaid C4 support is experimental. | Diagrams show as code | Fallback to `flowchart` output |
+| A25 | GitHub renders Mermaid `flowchart` diagrams. | Mermaid flowchart support is established. | Diagrams show as code | Keep the Mermaid source readable in the repository |
 | A26 | TypeScript 7.0.2 works with Vite 8.4.0. ESLint 10.16 is planned and not installed. | New native compiler | Toolchain errors | Check in M0. Fallback: last TypeScript 5.x. |
 | A27 | `@tauri-apps/cli` 2.12.6 works with `tauri` 2.13.0. | The CLI version lags. | Build errors | Check in M0 |
 | A28 | The zod 4 `z.toJSONSchema` output can be compared with `schemars` output. | Settings contract test | Test needs normalization | Compare after normalization. Fallback: compare sample documents. |

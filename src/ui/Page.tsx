@@ -220,6 +220,7 @@ export function RedactMarks({ doc, page, zoom }: { doc: number; page: number; zo
 
 export function Drag({ doc, page, zoom }: { doc: number; page: number; zoom: number }) {
   const tool = useStore((s) => s.tool);
+  const locale = useStore((s) => s.locale);
   const [drag, setDrag] = useState<{ a: Pt; b: Pt } | null>(null);
   const done = useRef(false);
   const [trail, setTrail] = useState<Pt[]>([]);
@@ -297,6 +298,7 @@ export function Drag({ doc, page, zoom }: { doc: number; page: number; zoom: num
       {pending && (
         <textarea
           className="notebox"
+          aria-label={translate(locale, "note.text")}
           autoFocus
           style={{ left: pending.rect[0] * zoom, top: pending.rect[1] * zoom, width: Math.max(pending.rect[2] * zoom, 140), height: Math.max(pending.rect[3] * zoom, 48) }}
           onPointerDown={(e) => e.stopPropagation()}

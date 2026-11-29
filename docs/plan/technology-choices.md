@@ -112,7 +112,7 @@ No UI component library. No i18n library. SaiLoR works without both.
 | Does `pdfium-render` expose annotation flag setters and form field setters? | M1, M4 |
 | Does the non-V8 bblanchon build include XFA? (No XFA is wanted.) | M0 |
 | Does `tesseract-rs` build on `macos-15` for x86_64 and on `ubuntu-22.04-arm`? | M0 |
-| Does GitHub render Mermaid `C4Context`? | M0 |
+| Does GitHub render the Mermaid `flowchart` diagrams in `docs/architecture/c4.md`? | M0 |
 | Which sRGB ICC profile has a GPL-compatible license? | M7 |
 | Which Ghostscript versions does the external option support? | M7 |
 | Does `synctex-parser` 0.1.3 accept bytes and match the C parser on the `synctex/` fixture? | M2 |

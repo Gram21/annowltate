@@ -145,7 +145,7 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Type:** Non-functional (ISO 25010: Maintainability)
 - **Priority:** MUST
 - **Status:** Planned
-- **Verification:** Inspection of the `trace` CI job output. Gap: `scripts/ci/nfr.test.mjs` checks that each Implemented MUST requirement is cited in source or tests. The OpenFastTrace `trace` job is not in `ci.yml`, and tags do not separate impl from test.
+- **Verification:** Unit test `REQ-NFR-190` in `scripts/ci/nfr.test.mjs`, run by `npm test` in the `web` job and by `make ci`. It checks that each Implemented MUST requirement is cited in source or tests. Gap: no OpenFastTrace `trace` job exists in `ci.yml`, and tags do not separate impl from test.
 
 ### REQ-NFR-200: License compatibility
 - **Description:** If a shipped dependency has a license outside the GPL-3.0-only allow list, then CI shall fail.
@@ -175,7 +175,7 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Type:** Non-functional (ISO 25010: Usability)
 - **Priority:** SHOULD
 - **Status:** Planned
-- **Verification:** E2E with an accessibility tree query. Gap: `src/ui/a11y.test.tsx` checks the default window only. Dialogs and the sticky-note textarea in `src/ui/Page.tsx` are not checked, and that textarea has no accessible name.
+- **Verification:** Unit test `REQ-NFR-230` in `src/ui/a11y.test.tsx` checks every control in the default window and the sticky-note textarea. Gap: dialogs are not checked, and no E2E accessibility tree query exists.
 
 ## Compatibility
 

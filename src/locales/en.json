@@ -245,6 +245,7 @@
   "cmd.outline": "Outline",
   "cmd.annotExportMarkdown": "Export annotations as Markdown",
   "cmd.annotations": "Annotations",
+  "note.text": "Sticky note text",
   "annotations.none": "No annotations",
   "annotations.page": "Page",
   "annotations.author": "Author",
