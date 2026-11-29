@@ -105,6 +105,7 @@ fn exercise(bytes: &[u8]) -> Vec<Call<'_>> {
                     [0, 0, 0],
                     1.0,
                     1.0,
+                    "",
                 ))
             }),
         ),
@@ -163,7 +164,7 @@ fn empty_input_is_an_error() {
     assert!(pages::rebuild(&[], |_| vec![0]).is_err());
     assert!(meta::metadata(&[]).is_err());
     assert!(forms::fields(&[], 0).is_err());
-    assert!(annots::add(&[], 0, &annots::Shape::Rect, [0.0; 4], [0; 3], 1.0, 1.0).is_err());
+    assert!(annots::add(&[], 0, &annots::Shape::Rect, [0.0; 4], [0; 3], 1.0, 1.0, "").is_err());
     assert!(ocr::add_text_layer(&[], 0, &[], 1.0).is_err());
 }
 
@@ -178,7 +179,8 @@ fn page_indices_outside_the_document_are_errors() {
         [0.0; 4],
         [0; 3],
         1.0,
-        1.0
+        1.0,
+        ""
     )
     .is_err());
     assert!(ocr::add_text_layer(bytes, u32::MAX, &[], 1.0).is_err());

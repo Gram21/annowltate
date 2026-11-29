@@ -1,5 +1,7 @@
 use annowltate_domain::{DomainError, Result};
 use lopdf::{dictionary, Dictionary, Document, Object, ObjectId, Stream};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Shape {
@@ -526,6 +528,7 @@ fn appearance(doc: &mut Document, d: &Dictionary) -> Result<Option<Object>> {
 }
 
 /// Adds an annotation. `rect` is `[x, y, w, h]` from the top-left of the displayed page, in points.
+#[allow(clippy::too_many_arguments)]
 pub fn add(
     bytes: &[u8],
     page: u32,
@@ -534,6 +537,7 @@ pub fn add(
     rgb: [u8; 3],
     width: f32,
     opacity: f32,
+    author: &str,
 ) -> Result<Vec<u8>> {
     let mut doc = Document::load_mem(bytes).map_err(bad)?;
     if doc.is_encrypted() {
@@ -565,8 +569,10 @@ pub fn add(
         "F" => 4,
         "C" => color.clone(),
         "CA" => opacity,
+        "Contents" => Object::string_literal(""),
         "BS" => dictionary! { "W" => width },
     };
+    stamp(&mut d, author);
     match shape {
         Shape::Rect | Shape::Ellipse => {
             d.set(
@@ -653,17 +659,9 @@ pub fn add(
         d.set("AP", dictionary! { "N" => ap });
     }
     let annot = doc.add_object(d);
-    let page_dict: &mut Dictionary = doc.get_dictionary_mut(page_id).map_err(bad)?;
-    match page_dict.get_mut(b"Annots") {
-        Ok(Object::Array(a)) => a.push(annot.into()),
-        Ok(Object::Reference(r)) => {
-            let r = *r;
-            match doc.get_object_mut(r) {
-                Ok(Object::Array(a)) => a.push(annot.into()),
-                _ => return Err(bad("bad Annots")),
-            }
-        }
-        _ => page_dict.set("Annots", vec![annot.into()]),
+    push_annots(&mut doc, page_id, &[annot])?;
+    if matches!(shape, Shape::Note(_)) {
+        add_popup(&mut doc, page_id, annot, author)?;
     }
     let mut out = Vec::new();
     doc.save_to(&mut out).map_err(bad)?;
@@ -772,6 +770,87 @@ fn is_kept(doc: &Document, o: &Object) -> bool {
         .and_then(|(_, o)| o.as_dict().ok())
         .and_then(|d| d.get(b"Subtype").and_then(Object::as_name).ok())
         .is_some_and(|n| KEEP.contains(&n))
+}
+
+pub(crate) fn pdf_date(t: SystemTime) -> String {
+    let secs = t.duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs()) as i64;
+    let (days, rem) = (secs.div_euclid(86_400), secs.rem_euclid(86_400));
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z.rem_euclid(146_097);
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = doy - (153 * mp + 2) / 5 + 1;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = yoe + era * 400 + i64::from(month <= 2);
+    format!(
+        "D:{year:04}{month:02}{day:02}{:02}{:02}{:02}Z",
+        rem / 3600,
+        rem % 3600 / 60,
+        rem % 60
+    )
+}
+
+fn touch(d: &mut Dictionary) {
+    d.set("M", Object::string_literal(pdf_date(SystemTime::now())));
+}
+
+fn stamp(d: &mut Dictionary, author: &str) {
+    static COUNTER: AtomicU64 = AtomicU64::new(0);
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |t| t.as_nanos());
+    let n = COUNTER.fetch_add(1, Ordering::Relaxed);
+    d.set(
+        "NM",
+        Object::string_literal(format!("annowltate-{nanos:x}-{n:x}")),
+    );
+    d.set("T", Object::string_literal(crate::meta::encode(author)));
+    d.set(
+        "CreationDate",
+        Object::string_literal(pdf_date(SystemTime::now())),
+    );
+    touch(d);
+}
+
+fn push_annots(doc: &mut Document, page_id: ObjectId, ids: &[ObjectId]) -> Result<()> {
+    let new: Vec<Object> = ids.iter().map(|&i| i.into()).collect();
+    let page_dict: &mut Dictionary = doc.get_dictionary_mut(page_id).map_err(bad)?;
+    match page_dict.get_mut(b"Annots") {
+        Ok(Object::Array(a)) => a.extend(new),
+        Ok(Object::Reference(r)) => {
+            let r = *r;
+            match doc.get_object_mut(r) {
+                Ok(Object::Array(a)) => a.extend(new),
+                _ => return Err(bad("bad Annots")),
+            }
+        }
+        _ => page_dict.set("Annots", new),
+    }
+    Ok(())
+}
+
+fn add_popup(doc: &mut Document, page_id: ObjectId, parent: ObjectId, author: &str) -> Result<()> {
+    let r = floats(doc.get_dictionary(parent).map_err(bad)?, b"Rect");
+    let [_, _, x1, y1] = r[..] else {
+        return Err(bad("annotation without Rect"));
+    };
+    let mut popup = dictionary! {
+        "Type" => "Annot",
+        "Subtype" => "Popup",
+        "Parent" => parent,
+        "Open" => false,
+        "F" => 28,
+        "Rect" => nums(&[x1, y1 - 100.0, x1 + 200.0, y1]),
+        "Contents" => Object::string_literal(""),
+    };
+    stamp(&mut popup, author);
+    let id = doc.add_object(popup);
+    doc.get_dictionary_mut(parent)
+        .map_err(bad)?
+        .set("Popup", id);
+    push_annots(doc, page_id, &[id])
 }
 
 fn text(d: &Dictionary, key: &[u8]) -> String {
@@ -939,6 +1018,67 @@ pub fn set_contents(bytes: &[u8], page: u32, index: u32, contents: &str) -> Resu
     if let Some(ap) = appearance {
         d.set("AP", dictionary! { "N" => ap });
     }
+    touch(d);
+    let (popup, author) = (d.has(b"Popup"), text(d, b"T"));
+    if !contents.is_empty()
+        && !popup
+        && (kind.as_slice() == b"Text" || MARKUP.contains(&kind.as_slice()))
+    {
+        add_popup(&mut doc, page_id, id, &author)?;
+    }
+    let mut out = Vec::new();
+    doc.save_to(&mut out).map_err(bad)?;
+    Ok(out)
+}
+
+/// Adds a reply note to the annotation at `index` of the page's `Annots` array. The reply points at its parent with `/IRT` and `/RT /R`.
+pub fn reply(bytes: &[u8], page: u32, index: u32, contents: &str, author: &str) -> Result<Vec<u8>> {
+    let (mut doc, page_id) = open_page(bytes, page)?;
+    let annots = annots_of(&doc, page_id)?;
+    let parent = match annots
+        .get(index as usize)
+        .ok_or_else(|| bad("no such annotation"))?
+    {
+        Object::Reference(r) => *r,
+        _ => return Err(bad("direct annotation")),
+    };
+    if is_kept(&doc, &annots[index as usize]) {
+        return Err(bad("not repliable"));
+    }
+    let pd = doc.get_dictionary(parent).map_err(bad)?;
+    let r = floats(pd, b"Rect");
+    let [x0, _, _, y1] = r[..] else {
+        return Err(bad("annotation without Rect"));
+    };
+    let mut d = dictionary! {
+        "Type" => "Annot",
+        "Subtype" => "Text",
+        "Name" => "Note",
+        "F" => 28,
+        "IRT" => parent,
+        "RT" => "R",
+        "C" => nums(&floats(pd, b"C")),
+        "CA" => 1.0,
+        "Contents" => Object::string_literal(crate::meta::encode(contents)),
+        "Rect" => nums(&[x0, y1 - 24.0, x0 + 24.0, y1]),
+    };
+    stamp(&mut d, author);
+    let id = doc.add_object(d);
+    push_annots(&mut doc, page_id, &[id])?;
+    add_popup(&mut doc, page_id, id, author)?;
+    let mut out = Vec::new();
+    doc.save_to(&mut out).map_err(bad)?;
+    Ok(out)
+}
+
+/// Stamps `/NM`, `/T`, `/M` and the creation date on the last annotation of the page. Used after an engine appends an annotation.
+pub fn stamp_last(bytes: &[u8], page: u32, author: &str) -> Result<Vec<u8>> {
+    let (mut doc, page_id) = open_page(bytes, page)?;
+    let id = match annots_of(&doc, page_id)?.last() {
+        Some(Object::Reference(r)) => *r,
+        _ => return Err(bad("no annotation")),
+    };
+    stamp(doc.get_dictionary_mut(id).map_err(bad)?, author);
     let mut out = Vec::new();
     doc.save_to(&mut out).map_err(bad)?;
     Ok(out)
@@ -1021,6 +1161,7 @@ fn edit_at(
         _ => return Err(bad("direct annotation")),
     };
     change(&g, doc.get_dictionary_mut(id).map_err(bad)?);
+    touch(doc.get_dictionary_mut(id).map_err(bad)?);
     refresh_appearance(&mut doc, id)?;
     let mut out = Vec::new();
     doc.save_to(&mut out).map_err(bad)?;
@@ -1209,6 +1350,7 @@ pub fn restyle_at(
         }
         d.set("AP", dictionary! { "N" => ap });
     }
+    touch(&mut d);
     *doc.get_dictionary_mut(id).map_err(bad)? = d;
     let mut out = Vec::new();
     doc.save_to(&mut out).map_err(bad)?;
@@ -1284,13 +1426,19 @@ fn decode_png(data: &[u8]) -> Result<Image> {
 }
 
 /// Places an image (PNG or JPEG) as a stamp annotation, scaled to fit `rect` and kept at its aspect ratio.
-pub fn add_image(bytes: &[u8], page: u32, rect: [f32; 4], image: &[u8]) -> Result<Vec<u8>> {
-    place_image(bytes, page, rect, image, false)
+pub fn add_image(
+    bytes: &[u8],
+    page: u32,
+    rect: [f32; 4],
+    image: &[u8],
+    author: &str,
+) -> Result<Vec<u8>> {
+    place_image(bytes, page, rect, image, Some(author))
 }
 
 /// Draws an image into the page content itself. No annotation tool can select or remove it afterwards.
 pub fn embed_image(bytes: &[u8], page: u32, rect: [f32; 4], image: &[u8]) -> Result<Vec<u8>> {
-    place_image(bytes, page, rect, image, true)
+    place_image(bytes, page, rect, image, None)
 }
 
 pub(crate) fn page_resources(doc: &Document, page_id: ObjectId) -> Result<Dictionary> {
@@ -1344,7 +1492,7 @@ fn place_image(
     page: u32,
     rect: [f32; 4],
     image: &[u8],
-    embed: bool,
+    author: Option<&str>,
 ) -> Result<Vec<u8>> {
     let img = if image.starts_with(&[0x89, b'P', b'N', b'G']) {
         decode_png(image)?
@@ -1399,29 +1547,21 @@ fn place_image(
         },
         format!("q {w} 0 0 {h} 0 0 cm /Im0 Do Q").into_bytes(),
     ));
-    if embed {
+    let Some(author) = author else {
         embed_form(&mut doc, page_id, ap)?;
         let mut out = Vec::new();
         doc.save_to(&mut out).map_err(bad)?;
         return Ok(out);
-    }
-    let annot = doc.add_object(dictionary! {
+    };
+    let mut d = dictionary! {
         "Type" => "Annot", "Subtype" => "Stamp", "F" => 4,
         "Rect" => nums(&g.user_rect(rect[0], rect[1], w, h)),
+        "Contents" => Object::string_literal(""),
         "AP" => dictionary! { "N" => ap },
-    });
-    let page_dict = doc.get_dictionary_mut(page_id).map_err(bad)?;
-    match page_dict.get_mut(b"Annots") {
-        Ok(Object::Array(a)) => a.push(annot.into()),
-        Ok(Object::Reference(r)) => {
-            let r = *r;
-            match doc.get_object_mut(r) {
-                Ok(Object::Array(a)) => a.push(annot.into()),
-                _ => return Err(bad("bad Annots")),
-            }
-        }
-        _ => page_dict.set("Annots", vec![annot.into()]),
-    }
+    };
+    stamp(&mut d, author);
+    let annot = doc.add_object(d);
+    push_annots(&mut doc, page_id, &[annot])?;
     let mut out = Vec::new();
     doc.save_to(&mut out).map_err(bad)?;
     Ok(out)
@@ -1479,11 +1619,20 @@ mod tests {
         g.unmap((rect[0] + rect[2]) / 2.0, (rect[1] + rect[3]) / 2.0)
     }
 
+    fn is_popup_of_any(doc: &Document, o: &Object) -> bool {
+        doc.dereference(o)
+            .ok()
+            .and_then(|(_, o)| o.as_dict().ok())
+            .and_then(|d| d.get(b"Subtype").and_then(Object::as_name).ok())
+            == Some(b"Popup")
+    }
+
     fn last_annot(bytes: &[u8], page: u32) -> (Dictionary, Option<String>) {
         let doc = Document::load_mem(bytes).unwrap();
         let page_id = *doc.get_pages().get(&(page + 1)).unwrap();
         let annots = annots_of(&doc, page_id).unwrap();
-        let Object::Reference(id) = annots.last().unwrap() else {
+        let Object::Reference(id) = annots.iter().rfind(|o| !is_popup_of_any(&doc, o)).unwrap()
+        else {
             panic!("direct annotation");
         };
         let d = doc.get_dictionary(*id).unwrap().clone();
@@ -1600,6 +1749,7 @@ mod tests {
             [200, 0, 0],
             2.0,
             1.0,
+            "",
         )
         .unwrap();
         let filled = restyle_at(
@@ -1671,6 +1821,7 @@ mod tests {
             [200, 0, 0],
             2.0,
             1.0,
+            "",
         )
         .unwrap();
         let out = restyle_at(
@@ -1704,6 +1855,7 @@ mod tests {
             [200, 0, 0],
             2.0,
             1.0,
+            "",
         )
         .unwrap();
         let out = restyle_at(
@@ -1735,6 +1887,7 @@ mod tests {
             [20, 20, 20],
             2.0,
             1.0,
+            "",
         )
         .unwrap();
         let out = restyle_at(
@@ -1772,6 +1925,7 @@ mod tests {
             [20, 20, 20],
             2.0,
             1.0,
+            "",
         )
         .unwrap();
         let old = {
@@ -1820,6 +1974,7 @@ mod tests {
             [20, 20, 20],
             2.0,
             1.0,
+            "",
         )
         .unwrap();
         assert!(free_text_border(&last_annot(&bytes, 1).0).is_none());
@@ -1890,6 +2045,7 @@ mod tests {
             [20, 20, 20],
             2.0,
             1.0,
+            "",
         )
         .unwrap();
         let set = restyle_at(
@@ -1926,6 +2082,7 @@ mod tests {
             [200, 0, 0],
             2.0,
             1.0,
+            "",
         )
         .unwrap();
         assert!(last_annot(&bytes, 1)
@@ -1985,6 +2142,7 @@ mod tests {
             [255, 190, 0],
             2.0,
             1.0,
+            "",
         )
         .unwrap();
         let (d, ap) = last_annot(&bytes, 1);
@@ -2045,6 +2203,7 @@ mod tests {
             [200, 0, 0],
             2.0,
             1.0,
+            "",
         )
         .unwrap();
         let shrunk = resize_at(&bytes, 1, 65.0, 305.0, -150.0, -100.0)
@@ -2061,5 +2220,262 @@ mod tests {
                 [x0, y0, x1, y1]
             );
         }
+    }
+
+    fn page_dicts(bytes: &[u8], page: u32) -> Vec<Dictionary> {
+        let doc = Document::load_mem(bytes).unwrap();
+        let page_id = *doc.get_pages().get(&(page + 1)).unwrap();
+        annots_of(&doc, page_id)
+            .unwrap()
+            .iter()
+            .map(|o| doc.dereference(o).unwrap().1.as_dict().unwrap().clone())
+            .collect()
+    }
+
+    fn sample(shape: &Shape, author: &str) -> Vec<u8> {
+        add(
+            &fixture(),
+            1,
+            shape,
+            [60.0, 100.0, 120.0, 40.0],
+            [200, 0, 0],
+            2.0,
+            0.5,
+            author,
+        )
+        .unwrap()
+    }
+
+    fn highlight_page() -> Vec<u8> {
+        with_raw_annot(
+            &fixture(),
+            1,
+            markup(b"Highlight", [100.0, 500.0, 200.0, 520.0]),
+        )
+    }
+
+    /// REQ-ANN-110
+    #[test]
+    fn pdf_date_formats_utc_instants() {
+        assert_eq!(pdf_date(UNIX_EPOCH), "D:19700101000000Z");
+        let t = UNIX_EPOCH + std::time::Duration::from_secs(1_700_000_000);
+        assert_eq!(pdf_date(t), "D:20231114221320Z");
+        let leap = UNIX_EPOCH + std::time::Duration::from_secs(1_709_164_800);
+        assert_eq!(pdf_date(leap), "D:20240229000000Z");
+    }
+
+    /// REQ-ANN-110
+    #[test]
+    fn new_annotation_carries_author_and_creation_date() {
+        let (d, _) = last_annot(&sample(&Shape::Rect, "Ada Löve"), 1);
+        assert_eq!(text(&d, b"T"), "Ada Löve");
+        for key in [&b"M"[..], b"CreationDate"] {
+            let date = text(&d, key);
+            assert!(date.starts_with("D:") && date.ends_with('Z'), "{date}");
+        }
+    }
+
+    /// REQ-ANN-110
+    #[test]
+    fn changing_an_annotation_refreshes_its_modification_date() {
+        let mut doc = Document::load_mem(&sample(&Shape::Rect, "Ada")).unwrap();
+        let page_id = *doc.get_pages().get(&2).unwrap();
+        let Object::Reference(id) = *annots_of(&doc, page_id).unwrap().last().unwrap() else {
+            panic!("direct annotation");
+        };
+        let old = "D:20000101000000Z";
+        doc.get_dictionary_mut(id)
+            .unwrap()
+            .set("M", Object::string_literal(old));
+        let mut bytes = Vec::new();
+        doc.save_to(&mut bytes).unwrap();
+        let (u, v) = display_center(
+            &bytes,
+            1,
+            dnums(&last_annot(&bytes, 1).0, b"Rect").try_into().unwrap(),
+        );
+        let moved = move_at(&bytes, 1, u, v, 5.0, 5.0).unwrap().unwrap();
+        let (d, _) = last_annot(&moved, 1);
+        assert_ne!(text(&d, b"M"), old);
+        assert_eq!(text(&d, b"T"), "Ada");
+        let edited = set_contents(&bytes, 1, 0, "hi").unwrap();
+        let (d, _) = last_annot(&edited, 1);
+        assert_ne!(text(&d, b"M"), old);
+    }
+
+    /// REQ-ANN-200
+    #[test]
+    fn every_written_shape_has_the_standard_dictionary() {
+        let shapes = [
+            (Shape::Rect, "Square"),
+            (Shape::Ellipse, "Circle"),
+            (Shape::Line([[10.0, 10.0], [90.0, 50.0]], false), "Line"),
+            (Shape::Ink(vec![[10.0, 10.0], [50.0, 60.0]]), "Ink"),
+            (Shape::Note("n".into()), "Text"),
+            (Shape::FreeText("f".into()), "FreeText"),
+        ];
+        let mut names = Vec::new();
+        for (shape, sub) in shapes {
+            let d = page_dicts(&sample(&shape, "Ada"), 1)[0].clone();
+            assert_eq!(d.get(b"Type").unwrap().as_name().unwrap(), b"Annot");
+            assert_eq!(
+                d.get(b"Subtype").unwrap().as_name().unwrap(),
+                sub.as_bytes()
+            );
+            for key in [
+                &b"Rect"[..],
+                b"C",
+                b"CA",
+                b"Contents",
+                b"T",
+                b"NM",
+                b"M",
+                b"F",
+            ] {
+                assert!(d.has(key), "{sub} lacks {}", String::from_utf8_lossy(key));
+            }
+            assert_eq!(dnums(&d, b"Rect").len(), 4);
+            names.push(text(&d, b"NM"));
+        }
+        let all = names.len();
+        names.sort();
+        names.dedup();
+        assert_eq!(names.len(), all);
+    }
+
+    /// REQ-ANN-200
+    #[test]
+    fn annotations_written_in_a_row_have_unique_names() {
+        let mut bytes = fixture();
+        for _ in 0..5 {
+            bytes = add(
+                &bytes,
+                1,
+                &Shape::Rect,
+                [10.0, 10.0, 20.0, 20.0],
+                [0; 3],
+                1.0,
+                1.0,
+                "A",
+            )
+            .unwrap();
+        }
+        let mut names: Vec<String> = page_dicts(&bytes, 1)
+            .iter()
+            .map(|d| text(d, b"NM"))
+            .collect();
+        names.sort();
+        names.dedup();
+        assert_eq!(names.len(), 5);
+    }
+
+    /// REQ-ANN-200
+    #[test]
+    fn stamp_last_names_an_engine_made_annotation() {
+        let out = stamp_last(&highlight_page(), 1, "Ada").unwrap();
+        let (d, _) = last_annot(&out, 1);
+        assert_eq!(text(&d, b"T"), "Ada");
+        assert!(text(&d, b"NM").starts_with("annowltate-"));
+        assert!(text(&d, b"M").starts_with("D:"));
+    }
+
+    /// REQ-ANN-200
+    #[test]
+    fn stamped_image_annotation_has_name_and_author() {
+        let mut png = Vec::new();
+        let mut enc = png::Encoder::new(&mut png, 1, 1);
+        enc.set_color(png::ColorType::Rgb);
+        enc.set_depth(png::BitDepth::Eight);
+        enc.write_header()
+            .unwrap()
+            .write_image_data(&[1, 2, 3])
+            .unwrap();
+        let bytes = add_image(&fixture(), 1, [10.0, 10.0, 50.0, 50.0], &png, "Ada").unwrap();
+        let (d, _) = last_annot(&bytes, 1);
+        assert_eq!(d.get(b"Subtype").unwrap().as_name().unwrap(), b"Stamp");
+        assert_eq!(text(&d, b"T"), "Ada");
+        assert!(d.has(b"NM") && d.has(b"M"));
+    }
+
+    fn parent_and_popup(bytes: &[u8]) -> (ObjectId, Dictionary, Dictionary) {
+        let doc = Document::load_mem(bytes).unwrap();
+        let page_id = *doc.get_pages().get(&2).unwrap();
+        let annots = annots_of(&doc, page_id).unwrap();
+        let ids: Vec<ObjectId> = annots.iter().map(|o| o.as_reference().unwrap()).collect();
+        let parent = ids[ids.len() - 2];
+        let popup = ids[ids.len() - 1];
+        (
+            parent,
+            doc.get_dictionary(parent).unwrap().clone(),
+            doc.get_dictionary(popup).unwrap().clone(),
+        )
+    }
+
+    /// REQ-ANN-230
+    #[test]
+    fn note_is_written_with_linked_popup() {
+        let bytes = sample(&Shape::Note("remember".into()), "Ada");
+        let (parent, note, popup) = parent_and_popup(&bytes);
+        assert_eq!(popup.get(b"Subtype").unwrap().as_name().unwrap(), b"Popup");
+        assert_eq!(
+            popup.get(b"Parent").unwrap().as_reference().unwrap(),
+            parent
+        );
+        let link = note.get(b"Popup").unwrap().as_reference().unwrap();
+        let doc = Document::load_mem(&bytes).unwrap();
+        assert_eq!(doc.get_dictionary(link).unwrap(), &popup);
+        assert_eq!(dnums(&popup, b"Rect").len(), 4);
+    }
+
+    /// REQ-ANN-230
+    #[test]
+    fn popup_stays_hidden_from_list_and_dies_with_its_note() {
+        let bytes = sample(&Shape::Note("remember".into()), "Ada");
+        let items = list(&bytes).unwrap();
+        assert_eq!(items.len(), 1);
+        let out = remove_index(&bytes, 1, items[0].index).unwrap();
+        assert!(page_dicts(&out, 1).is_empty());
+    }
+
+    /// REQ-ANN-230
+    #[test]
+    fn comment_on_markup_adds_exactly_one_popup() {
+        let once = set_contents(&highlight_page(), 1, 0, "first").unwrap();
+        let twice = set_contents(&once, 1, 0, "second").unwrap();
+        let (parent, annot, popup) = parent_and_popup(&twice);
+        assert_eq!(page_dicts(&twice, 1).len(), 2);
+        assert_eq!(
+            popup.get(b"Parent").unwrap().as_reference().unwrap(),
+            parent
+        );
+        assert!(annot.has(b"Popup"));
+    }
+
+    /// REQ-ANN-240
+    #[test]
+    fn reply_points_at_its_parent_with_reply_type() {
+        let out = reply(&highlight_page(), 1, 0, "agreed", "Bob").unwrap();
+        let doc = Document::load_mem(&out).unwrap();
+        let page_id = *doc.get_pages().get(&2).unwrap();
+        let parent = annots_of(&doc, page_id).unwrap()[0].as_reference().unwrap();
+        let reply = page_dicts(&out, 1)[1].clone();
+        assert_eq!(reply.get(b"Subtype").unwrap().as_name().unwrap(), b"Text");
+        assert_eq!(reply.get(b"IRT").unwrap().as_reference().unwrap(), parent);
+        assert_eq!(reply.get(b"RT").unwrap().as_name().unwrap(), b"R");
+        assert_eq!(text(&reply, b"Contents"), "agreed");
+        assert_eq!(text(&reply, b"T"), "Bob");
+        assert!(reply.has(b"NM") && reply.has(b"Popup"));
+    }
+
+    /// REQ-ANN-240
+    #[test]
+    fn reply_to_link_or_missing_annotation_is_rejected() {
+        assert!(reply(&highlight_page(), 1, 9, "x", "").is_err());
+        let link = with_raw_annot(
+            &fixture(),
+            1,
+            dictionary! { "Type" => "Annot", "Subtype" => "Link", "Rect" => nums(&[1.0, 2.0, 3.0, 4.0]) },
+        );
+        assert!(reply(&link, 1, 0, "x", "").is_err());
     }
 }
