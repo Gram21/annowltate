@@ -10,6 +10,7 @@
   "tab.unpin": "Unpin tab",
   "tab.group": "Add to new group",
   "tab.ungroup": "Remove from group",
+  "tab.closeGroup": "Close group",
   "banner.dismiss": "Dismiss",
   "empty.hint": "Open a PDF or drop it here.",
   "error.reload": "The file changed but cannot be read yet.",

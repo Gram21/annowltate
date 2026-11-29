@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { labelInk } from "../model/contrast";
 import { translate } from "../model/i18n";
-import { closeDoc, useStore } from "../state/store";
+import { closeDoc, closeGroup, useStore } from "../state/store";
 import { Icon } from "./icons";
 
 export function TabBar() {
@@ -121,7 +121,10 @@ export function TabBar() {
             {menuTab.pinned ? t("tab.unpin") : t("tab.pin")}
           </button>
           {menuTab.groupId ? (
-            <button type="button" role="menuitem" onClick={() => choose(() => ungroupTab(menuTab.id))}>{t("tab.ungroup")}</button>
+            <>
+              <button type="button" role="menuitem" onClick={() => choose(() => ungroupTab(menuTab.id))}>{t("tab.ungroup")}</button>
+              <button type="button" role="menuitem" onClick={() => choose(() => void closeGroup(menuTab.groupId!))}>{t("tab.closeGroup")}</button>
+            </>
           ) : (
             <button type="button" role="menuitem" onClick={() => choose(() => groupTab(menuTab.id))}>{t("tab.group")}</button>
           )}

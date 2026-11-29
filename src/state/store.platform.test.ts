@@ -112,3 +112,17 @@ test("REQ-PGE-70 file.merge creates a new document and does not append to the op
   expect(ipc.filesMerge).toHaveBeenCalledTimes(1);
   expect(ipc.docPagesInsertFiles).not.toHaveBeenCalled();
 });
+
+test("REQ-TAB-120 closing a group closes each tab of the group under the close guard and leaves other tabs", async () => {
+  store.useStore.setState({ tabs: [{ id: 1, title: "a.pdf", groupId: "g" }, { id: 2, title: "b.pdf", groupId: "g" }, { id: 3, title: "c.pdf" }], groups: [{ id: "g", name: "G", color: "#c00", collapsed: false }], active: 1 });
+  await store.closeGroup("g");
+  expect(ipc.docClose.mock.calls.map((c) => c[0])).toEqual([1, 2]);
+  expect(store.useStore.getState().tabs.map((t) => t.id)).toEqual([3]);
+});
+
+test("REQ-TAB-120 cancel on one tab of the group keeps the remaining tabs of the group", async () => {
+  store.useStore.setState({ tabs: [{ id: 1, title: "a.pdf", groupId: "g" }, { id: 2, title: "b.pdf", groupId: "g" }], groups: [{ id: "g", name: "G", color: "#c00", collapsed: false }], active: 1 });
+  ipc.docClose.mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+  await store.closeGroup("g");
+  expect(store.useStore.getState().tabs.map((t) => t.id)).toEqual([2]);
+});
