@@ -143,14 +143,12 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Description:** If the AcroForm dictionary sets `/NeedAppearances true`, then the application shall build appearance streams for all fields on load for display and write appearance streams for all fields on save.
 - **Type:** Non-functional (ISO 25010: Compatibility)
 - **Priority:** MUST
-- **Status:** Planned
-- **Gap:** `forms.rs` does not read `/NeedAppearances`. `acroform-needappearances.pdf` is missing.
-- **Verification:** Integration with a `pdftoppm` render of the saved file. `acroform-needappearances.pdf`.
+- **Status:** Implemented
+- **Verification:** Unit. `acroform-needappearances.pdf`: text and choice appearances exist after load and after save. Button fields get no `/AP`. No `pdftoppm` render in CI.
 
 ### REQ-FRM-200: Clear NeedAppearances after save
 - **Description:** When the application has written appearance streams for all fields, the application shall remove `/NeedAppearances` or set it to `false`.
 - **Type:** Non-functional (ISO 25010: Compatibility)
 - **Priority:** SHOULD
-- **Status:** Planned
-- **Gap:** The code never reads or writes `/NeedAppearances`. `acroform-needappearances.pdf` is missing.
-- **Verification:** Unit. `acroform-needappearances.pdf`.
+- **Status:** Implemented
+- **Verification:** Unit. `acroform-needappearances.pdf`: `/NeedAppearances` is absent after `set_form_field` and `reset_form`.
