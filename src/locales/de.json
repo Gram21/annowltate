@@ -157,6 +157,7 @@
   "link.confirm": "Diesen Link im Browser öffnen?",
   "link.open": "Öffnen",
   "link.always": "{} immer erlauben",
+  "link.toPage": "Gehe zu Seite",
   "print.message": "Markierungen und andere Anmerkungen mitdrucken?",
   "print.messageSelected": "Nur die gewählten Seiten drucken. Markierungen und andere Anmerkungen mitdrucken?",
   "print.with": "Mit Anmerkungen",

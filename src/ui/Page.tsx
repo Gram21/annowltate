@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { translate } from "../model/i18n";
 import { tileGrid, TILE_SIZE } from "../model/tiles";
 import { tileScale } from "../model/zoom";
 import { resizeKeepingAspect, signatureRect } from "../model/signature";
@@ -83,9 +84,10 @@ function TileCanvas({ doc, rev, page, scale, x, y, css }: Omit<Props, "width" | 
   return <canvas ref={ref} style={{ position: "absolute", left: x * TILE_SIZE * css, top: y * TILE_SIZE * css }} />;
 }
 
-function Links({ doc, rev, page, zoom }: { doc: number; rev: number; page: number; zoom: number }) {
+export function Links({ doc, rev, page, zoom }: { doc: number; rev: number; page: number; zoom: number }) {
   const [links, setLinks] = useState<Link[]>([]);
   const jumpTo = useStore((s) => s.jumpTo);
+  const locale = useStore((s) => s.locale);
   useEffect(() => {
     let live = true;
     loadLinks(doc, page).then((l) => live && setLinks(l), () => live && setLinks([]));
@@ -100,7 +102,7 @@ function Links({ doc, rev, page, zoom }: { doc: number; rev: number; page: numbe
           key={i}
           className="link"
           role="link"
-          title={l.target.kind === "uri" ? l.target.uri : undefined}
+          title={l.target.kind === "uri" ? l.target.uri : `${translate(locale, "link.toPage")} ${l.target.page + 1}`}
           onClick={() => (l.target.kind === "page" ? jumpTo(l.target.page) : void openLink(l.target.uri))}
           style={{ left: l.x * zoom, top: l.y * zoom, width: l.width * zoom, height: l.height * zoom }}
         />
