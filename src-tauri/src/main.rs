@@ -427,6 +427,21 @@ struct SessionRestore {
     active: Option<u64>,
 }
 
+fn dedup_session_tabs(
+    tabs: Vec<annowltate_domain::SessionTab>,
+    active: Option<usize>,
+) -> (Vec<annowltate_domain::SessionTab>, Option<usize>) {
+    let active_path = active.and_then(|i| tabs.get(i)).map(|t| t.path.clone());
+    let mut kept: Vec<annowltate_domain::SessionTab> = Vec::new();
+    for t in tabs {
+        if !kept.iter().any(|k| k.path == t.path) {
+            kept.push(t);
+        }
+    }
+    let active = active_path.and_then(|p| kept.iter().position(|k| k.path == p));
+    (kept, active)
+}
+
 fn restore_session(app: &AppHandle) -> Option<SessionRestore> {
     let (enabled, session) = {
         let state = app.state::<App>();
@@ -436,14 +451,15 @@ fn restore_session(app: &AppHandle) -> Option<SessionRestore> {
     if !enabled || session.tabs.is_empty() {
         return None;
     }
-    let n = session.tabs.len();
-    let active = session.active.filter(|i| *i < n).unwrap_or(n - 1);
+    let (tabs, active) = dedup_session_tabs(session.tabs, session.active);
+    let n = tabs.len();
+    let active = active.unwrap_or(n - 1);
     let mut restored = SessionRestore {
         tabs: Vec::new(),
         groups: session.groups,
         active: None,
     };
-    for (i, t) in session.tabs.iter().enumerate() {
+    for (i, t) in tabs.iter().enumerate() {
         let path = PathBuf::from(&t.path);
         let (id, opened) = if i == active {
             match open_path(app, path.clone()) {
@@ -1912,7 +1928,9 @@ fn main() {
 
 #[cfg(test)]
 mod tests {
-    use super::{doc_for_path, is_web_uri, link_host, restore_status, RestoreStatus};
+    use super::{
+        dedup_session_tabs, doc_for_path, is_web_uri, link_host, restore_status, RestoreStatus,
+    };
     use annowltate_domain::DocId;
     use std::path::{Path, PathBuf};
 
@@ -1933,6 +1951,23 @@ mod tests {
         assert_eq!(st(1, Some(false), false), RestoreStatus::Missing);
         assert_eq!(st(0, None, true), RestoreStatus::Pending);
         assert_eq!(st(2, None, false), RestoreStatus::Missing);
+    }
+
+    /// REQ-TAB-160
+    #[test]
+    fn restore_drops_duplicate_paths_and_keeps_the_active_tab() {
+        let tab = |p: &str, page| annowltate_domain::SessionTab {
+            path: p.into(),
+            group: None,
+            pinned: false,
+            page,
+            zoom: 1.0,
+        };
+        let tabs = vec![tab("/a.pdf", 1), tab("/b.pdf", 2), tab("/a.pdf", 3)];
+        let (kept, active) = dedup_session_tabs(tabs.clone(), Some(2));
+        assert_eq!(kept, vec![tab("/a.pdf", 1), tab("/b.pdf", 2)]);
+        assert_eq!(active, Some(0));
+        assert_eq!(dedup_session_tabs(tabs, Some(9)).1, None);
     }
 
     /// REQ-VIW-260
