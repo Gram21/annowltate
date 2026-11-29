@@ -6,6 +6,7 @@ import { cancelOcr, loadRecent, openRecent, run, subscribeDocs, useStore } from 
 import { rows } from "../model/views";
 import { FindBar } from "./FindBar";
 import { Outline } from "./Outline";
+import { Annotations } from "./Annotations";
 import { Page } from "./Page";
 import { SignPanel, SignAdd } from "./Signatures";
 import { Meta } from "./Meta";
@@ -128,8 +129,8 @@ export function App() {
       {doc && stale[doc.id] && <div className="banner" role="status">{t("error.reload")}</div>}
       <div className="body">
         {doc && sidebar && (
-          <aside className={panel === "outline" ? "sidebar outline-panel" : "sidebar"}>
-            {panel === "outline" ? <Outline doc={doc.id} rev={doc.rev} empty={t("outline.none")} /> : (
+          <aside className={panel === "thumbs" ? "sidebar" : "sidebar outline-panel"}>
+            {panel === "outline" ? <Outline doc={doc.id} rev={doc.rev} empty={t("outline.none")} /> : panel === "annotations" ? <Annotations doc={doc.id} rev={doc.rev} t={t} /> : (
               <>
                 <div className="pageops">
                   {pageOps.map((id) => (

@@ -48,6 +48,7 @@ const list: Command[] = [
   { id: "extractPages", label: "cmd.extractPages", icon: "extract" },
   { id: "splitDoc", label: "cmd.splitDoc", icon: "split" },
   { id: "outline", label: "cmd.outline", icon: "outline" },
+  { id: "annotations", label: "cmd.annotations", icon: "note" },
   { id: "find", label: "cmd.find", icon: "search", keys: ["mod+f"] },
   { id: "findNext", label: "cmd.findNext", keys: ["mod+g"] },
   { id: "findPrev", label: "cmd.findPrev", keys: ["mod+shift+g"] },
@@ -60,7 +61,7 @@ const list: Command[] = [
 export const commands: Record<string, Command> = Object.fromEntries(list.map((c) => [c.id, c]));
 
 export const defaultToolbar: string[][] = [
-  ["open", "save", "print", "sidebar", "outline"],
+  ["open", "save", "print", "sidebar", "outline", "annotations"],
   ["back", "forward"],
   ["prevPage", "@page", "nextPage"],
   ["zoomOut", "@zoom", "zoomIn"],
