@@ -3,6 +3,7 @@ use lopdf::content::{Content, Operation};
 use lopdf::{dictionary, Dictionary, Document, Object, ObjectId, Stream, StringFormat};
 use std::cell::Cell;
 use std::collections::HashMap;
+use std::f32::consts::SQRT_2;
 use std::rc::Rc;
 
 fn bad(e: impl ToString) -> DomainError {
@@ -457,6 +458,9 @@ struct Gs {
     tr: i64,
     pattern: [bool; 2],
     smask: bool,
+    lw: f32,
+    ml: f32,
+    lj: f32,
 }
 
 struct Walker<'a> {
@@ -508,6 +512,9 @@ impl<'a> Walker<'a> {
                 tr: 0,
                 pattern: [false; 2],
                 smask: false,
+                lw: 1.0,
+                ml: 10.0,
+                lj: 0.0,
             },
             stack: Vec::new(),
             tm: IDENTITY,
@@ -665,6 +672,9 @@ impl<'a> Walker<'a> {
             "SCN" => self.gs.pattern[1] = matches!(args.last(), Some(Object::Name(_))),
             "cs" | "sc" | "g" | "rg" | "k" => self.gs.pattern[0] = false,
             "CS" | "SC" | "G" | "RG" | "K" => self.gs.pattern[1] = false,
+            "w" => self.gs.lw = nums::<1>(args)?[0],
+            "M" => self.gs.ml = nums::<1>(args)?[0],
+            "j" => self.gs.lj = nums::<1>(args)?[0],
             "gs" => self.ext_gstate(args.first()?.as_name().ok()?)?,
             "BMC" => self.marked.push(false),
             "BDC" => {
@@ -688,7 +698,10 @@ impl<'a> Walker<'a> {
                 self.clip = true;
                 self.pending.push(op.clone());
             }
-            "n" | "f" | "F" | "f*" | "S" | "s" | "B" | "B*" | "b" | "b*" => {
+            paint @ ("n" | "f" | "F" | "f*" | "S" | "s" | "B" | "B*" | "b" | "b*") => {
+                if matches!(paint, "S" | "s" | "B" | "B*" | "b" | "b*") {
+                    self.path = self.path.map(|b| self.stroke(b));
+                }
                 if self.path.is_some_and(|b| hits(b, &self.marks)) {
                     if self.clip || self.locked() {
                         return None;
@@ -717,6 +730,19 @@ impl<'a> Walker<'a> {
             }
         }
         Some(())
+    }
+
+    fn stroke(&self, b: [f32; 4]) -> [f32; 4] {
+        let [a, bb, c, d, _, _] = self.gs.ctm;
+        let join = if self.gs.lj == 0.0 {
+            self.gs.ml.max(SQRT_2)
+        } else {
+            SQRT_2
+        };
+        let r = self.gs.lw.abs() / 2.0 * join;
+        let dx = r * a.hypot(c);
+        let dy = r * bb.hypot(d);
+        [b[0] - dx, b[1] - dy, b[2] + dx, b[3] + dy]
     }
 
     fn move_line(&mut self, x: f32, y: f32) {
@@ -904,6 +930,15 @@ impl<'a> Walker<'a> {
             .and_then(|(_, o)| o.as_dict().ok())?;
         if dict.has(b"Font") {
             return None;
+        }
+        for (key, value) in [
+            (&b"LW"[..], &mut self.gs.lw),
+            (b"ML", &mut self.gs.ml),
+            (b"LJ", &mut self.gs.lj),
+        ] {
+            if let Some(o) = field(doc, dict, key) {
+                *value = num(o)?;
+            }
         }
         match field(doc, dict, b"SMask") {
             None => {}
@@ -1144,6 +1179,29 @@ mod tests {
         let content = page_content(&out);
         assert!(!content.contains("30 60 20 20 re"), "{content}");
         assert!(content.contains("(keep) Tj"), "{content}");
+    }
+
+    /// REQ-PGE-260: a stroked path whose line width reaches into a mark is removed, also when an
+    /// ExtGState sets the width or the matrix scales it; a thin stroke nearby stays.
+    #[test]
+    fn exact_removal_counts_the_stroke_width() {
+        for content in [
+            "20 w 1 j 30 45 m 80 45 l S",
+            "q 10 0 0 10 0 0 cm 2 w 1 j 3 4.5 m 8 4.5 l S Q",
+            "/GS0 gs 30 45 m 80 45 l S",
+        ] {
+            let src = with_resource(content, "ExtGState", "GS0", |_| {
+                dictionary! { "Type" => "ExtGState", "LW" => 20, "LJ" => 1 }.into()
+            });
+            let out = remove_under_marks(&src, 0, &[MARK])
+                .unwrap()
+                .expect("exact removal");
+            let left = page_content(&out);
+            assert!(!left.contains(" l"), "{content}: {left}");
+        }
+        let thin = page_pdf("30 40 m 80 40 l S", true, false);
+        let out = remove_under_marks(&thin, 0, &[MARK]).unwrap().unwrap();
+        assert!(page_content(&out).contains("80 40 l"));
     }
 
     /// REQ-PGE-270: an annotation and form field that intersect a mark are removed, value included.
