@@ -448,6 +448,8 @@ struct Gs {
     tl: f32,
     ts: f32,
     tr: i64,
+    pattern: [bool; 2],
+    smask: bool,
 }
 
 struct Walker<'a> {
@@ -490,6 +492,8 @@ impl<'a> Walker<'a> {
                 tl: 0.0,
                 ts: 0.0,
                 tr: 0,
+                pattern: [false; 2],
+                smask: false,
             },
             stack: Vec::new(),
             tm: IDENTITY,
@@ -643,6 +647,10 @@ impl<'a> Walker<'a> {
                     return None;
                 }
             }
+            "scn" => self.gs.pattern[0] = matches!(args.last(), Some(Object::Name(_))),
+            "SCN" => self.gs.pattern[1] = matches!(args.last(), Some(Object::Name(_))),
+            "cs" | "sc" | "g" | "rg" | "k" => self.gs.pattern[0] = false,
+            "CS" | "SC" | "G" | "RG" | "K" => self.gs.pattern[1] = false,
             "gs" => self.ext_gstate(args.first()?.as_name().ok()?)?,
             "BMC" => self.marked.push(false),
             "BDC" => {
@@ -839,7 +847,10 @@ impl<'a> Walker<'a> {
     }
 
     fn locked(&self) -> bool {
-        self.depth > 0 || self.marked.contains(&true)
+        self.depth > 0
+            || self.gs.smask
+            || self.gs.pattern.contains(&true)
+            || self.marked.contains(&true)
     }
 
     fn resource(&self, category: &[u8], name: &[u8]) -> Option<&'a Object> {
@@ -862,13 +873,25 @@ impl<'a> Walker<'a> {
         dict.is_none_or(|d| [&b"ActualText"[..], b"Alt", b"E"].iter().any(|k| d.has(k)))
     }
 
-    fn ext_gstate(&self, name: &[u8]) -> Option<()> {
+    fn ext_gstate(&mut self, name: &[u8]) -> Option<()> {
         let doc = self.doc;
         let dict = self
             .resource(b"ExtGState", name)
             .and_then(|o| doc.dereference(o).ok())
             .and_then(|(_, o)| o.as_dict().ok())?;
-        dict.get(b"Font").is_err().then_some(())
+        if dict.has(b"Font") {
+            return None;
+        }
+        match field(doc, dict, b"SMask") {
+            None => {}
+            Some(Object::Name(n)) if n == b"None" => self.gs.smask = false,
+            Some(mask) => {
+                let g = field(doc, mask.as_dict().ok()?, b"G")?.as_stream().ok()?;
+                self.form(g)?;
+                self.gs.smask = true;
+            }
+        }
+        Some(())
     }
 }
 
@@ -1181,6 +1204,116 @@ mod tests {
             .unwrap()
             .expect("exact removal");
         assert!(text(&out, KEEP_TLBR).contains("keep"));
+    }
+
+    fn with_resource(
+        content: &str,
+        category: &str,
+        name: &str,
+        make: impl FnOnce(&mut Document) -> Object,
+    ) -> Vec<u8> {
+        edited(content, |doc, page| {
+            let id = make(doc);
+            let page = doc.get_dictionary_mut(page).unwrap();
+            let res = page.get_mut(b"Resources").unwrap().as_dict_mut().unwrap();
+            res.set(category, dictionary! { name => id });
+        })
+    }
+
+    fn secret_form(subtype: &str) -> Dictionary {
+        dictionary! {
+            "Type" => subtype, "BBox" => vec![0.into(), 0.into(), 200.into(), 100.into()],
+            "Subtype" => "Form", "PatternType" => 1, "PaintType" => 1, "TilingType" => 1,
+            "XStep" => 200, "YStep" => 100,
+        }
+    }
+
+    /// REQ-PGE-260, REQ-PGE-310: a path or text painted with a pattern under a mark falls back to raster,
+    /// because the pattern content would stay in the page resources.
+    #[test]
+    fn pattern_paint_under_the_mark_falls_back_to_raster() {
+        let pattern = |doc: &mut Document| {
+            let mut dict = secret_form("Pattern");
+            dict.remove(b"Subtype");
+            let shown = format!("BT /F1 24 Tf 20 60 Td ({SECRET}) Tj ET");
+            doc.add_object(Stream::new(dict, shown.into_bytes())).into()
+        };
+        for content in [
+            "/Pattern cs /P0 scn 30 60 20 20 re f",
+            "/Pattern CS /P0 SCN 2 w 30 60 m 80 80 l S",
+            "/Pattern cs /P0 scn BT /F1 24 Tf 20 60 Td (x) Tj ET",
+        ] {
+            let src = with_resource(content, "Pattern", "P0", pattern);
+            assert!(
+                remove_under_marks(&src, 0, &[MARK]).unwrap().is_none(),
+                "{content}"
+            );
+        }
+        let reset = with_resource(
+            "/Pattern cs /P0 scn 0 g 30 60 20 20 re f",
+            "Pattern",
+            "P0",
+            pattern,
+        );
+        assert!(remove_under_marks(&reset, 0, &[MARK]).unwrap().is_some());
+    }
+
+    /// REQ-PGE-260, REQ-PGE-310: content under a mark painted through a soft mask, or a soft mask
+    /// whose own content lies under a mark, falls back to raster.
+    #[test]
+    fn soft_mask_under_the_mark_falls_back_to_raster() {
+        let state = |g: &str| {
+            let g = g.as_bytes().to_vec();
+            move |doc: &mut Document| {
+                let mut form = secret_form("XObject");
+                let font = dictionary! {
+                    "Type" => "Font", "Subtype" => "Type1", "BaseFont" => "Helvetica",
+                    "FirstChar" => 32, "LastChar" => 126, "Widths" => vec![556.into(); 95],
+                };
+                form.set(
+                    "Resources",
+                    dictionary! { "Font" => dictionary! { "F1" => font } },
+                );
+                let g = doc.add_object(Stream::new(form, g));
+                dictionary! {
+                    "Type" => "ExtGState",
+                    "SMask" => dictionary! { "Type" => "Mask", "S" => "Luminosity", "G" => g },
+                }
+                .into()
+            }
+        };
+        let shown = format!("BT /F1 24 Tf 20 60 Td ({SECRET}) Tj ET");
+        for (content, g) in [
+            ("/GS0 gs 30 60 20 20 re f", "0 0 1 1 re f"),
+            ("/GS0 gs 1 1 2 2 re f", shown.as_str()),
+        ] {
+            let src = with_resource(content, "ExtGState", "GS0", state(g));
+            assert!(
+                remove_under_marks(&src, 0, &[MARK]).unwrap().is_none(),
+                "{content}"
+            );
+        }
+        let none = with_resource("/GS0 gs 30 60 20 20 re f", "ExtGState", "GS0", |_| {
+            dictionary! { "Type" => "ExtGState", "SMask" => "None" }.into()
+        });
+        assert!(remove_under_marks(&none, 0, &[MARK]).unwrap().is_some());
+    }
+
+    /// REQ-PGE-250, REQ-PGE-310: text in a Type 3 font falls back to raster, because its glyphs are content streams.
+    #[test]
+    fn type3_text_falls_back_to_raster() {
+        let src = font_edited(&format!("BT /F1 24 Tf 20 60 Td ({SECRET}) Tj ET"), |f| {
+            f.set("Subtype", "Type3");
+            f.set(
+                "FontMatrix",
+                [0.001, 0.0, 0.0, 0.001, 0.0, 0.0]
+                    .map(Object::Real)
+                    .to_vec(),
+            );
+            f.set("FontBBox", [0, 0, 1000, 1000].map(Object::from).to_vec());
+            f.set("CharProcs", dictionary! {});
+        });
+        assert!(remove_under_marks(&src, 0, &[MARK]).unwrap().is_none());
     }
 
     /// REQ-PGE-290: the output holds no bytes of an earlier revision that the redaction replaced.
