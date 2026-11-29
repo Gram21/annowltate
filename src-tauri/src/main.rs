@@ -890,6 +890,78 @@ fn doc_set_metadata(app: AppHandle, doc: u64, values: [String; 4]) -> Result<(),
     edit_bytes(&app, doc, |b| annowltate_pdf::set_metadata(b, &values))
 }
 
+#[derive(Serialize)]
+struct PdfaReport {
+    blockers: Vec<annowltate_domain::PdfaBlocker>,
+    ghostscript: bool,
+}
+
+#[tauri::command]
+async fn doc_pdfa_check(app: AppHandle, doc: u64) -> Result<PdfaReport, IpcError> {
+    let bytes = app.state::<App>().engine.save(DocId(doc))?;
+    Ok(PdfaReport {
+        blockers: annowltate_pdf::pdfa_check(&bytes)?,
+        ghostscript: annowltate_watch::ghostscript().is_some(),
+    })
+}
+
+/// REQ-PDA-70: the Ghostscript result must pass the built-in check before it is offered.
+fn pdfa_ghostscript(bytes: &[u8]) -> Result<(Vec<u8>, Vec<String>), IpcError> {
+    let failed = |detail: String| IpcError {
+        code: "pdfa.converter",
+        detail,
+    };
+    let gs = annowltate_watch::ghostscript().ok_or_else(|| failed("not installed".into()))?;
+    let out = annowltate_watch::ghostscript_pdfa(&gs, bytes, &annowltate_pdf::srgb_icc())
+        .map_err(|e| failed(e.to_string()))?;
+    let left = annowltate_pdf::pdfa_check(&out)?;
+    if !left.is_empty() || !annowltate_pdf::claims_pdfa(&out) {
+        let codes: Vec<String> = left.into_iter().map(|b| b.code).collect();
+        return Err(DomainError::PdfaBlocked(codes.join(",")).into());
+    }
+    Ok((out, vec!["ghostscript".into()]))
+}
+
+/// REQ-PDA-60: the result goes to a new file; the source file stays unchanged.
+#[tauri::command]
+async fn doc_pdfa_convert(
+    app: AppHandle,
+    doc: u64,
+    ghostscript: bool,
+) -> Result<Option<Vec<String>>, IpcError> {
+    let state = app.state::<App>();
+    let bytes = state.engine.save(DocId(doc))?;
+    let (out, removed) = if ghostscript {
+        pdfa_ghostscript(&bytes)?
+    } else {
+        annowltate_pdf::pdfa_convert(&bytes)?
+    };
+    let (source, stem) = state
+        .docs
+        .lock()
+        .unwrap()
+        .get(&DocId(doc))
+        .map(|e| (e.path.clone(), e.name.trim_end_matches(".pdf").to_owned()))
+        .unwrap_or_default();
+    let name = format!("{stem}-pdfa.pdf");
+    let picked = on_dialog(&app, move |a| {
+        pdf_dialog(&a).set_file_name(name).blocking_save_file()
+    })
+    .await?;
+    let Some(path) = picked.and_then(|p| p.into_path().ok()) else {
+        return Ok(None);
+    };
+    if path == source {
+        return Err(IpcError {
+            code: "pdfa.same_file",
+            detail: String::new(),
+        });
+    }
+    write_new(&path, &out)?;
+    open_path(&app, path)?;
+    Ok(Some(removed))
+}
+
 #[tauri::command]
 fn doc_annotation_remove(
     app: AppHandle,
@@ -1022,6 +1094,8 @@ fn main() {
             doc_form_fields,
             doc_form_set,
             doc_set_metadata,
+            doc_pdfa_check,
+            doc_pdfa_convert,
             doc_undo,
             doc_redo,
             doc_save,

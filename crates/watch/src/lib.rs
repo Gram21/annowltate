@@ -8,6 +8,9 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+mod ghostscript;
+pub use ghostscript::{ghostscript, ghostscript_pdfa};
+
 pub struct FsSource;
 
 impl SourceFiles for FsSource {

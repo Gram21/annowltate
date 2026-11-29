@@ -1,0 +1,40 @@
+%PDF-1.7
+1 0 obj
+<< /Type /Catalog /Pages 3 0 R /Names << /JavaScript << /Names [(init) 6 0 R] >> >> >>
+endobj
+2 0 obj
+<< /Title (Unembedded candidate) /Producer (pdfa_candidates.py) >>
+endobj
+3 0 obj
+<< /Type /Pages /Kids [4 0 R] /Count 1 >>
+endobj
+4 0 obj
+<< /Type /Page /Parent 3 0 R /MediaBox [0 0 300 200] /Contents 5 0 R /Group << /S /Transparency /CS /DeviceRGB >> /Resources << /Font << /F1 7 0 R >> /ExtGState << /G1 << /ca 0.5 >> >> >> >>
+endobj
+5 0 obj
+<<  /Length 77 >>
+stream
+BT /F1 24 Tf 20 120 Td (Not embedded) Tj ET /G1 gs 0 0 1 rg 20 20 120 60 re f
+endstream
+endobj
+6 0 obj
+<< /S /JavaScript /JS (app.alert\('hi'\);) >>
+endobj
+7 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>
+endobj
+xref
+0 8
+0000000000 65535 f 
+0000000009 00000 n 
+0000000111 00000 n 
+0000000193 00000 n 
+0000000250 00000 n 
+0000000456 00000 n 
+0000000584 00000 n 
+0000000645 00000 n 
+trailer
+<< /Size 8 /Root 1 0 R /Info 2 0 R >>
+startxref
+742
+%%EOF

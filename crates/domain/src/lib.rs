@@ -13,6 +13,8 @@ pub enum DomainError {
     UnknownDoc,
     #[error("page.out_of_range")]
     PageOutOfRange,
+    #[error("pdfa.blocked")]
+    PdfaBlocked(String),
 }
 
 impl DomainError {
@@ -23,6 +25,7 @@ impl DomainError {
             Self::PasswordRequired => "pdf.password_required",
             Self::UnknownDoc => "doc.unknown",
             Self::PageOutOfRange => "page.out_of_range",
+            Self::PdfaBlocked(_) => "pdfa.blocked",
         }
     }
 }
@@ -46,6 +49,15 @@ pub struct DocInfo {
     pub rev: u32,
     pub title: String,
     pub pages: Vec<PageSize>,
+}
+
+/// An item that stops PDF/A-2b. `page` is 0-based. `removable` items are fixed by conversion.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct PdfaBlocker {
+    pub page: Option<u32>,
+    pub code: String,
+    pub detail: String,
+    pub removable: bool,
 }
 
 pub const TILE_SIZE: u32 = 512;

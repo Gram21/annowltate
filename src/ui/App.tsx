@@ -9,6 +9,7 @@ import { Outline } from "./Outline";
 import { Page } from "./Page";
 import { SignPanel, SignAdd } from "./Signatures";
 import { Meta } from "./Meta";
+import { Pdfa } from "./Pdfa";
 import { Print } from "./Print";
 import { Icon } from "./icons";
 import { TabBar } from "./TabBar";
@@ -87,6 +88,7 @@ export function App() {
     <div className="app">
       <Print />
       <Meta />
+      <Pdfa />
       <SignAdd />
       <header className="toolbar">
         {defaultToolbar.map((group, g) => (

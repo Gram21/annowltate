@@ -27,3 +27,8 @@ test("ribbon tabs list known commands and have labels", () => {
   }
   expect(ribbonTabs.map((r) => r.id)).toEqual(expect.arrayContaining(["annotate", "organize", "sign"]));
 });
+
+test("REQ-PDA-10 REQ-PDA-20 PDF/A check and convert sit in the organize tab", () => {
+  const organize = ribbonTabs.find((r) => r.id === "organize")!.groups.flat();
+  expect(organize).toEqual(expect.arrayContaining(["pdfaCheck", "pdfaConvert"]));
+});

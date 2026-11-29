@@ -9,6 +9,7 @@ import { translate, type Key } from "../model/i18n";
 import { DocInfo } from "../model/doc";
 import { dropSlot, emptyPick, pick, splitGroups, target, type Pick } from "../model/pages";
 import { appQuit, appPrintAsk, docRedo, docSave, docSaveAs, onCloseRequested, onConflict, onDirty, appPrint, docAnnotate, docAnnotationRemove, sigList, sigAdd, sigRemove, docPlaceSignature, docMetadata, docSetMetadata, docRedact, docFormFields, docFormSet, type AnnotationSpec, docPageEdit, docPagesDelete, docPagesMove, docPagesInsertBlank, docPagesInsertFiles, docPagesExtract, docPagesSplit, docText, docUndo, docMarkup, tabReopen, recentList, recentOpen, appReady, docSetView, docView, docClose, docLinks, docOutline, docSearch, openUri, docOpen, fetchTile, onDoc, onReloadFailed } from "../platform/ipc";
+import { docPdfaCheck, docPdfaConvert, type PdfaBlocker } from "../platform/ipc";
 import { addTab, closeTab, editGroup, emptyTabs, moveToGroup, newGroup, pinTab, toggleGroup, updateTab, type TabsState } from "../model/tabs";
 
 type Store = TabsState & {
@@ -42,6 +43,7 @@ type Store = TabsState & {
   signWidth: number;
   signAdd: boolean;
   printPages: number[] | null;
+  pdfa: Pdfa | null;
   find: { doc: number; query: string; hits: Hit[]; index: number } | null;
   findOpen: boolean;
   history: History;
@@ -96,6 +98,7 @@ export const useStore = create<Store>((set, get) => ({
   signWidth: 150,
   signAdd: false,
   printPages: null,
+  pdfa: null,
   find: null,
   findOpen: false,
   history: emptyHistory,
@@ -253,6 +256,29 @@ export function subscribeDocs(): () => void {
   };
 }
 
+export type Pdfa = { blockers: PdfaBlocker[]; ghostscript: boolean; removed: string[] | null; error: string | null };
+
+const errorCode = (e: unknown) => (typeof e === "object" && e !== null && "code" in e ? String(e.code) : String(e));
+
+export async function convertPdfa(ghostscript: boolean) {
+  const { active, pdfa } = useStore.getState();
+  if (active === null || !pdfa) return;
+  try {
+    const removed = await docPdfaConvert(active, ghostscript);
+    if (removed) useStore.setState({ pdfa: { ...pdfa, removed, error: null } });
+  } catch (e) {
+    useStore.setState({ pdfa: { ...pdfa, error: errorCode(e) } });
+  }
+}
+
+async function checkPdfa(convert: boolean) {
+  const { active } = useStore.getState();
+  if (active === null) return;
+  const report = await docPdfaCheck(active).catch((e: unknown) => ({ blockers: [], ghostscript: false, error: errorCode(e) }));
+  useStore.setState({ pdfa: { removed: null, error: null, ...report } });
+  if (convert && !report.blockers.some((b) => !b.removable)) await convertPdfa(false);
+}
+
 function movePicked(delta: number) {
   const s = useStore.getState();
   const count = s.active === null ? 0 : (s.docs[s.active]?.pages.length ?? 0);
@@ -274,6 +300,8 @@ export function run(id: string) {
     select: () => useStore.setState({ tool: toggleTool(s.tool, "select") }),
     ...Object.fromEntries(shapeKinds.map((k) => [k, () => useStore.setState({ tool: toggleTool(s.tool, k) })])),
     metadata: () => s.active !== null && void docMetadata(s.active).then((meta) => useStore.setState({ meta })).catch(() => undefined),
+    pdfaCheck: () => void checkPdfa(false),
+    pdfaConvert: () => void checkPdfa(true),
     redact: () => useStore.setState({ tool: toggleTool(s.tool, "redact") }),
     eraser: () => useStore.setState({ tool: toggleTool(s.tool, "eraser") }),
     highlight: () => useStore.setState({ tool: toggleTool(s.tool, "highlight") }),
