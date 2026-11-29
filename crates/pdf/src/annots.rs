@@ -551,7 +551,30 @@ pub fn set_contents(bytes: &[u8], page: u32, index: u32, contents: &str) -> Resu
     let appearance = (kind.as_slice() == b"FreeText" && rect.len() == 4).then(|| {
         let size = [(rect[2] - rect[0]).abs(), (rect[1] - rect[3]).abs()];
         let c: [f32; 3] = color.try_into().unwrap_or([0.0; 3]);
-        doc.add_object(free_text_appearance(contents, size, c))
+        let old = doc
+            .get_dictionary(id)
+            .ok()
+            .and_then(|d| {
+                d.get(b"AP")
+                    .ok()?
+                    .as_dict()
+                    .ok()?
+                    .get(b"N")
+                    .ok()?
+                    .as_reference()
+                    .ok()
+            })
+            .and_then(|r| {
+                doc.get_object(r)
+                    .ok()?
+                    .as_stream()
+                    .ok()
+                    .map(|s| floats(&s.dict, b"Matrix"))
+            });
+        let matrix: [f32; 6] = old
+            .and_then(|m| m.try_into().ok())
+            .unwrap_or([1.0, 0.0, 0.0, 1.0, 0.0, 0.0]);
+        doc.add_object(free_text_appearance(contents, size, c, matrix))
     });
     let d = doc.get_dictionary_mut(id).map_err(bad)?;
     d.set(
