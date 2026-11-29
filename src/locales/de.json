@@ -27,6 +27,7 @@
   "ribbon.soon": "Noch nicht verfügbar.",
   "cmd.rect": "Rechteck",
   "cmd.move": "Anmerkung verschieben",
+  "cmd.resize": "Anmerkung skalieren",
   "cmd.line": "Linie",
   "cmd.arrow": "Pfeil",
   "cmd.ellipse": "Ellipse",

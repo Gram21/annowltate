@@ -28,6 +28,7 @@ const list: Command[] = [
   { id: "pdfaCheck", label: "cmd.pdfaCheck", icon: "pdfaCheck" },
   { id: "pdfaConvert", label: "cmd.pdfaConvert", icon: "pdfaConvert" },
   { id: "move", label: "cmd.move", icon: "move" },
+  { id: "resize", label: "cmd.resize", icon: "resize" },
   { id: "eraser", label: "cmd.eraser", icon: "eraser" },
   { id: "rect", label: "cmd.rect", icon: "rect" },
   { id: "ellipse", label: "cmd.ellipse", icon: "ellipse" },
@@ -71,7 +72,7 @@ export const defaultToolbar: string[][] = [
 export type RibbonTab = { id: string; label: string; groups: string[][] };
 
 export const ribbonTabs: RibbonTab[] = [
-  { id: "annotate", label: "ribbon.annotate", groups: [["select", "highlight", "underline", "strikeout"], ["rect", "ellipse", "line", "arrow", "ink", "note", "freetext"], ["move", "eraser"]] },
+  { id: "annotate", label: "ribbon.annotate", groups: [["select", "highlight", "underline", "strikeout"], ["rect", "ellipse", "line", "arrow", "ink", "note", "freetext"], ["move", "resize", "eraser"]] },
   {
     id: "organize",
     label: "ribbon.organize",

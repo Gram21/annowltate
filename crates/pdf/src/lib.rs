@@ -13,7 +13,7 @@ mod pdfa;
 mod redact;
 pub use annots::{
     add as add_annotation, add_image, embed_image, move_at as move_annotation_at,
-    remove_at as remove_annotation_at, Shape,
+    remove_at as remove_annotation_at, resize_at as resize_annotation_at, Shape,
 };
 pub use forms::{fields as form_fields, set_field as set_form_field, Field as FormField};
 pub use meta::{has_digital_signature, metadata, set_metadata};
@@ -1177,6 +1177,60 @@ mod tests {
             "{before:?} {after:?}"
         );
         assert!((before[1] - after[1] - 20.0).abs() < 0.01);
+    }
+
+    /// REQ-FRM-150, REQ-SIG-100
+    #[test]
+    fn resizing_keeps_the_top_left_corner() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let multi = std::fs::read(root.join("fixtures/multipage.pdf")).unwrap();
+        let with = add_annotation(
+            &multi,
+            1,
+            &Shape::Rect,
+            [60.0, 300.0, 100.0, 50.0],
+            [200, 0, 0],
+            2.0,
+        )
+        .unwrap();
+        let rect_of = |b: &[u8]| {
+            let d = lopdf::Document::load_mem(b).unwrap();
+            let page = *d.get_pages().get(&2).unwrap();
+            let annots = d
+                .get_dictionary(page)
+                .unwrap()
+                .get(b"Annots")
+                .unwrap()
+                .as_array()
+                .unwrap()
+                .clone();
+            let a = d
+                .dereference(&annots[annots.len() - 1])
+                .unwrap()
+                .1
+                .as_dict()
+                .unwrap()
+                .clone();
+            a.get(b"Rect")
+                .unwrap()
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter_map(crate::annots::num)
+                .collect::<Vec<f32>>()
+        };
+        let before = rect_of(&with);
+        let out = resize_annotation_at(&with, 1, 65.0, 305.0, 50.0, 10.0)
+            .unwrap()
+            .unwrap();
+        let after = rect_of(&out);
+        assert!((after[0] - before[0]).abs() < 0.01);
+        assert!((after[3] - before[3]).abs() < 0.01);
+        assert!(((after[2] - after[0]) - (before[2] - before[0]) - 50.0).abs() < 0.01);
+        assert!(((after[3] - after[1]) - (before[3] - before[1]) - 10.0).abs() < 0.01);
+        assert!(resize_annotation_at(&with, 1, 5.0, 5.0, 10.0, 10.0)
+            .unwrap()
+            .is_none());
     }
 
     /// REQ-SIG-130

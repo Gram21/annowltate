@@ -406,6 +406,54 @@ pub fn remove_at(bytes: &[u8], page: u32, u: f32, v: f32) -> Result<Option<Vec<u
     Ok(Some(out))
 }
 
+fn remap(d: &mut lopdf::Dictionary, f: &dyn Fn(f32, f32) -> (f32, f32)) {
+    fn pairs(a: &mut [Object], f: &dyn Fn(f32, f32) -> (f32, f32)) {
+        for c in a.as_chunks_mut::<2>().0 {
+            if let (Some(x), Some(y)) = (num(&c[0]), num(&c[1])) {
+                let (nx, ny) = f(x, y);
+                c[0] = nx.into();
+                c[1] = ny.into();
+            }
+        }
+    }
+    for key in [&b"Rect"[..], b"QuadPoints", b"L", b"Vertices"] {
+        if let Ok(Object::Array(a)) = d.get_mut(key) {
+            pairs(a, f);
+        }
+    }
+    if let Ok(Object::Array(lists)) = d.get_mut(b"InkList") {
+        for l in lists.iter_mut() {
+            if let Object::Array(a) = l {
+                pairs(a, f);
+            }
+        }
+    }
+}
+
+fn edit_at(
+    bytes: &[u8],
+    page: u32,
+    u: f32,
+    v: f32,
+    change: impl Fn(&Geometry, &mut lopdf::Dictionary),
+) -> Result<Option<Vec<u8>>> {
+    let (mut doc, page_id) = open_page(bytes, page)?;
+    let g = geometry(&doc, page_id)?;
+    let (x, y) = g.map(u, v);
+    let annots = annots_of(&doc, page_id)?;
+    let Some(hit) = hit_annot(&doc, &annots, x, y) else {
+        return Ok(None);
+    };
+    let id = match &annots[hit] {
+        Object::Reference(r) => *r,
+        _ => return Err(bad("direct annotation")),
+    };
+    change(&g, doc.get_dictionary_mut(id).map_err(bad)?);
+    let mut out = Vec::new();
+    doc.save_to(&mut out).map_err(bad)?;
+    Ok(Some(out))
+}
+
 /// Moves the topmost annotation under `(u, v)` by `(du, dv)` displayed-page points. Returns `None` if none is hit.
 pub fn move_at(
     bytes: &[u8],
@@ -415,44 +463,49 @@ pub fn move_at(
     du: f32,
     dv: f32,
 ) -> Result<Option<Vec<u8>>> {
-    let (mut doc, page_id) = open_page(bytes, page)?;
-    let g = geometry(&doc, page_id)?;
-    let (x, y) = g.map(u, v);
-    let (ox, oy) = g.map(0.0, 0.0);
-    let (tx, ty) = g.map(du, dv);
-    let (dx, dy) = (tx - ox, ty - oy);
-    let annots = annots_of(&doc, page_id)?;
-    let Some(hit) = hit_annot(&doc, &annots, x, y) else {
-        return Ok(None);
-    };
-    let id = match &annots[hit] {
-        Object::Reference(r) => *r,
-        _ => return Err(bad("direct annotation")),
-    };
-    let d = doc.get_dictionary_mut(id).map_err(bad)?;
-    for key in [&b"Rect"[..], b"QuadPoints", b"L", b"Vertices"] {
-        if let Ok(Object::Array(a)) = d.get_mut(key) {
-            for (i, e) in a.iter_mut().enumerate() {
-                if let Some(n) = num(e) {
-                    *e = (n + if i % 2 == 0 { dx } else { dy }).into();
-                }
-            }
+    edit_at(bytes, page, u, v, |g, d| {
+        let (ox, oy) = g.map(0.0, 0.0);
+        let (tx, ty) = g.map(du, dv);
+        remap(d, &|x, y| (x + tx - ox, y + ty - oy));
+    })
+}
+
+/// Drags the bottom-right corner of the annotation under `(u, v)` by `(du, dv)`. The top-left corner stays. Stamps keep their aspect ratio.
+pub fn resize_at(
+    bytes: &[u8],
+    page: u32,
+    u: f32,
+    v: f32,
+    du: f32,
+    dv: f32,
+) -> Result<Option<Vec<u8>>> {
+    edit_at(bytes, page, u, v, |g, d| {
+        let r: Vec<f32> = match d.get(b"Rect") {
+            Ok(Object::Array(a)) => a.iter().filter_map(num).collect(),
+            _ => return,
+        };
+        if r.len() != 4 {
+            return;
         }
-    }
-    if let Ok(Object::Array(lists)) = d.get_mut(b"InkList") {
-        for l in lists.iter_mut() {
-            if let Object::Array(a) = l {
-                for (i, e) in a.iter_mut().enumerate() {
-                    if let Some(n) = num(e) {
-                        *e = (n + if i % 2 == 0 { dx } else { dy }).into();
-                    }
-                }
-            }
+        let (x0, y1) = (r[0].min(r[2]), r[1].max(r[3]));
+        let (w, h) = ((r[2] - r[0]).abs(), (r[3] - r[1]).abs());
+        if w < 1.0 || h < 1.0 {
+            return;
         }
-    }
-    let mut out = Vec::new();
-    doc.save_to(&mut out).map_err(bad)?;
-    Ok(Some(out))
+        let (ox, oy) = g.map(0.0, 0.0);
+        let (tx, ty) = g.map(du, dv);
+        let mut sx = ((w + tx - ox) / w).max(0.1);
+        let mut sy = ((h - (ty - oy)) / h).max(0.1);
+        if d.get(b"Subtype").ok().and_then(|o| o.as_name().ok()) == Some(b"Stamp") {
+            sx = if (sx - 1.0).abs() >= (sy - 1.0).abs() {
+                sx
+            } else {
+                sy
+            };
+            sy = sx;
+        }
+        remap(d, &|x, y| (x0 + (x - x0) * sx, y1 + (y - y1) * sy));
+    })
 }
 
 const MAX_SIDE: u32 = 4096;

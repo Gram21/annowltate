@@ -13,6 +13,7 @@ export type AnnotationSpec = { kind: string; rect: number[]; points: number[][];
 export const docAnnotate = (doc: number, page: number, spec: AnnotationSpec) => invoke<void>("doc_annotate", { doc, page, spec });
 export const docAnnotationRemove = (doc: number, page: number, x: number, y: number) => invoke<void>("doc_annotation_remove", { doc, page, x, y });
 export const docAnnotationMove = (doc: number, page: number, at: number[], by: number[]) => invoke<void>("doc_annotation_move", { doc, page, at, by });
+export const docAnnotationResize = (doc: number, page: number, at: number[], by: number[]) => invoke<void>("doc_annotation_resize", { doc, page, at, by });
 export const docSigned = (doc: number) => invoke<boolean>("doc_signed", { doc });
 export const docOcr = (doc: number, pages: number[], langs: string[]) => invoke<number>("doc_ocr", { doc, pages, langs });
 export const ocrCancel = () => invoke<void>("ocr_cancel");

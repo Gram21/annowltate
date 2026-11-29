@@ -27,6 +27,7 @@
   "ribbon.soon": "Not available yet.",
   "cmd.rect": "Rectangle",
   "cmd.move": "Move annotation",
+  "cmd.resize": "Resize annotation",
   "cmd.line": "Line",
   "cmd.arrow": "Arrow",
   "cmd.ellipse": "Ellipse",

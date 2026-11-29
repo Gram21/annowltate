@@ -1097,6 +1097,24 @@ fn doc_annotation_move(
 }
 
 #[tauri::command]
+fn doc_annotation_resize(
+    app: AppHandle,
+    doc: u64,
+    page: u32,
+    at: [f32; 2],
+    by: [f32; 2],
+) -> Result<(), IpcError> {
+    let id = DocId(doc);
+    let before = app.state::<App>().engine.save(id)?;
+    if let Some(bytes) =
+        annowltate_pdf::resize_annotation_at(&before, page, at[0], at[1], by[0], by[1])?
+    {
+        commit(&app, id, before, bytes);
+    }
+    Ok(())
+}
+
+#[tauri::command]
 fn doc_annotation_remove(
     app: AppHandle,
     doc: u64,
@@ -1221,6 +1239,7 @@ fn main() {
             doc_annotation_remove,
             doc_signed,
             doc_annotation_move,
+            doc_annotation_resize,
             doc_ocr,
             ocr_cancel,
             sig_list,
