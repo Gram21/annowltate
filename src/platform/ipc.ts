@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { z } from "zod";
-import { DocInfo, Link, OutlineItem, SearchHit, ReloadFailed } from "../model/doc";
+import { AnnotationItem, DocInfo, Link, OutlineItem, SearchHit, ReloadFailed } from "../model/doc";
 
 export const docOpen = () => invoke<void>("doc_open");
 export const appReady = () => invoke<void>("app_ready");
@@ -14,7 +14,10 @@ export const docAnnotate = (doc: number, page: number, spec: AnnotationSpec) => 
 export const docAnnotationRemove = (doc: number, page: number, x: number, y: number) => invoke<void>("doc_annotation_remove", { doc, page, x, y });
 export const docAnnotationMove = (doc: number, page: number, at: number[], by: number[]) => invoke<void>("doc_annotation_move", { doc, page, at, by });
 export const docAnnotationResize = (doc: number, page: number, at: number[], by: number[]) => invoke<void>("doc_annotation_resize", { doc, page, at, by });
-export const docSigned = (doc: number) => invoke<boolean>("doc_signed", { doc });
+export const docAnnotations = async (doc: number) => z.array(AnnotationItem).parse(await invoke("doc_annotations", { doc }));
+export const docAnnotationDelete = (doc: number, page: number, index: number) => invoke<void>("doc_annotation_delete", { doc, page, index });
+export const docAnnotationContents = (doc: number, page: number, index: number, contents: string) => invoke<void>("doc_annotation_contents", { doc, page, index, contents });
+export const docSigned =(doc: number) => invoke<boolean>("doc_signed", { doc });
 export const docOcr = (doc: number, pages: number[], langs: string[]) => invoke<number>("doc_ocr", { doc, pages, langs });
 export const ocrCancel = () => invoke<void>("ocr_cancel");
 export const onOcrProgress = (cb: (p: { doc: number; done: number; total: number }) => void) =>

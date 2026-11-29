@@ -10,6 +10,7 @@ import { DocInfo } from "../model/doc";
 import { dropSlot, emptyPick, pick, splitGroups, target, type Pick } from "../model/pages";
 import { appQuit, appPrintAsk, docRedo, docSave, docSaveAs, onCloseRequested, onConflict, onDirty, appPrint, docAnnotate, docAnnotationRemove, docAnnotationMove, docAnnotationResize, docSigned, docOcr, ocrCancel, onOcrProgress, sigList, sigAdd, sigRemove, docPlaceSignature, docMetadata, docSetMetadata, docRedact, docFormFields, docFormSet, type AnnotationSpec, docPageEdit, docPagesDelete, docPagesMove, docPagesInsertBlank, docPagesInsertFiles, docPagesExtract, docPagesSplit, docText, docUndo, docMarkup, tabReopen, recentList, recentOpen, appReady, docSetView, docView, docClose, docLinks, docOutline, docSearch, openUri, docOpen, fetchTile, onDoc, onReloadFailed } from "../platform/ipc";
 import { docPdfaCheck, docPdfaConvert, type PdfaBlocker } from "../platform/ipc";
+import { docAnnotations, docAnnotationDelete, docAnnotationContents } from "../platform/ipc";
 import { addTab, closeTab, editGroup, emptyTabs, moveToGroup, newGroup, pinTab, toggleGroup, updateTab, type TabsState } from "../model/tabs";
 
 type Store = TabsState & {
@@ -33,7 +34,7 @@ type Store = TabsState & {
   setMode: (m: ViewMode) => void;
   openFromGrid: (page: number) => void;
   goPage: (page: number) => void;
-  panel: "thumbs" | "outline";
+  panel: "thumbs" | "outline" | "annotations";
   tool: Tool | null;
   printing: boolean;
   printAnnotations: boolean;
@@ -177,7 +178,10 @@ export function redact(doc: number, page: number, rect: number[]) {
   const t = (k: Key) => translate(useStore.getState().locale, k);
   void docRedact(doc, page, rect, t("redact.confirm"), [t("redact.apply"), t("unsaved.cancel")]).catch(() => undefined);
 }
-export const eraseAt = (doc: number, page: number, x: number, y: number) => void docAnnotationRemove(doc, page, x, y).catch(() => undefined);
+export const loadAnnotations = docAnnotations;
+export const deleteAnnotation = (doc: number, page: number, index: number) => void docAnnotationDelete(doc, page, index).catch(() => undefined);
+export const setAnnotationContents = (doc: number, page: number, index: number, contents: string) => void docAnnotationContents(doc, page, index, contents).catch(() => undefined);
+export const eraseAt =(doc: number, page: number, x: number, y: number) => void docAnnotationRemove(doc, page, x, y).catch(() => undefined);
 export const moveAnnotation = (doc: number, page: number, at: number[], by: number[]) => void docAnnotationMove(doc, page, at, by).catch(() => undefined);
 export const resizeAnnotation = (doc: number, page: number, at: number[], by: number[]) => void docAnnotationResize(doc, page, at, by).catch(() => undefined);
 export const cancelOcr = () => void ocrCancel();
@@ -357,6 +361,7 @@ export function run(id: string) {
     findNext: () => stepHit(1),
     findPrev: () => stepHit(-1),
     outline: () => useStore.setState({ sidebar: true, panel: s.panel === "outline" && s.sidebar ? "thumbs" : "outline" }),
+    annotations: () => useStore.setState({ sidebar: true, panel: s.panel === "annotations" && s.sidebar ? "thumbs" : "annotations" }),
     sidebar: () => useStore.setState({ sidebar: !s.sidebar }),
     viewMode: () => s.setMode(nextMode(s.mode)),
     back: () => {

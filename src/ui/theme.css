@@ -75,6 +75,14 @@ button.icon:disabled { color: var(--muted); opacity: 0.45; cursor: default; }
 .outline button:disabled { color: var(--muted); }
 .muted { color: var(--muted); padding: 8px; }
 .sidebar.outline-panel { width: 240px; }
+.annots { list-style: none; margin: 0; padding: 0; font-size: 13px; }
+.annots li { display: grid; gap: 4px; padding: 8px; border-bottom: 1px solid var(--line); position: relative; }
+.annots button { background: none; border: 0; font: inherit; color: var(--fg); cursor: pointer; text-align: left; }
+.annot-jump { padding: 2px 4px; border-radius: 6px; }
+.annot-jump:hover { background: var(--hover); }
+.annots textarea { font: inherit; resize: vertical; min-height: 40px; background: var(--bar); color: var(--fg); border: 1px solid var(--line); border-radius: 6px; padding: 4px; }
+.annot-delete { position: absolute; top: 6px; right: 6px; color: var(--muted); }
+.annot-delete:hover { color: var(--fg); }
 
 .mark { position: absolute; pointer-events: none; background: color-mix(in srgb, #ffd000 45%, transparent); mix-blend-mode: multiply; }
 .mark.cur { background: color-mix(in srgb, #ff8a00 60%, transparent); outline: 1px solid #ff8a00; }
