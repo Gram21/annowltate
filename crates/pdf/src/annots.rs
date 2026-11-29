@@ -1009,7 +1009,7 @@ pub fn resize_at(
     })
 }
 
-/// Sets color, opacity, and for shapes also stroke width and fill of the topmost annotation under `(u, v)`. `rgb` `None` keeps the color. `fill` `None` removes the fill of a Square or Circle. Returns `None` if no supported annotation is hit.
+/// Sets color, opacity, and for shapes also stroke width and fill of the topmost annotation under `(u, v)`. `rgb` `None` keeps the color. `fill` `None` keeps the fill, `Some(None)` removes the fill of a Square or Circle, `Some(Some(c))` sets it. Returns `None` if no supported annotation is hit.
 #[allow(clippy::too_many_arguments)]
 pub fn restyle_at(
     bytes: &[u8],
@@ -1017,7 +1017,7 @@ pub fn restyle_at(
     u: f32,
     v: f32,
     rgb: Option<[u8; 3]>,
-    fill: Option<[u8; 3]>,
+    fill: Option<Option<[u8; 3]>>,
     width: f32,
     opacity: f32,
 ) -> Result<Option<Vec<u8>>> {
@@ -1056,13 +1056,14 @@ pub fn restyle_at(
     }
     if matches!(sub.as_slice(), b"Square" | b"Circle") {
         match fill {
-            Some(f) => d.set(
+            Some(Some(f)) => d.set(
                 "IC",
                 unit(f).iter().map(|&v| Object::Real(v)).collect::<Vec<_>>(),
             ),
-            None => {
+            Some(None) => {
                 d.remove(b"IC");
             }
+            None => {}
         }
     }
     d.set("CA", opacity);
@@ -1400,7 +1401,7 @@ mod tests {
             u,
             v,
             Some([0, 0, 255]),
-            Some([9, 9, 9]),
+            Some(Some([9, 9, 9])),
             4.0,
             0.5,
         )
@@ -1455,16 +1456,31 @@ mod tests {
             1.0,
         )
         .unwrap();
-        let filled = restyle_at(&bytes, 1, 65.0, 305.0, None, Some([255, 255, 0]), 2.0, 1.0)
-            .unwrap()
-            .unwrap();
+        let filled = restyle_at(
+            &bytes,
+            1,
+            65.0,
+            305.0,
+            None,
+            Some(Some([255, 255, 0])),
+            2.0,
+            1.0,
+        )
+        .unwrap()
+        .unwrap();
         let (d, ap) = last_annot(&filled, 1);
         assert_eq!(dnums(&d, b"IC"), vec![1.0, 1.0, 0.0]);
         let ap = ap.unwrap();
         assert!(ap.contains("1 1 0 rg"), "{ap}");
         assert!(ap.contains(" re b\n"), "{ap}");
 
-        let cleared = restyle_at(&filled, 1, 65.0, 305.0, None, None, 2.0, 1.0)
+        let kept = restyle_at(&filled, 1, 65.0, 305.0, Some([0, 0, 255]), None, 2.0, 1.0)
+            .unwrap()
+            .unwrap();
+        let (d, _) = last_annot(&kept, 1);
+        assert_eq!(dnums(&d, b"IC"), vec![1.0, 1.0, 0.0]);
+
+        let cleared = restyle_at(&filled, 1, 65.0, 305.0, None, Some(None), 2.0, 1.0)
             .unwrap()
             .unwrap();
         let (d, ap) = last_annot(&cleared, 1);
@@ -1487,9 +1503,18 @@ mod tests {
             1.0,
         )
         .unwrap();
-        let out = restyle_at(&bytes, 1, 65.0, 305.0, None, Some([0, 0, 255]), 2.0, 1.0)
-            .unwrap()
-            .unwrap();
+        let out = restyle_at(
+            &bytes,
+            1,
+            65.0,
+            305.0,
+            None,
+            Some(Some([0, 0, 255])),
+            2.0,
+            1.0,
+        )
+        .unwrap()
+        .unwrap();
         let (_, ap) = last_annot(&out, 1);
         let ap = ap.unwrap();
         assert!(ap.contains("0 0 1 rg"), "{ap}");
@@ -1509,9 +1534,18 @@ mod tests {
             1.0,
         )
         .unwrap();
-        let out = restyle_at(&bytes, 1, 60.0, 300.0, None, Some([0, 0, 255]), 2.0, 1.0)
-            .unwrap()
-            .unwrap();
+        let out = restyle_at(
+            &bytes,
+            1,
+            60.0,
+            300.0,
+            None,
+            Some(Some([0, 0, 255])),
+            2.0,
+            1.0,
+        )
+        .unwrap()
+        .unwrap();
         let (d, _) = last_annot(&out, 1);
         assert!(d.get(b"IC").is_err());
     }

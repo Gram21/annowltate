@@ -21,8 +21,14 @@ test("REQ-FRM-140 restyle sends the panel fill color with the stroke style", () 
   expect(docAnnotationStyle).toHaveBeenCalledWith(7, 2, [5, 6], [30, 120, 255], [255, 190, 0], 4, 0.5);
 });
 
-test("REQ-FRM-140 restyle with the default panel sends no fill", () => {
+test("REQ-FRM-140 restyle with the default panel keeps the existing fill", () => {
   useStore.setState({ style: defaultStyle });
+  restyleAnnotation(7, 2, [5, 6]);
+  expect(docAnnotationStyle).toHaveBeenCalledWith(7, 2, [5, 6], null, undefined, 2, 1);
+});
+
+test("REQ-FRM-140 restyle with the no fill button sends a null fill to clear", () => {
+  useStore.setState({ style: { ...defaultStyle, fill: null } });
   restyleAnnotation(7, 2, [5, 6]);
   expect(docAnnotationStyle).toHaveBeenCalledWith(7, 2, [5, 6], null, null, 2, 1);
 });

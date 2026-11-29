@@ -5,7 +5,7 @@ import { styleColors } from "../model/markup";
 export function StylePanel() {
   const { style, locale } = useStore();
   const t = (k: Key) => translate(locale, k);
-  const same = (current: number[] | null, c: number[]) => current !== null && c.every((v, i) => v === current[i]);
+  const same = (current: number[] | null | undefined, c: number[]) => current != null && c.every((v, i) => v === current[i]);
   return (
     <div className="stylepanel">
       <button aria-pressed={style.rgb === null} onClick={() => useStore.setState({ style: { ...style, rgb: null } })}>{t("style.default")}</button>
