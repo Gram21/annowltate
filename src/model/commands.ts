@@ -56,6 +56,8 @@ const list: Command[] = [
   { id: "sidebar", label: "cmd.sidebar", icon: "sidebar", keys: ["mod+b"] },
   { id: "nextTab", label: "cmd.nextTab" },
   { id: "prevTab", label: "cmd.prevTab" },
+  { id: "settings", label: "cmd.settings" },
+  { id: "settings.reset", label: "cmd.settingsReset" },
 ];
 
 export const commands: Record<string, Command> = Object.fromEntries(list.map((c) => [c.id, c]));
