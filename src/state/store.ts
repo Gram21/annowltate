@@ -6,7 +6,7 @@ import { emptyHistory, goBack, goForward, jump, type History } from "../model/hi
 import { firstFrom, wrapIndex, type Hit } from "../model/search";
 import { markupColor, toggleTool, type MarkupKind } from "../model/markup";
 import { DocInfo } from "../model/doc";
-import { docMarkup, tabReopen, recentList, recentOpen, appReady, docSetView, docView, docClose, docLinks, docOutline, docSearch, openUri, docOpen, fetchTile, onDoc, onReloadFailed } from "../platform/ipc";
+import { docUndo, docMarkup, tabReopen, recentList, recentOpen, appReady, docSetView, docView, docClose, docLinks, docOutline, docSearch, openUri, docOpen, fetchTile, onDoc, onReloadFailed } from "../platform/ipc";
 import { addTab, closeTab, editGroup, emptyTabs, moveToGroup, newGroup, pinTab, toggleGroup, updateTab, type TabsState } from "../model/tabs";
 
 type Store = TabsState & {
@@ -178,6 +178,7 @@ export function run(id: string) {
     highlight: () => useStore.setState({ tool: toggleTool(s.tool, "highlight") }),
     underline: () => useStore.setState({ tool: toggleTool(s.tool, "underline") }),
     strikeout: () => useStore.setState({ tool: toggleTool(s.tool, "strikeout") }),
+    undo: () => s.active !== null && void docUndo(s.active),
     reopenTab: () => void tabReopen(),
     closeTab: () => s.active !== null && closeDoc(s.active),
     zoomIn: () => s.setZoom(zoomIn(s.zoom)),

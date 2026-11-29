@@ -29,6 +29,8 @@ struct App {
     startup: Mutex<Option<PathBuf>>,
     settings: Mutex<Settings>,
     closed: Mutex<Vec<PathBuf>>,
+    undo: Mutex<HashMap<DocId, Vec<Vec<u8>>>>,
+    own_writes: Mutex<HashMap<DocId, u64>>,
     store: JsonSettings,
 }
 
@@ -77,6 +79,11 @@ fn open_path(app: &AppHandle, path: PathBuf) -> Result<(), IpcError> {
     }
     let handle = app.clone();
     let watch = FileWatch::start(path, &bytes, Duration::from_millis(300), move |new_bytes| {
+        let state = handle.state::<App>();
+        if state.own_writes.lock().unwrap().get(&id) == Some(&fingerprint(&new_bytes)) {
+            return;
+        }
+        state.undo.lock().unwrap().remove(&id);
         reload(&handle, id, new_bytes)
     })
     .map_err(|e| IpcError {
@@ -235,6 +242,51 @@ fn doc_outline(app: AppHandle, doc: u64) -> Result<Vec<annowltate_domain::Outlin
     Ok(app.state::<App>().engine.outline(DocId(doc))?)
 }
 
+const UNDO_MAX: usize = 10;
+
+fn fingerprint(bytes: &[u8]) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    bytes.hash(&mut h);
+    h.finish()
+}
+
+fn write_file(app: &AppHandle, id: DocId, path: &Path, bytes: &[u8]) -> Result<(), IpcError> {
+    app.state::<App>()
+        .own_writes
+        .lock()
+        .unwrap()
+        .insert(id, fingerprint(bytes));
+    annowltate_watch::atomic_write(path, bytes).map_err(|e| IpcError {
+        code: "file_unwritable",
+        detail: e.to_string(),
+    })
+}
+
+#[tauri::command]
+fn doc_undo(app: AppHandle, doc: u64) -> Result<(), IpcError> {
+    let state = app.state::<App>();
+    let Some(prev) = state
+        .undo
+        .lock()
+        .unwrap()
+        .get_mut(&DocId(doc))
+        .and_then(Vec::pop)
+    else {
+        return Ok(());
+    };
+    let path = state
+        .docs
+        .lock()
+        .unwrap()
+        .get(&DocId(doc))
+        .map(|e| e.path.clone())
+        .ok_or(DomainError::UnknownDoc)?;
+    write_file(&app, DocId(doc), &path, &prev)?;
+    reload(&app, DocId(doc), prev);
+    Ok(())
+}
+
 #[tauri::command]
 fn doc_markup(
     app: AppHandle,
@@ -256,14 +308,20 @@ fn doc_markup(
     if rects.is_empty() {
         return Ok(());
     }
+    let before = state.engine.save(DocId(doc))?;
     state
         .engine
         .add_markup(DocId(doc), page, kind, &rects, rgb)?;
     let bytes = state.engine.save(DocId(doc))?;
-    annowltate_watch::atomic_write(&path, &bytes).map_err(|e| IpcError {
-        code: "file_unwritable",
-        detail: e.to_string(),
-    })?;
+    write_file(&app, DocId(doc), &path, &bytes)?;
+    {
+        let mut undo = state.undo.lock().unwrap();
+        let stack = undo.entry(DocId(doc)).or_default();
+        stack.push(before);
+        if stack.len() > UNDO_MAX {
+            stack.remove(0);
+        }
+    }
     reload(&app, DocId(doc), bytes);
     Ok(())
 }
@@ -290,6 +348,7 @@ fn tab_reopen(app: AppHandle) -> Result<(), IpcError> {
 #[tauri::command]
 fn doc_close(app: AppHandle, doc: u64) {
     let state = app.state::<App>();
+    state.undo.lock().unwrap().remove(&DocId(doc));
     if let Some(entry) = state.docs.lock().unwrap().remove(&DocId(doc)) {
         state.closed.lock().unwrap().push(entry.path);
     }
@@ -363,6 +422,7 @@ fn main() {
             doc_links,
             doc_outline,
             doc_markup,
+            doc_undo,
             tab_reopen,
             recent_list,
             recent_open,
@@ -394,6 +454,8 @@ fn main() {
             app.manage(App {
                 settings: Mutex::new(store.load()),
                 closed: Mutex::new(Vec::new()),
+                undo: Mutex::new(HashMap::new()),
+                own_writes: Mutex::new(HashMap::new()),
                 store,
                 engine: Arc::new(engine),
                 docs: Mutex::new(HashMap::new()),

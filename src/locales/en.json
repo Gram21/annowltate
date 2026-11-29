@@ -9,6 +9,7 @@
   "cmd.highlight": "Highlight",
   "cmd.underline": "Underline",
   "cmd.strikeout": "Strike out",
+  "cmd.undo": "Undo",
   "cmd.reopenTab": "Reopen closed tab",
   "cmd.zoomIn": "Zoom in",
   "cmd.zoomOut": "Zoom out",

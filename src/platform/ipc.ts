@@ -9,6 +9,7 @@ export const docLinks = async (doc: number, page: number) => z.array(Link).parse
 export const docOutline = async (doc: number) => z.array(OutlineItem).parse(await invoke("doc_outline", { doc }));
 export const docMarkup = (doc: number, page: number, kind: string, region: number[], rgb: number[]) =>
   invoke<void>("doc_markup", { doc, page, kind, region, rgb });
+export const docUndo = (doc: number) => invoke<void>("doc_undo", { doc });
 export const docSearch = async (doc: number, query: string, matchCase: boolean) =>
   z.array(SearchHit).parse(await invoke("doc_search", { doc, query, matchCase }));
 export const openUri = (uri: string) => invoke<void>("open_uri", { uri });

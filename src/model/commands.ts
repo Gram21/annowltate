@@ -13,6 +13,7 @@ const list: Command[] = [
   { id: "nextPage", label: "cmd.nextPage", icon: "down", keys: ["mod+arrowdown"] },
   { id: "back", label: "cmd.back", icon: "back", keys: ["mod+["] },
   { id: "forward", label: "cmd.forward", icon: "forward", keys: ["mod+]"] },
+  { id: "undo", label: "cmd.undo", keys: ["mod+z"] },
   { id: "highlight", label: "cmd.highlight", icon: "highlight", keys: ["mod+shift+h"] },
   { id: "underline", label: "cmd.underline", icon: "underline" },
   { id: "strikeout", label: "cmd.strikeout", icon: "strikeout" },
