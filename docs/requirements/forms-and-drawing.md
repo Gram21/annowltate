@@ -113,7 +113,7 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Description:** The application shall let the user move, resize, and delete free text boxes and shapes.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** MUST
-- **Status:** Planned
+- **Status:** Implemented
 - **Verification:** E2E. `annotated-foreign.pdf`.
 
 ### REQ-FRM-160: Freehand ink

@@ -1389,6 +1389,29 @@ mod tests {
         (d, ap)
     }
 
+    /// REQ-ANN-100
+    #[test]
+    fn deleting_an_annotation_removes_its_popup() {
+        let rect = [100.0, 500.0, 200.0, 520.0];
+        let mut doc = Document::load_mem(&fixture()).unwrap();
+        let page_id = *doc.get_pages().get(&2).unwrap();
+        let parent = doc.add_object(markup(b"Highlight", rect));
+        let popup = doc.add_object(dictionary! {
+            "Type" => "Annot", "Subtype" => "Popup", "Parent" => parent,
+            "Rect" => nums(&[300.0, 500.0, 400.0, 560.0]),
+        });
+        doc.get_dictionary_mut(page_id)
+            .unwrap()
+            .set("Annots", vec![parent.into(), popup.into()]);
+        let mut bytes = Vec::new();
+        doc.save_to(&mut bytes).unwrap();
+        let (u, v) = display_center(&bytes, 1, rect);
+        let out = remove_at(&bytes, 1, u, v).unwrap().unwrap();
+        let doc = Document::load_mem(&out).unwrap();
+        let page_id = *doc.get_pages().get(&2).unwrap();
+        assert!(annots_of(&doc, page_id).unwrap().is_empty());
+    }
+
     /// REQ-ANN-50
     #[test]
     fn highlight_restyle_recolors_and_regenerates_appearance() {

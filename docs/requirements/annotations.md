@@ -80,7 +80,7 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Description:** When the user deletes a selected annotation, the application shall remove the annotation and its popup.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** MUST
-- **Status:** Planned
+- **Status:** Implemented
 - **Verification:** Integration. `annotated-foreign.pdf`.
 
 ### REQ-ANN-110: Author and dates
