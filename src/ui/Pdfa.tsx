@@ -22,7 +22,7 @@ export function Pdfa() {
     </ul>
   );
   return (
-    <div className="metabox" role="dialog" aria-label={t("cmd.pdfaCheck")}>
+    <div className="metabox" role="dialog" aria-modal="true" aria-label={t("cmd.pdfaCheck")}>
       <form
         onSubmit={(e) => {
           e.preventDefault();

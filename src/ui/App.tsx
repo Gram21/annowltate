@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { commands, defaultToolbar, ribbonTabs } from "../model/commands";
+import { commands, defaultToolbar, ribbonStep, ribbonTabs } from "../model/commands";
 import { commandFor } from "../model/shortcuts";
 import { translate, type Key } from "../model/i18n";
 import { cancelOcr, loadRecent, openRecent, run, subscribeDocs, useStore } from "../state/store";
@@ -101,12 +101,22 @@ export function App() {
           </div>
         ))}
       </header>
-      <nav className="ribbon-tabs" role="tablist">
+      <nav
+        className="ribbon-tabs"
+        role="tablist"
+        onKeyDown={(e) => {
+          const next = ribbonStep(ribbon, e.key);
+          if (!next) return;
+          e.preventDefault();
+          useStore.setState({ ribbon: next });
+          document.getElementById(`ribbon-${next}`)?.focus();
+        }}
+      >
         {ribbonTabs.map((r) => (
-          <button key={r.id} role="tab" aria-selected={ribbon === r.id} onClick={() => useStore.setState({ ribbon: r.id })}>{t(r.label as Key)}</button>
+          <button key={r.id} id={`ribbon-${r.id}`} role="tab" aria-selected={ribbon === r.id} aria-controls="ribbon-panel" tabIndex={ribbon === r.id ? 0 : -1} onClick={() => useStore.setState({ ribbon: r.id })}>{t(r.label as Key)}</button>
         ))}
       </nav>
-      <div className="toolbar ribbon" role="tabpanel">
+      <div id="ribbon-panel" className="toolbar ribbon" role="tabpanel" aria-labelledby={`ribbon-${ribbon}`}>
         {(ribbonTabs.find((r) => r.id === ribbon) ?? ribbonTabs[0]!).groups.map((group, g) => (
           <div key={g} className="group">
             {group.map((id) => (
@@ -123,7 +133,7 @@ export function App() {
       {doc && findOpen && <FindBar placeholder={t("find.placeholder")} />}
       {doc && signed[doc.id] && <div className="banner" role="alert">{t("sign.signedDoc")}</div>}
       {ocr && <div className="banner" role="status">{t("ocr.running")} {ocr.done}/{ocr.total}<button onClick={cancelOcr}>{t("ocr.cancel")}</button></div>}
-      {doc && signNotice && <div className="banner" role="status">{t("sign.notice")}<button onClick={() => useStore.setState({ signNotice: false })}>×</button></div>}
+      {doc && signNotice && <div className="banner" role="status">{t("sign.notice")}<button aria-label={t("banner.dismiss")} onClick={() => useStore.setState({ signNotice: false })}>×</button></div>}
       {doc && conflict[doc.id] && <div className="banner" role="alert">{t("error.conflict")}</div>}
       {doc && stale[doc.id] && <div className="banner" role="status">{t("error.reload")}</div>}
       <div className="body">

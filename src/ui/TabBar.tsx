@@ -1,3 +1,4 @@
+import { labelInk } from "../model/contrast";
 import { translate } from "../model/i18n";
 import { closeDoc, useStore } from "../state/store";
 import { Icon } from "./icons";
@@ -17,7 +18,7 @@ export function TabBar() {
             {startsGroup && (
               <span
                 className="group-label"
-                style={{ background: group.color }}
+                style={{ background: group.color, color: labelInk(group.color) }}
                 onClick={() => toggle(group.id)}
                 onDoubleClick={() => {
                   const name = prompt(t("group.rename"), group.name);
@@ -38,7 +39,9 @@ export function TabBar() {
                 else groupTab(tab.id);
               }}
             >
-              <span className="title">{tab.pinned ? "📌" : `${dirty[tab.id] ? "● " : ""}${tab.title}`}</span>
+              <button type="button" className="tab-select" aria-current={tab.id === active ? "true" : undefined} onClick={(e) => { e.stopPropagation(); activate(tab.id); }}>
+                <span className="title">{tab.pinned ? "📌" : `${dirty[tab.id] ? "● " : ""}${tab.title}`}</span>
+              </button>
               {!tab.pinned && (
                 <button className="x" aria-label={t("tab.close")} onClick={(e) => { e.stopPropagation(); closeDoc(tab.id); }}><Icon name="close" size={12} /></button>
               )}

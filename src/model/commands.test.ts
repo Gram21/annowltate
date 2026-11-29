@@ -1,7 +1,18 @@
 import { expect, test } from "vitest";
 import de from "../locales/de.json";
 import en from "../locales/en.json";
-import { commands, defaultToolbar, ribbonTabs } from "./commands";
+import { commands, defaultToolbar, ribbonStep, ribbonTabs } from "./commands";
+
+test("REQ-NFR-210 arrow keys, Home and End move between ribbon tabs and wrap", () => {
+  const [first, second] = ribbonTabs.map((r) => r.id);
+  const last = ribbonTabs[ribbonTabs.length - 1]!.id;
+  expect(ribbonStep(first!, "ArrowRight")).toBe(second);
+  expect(ribbonStep(first!, "ArrowLeft")).toBe(last);
+  expect(ribbonStep(last, "ArrowRight")).toBe(first);
+  expect(ribbonStep(second!, "End")).toBe(last);
+  expect(ribbonStep(last, "Home")).toBe(first);
+  expect(ribbonStep(first!, "Enter")).toBeUndefined();
+});
 
 test("every command has labels in all locales and a unique shortcut", () => {
   const all = Object.values(commands);

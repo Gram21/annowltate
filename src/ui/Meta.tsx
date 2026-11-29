@@ -12,7 +12,7 @@ export function Meta() {
   if (!meta) return null;
   const t = (k: Parameters<typeof translate>[1]) => translate(locale, k);
   return (
-    <div className="metabox" role="dialog" aria-label={t("cmd.metadata")}>
+    <div className="metabox" role="dialog" aria-modal="true" aria-label={t("cmd.metadata")}>
       <form
         onSubmit={(e) => {
           e.preventDefault();
