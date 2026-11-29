@@ -390,21 +390,51 @@ fn text_in(
     let text = page
         .text()
         .map_err(|e| DomainError::PdfInvalid(e.to_string()))?;
-    let (x0, x1, y0, y1) = (rect[0], rect[0] + rect[2], rect[1], rect[1] + rect[3]);
+    let glyphs: Vec<(char, f32, f32, f32, f32)> = text
+        .chars()
+        .iter()
+        .filter_map(|ch| {
+            let (c, b) = (ch.unicode_char()?, ch.loose_bounds().ok()?);
+            (!c.is_control()).then(|| {
+                (
+                    c,
+                    b.left().value,
+                    b.right().value,
+                    height - b.top().value,
+                    height - b.bottom().value,
+                )
+            })
+        })
+        .collect();
+    let pick: Vec<_> = if rect[2] == 0.0 && rect[3] == 0.0 {
+        let (px, py) = (rect[0], rect[1]);
+        let Some(at) = glyphs.iter().position(|g| {
+            (g.1..=g.2).contains(&px) && (g.3..=g.4).contains(&py) && !g.0.is_whitespace()
+        }) else {
+            return Ok(String::new());
+        };
+        let stops =
+            |g: &(char, f32, f32, f32, f32)| g.0.is_whitespace() || !(g.3..=g.4).contains(&py);
+        let start = glyphs[..at].iter().rposition(stops).map_or(0, |i| i + 1);
+        let end = glyphs[at..]
+            .iter()
+            .position(stops)
+            .map_or(glyphs.len(), |i| at + i);
+        glyphs[start..end].to_vec()
+    } else {
+        let (x0, x1, y0, y1) = (rect[0], rect[0] + rect[2], rect[1], rect[1] + rect[3]);
+        glyphs
+            .into_iter()
+            .filter(|g| {
+                let (cx, cy) = ((g.1 + g.2) / 2.0, (g.3 + g.4) / 2.0);
+                (x0..=x1).contains(&cx) && (y0..=y1).contains(&cy)
+            })
+            .collect()
+    };
     let mut out = String::new();
     let mut line_y: Option<f32> = None;
-    for ch in text.chars().iter() {
-        let (Some(c), Ok(b)) = (ch.unicode_char(), ch.loose_bounds()) else {
-            continue;
-        };
-        let (top, bottom) = (height - b.top().value, height - b.bottom().value);
-        let (cx, cy) = (
-            (b.left().value + b.right().value) / 2.0,
-            (top + bottom) / 2.0,
-        );
-        if !(x0..=x1).contains(&cx) || !(y0..=y1).contains(&cy) || c.is_control() {
-            continue;
-        }
+    for (c, _, _, top, bottom) in pick {
+        let cy = (top + bottom) / 2.0;
         if let Some(prev) = line_y {
             if (cy - prev).abs() > (bottom - top) / 2.0 {
                 out.push('\n');
@@ -841,6 +871,9 @@ mod tests {
             e.text_in(DocId(10), 1, [0.0, 700.0, 600.0, 20.0]).unwrap(),
             ""
         );
+        let mid = [hit[0] + 2.0, hit[1] + hit[3] / 2.0, 0.0, 0.0];
+        assert_eq!(e.text_in(DocId(10), 1, mid).unwrap(), "Body");
+        assert_eq!(e.text_in(DocId(10), 1, [1.0, 1.0, 0.0, 0.0]).unwrap(), "");
     }
 
     /// REQ-PGE-110, REQ-PGE-40

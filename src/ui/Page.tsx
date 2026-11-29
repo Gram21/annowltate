@@ -99,7 +99,7 @@ function Drag({ doc, page, zoom }: { doc: number; page: number; zoom: number }) 
   const tool = useStore((s) => s.tool);
   const [drag, setDrag] = useState<{ a: Pt; b: Pt } | null>(null);
   if (!tool) return null;
-  const at = (e: React.PointerEvent<HTMLDivElement>): Pt => {
+  const at = (e: React.MouseEvent<HTMLDivElement>): Pt => {
     const r = e.currentTarget.getBoundingClientRect();
     return { x: e.clientX - r.left, y: e.clientY - r.top };
   };
@@ -113,8 +113,12 @@ function Drag({ doc, page, zoom }: { doc: number; page: number; zoom: number }) 
       }}
       onPointerMove={(e) => drag && setDrag({ ...drag, b: at(e) })}
       onPointerUp={(e) => {
-        if (drag) applyMarkup(doc, page, regionOf(drag.a, at(e), zoom));
+        const r = drag && regionOf(drag.a, at(e), zoom);
+        if (r && (r[2] > 0 || r[3] > 0)) applyMarkup(doc, page, r);
         setDrag(null);
+      }}
+      onDoubleClick={(e) => {
+        if (tool === "select") applyMarkup(doc, page, regionOf(at(e), at(e), zoom));
       }}
     >
       {box && <div className="dragbox" style={{ left: box[0], top: box[1], width: box[2], height: box[3] }} />}
