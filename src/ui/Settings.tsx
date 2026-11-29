@@ -3,7 +3,7 @@ import { translate, type Key } from "../model/i18n";
 import { commands, defaultMenu, ribbonTabs } from "../model/commands";
 import { activeProfile, addIn, allProfiles, copyProfile, defaultRibbon, deleteProfile, importProfile, isBuiltin, moveIn, removeIn, saveProfile, setActive, shortcutConflicts, shortcutOf, validateProfile, type Groups, type Profile } from "../model/profiles";
 import { editorPresets, parseEditor, presetOf, type EditorPreset } from "../model/synctex";
-import { commitSettings, exportProfileFile, loadEditorCommand, run, saveEditorCommand, useStore } from "../state/store";
+import { commitSettings, exportProfileFile, loadEditorCommand, loadRestoreSession, run, saveEditorCommand, saveRestoreSession, useStore } from "../state/store";
 import { useDialog } from "./useDialog";
 
 type T = (k: Key) => string;
@@ -128,6 +128,7 @@ export function Settings() {
   const [error, setError] = useState<string | null>(null);
   const [editorText, setEditorText] = useState("");
   const [preset, setPreset] = useState<EditorPreset>("custom");
+  const [restore, setRestore] = useState(true);
   useEffect(() => {
     if (!open) return;
     void loadEditorCommand()
@@ -136,6 +137,7 @@ export function Settings() {
         setPreset(presetOf(argv));
       })
       .catch(() => undefined);
+    void loadRestoreSession().then(setRestore, () => undefined);
   }, [open]);
   const close = () => {
     setError(null);
@@ -200,6 +202,21 @@ export function Settings() {
           </label>
         </div>
         <p>{t("settings.hint")}</p>
+        <label>
+          <input
+            type="checkbox"
+            checked={restore}
+            onChange={(e) => {
+              const next = e.target.checked;
+              setRestore(next);
+              void saveRestoreSession(next).then(() => setError(null), () => {
+                setRestore(!next);
+                setError(t("settings.restoreSaveFailed"));
+              });
+            }}
+          />
+          {t("settings.restoreSession")}
+        </label>
         <h3>{t("settings.synctex")}</h3>
         <label>
           {t("settings.synctexPreset")}

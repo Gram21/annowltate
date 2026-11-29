@@ -3,13 +3,15 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { translate } from "../model/i18n";
 import { defaultSettings } from "../model/profiles";
-import { useStore } from "../state/store";
+import { saveRestoreSession, useStore } from "../state/store";
 import { Settings } from "./Settings";
 
 vi.mock("../state/store", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../state/store")>()),
   loadEditorCommand: vi.fn(async () => []),
   saveEditorCommand: vi.fn(async () => undefined),
+  loadRestoreSession: vi.fn(async () => true),
+  saveRestoreSession: vi.fn(async () => undefined),
 }));
 
 const t = (key: Parameters<typeof translate>[1]) => translate("en", key);
@@ -28,6 +30,16 @@ beforeEach(() => {
 });
 
 describe("Settings dialog", () => {
+  it("REQ-TAB-160 shows the session restore checkbox on and saves a change", async () => {
+    render(<Settings />);
+    openSettings();
+    const box = (await screen.findByRole("checkbox", { name: t("settings.restoreSession") })) as HTMLInputElement;
+    expect(box.checked).toBe(true);
+
+    fireEvent.click(box);
+    expect(saveRestoreSession).toHaveBeenCalledWith(false);
+  });
+
   it("renders nothing while closed and closes with the Close button", () => {
     render(<Settings />);
     expect(screen.queryByRole("dialog")).toBeNull();

@@ -213,8 +213,12 @@ pub struct Session {
     pub active: Option<usize>,
 }
 
+fn restore_default() -> bool {
+    true
+}
+
 /// Persistent user state. Most recent file first.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Settings {
     pub recent: Vec<RecentFile>,
     #[serde(default)]
@@ -226,6 +230,21 @@ pub struct Settings {
     /// Editor for inverse search: program, then arguments. `%f`, `%l`, `%c` are replaced.
     #[serde(default)]
     pub synctex_editor: Vec<String>,
+    #[serde(default = "restore_default")]
+    pub restore_session: bool,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            recent: Vec::new(),
+            session: Session::default(),
+            allowed_domains: Vec::new(),
+            signatures: Vec::new(),
+            synctex_editor: Vec::new(),
+            restore_session: true,
+        }
+    }
 }
 
 impl Settings {
