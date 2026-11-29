@@ -467,6 +467,7 @@ struct Walker<'a> {
     clip: bool,
     out: Vec<Operation>,
     marked: Vec<bool>,
+    text: bool,
 }
 
 fn string(bytes: Vec<u8>) -> Object {
@@ -499,14 +500,22 @@ impl<'a> Walker<'a> {
             clip: false,
             out: Vec::new(),
             marked: Vec::new(),
+            text: false,
         }
     }
 
     fn run(mut self, ops: &[Operation]) -> Option<Vec<Operation>> {
+        self.out.push(Operation::new("q", vec![]));
         for op in ops {
             self.step(op)?;
         }
         self.flush()?;
+        if self.text {
+            self.out.push(Operation::new("ET", vec![]));
+        }
+        for _ in 0..=self.stack.len() {
+            self.out.push(Operation::new("Q", vec![]));
+        }
         Some(self.out)
     }
 
@@ -549,19 +558,20 @@ impl<'a> Walker<'a> {
         self.flush()?;
         match name {
             "q" => self.stack.push(self.gs.clone()),
-            "Q" => {
-                if let Some(gs) = self.stack.pop() {
-                    self.gs = gs;
-                }
-            }
+            "Q" => match self.stack.pop() {
+                Some(gs) => self.gs = gs,
+                None => return Some(()),
+            },
             "cm" => {
                 let m = nums::<6>(args)?;
                 self.gs.ctm = mul(m, self.gs.ctm);
             }
             "BT" => {
+                self.text = true;
                 self.tm = IDENTITY;
                 self.tlm = IDENTITY;
             }
+            "ET" => self.text = false,
             "Tc" => self.gs.tc = nums::<1>(args)?[0],
             "Tw" => self.gs.tw = nums::<1>(args)?[0],
             "Tz" => self.gs.th = nums::<1>(args)?[0] / 100.0,
@@ -1402,6 +1412,29 @@ mod tests {
             .unwrap()
             .expect("exact removal");
         assert!(!leaks(&out));
+    }
+
+    /// REQ-PGE-280: the mark is painted in page space, whatever matrix, clip or text object the page leaves open.
+    #[test]
+    fn mark_paint_ignores_state_left_open_by_the_page() {
+        let src = page_pdf(
+            &format!(
+                "Q q 0.5 0 0 0.5 0 0 cm 0 0 60 60 re W n BT /F1 48 Tf 40 120 Td ({SECRET}) Tj"
+            ),
+            true,
+            false,
+        );
+        let out = remove_under_marks(&src, 0, &[MARK])
+            .unwrap()
+            .expect("exact removal");
+        assert!(!leaks(&out));
+        let e = engine();
+        e.open(DocId(83), 1, "t", out.into()).unwrap();
+        let page = e.render(DocId(83), 0, 1.0).unwrap();
+        for (x, y) in [(12, 12), (185, 13), (100, 45)] {
+            let i = ((y * page.width + x) * 4) as usize;
+            assert!(page.rgba[i..i + 3].iter().all(|&c| c < 32), "{x},{y}");
+        }
     }
 
     /// REQ-PGE-310: a content stream that does not parse to its end falls back to raster, so no content is lost.
