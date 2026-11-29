@@ -28,7 +28,8 @@ pub fn remove_under_marks(bytes: &[u8], page: u32, rects: &[[f32; 4]]) -> Result
     let Ok(content) = Content::decode_strict(&doc.get_page_content(page_id)) else {
         return Ok(None);
     };
-    let Some(mut ops) = Walker::new(&doc, page_id, marks.clone()).run(&content.operations) else {
+    let resources = page_resources(&doc, page_id);
+    let Some(mut ops) = Walker::new(&doc, resources, marks.clone()).run(&content.operations) else {
         return Ok(None);
     };
     ops.extend(paint(&marks));
@@ -102,6 +103,7 @@ type Matrix = [f32; 6];
 
 const IDENTITY: Matrix = [1.0, 0.0, 0.0, 1.0, 0.0, 0.0];
 const UNIT: [f32; 4] = [0.0, 0.0, 1.0, 1.0];
+const MAX_DEPTH: usize = 16;
 
 fn mul(a: Matrix, b: Matrix) -> Matrix {
     [
@@ -202,20 +204,15 @@ fn field<'a>(doc: &'a Document, d: &'a Dictionary, key: &[u8]) -> Option<&'a Obj
     doc.dereference(d.get(key).ok()?).ok().map(|(_, o)| o)
 }
 
-fn resource<'a>(
-    doc: &'a Document,
-    page: ObjectId,
-    category: &[u8],
-    name: &[u8],
-) -> Option<&'a Object> {
-    let (direct, ids) = doc.get_page_resources(page).ok()?;
-    direct
-        .into_iter()
-        .chain(ids.iter().filter_map(|id| doc.get_dictionary(*id).ok()))
-        .find_map(|res| {
-            let cat = field(doc, res, category)?.as_dict().ok()?;
-            cat.get(name).ok()
+fn page_resources(doc: &Document, page: ObjectId) -> Vec<&Dictionary> {
+    doc.get_page_resources(page)
+        .map(|(direct, ids)| {
+            direct
+                .into_iter()
+                .chain(ids.iter().filter_map(|id| doc.get_dictionary(*id).ok()))
+                .collect()
         })
+        .unwrap_or_default()
 }
 
 fn page_frame(doc: &Document, page: ObjectId) -> Option<[f32; 4]> {
@@ -455,7 +452,8 @@ struct Gs {
 
 struct Walker<'a> {
     doc: &'a Document,
-    page: ObjectId,
+    resources: Vec<&'a Dictionary>,
+    depth: usize,
     marks: Vec<[f32; 4]>,
     fonts: HashMap<Vec<u8>, Option<Rc<Shaped>>>,
     gs: Gs,
@@ -475,10 +473,11 @@ fn string(bytes: Vec<u8>) -> Object {
 }
 
 impl<'a> Walker<'a> {
-    fn new(doc: &'a Document, page: ObjectId, marks: Vec<[f32; 4]>) -> Self {
+    fn new(doc: &'a Document, resources: Vec<&'a Dictionary>, marks: Vec<[f32; 4]>) -> Self {
         Walker {
             doc,
-            page,
+            resources,
+            depth: 0,
             marks,
             fonts: HashMap::new(),
             gs: Gs {
@@ -669,7 +668,7 @@ impl<'a> Walker<'a> {
             }
             "n" | "f" | "F" | "f*" | "S" | "s" | "B" | "B*" | "b" | "b*" => {
                 if self.path.is_some_and(|b| hits(b, &self.marks)) {
-                    if self.clip || self.tagged() {
+                    if self.clip || self.locked() {
                         return None;
                     }
                     self.pending.clear();
@@ -765,7 +764,7 @@ impl<'a> Walker<'a> {
                 [0.0, low, w / 1000.0, high],
             );
             if hits(glyph, &self.marks) {
-                if tr >= 4 || self.tagged() {
+                if tr >= 4 || self.locked() {
                     return None;
                 }
                 hit = true;
@@ -790,7 +789,8 @@ impl<'a> Walker<'a> {
             return font.clone();
         }
         let doc = self.doc;
-        let loaded = resource(doc, self.page, b"Font", &name)
+        let loaded = self
+            .resource(b"Font", &name)
             .and_then(|o| doc.dereference(o).ok())
             .and_then(|(_, o)| o.as_dict().ok())
             .and_then(|d| load_font(doc, d))
@@ -801,7 +801,8 @@ impl<'a> Walker<'a> {
 
     fn xobject(&self, name: &[u8]) -> Option<()> {
         let doc = self.doc;
-        let Object::Stream(stream) = resource(doc, self.page, b"XObject", name)
+        let Object::Stream(stream) = self
+            .resource(b"XObject", name)
             .and_then(|o| doc.dereference(o).ok())
             .map(|(_, o)| o)?
         else {
@@ -809,27 +810,51 @@ impl<'a> Walker<'a> {
         };
         let region = match stream.dict.get(b"Subtype").ok()?.as_name().ok()? {
             b"Image" => bbox(self.gs.ctm, UNIT),
-            b"Form" => {
-                let bounds = nums::<4>(field(doc, &stream.dict, b"BBox")?.as_array().ok()?)?;
-                let m = field(doc, &stream.dict, b"Matrix")
-                    .and_then(|o| o.as_array().ok())
-                    .and_then(|a| nums::<6>(a))
-                    .unwrap_or(IDENTITY);
-                bbox(mul(m, self.gs.ctm), bounds)
-            }
+            b"Form" => return self.form(stream),
             _ => return None,
         };
         (!hits(region, &self.marks)).then_some(())
     }
 
-    fn tagged(&self) -> bool {
-        self.marked.contains(&true)
+    fn form(&self, stream: &'a Stream) -> Option<()> {
+        if self.depth >= MAX_DEPTH {
+            return None;
+        }
+        let doc = self.doc;
+        let m = field(doc, &stream.dict, b"Matrix")
+            .and_then(|o| o.as_array().ok())
+            .and_then(|a| nums::<6>(a))
+            .unwrap_or(IDENTITY);
+        let resources = field(doc, &stream.dict, b"Resources")
+            .and_then(|o| o.as_dict().ok())
+            .map_or_else(|| self.resources.clone(), |d| vec![d]);
+        let content = Content::decode_strict(&stream.get_plain_content().ok()?).ok()?;
+        let mut inner = Walker::new(doc, resources, self.marks.clone());
+        inner.gs = Gs {
+            ctm: mul(m, self.gs.ctm),
+            ..self.gs.clone()
+        };
+        inner.depth = self.depth + 1;
+        inner.run(&content.operations).map(|_| ())
+    }
+
+    fn locked(&self) -> bool {
+        self.depth > 0 || self.marked.contains(&true)
+    }
+
+    fn resource(&self, category: &[u8], name: &[u8]) -> Option<&'a Object> {
+        let doc = self.doc;
+        self.resources.iter().find_map(|res| {
+            let cat = field(doc, res, category)?.as_dict().ok()?;
+            cat.get(name).ok()
+        })
     }
 
     fn alternate(&self, props: &Object) -> bool {
         let doc = self.doc;
         let dict = match props {
-            Object::Name(name) => resource(doc, self.page, b"Properties", name)
+            Object::Name(name) => self
+                .resource(b"Properties", name)
                 .and_then(|o| doc.dereference(o).ok())
                 .and_then(|(_, o)| o.as_dict().ok()),
             other => other.as_dict().ok(),
@@ -839,7 +864,8 @@ impl<'a> Walker<'a> {
 
     fn ext_gstate(&self, name: &[u8]) -> Option<()> {
         let doc = self.doc;
-        let dict = resource(doc, self.page, b"ExtGState", name)
+        let dict = self
+            .resource(b"ExtGState", name)
             .and_then(|o| doc.dereference(o).ok())
             .and_then(|(_, o)| o.as_dict().ok())?;
         dict.get(b"Font").is_err().then_some(())
@@ -1105,6 +1131,56 @@ mod tests {
             .is_none());
         let image = page_pdf("q 60 0 0 60 10 40 cm /Im0 Do Q", true, false);
         assert!(remove_under_marks(&image, 0, &[MARK]).unwrap().is_none());
+    }
+
+    fn with_form(form: &str, bbox: [i64; 4], own_resources: bool) -> Vec<u8> {
+        edited("q 1 0 0 1 0 0 cm /Fm0 Do Q", |doc, page| {
+            let res = doc.get_dictionary(page).unwrap().get(b"Resources").unwrap();
+            let font = res.as_dict().unwrap().get(b"Font").unwrap().clone();
+            let mut dict = dictionary! {
+                "Type" => "XObject", "Subtype" => "Form",
+                "BBox" => bbox.map(Object::from).to_vec(),
+            };
+            if own_resources {
+                dict.set("Resources", dictionary! { "Font" => font });
+            }
+            let form = doc.add_object(Stream::new(dict, form.as_bytes().to_vec()));
+            let page = doc.get_dictionary_mut(page).unwrap();
+            let res = page.get_mut(b"Resources").unwrap().as_dict_mut().unwrap();
+            let xobjects = res.get_mut(b"XObject").unwrap().as_dict_mut().unwrap();
+            xobjects.set("Fm0", form);
+        })
+    }
+
+    /// REQ-PGE-250, REQ-PGE-310: text in a form XObject under a mark falls back to raster,
+    /// also when the form box clips the text out of sight.
+    #[test]
+    fn form_content_under_the_mark_falls_back_to_raster() {
+        let shown = format!("BT /F1 24 Tf 20 60 Td ({SECRET}) Tj ET");
+        for own in [true, false] {
+            let src = with_form(&shown, [0, 0, 5, 5], own);
+            assert!(leaks(&src), "fixture must contain the secret");
+            assert!(
+                remove_under_marks(&src, 0, &[MARK]).unwrap().is_none(),
+                "{own}"
+            );
+        }
+        let cycle = with_form("/Fm0 Do", [0, 0, 5, 5], false);
+        assert!(remove_under_marks(&cycle, 0, &[MARK]).unwrap().is_none());
+    }
+
+    /// REQ-PGE-250: a form XObject whose box overlaps a mark but whose content lies outside it is kept.
+    #[test]
+    fn form_content_outside_the_mark_is_kept() {
+        let src = with_form(
+            "BT /F1 24 Tf 20 20 Td (keep me) Tj ET",
+            [0, 0, 200, 100],
+            true,
+        );
+        let out = remove_under_marks(&src, 0, &[MARK])
+            .unwrap()
+            .expect("exact removal");
+        assert!(text(&out, KEEP_TLBR).contains("keep"));
     }
 
     /// REQ-PGE-290: the output holds no bytes of an earlier revision that the redaction replaced.
