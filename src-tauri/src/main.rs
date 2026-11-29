@@ -814,6 +814,7 @@ struct AnnotationSpec {
     text: String,
     rgb: [u8; 3],
     width: f32,
+    opacity: f32,
 }
 
 #[tauri::command]
@@ -825,6 +826,7 @@ fn doc_annotate(app: AppHandle, doc: u64, page: u32, spec: AnnotationSpec) -> Re
         text,
         rgb,
         width,
+        opacity,
     } = spec;
     let shape = match kind.as_str() {
         "rect" => annowltate_pdf::Shape::Rect,
@@ -849,7 +851,15 @@ fn doc_annotate(app: AppHandle, doc: u64, page: u32, spec: AnnotationSpec) -> Re
         }
     };
     edit_bytes(&app, doc, |b| {
-        annowltate_pdf::add_annotation(b, page, &shape, rect, rgb, width.clamp(0.5, 40.0))
+        annowltate_pdf::add_annotation(
+            b,
+            page,
+            &shape,
+            rect,
+            rgb,
+            width.clamp(0.5, 40.0),
+            opacity.clamp(0.0, 1.0),
+        )
     })
 }
 
@@ -1115,6 +1125,32 @@ fn doc_annotation_resize(
 }
 
 #[tauri::command]
+fn doc_annotation_style(
+    app: AppHandle,
+    doc: u64,
+    page: u32,
+    at: [f32; 2],
+    rgb: Option<[u8; 3]>,
+    width: f32,
+    opacity: f32,
+) -> Result<(), IpcError> {
+    let id = DocId(doc);
+    let before = app.state::<App>().engine.save(id)?;
+    if let Some(bytes) = annowltate_pdf::restyle_annotation_at(
+        &before,
+        page,
+        at[0],
+        at[1],
+        rgb,
+        width.clamp(0.5, 40.0),
+        opacity.clamp(0.0, 1.0),
+    )? {
+        commit(&app, id, before, bytes);
+    }
+    Ok(())
+}
+
+#[tauri::command]
 fn doc_annotation_remove(
     app: AppHandle,
     doc: u64,
@@ -1240,6 +1276,7 @@ fn main() {
             doc_signed,
             doc_annotation_move,
             doc_annotation_resize,
+            doc_annotation_style,
             doc_ocr,
             ocr_cancel,
             sig_list,

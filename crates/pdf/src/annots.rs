@@ -109,18 +109,48 @@ pub(crate) fn escape(s: &[u8]) -> Vec<u8> {
         .collect()
 }
 
-fn line_appearance(
-    p: [(f32, f32); 2],
-    arrow: bool,
-    width: f32,
-    c: [f32; 3],
-    bbox: [f32; 4],
-) -> Stream {
+const WRITTEN: [&[u8]; 5] = [b"Square", b"Circle", b"Ink", b"Line", b"FreeText"];
+
+fn unit(rgb: [u8; 3]) -> [f32; 3] {
+    rgb.map(|v| f32::from(v) / 255.0)
+}
+
+fn rg(c: [f32; 3]) -> String {
+    format!("{} {} {}", c[0], c[1], c[2])
+}
+
+fn free_text_da(c: [f32; 3]) -> String {
+    format!("/Helv 12 Tf {} rg", rg(c))
+}
+
+fn nums(d: &Dictionary, key: &[u8]) -> Vec<f32> {
+    match d.get(key) {
+        Ok(Object::Array(a)) => a.iter().filter_map(num).collect(),
+        _ => Vec::new(),
+    }
+}
+
+fn stroke_width(d: &Dictionary) -> f32 {
+    d.get(b"BS")
+        .and_then(Object::as_dict)
+        .and_then(|b| b.get(b"W"))
+        .ok()
+        .and_then(num)
+        .unwrap_or(1.0)
+}
+
+fn is_arrow(d: &Dictionary) -> bool {
+    d.get(b"LE")
+        .and_then(Object::as_array)
+        .ok()
+        .and_then(|a| a.get(1))
+        .and_then(|o| o.as_name().ok())
+        == Some(b"OpenArrow")
+}
+
+fn line_body(p: [(f32, f32); 2], arrow: bool, width: f32, c: [f32; 3]) -> String {
     let ((x0, y0), (x1, y1)) = (p[0], p[1]);
-    let mut s = format!(
-        "{} {} {} RG {width} w 1 J {x0} {y0} m {x1} {y1} l S\n",
-        c[0], c[1], c[2]
-    );
+    let mut s = format!("{} RG {width} w 1 J {x0} {y0} m {x1} {y1} l S\n", rg(c));
     if arrow {
         let (dx, dy) = (x0 - x1, y0 - y1);
         let len = dx.hypot(dy).max(0.001);
@@ -136,41 +166,135 @@ fn line_appearance(
             ));
         }
     }
+    s
+}
+
+fn form(bbox: [f32; 4], opacity: f32, body: Vec<u8>, mut resources: Dictionary) -> Stream {
+    let mut content = Vec::new();
+    if opacity < 1.0 {
+        resources.set(
+            "ExtGState",
+            dictionary! { "GS" => dictionary! { "Type" => "ExtGState", "CA" => opacity, "ca" => opacity } },
+        );
+        content.extend_from_slice(b"/GS gs\n");
+    }
+    content.extend(body);
     Stream::new(
         dictionary! {
             "Type" => "XObject",
             "Subtype" => "Form",
             "BBox" => bbox.iter().map(|&v| v.into()).collect::<Vec<Object>>(),
-        },
-        s.into_bytes(),
-    )
-}
-
-fn free_text_appearance(text: &str, size: [f32; 2], c: [f32; 3]) -> Stream {
-    let mut content = format!(
-        "BT /Helv 12 Tf {} {} {} rg 14 TL 2 {} Td\n",
-        c[0],
-        c[1],
-        c[2],
-        size[1] - 14.0
-    )
-    .into_bytes();
-    for line in text.lines() {
-        content.push(b'(');
-        content.extend(escape(&pdf_string(line)));
-        content.extend_from_slice(b") Tj T*\n");
-    }
-    content.extend_from_slice(b"ET");
-    let font = dictionary! { "Type" => "Font", "Subtype" => "Type1", "BaseFont" => "Helvetica", "Encoding" => "WinAnsiEncoding" };
-    Stream::new(
-        dictionary! {
-            "Type" => "XObject",
-            "Subtype" => "Form",
-            "BBox" => vec![0.into(), 0.into(), size[0].into(), size[1].into()],
-            "Resources" => dictionary! { "Font" => dictionary! { "Helv" => font } },
+            "Resources" => resources,
         },
         content,
     )
+}
+
+/// Builds the normal appearance stream `/AP /N` of a shape or line from its dictionary. `None` for other subtypes.
+fn appearance(doc: &mut Document, d: &Dictionary) -> Result<Option<Object>> {
+    let sub = d
+        .get(b"Subtype")
+        .and_then(Object::as_name)
+        .map_err(bad)?
+        .to_vec();
+    if !WRITTEN.contains(&sub.as_slice()) {
+        return Ok(None);
+    }
+    let c: [f32; 3] = nums(d, b"C").try_into().unwrap_or([0.0; 3]);
+    let opacity = d.get(b"CA").ok().and_then(num).unwrap_or(1.0);
+    let w = stroke_width(d);
+    let r: [f32; 4] = nums(d, b"Rect").try_into().map_err(|_| bad("rect"))?;
+    let (x0, y0, x1, y1) = (
+        r[0].min(r[2]),
+        r[1].min(r[3]),
+        r[0].max(r[2]),
+        r[1].max(r[3]),
+    );
+    let (body, res) = match sub.as_slice() {
+        b"Square" => (
+            format!(
+                "{} RG {w} w {} {} {} {} re S\n",
+                rg(c),
+                x0 + w / 2.0,
+                y0 + w / 2.0,
+                (x1 - x0 - w).max(0.0),
+                (y1 - y0 - w).max(0.0)
+            ),
+            Dictionary::new(),
+        ),
+        b"Circle" => {
+            let (ex0, ey0, ex1, ey1) = (x0 + w / 2.0, y0 + w / 2.0, x1 - w / 2.0, y1 - w / 2.0);
+            let (cx, cy) = ((ex0 + ex1) / 2.0, (ey0 + ey1) / 2.0);
+            let (kx, ky) = (0.5523 * (ex1 - cx), 0.5523 * (ey1 - cy));
+            (
+                format!(
+                    "{} RG {w} w {ex1} {cy} m {ex1} {} {} {ey1} {cx} {ey1} c {} {ey1} {ex0} {} {ex0} {cy} c {ex0} {} {} {ey0} {cx} {ey0} c {} {ey0} {ex1} {} {ex1} {cy} c h S\n",
+                    rg(c),
+                    cy + ky,
+                    cx + kx,
+                    cx - kx,
+                    cy + ky,
+                    cy - ky,
+                    cx - kx,
+                    cx + kx,
+                    cy - ky
+                ),
+                Dictionary::new(),
+            )
+        }
+        b"Ink" => {
+            let mut s = format!("{} RG {w} w 1 J 1 j\n", rg(c));
+            if let Ok(Object::Array(lists)) = d.get(b"InkList") {
+                for list in lists {
+                    let Object::Array(a) = list else { continue };
+                    let pts: Vec<f32> = a.iter().filter_map(num).collect();
+                    for (i, p) in pts.as_chunks::<2>().0.iter().enumerate() {
+                        let op = if i == 0 { "m" } else { "l" };
+                        s.push_str(&format!("{} {} {op}\n", p[0], p[1]));
+                    }
+                    s.push_str("S\n");
+                }
+            }
+            (s, Dictionary::new())
+        }
+        b"Line" => {
+            let [x0, y0, x1, y1]: [f32; 4] = nums(d, b"L").try_into().map_err(|_| bad("line"))?;
+            let body = line_body([(x0, y0), (x1, y1)], is_arrow(d), w, c);
+            (body, Dictionary::new())
+        }
+        _ => {
+            let text: String = match d.get(b"Contents").and_then(Object::as_str) {
+                Ok(b) => b.iter().map(|&c| char::from(c)).collect(),
+                Err(_) => String::new(),
+            };
+            let mut content = format!(
+                "BT /Helv 12 Tf {} rg 14 TL 2 {} Td\n",
+                rg(c),
+                (y1 - y0) - 14.0
+            )
+            .into_bytes();
+            for line in text.lines() {
+                content.push(b'(');
+                content.extend(escape(&pdf_string(line)));
+                content.extend_from_slice(b") Tj T*\n");
+            }
+            content.extend_from_slice(b"ET");
+            let font = dictionary! { "Type" => "Font", "Subtype" => "Type1", "BaseFont" => "Helvetica", "Encoding" => "WinAnsiEncoding" };
+            return Ok(Some(Object::Reference(doc.add_object(form(
+                [0.0, 0.0, x1 - x0, y1 - y0],
+                opacity,
+                content,
+                dictionary! { "Font" => dictionary! { "Helv" => font } },
+            )))));
+        }
+    };
+    let bbox = [x0, y0, x1, y1];
+    Ok(Some(Object::Reference(doc.add_object(form(
+        bbox,
+        opacity,
+        body.into_bytes(),
+        res,
+    )))))
 }
 
 /// Adds an annotation. `rect` is `[x, y, w, h]` from the top-left of the displayed page, in points.
@@ -181,6 +305,7 @@ pub fn add(
     rect: [f32; 4],
     rgb: [u8; 3],
     width: f32,
+    opacity: f32,
 ) -> Result<Vec<u8>> {
     let mut doc = Document::load_mem(bytes).map_err(bad)?;
     if doc.is_encrypted() {
@@ -191,11 +316,7 @@ pub fn add(
         .get(&(page + 1))
         .ok_or(DomainError::PageOutOfRange)?;
     let g = geometry(&doc, page_id)?;
-    let c = [
-        f32::from(rgb[0]) / 255.0,
-        f32::from(rgb[1]) / 255.0,
-        f32::from(rgb[2]) / 255.0,
-    ];
+    let c = unit(rgb);
     let color: Vec<Object> = c.iter().map(|&v| v.into()).collect();
     let pad = width.max(1.0);
     let points = |pts: &[(f32, f32)]| -> Vec<Object> {
@@ -214,6 +335,7 @@ pub fn add(
         "Type" => "Annot",
         "F" => 4,
         "C" => color.clone(),
+        "CA" => opacity,
         "BS" => dictionary! { "W" => width },
     };
     match shape {
@@ -263,8 +385,6 @@ pub fn add(
                 "Rect",
                 bbox.iter().map(|&v| v.into()).collect::<Vec<Object>>(),
             );
-            let ap = doc.add_object(line_appearance(mapped, *arrow, width, c, bbox));
-            d.set("AP", dictionary! { "N" => ap });
         }
         Shape::Ink(pts) => {
             if pts.len() < 2 {
@@ -292,10 +412,7 @@ pub fn add(
         Shape::FreeText(text) => {
             d.set("Subtype", "FreeText");
             d.set("Contents", Object::string_literal(pdf_string(text)));
-            d.set(
-                "DA",
-                Object::string_literal(format!("/Helv 12 Tf {} {} {} rg", c[0], c[1], c[2])),
-            );
+            d.set("DA", Object::string_literal(free_text_da(c)));
             let size = [w.max(20.0), h.max(16.0)];
             let (x, y) = g.map(u, v);
             // ponytail: appearance assumes an unrotated page; rotated pages need a matrix on the form
@@ -308,9 +425,10 @@ pub fn add(
                     y.into(),
                 ],
             );
-            let ap = doc.add_object(free_text_appearance(text, size, c));
-            d.set("AP", dictionary! { "N" => ap });
         }
+    }
+    if let Some(ap) = appearance(&mut doc, &d)? {
+        d.set("AP", dictionary! { "N" => ap });
     }
     let annot = doc.add_object(d);
     let page_dict: &mut Dictionary = doc.get_dictionary_mut(page_id).map_err(bad)?;
@@ -506,6 +624,84 @@ pub fn resize_at(
         }
         remap(d, &|x, y| (x0 + (x - x0) * sx, y1 + (y - y1) * sy));
     })
+}
+
+/// Sets color, stroke width, and opacity of the topmost shape or line under `(u, v)`. `None` keeps the color. Returns `None` if no shape is hit.
+pub fn restyle_at(
+    bytes: &[u8],
+    page: u32,
+    u: f32,
+    v: f32,
+    rgb: Option<[u8; 3]>,
+    width: f32,
+    opacity: f32,
+) -> Result<Option<Vec<u8>>> {
+    let (mut doc, page_id) = open_page(bytes, page)?;
+    let (x, y) = geometry(&doc, page_id)?.map(u, v);
+    let annots = annots_of(&doc, page_id)?;
+    let Some(hit) = hit_annot(&doc, &annots, x, y) else {
+        return Ok(None);
+    };
+    let Object::Reference(id) = annots[hit] else {
+        return Err(bad("direct annotation"));
+    };
+    let mut d = doc.get_dictionary(id).map_err(bad)?.clone();
+    let sub = d
+        .get(b"Subtype")
+        .and_then(Object::as_name)
+        .map_err(bad)?
+        .to_vec();
+    if !WRITTEN.contains(&sub.as_slice()) {
+        return Ok(None);
+    }
+    let stroked = sub != b"FreeText";
+    let arrow = sub == b"Line" && is_arrow(&d);
+    let pad = |w: f32| w.max(1.0) + if arrow { 6.0 + 3.0 * w } else { 0.0 };
+    let delta = if stroked {
+        pad(width) - pad(stroke_width(&d))
+    } else {
+        0.0
+    };
+    if let Some(rgb) = rgb {
+        let c = unit(rgb);
+        d.set("C", c.iter().map(|&v| Object::Real(v)).collect::<Vec<_>>());
+        if !stroked {
+            d.set("DA", Object::string_literal(free_text_da(c)));
+        }
+    }
+    d.set("CA", opacity);
+    if stroked {
+        let r: [f32; 4] = nums(&d, b"Rect").try_into().map_err(|_| bad("rect"))?;
+        let (x0, y0, x1, y1) = (
+            r[0].min(r[2]),
+            r[1].min(r[3]),
+            r[0].max(r[2]),
+            r[1].max(r[3]),
+        );
+        d.set(
+            "Rect",
+            vec![
+                (x0 - delta).into(),
+                (y0 - delta).into(),
+                (x1 + delta).into(),
+                (y1 + delta).into(),
+            ],
+        );
+        let mut bs = d
+            .get(b"BS")
+            .and_then(Object::as_dict)
+            .cloned()
+            .unwrap_or_else(|_| Dictionary::new());
+        bs.set("W", width);
+        d.set("BS", bs);
+    }
+    if let Some(ap) = appearance(&mut doc, &d)? {
+        d.set("AP", dictionary! { "N" => ap });
+    }
+    *doc.get_dictionary_mut(id).map_err(bad)? = d;
+    let mut out = Vec::new();
+    doc.save_to(&mut out).map_err(bad)?;
+    Ok(Some(out))
 }
 
 const MAX_SIDE: u32 = 4096;

@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { isShape, regionOf, toggleTool, toPoints, wantsText } from "./markup";
+import { defaultStyle, isShape, regionOf, styleColors, toggleTool, toPoints, wantsText } from "./markup";
 
 test("REQ-ANN-10 drag in any direction gives a page-point region", () => {
   expect(regionOf({ x: 200, y: 100 }, { x: 100, y: 40 }, 2)).toEqual([50, 20, 50, 30]);
@@ -24,4 +24,9 @@ test("REQ-ANN-30 shape tools are told apart from text markup", () => {
   expect(wantsText("note")).toBe(true);
   expect(wantsText("rect")).toBe(false);
   expect(toPoints([{ x: 20, y: 40 }], 2)).toEqual([[10, 20]]);
+});
+
+test("REQ-ANN-40 the style palette has six colors and new annotations keep per-kind colors by default", () => {
+  expect(styleColors.length).toBeGreaterThanOrEqual(6);
+  expect(defaultStyle).toEqual({ rgb: null, width: 2, opacity: 1 });
 });

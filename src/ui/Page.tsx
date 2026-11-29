@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { tileGrid, TILE_SIZE } from "../model/tiles";
 import { tileScale } from "../model/zoom";
 import { resizeKeepingAspect, signatureRect } from "../model/signature";
-import { moveAnnotation, resizeAnnotation, annotate, eraseAt, redact, loadFields, setField, placeSignature, applyMarkup, loadLinks, openLink, loadTile, useStore } from "../state/store";
+import { moveAnnotation, resizeAnnotation, restyleAnnotation, annotate, eraseAt, redact, loadFields, setField, placeSignature, applyMarkup, loadLinks, openLink, loadTile, useStore } from "../state/store";
 import type { Link } from "../model/doc";
 import type { FormField } from "../state/store";
 import { isShape, NOTE_SIZE, regionOf, toPoints, type Pt, type ShapeKind } from "../model/markup";
@@ -180,6 +180,7 @@ function Drag({ doc, page, zoom }: { doc: number; page: number; zoom: number }) 
         if (tool === "move" && drag) return moveAnnotation(doc, page, [drag.a.x / zoom, drag.a.y / zoom], [(at(e).x - drag.a.x) / zoom, (at(e).y - drag.a.y) / zoom]);
         if (tool === "resize" && drag) return resizeAnnotation(doc, page, [drag.a.x / zoom, drag.a.y / zoom], [(at(e).x - drag.a.x) / zoom, (at(e).y - drag.a.y) / zoom]);
         if (tool === "eraser") return eraseAt(doc, page, r[0], r[1]);
+        if (tool === "style") return restyleAnnotation(doc, page, [r[0], r[1]]);
         if (tool === "redact") {
           if (r[2] > 2 && r[3] > 2) redact(doc, page, r);
         } else if (shape === "ink") {

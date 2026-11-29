@@ -8,6 +8,7 @@ import { FindBar } from "./FindBar";
 import { Outline } from "./Outline";
 import { Page } from "./Page";
 import { SignPanel, SignAdd } from "./Signatures";
+import { StylePanel } from "./StylePanel";
 import { Meta } from "./Meta";
 import { Pdfa } from "./Pdfa";
 import { Print } from "./Print";
@@ -117,6 +118,7 @@ export function App() {
           </div>
         ))}
         {ribbon === "sign" && <SignPanel />}
+        {ribbon === "annotate" && <StylePanel />}
         {ribbon !== "sign" && !(ribbonTabs.find((r) => r.id === ribbon) ?? ribbonTabs[0]!).groups.length && <span className="soon">{t(ribbon === "forms" ? "ribbon.formsHint" : "ribbon.soon")}</span>}
       </div>
       <TabBar />

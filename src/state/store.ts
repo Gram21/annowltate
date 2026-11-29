@@ -4,11 +4,11 @@ import { nextTheme, parseTheme, type Theme } from "../model/theme";
 import { clampPage, nextMode, type ViewMode } from "../model/views";
 import { emptyHistory, goBack, goForward, jump, type History } from "../model/history";
 import { firstFrom, wrapIndex, type Hit } from "../model/search";
-import { markupColor, shapeKinds, shapeColor, isShape, toggleTool, type Tool } from "../model/markup";
+import { markupColor, shapeKinds, shapeColor, isShape, toggleTool, defaultStyle, type AnnotationStyle, type Tool } from "../model/markup";
 import { translate, type Key } from "../model/i18n";
 import { DocInfo } from "../model/doc";
 import { dropSlot, emptyPick, pick, splitGroups, target, type Pick } from "../model/pages";
-import { appQuit, appPrintAsk, docRedo, docSave, docSaveAs, onCloseRequested, onConflict, onDirty, appPrint, docAnnotate, docAnnotationRemove, docAnnotationMove, docAnnotationResize, docSigned, docOcr, ocrCancel, onOcrProgress, sigList, sigAdd, sigRemove, docPlaceSignature, docMetadata, docSetMetadata, docRedact, docFormFields, docFormSet, type AnnotationSpec, docPageEdit, docPagesDelete, docPagesMove, docPagesInsertBlank, docPagesInsertFiles, docPagesExtract, docPagesSplit, docText, docUndo, docMarkup, tabReopen, recentList, recentOpen, appReady, docSetView, docView, docClose, docLinks, docOutline, docSearch, openUri, docOpen, fetchTile, onDoc, onReloadFailed } from "../platform/ipc";
+import { appQuit, appPrintAsk, docRedo, docSave, docSaveAs, onCloseRequested, onConflict, onDirty, appPrint, docAnnotate, docAnnotationRemove, docAnnotationMove, docAnnotationResize, docAnnotationStyle, docSigned, docOcr, ocrCancel, onOcrProgress, sigList, sigAdd, sigRemove, docPlaceSignature, docMetadata, docSetMetadata, docRedact, docFormFields, docFormSet, type AnnotationSpec, docPageEdit, docPagesDelete, docPagesMove, docPagesInsertBlank, docPagesInsertFiles, docPagesExtract, docPagesSplit, docText, docUndo, docMarkup, tabReopen, recentList, recentOpen, appReady, docSetView, docView, docClose, docLinks, docOutline, docSearch, openUri, docOpen, fetchTile, onDoc, onReloadFailed } from "../platform/ipc";
 import { docPdfaCheck, docPdfaConvert, type PdfaBlocker } from "../platform/ipc";
 import { addTab, closeTab, editGroup, emptyTabs, moveToGroup, newGroup, pinTab, toggleGroup, updateTab, type TabsState } from "../model/tabs";
 
@@ -41,6 +41,7 @@ type Store = TabsState & {
   signatures: string[];
   signature: number | null;
   signWidth: number;
+  style: AnnotationStyle;
   signAdd: boolean;
   signNotice: boolean;
   ocr: { done: number; total: number } | null;
@@ -99,6 +100,7 @@ export const useStore = create<Store>((set, get) => ({
   signatures: [],
   signature: null,
   signWidth: 150,
+  style: defaultStyle,
   signAdd: false,
   signNotice: false,
   ocr: null,
@@ -163,7 +165,7 @@ export const loadOutline = docOutline;
 export function applyMarkup(doc: number, page: number, region: [number, number, number, number]) {
   const kind = useStore.getState().tool;
   if (kind === "select") void docText(doc, page, region).then((t) => (t ? navigator.clipboard.writeText(t) : undefined)).catch(() => undefined);
-  else if (kind && kind !== "eraser" && kind !== "move" && kind !== "resize" && kind !== "sign" && kind !== "redact" && !isShape(kind)) void docMarkup(doc, page, kind, region, markupColor[kind]).catch(() => undefined);
+  else if (kind && kind !== "eraser" && kind !== "move" && kind !== "resize" && kind !== "style" && kind !== "sign" && kind !== "redact" && !isShape(kind)) void docMarkup(doc, page, kind, region, markupColor[kind]).catch(() => undefined);
 }
 export const saveMeta = (values: string[]) => {
   const { active } = useStore.getState();
@@ -197,9 +199,14 @@ export const addSignature = (png: string) => void sigAdd(png).then((signatures) 
 export const removeSignature = (index: number) =>
   void sigRemove(index).then((signatures) => useStore.setState((s) => ({ signatures, signature: s.signature === index ? null : s.signature !== null && s.signature > index ? s.signature - 1 : s.signature, tool: s.signature === index && s.tool === "sign" ? null : s.tool }))).catch(() => undefined);
 export const pickSignature = (index: number) => useStore.setState((s) => (s.tool === "sign" && s.signature === index ? { tool: null } : { tool: "sign", signature: index }));
-export function annotate(doc: number, page: number, spec: Omit<AnnotationSpec, "rgb" | "width">) {
+export function annotate(doc: number, page: number, spec: Omit<AnnotationSpec, "rgb" | "width" | "opacity">) {
   const kind = spec.kind as keyof typeof shapeColor;
-  void docAnnotate(doc, page, { ...spec, rgb: shapeColor[kind], width: 2 }).catch(() => undefined);
+  const { style } = useStore.getState();
+  void docAnnotate(doc, page, { ...spec, rgb: style.rgb ?? shapeColor[kind], width: style.width, opacity: style.opacity }).catch(() => undefined);
+}
+export function restyleAnnotation(doc: number, page: number, at: number[]) {
+  const { style } = useStore.getState();
+  void docAnnotationStyle(doc, page, at, style.rgb, style.width, style.opacity).catch(() => undefined);
 }
 export const printNow = appPrint;
 export const loadRecent = recentList;
@@ -325,6 +332,7 @@ export function run(id: string) {
     move: () => useStore.setState({ tool: toggleTool(s.tool, "move") }),
     resize: () => useStore.setState({ tool: toggleTool(s.tool, "resize") }),
     eraser: () => useStore.setState({ tool: toggleTool(s.tool, "eraser") }),
+    style: () => useStore.setState({ tool: toggleTool(s.tool, "style") }),
     highlight: () => useStore.setState({ tool: toggleTool(s.tool, "highlight") }),
     underline: () => useStore.setState({ tool: toggleTool(s.tool, "underline") }),
     strikeout: () => useStore.setState({ tool: toggleTool(s.tool, "strikeout") }),

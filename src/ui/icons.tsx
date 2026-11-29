@@ -39,6 +39,7 @@ const paths: Record<string, string> = {
   redact: "M3 6h18v12H3zM6 10h8v4H6z",
   image: "M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M15 9h.01",
   eraser: "M4 16l8-9 8 8-4 4H9zM9 20h11M8 11l8 8",
+  style: "M4 20h4l10-10-4-4L4 16zM13 7l4 4",
   close: "M6 6l12 12M18 6L6 18",
   pdfaCheck: "M6 3h9l4 4v14H6zM9 13l2 2 4-4",
   pdfaConvert: "M6 3h9l4 4v14H6zM12 9v8M9 14l3 3 3-3",
