@@ -16,13 +16,13 @@ describe("commandFor", () => {
     expect(commandFor(ev("=", { ctrlKey: true }), false)).toBe("zoomIn");
   });
   it("cycles tabs with Ctrl+Tab on every platform", () => {
-    expect(commandFor(ev("Tab", { ctrlKey: true }), true)).toBe("nextTab");
-    expect(commandFor(ev("Tab", { ctrlKey: true, shiftKey: true }), false)).toBe("prevTab");
+    expect(commandFor(ev("Tab", { ctrlKey: true }), true)).toBe("tab.next");
+    expect(commandFor(ev("Tab", { ctrlKey: true, shiftKey: true }), false)).toBe("tab.prev");
   });
   it("ignores plain keys", () => {
     expect(commandFor(ev("o"), false)).toBeUndefined();
   });
   it("REQ-TAB-70 mod+shift+t reopens the last closed tab", () => {
-    expect(commandFor(ev("T", { metaKey: true, shiftKey: true }), true)).toBe("reopenTab");
+    expect(commandFor(ev("T", { metaKey: true, shiftKey: true }), true)).toBe("tab.reopenClosed");
   });
 });

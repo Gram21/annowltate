@@ -1,11 +1,49 @@
 import { describe, expect, test } from "vitest";
 import { commandFor } from "./shortcuts";
 import {
-  activeProfile, allProfiles, bindingsOf, builtins, copyProfile, defaultSettings, deleteProfile, exportProfile, importProfile, parseSettings, saveProfile, setActive, validateProfile, type Profile,
+  activeProfile, addIn, allProfiles, bindingsOf, builtins, copyProfile, defaultSettings, deleteProfile, exportProfile, importProfile, moveIn, parseSettings, removeIn, saveProfile, setActive, shortcutConflicts, shortcutOf, validateProfile, type Profile,
 } from "./profiles";
 
 const custom: Profile = { name: "Mine", toolbar: [["open", "@page"]], shortcuts: { open: ["mod+o"] } };
 const withCustom = () => saveProfile(defaultSettings(), custom);
+
+test("REQ-CFG-120 shortcut conflicts name every command sharing a key", () => {
+  const p = { ...custom, shortcuts: { open: ["mod+s"], save: ["mod+s"], "file.print": ["mod+p"] } };
+  expect(shortcutConflicts(p)).toEqual([{ key: "mod+s", ids: ["open", "save"] }]);
+  expect(shortcutConflicts(custom)).toEqual([]);
+  expect(() => validateProfile(p)).toThrow("assigned twice");
+});
+
+test("REQ-CFG-120 shortcutOf records the same key format that commandFor reads", () => {
+  const e = { key: "S", ctrlKey: true, metaKey: false, shiftKey: true, altKey: false };
+  expect(shortcutOf(e, false)).toBe("mod+shift+s");
+  expect(shortcutOf({ ...e, key: "Shift" }, false)).toBeUndefined();
+  expect(shortcutOf({ ...e, ctrlKey: false }, false)).toBeUndefined();
+  expect(shortcutOf({ ...e, ctrlKey: false, metaKey: true }, true)).toBe("mod+shift+s");
+});
+
+test("REQ-CFG-125 stored profiles with renamed command ids keep their entries", () => {
+  const legacy = { name: "Old", toolbar: [["print", "closeTab"]], shortcuts: { reopenTab: ["mod+shift+t"] } };
+  const s = parseSettings(JSON.stringify({ active: "Old", custom: [legacy] }));
+  expect(s.custom).toEqual([{ name: "Old", toolbar: [["file.print", "tab.close"]], shortcuts: { "tab.reopenClosed": ["mod+shift+t"] } }]);
+});
+
+test("REQ-CFG-100 REQ-CFG-110 move, hide and add entries in a group", () => {
+  const groups = [["open", "save"], ["undo"]];
+  expect(moveIn(groups, 0, 1, -1)).toEqual([["save", "open"], ["undo"]]);
+  expect(moveIn(groups, 0, 0, -1)).toEqual(groups);
+  expect(removeIn(groups, 0, 0)).toEqual([["save"], ["undo"]]);
+  expect(addIn(groups, 1, "redo")).toEqual([["open", "save"], ["undo", "redo"]]);
+});
+
+test("REQ-CFG-100 REQ-CFG-110 REQ-CFG-160 layout keys for ribbon and menu are validated", () => {
+  expect(validateProfile({ ...custom, ribbon: { annotate: [["highlight"]] } }).ribbon).toEqual({ annotate: [["highlight"]] });
+  expect(() => validateProfile({ ...custom, ribbon: { nope: [["highlight"]] } })).toThrow("unknown ribbon tab");
+  expect(() => validateProfile({ ...custom, ribbon: { annotate: [["nope"]] } })).toThrow("unknown command: nope");
+  expect(() => validateProfile({ ...custom, menu: { nope: ["open"] } })).toThrow("unknown menu");
+  expect(() => validateProfile({ ...custom, menu: { file: ["nope"] } })).toThrow("unknown command: nope");
+});
+
 
 describe("profiles", () => {
   test("REQ-CFG-140 built-in profiles Reader, Annotate and Edit are read-only", () => {

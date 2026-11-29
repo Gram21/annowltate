@@ -1,7 +1,13 @@
 import { z } from "zod";
-import { commands, defaultToolbar } from "./commands";
+import { commands, defaultMenu, defaultToolbar, ribbonTabs } from "./commands";
 
-export type Profile = { name: string; toolbar: string[][]; shortcuts: Record<string, string[]> };
+export type Profile = {
+  name: string;
+  toolbar: string[][];
+  shortcuts: Record<string, string[]>;
+  ribbon?: Record<string, string[][]>;
+  menu?: Record<string, string[]>;
+};
 export type Settings = { active: string; custom: Profile[] };
 export type Bindings = Record<string, string>;
 
@@ -11,24 +17,54 @@ const known = (id: string) => Object.hasOwn(commands, id) || widgets.includes(id
 export const defaultShortcuts: Record<string, string[]> = Object.fromEntries(
   Object.values(commands).filter((c) => c.keys).map((c) => [c.id, c.keys!]),
 );
+export const defaultRibbon: Record<string, string[][]> = Object.fromEntries(ribbonTabs.map((r) => [r.id, r.groups]));
 
 const Schema = z.object({
   name: z.string().trim().min(1).max(40),
   toolbar: z.array(z.array(z.string())),
   shortcuts: z.record(z.string(), z.array(z.string().min(1))),
+  ribbon: z.record(z.string(), z.array(z.array(z.string()))).optional(),
+  menu: z.record(z.string(), z.array(z.string())).optional(),
 }).strict();
+
+export function shortcutConflicts(p: Profile): { key: string; ids: string[] }[] {
+  const owners = new Map<string, string[]>();
+  for (const [id, keys] of Object.entries(p.shortcuts)) for (const key of keys) owners.set(key, [...(owners.get(key) ?? []), id]);
+  return [...owners].filter(([, ids]) => ids.length > 1).map(([key, ids]) => ({ key, ids }));
+}
 
 export function validateProfile(input: unknown): Profile {
   const p = Schema.parse(input);
-  const unknownCommand = [...p.toolbar.flat(), ...Object.keys(p.shortcuts)].find((id) => !known(id));
+  const unknownCommand = [...p.toolbar.flat(), ...Object.values(p.ribbon ?? {}).flat(2), ...Object.values(p.menu ?? {}).flat(), ...Object.keys(p.shortcuts)].find((id) => !known(id));
   if (unknownCommand !== undefined) throw new Error(`unknown command: ${unknownCommand}`);
-  const keys = Object.values(p.shortcuts).flat();
-  if (new Set(keys).size !== keys.length) throw new Error("shortcut assigned twice");
+  const unknownMenu = Object.keys(p.menu ?? {}).find((m) => !Object.hasOwn(defaultMenu, m));
+  if (unknownMenu !== undefined) throw new Error(`unknown menu: ${unknownMenu}`);
+  const unknownTab = Object.keys(p.ribbon ?? {}).find((t) => !Object.hasOwn(defaultRibbon, t));
+  if (unknownTab !== undefined) throw new Error(`unknown ribbon tab: ${unknownTab}`);
+  if (shortcutConflicts(p).length > 0) throw new Error("shortcut assigned twice");
   return p;
 }
 
+export function shortcutOf(e: { key: string; ctrlKey: boolean; metaKey: boolean; shiftKey: boolean; altKey: boolean }, mac: boolean): string | undefined {
+  if (["Shift", "Control", "Meta", "Alt"].includes(e.key) || e.altKey || !(mac ? e.metaKey : e.ctrlKey)) return undefined;
+  const key = e.key.toLowerCase();
+  return `mod+${e.shiftKey && key !== "+" ? "shift+" : ""}${key}`;
+}
+
+export type Groups = string[][];
+export const moveIn = (groups: Groups, g: number, i: number, delta: number): Groups =>
+  groups.map((row, k) => {
+    const j = i + delta;
+    if (k !== g || j < 0 || j >= row.length) return row;
+    const next = [...row];
+    [next[i], next[j]] = [next[j]!, next[i]!];
+    return next;
+  });
+export const removeIn = (groups: Groups, g: number, i: number): Groups => groups.map((row, k) => (k === g ? row.filter((_, n) => n !== i) : row));
+export const addIn = (groups: Groups, g: number, id: string): Groups => groups.map((row, k) => (k === g ? [...row, id] : row));
+
 const annotateToolbar = [
-  ["open", "save", "print"],
+  ["open", "save", "file.print"],
   ["undo", "redo"],
   ["select", "highlight", "underline", "strikeout"],
   ["rect", "ellipse", "line", "arrow", "ink", "note", "freetext", "eraser"],
@@ -37,7 +73,7 @@ const annotateToolbar = [
 ];
 
 const editToolbar = [
-  ["open", "save", "print"],
+  ["open", "save", "file.print"],
   ["undo", "redo"],
   ["rotateCcw", "rotateCw", "deletePage", "movePageUp", "movePageDown"],
   ["insertBlank", "insertPages", "mergeFiles", "extractPages", "splitDoc"],
@@ -94,13 +130,26 @@ export function importProfile(s: Settings, json: string): Settings {
   return saveProfile(s, p);
 }
 
+const renamed: Record<string, string> = { print: "file.print", closeTab: "tab.close", reopenTab: "tab.reopenClosed", nextTab: "tab.next", prevTab: "tab.prev" };
+const rename = (id: string) => renamed[id] ?? id;
+
+function migrate(c: unknown): unknown {
+  const p = c as { toolbar?: unknown; shortcuts?: Record<string, string[]> } | null;
+  if (!Array.isArray(p?.toolbar) || typeof p.shortcuts !== "object" || p.shortcuts === null) return c;
+  return {
+    ...p,
+    toolbar: p.toolbar.map((g) => (Array.isArray(g) ? g.map(rename) : g)),
+    shortcuts: Object.fromEntries(Object.entries(p.shortcuts).map(([id, keys]) => [rename(id), keys])),
+  };
+}
+
 export function parseSettings(raw: string | null): Settings {
   if (raw === null) return defaultSettings();
   try {
     const data = z.object({ active: z.string(), custom: z.array(z.unknown()) }).parse(JSON.parse(raw));
     const custom = data.custom.flatMap((c) => {
       try {
-        const p = validateProfile(c);
+        const p = validateProfile(migrate(c));
         return isBuiltin(p.name) ? [] : [p];
       } catch {
         return [];

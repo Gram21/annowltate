@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import de from "../locales/de.json";
 import en from "../locales/en.json";
-import { commands, defaultToolbar, ribbonStep, ribbonTabs } from "./commands";
+import { commands, defaultMenu, defaultToolbar, ribbonStep, ribbonTabs } from "./commands";
 
 test("REQ-NFR-210 arrow keys, Home and End move between ribbon tabs and wrap", () => {
   const [first, second] = ribbonTabs.map((r) => r.id);
@@ -26,8 +26,21 @@ test("every command has labels in all locales and a unique shortcut", () => {
 });
 
 test("REQ-VIW-360 print has a toolbar button and mod+p", () => {
-  expect(commands.print?.keys).toContain("mod+p");
-  expect(defaultToolbar.flat()).toContain("print");
+  expect(commands["file.print"]?.keys).toContain("mod+p");
+  expect(defaultToolbar.flat()).toContain("file.print");
+});
+
+test("REQ-CFG-125 tab, group, print and synctex commands are registered", () => {
+  const ids = [
+    "tab.new", "tab.close", "tab.reopenClosed", "tab.next", "tab.prev", "tab.pin", "tab.detach", "tab.moveToGroup",
+    "group.new", "group.rename", "group.setColor", "group.collapse", "file.print", "file.printSelection",
+    "synctex.inverseAtCursor", "synctex.setEditor",
+  ];
+  for (const id of ids) expect(commands[id], id).toBeDefined();
+});
+
+test("REQ-CFG-110 every default menu entry is a known command", () => {
+  for (const items of Object.values(defaultMenu)) for (const id of items) expect(commands[id], id).toBeDefined();
 });
 
 test("ribbon tabs list known commands and have labels", () => {
