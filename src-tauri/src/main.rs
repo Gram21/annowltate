@@ -960,6 +960,52 @@ fn doc_form_set(app: AppHandle, doc: u64, id: u32, value: String) -> Result<(), 
     edit_bytes(&app, doc, |b| annowltate_pdf::set_form_field(b, id, &value))
 }
 
+#[derive(Serialize)]
+struct AnnotationDto {
+    page: u32,
+    index: u32,
+    kind: String,
+    contents: String,
+    author: String,
+    editable: bool,
+}
+
+#[tauri::command]
+fn doc_annotations(app: AppHandle, doc: u64) -> Result<Vec<AnnotationDto>, IpcError> {
+    let bytes = app.state::<App>().engine.save(DocId(doc))?;
+    Ok(annowltate_pdf::list_annotations(&bytes)?
+        .into_iter()
+        .map(|a| AnnotationDto {
+            page: a.page,
+            index: a.index,
+            kind: a.kind,
+            contents: a.contents,
+            author: a.author,
+            editable: a.editable,
+        })
+        .collect())
+}
+
+#[tauri::command]
+fn doc_annotation_delete(app: AppHandle, doc: u64, page: u32, index: u32) -> Result<(), IpcError> {
+    edit_bytes(&app, doc, |b| {
+        annowltate_pdf::remove_annotation_index(b, page, index)
+    })
+}
+
+#[tauri::command]
+fn doc_annotation_contents(
+    app: AppHandle,
+    doc: u64,
+    page: u32,
+    index: u32,
+    contents: String,
+) -> Result<(), IpcError> {
+    edit_bytes(&app, doc, |b| {
+        annowltate_pdf::set_annotation_contents(b, page, index, &contents)
+    })
+}
+
 #[tauri::command]
 async fn doc_redact(
     app: AppHandle,
@@ -1240,6 +1286,9 @@ fn main() {
             doc_signed,
             doc_annotation_move,
             doc_annotation_resize,
+            doc_annotations,
+            doc_annotation_delete,
+            doc_annotation_contents,
             doc_ocr,
             ocr_cancel,
             sig_list,

@@ -390,8 +390,30 @@ pub fn remove_at(bytes: &[u8], page: u32, u: f32, v: f32) -> Result<Option<Vec<u
     let Some(hit) = hit_annot(&doc, &annots, x, y) else {
         return Ok(None);
     };
-    let mut rest = annots;
-    rest.remove(hit);
+    drop_annot(&mut doc, page_id, hit)?;
+    let mut out = Vec::new();
+    doc.save_to(&mut out).map_err(bad)?;
+    Ok(Some(out))
+}
+
+fn is_popup_of(doc: &Document, o: &Object, parent: ObjectId) -> bool {
+    o.as_reference()
+        .ok()
+        .and_then(|id| doc.get_dictionary(id).ok())
+        .is_some_and(|d| {
+            d.get(b"Subtype").and_then(Object::as_name).ok() == Some(b"Popup")
+                && d.get(b"Parent").and_then(Object::as_reference).ok() == Some(parent)
+        })
+}
+
+/// Removes the annotation at `index` of the page's `Annots` array together with its popups.
+fn drop_annot(doc: &mut Document, page_id: ObjectId, index: usize) -> Result<()> {
+    let mut rest = annots_of(doc, page_id)?;
+    let gone = rest.remove(index);
+    if let Ok(parent) = gone.as_reference() {
+        let d: &Document = doc;
+        rest.retain(|o| !is_popup_of(d, o, parent));
+    }
     let page_dict = doc.get_dictionary_mut(page_id).map_err(bad)?;
     match page_dict.get(b"Annots") {
         Ok(Object::Reference(r)) => {
@@ -401,9 +423,126 @@ pub fn remove_at(bytes: &[u8], page: u32, u: f32, v: f32) -> Result<Option<Vec<u
         _ => page_dict.set("Annots", rest),
     }
     doc.prune_objects();
+    Ok(())
+}
+
+fn is_kept(doc: &Document, o: &Object) -> bool {
+    doc.dereference(o)
+        .ok()
+        .and_then(|(_, o)| o.as_dict().ok())
+        .and_then(|d| d.get(b"Subtype").and_then(Object::as_name).ok())
+        .is_some_and(|n| KEEP.contains(&n))
+}
+
+fn text(d: &Dictionary, key: &[u8]) -> String {
+    d.get(key)
+        .and_then(Object::as_str)
+        .map(crate::meta::decode)
+        .unwrap_or_default()
+}
+
+fn floats(d: &Dictionary, key: &[u8]) -> Vec<f32> {
+    match d.get(key) {
+        Ok(Object::Array(a)) => a.iter().filter_map(num).collect(),
+        _ => Vec::new(),
+    }
+}
+
+/// An annotation of a page. `index` is its position in the page's `Annots` array.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Annot {
+    pub page: u32,
+    pub index: u32,
+    pub kind: String,
+    pub contents: String,
+    pub author: String,
+    pub editable: bool,
+}
+
+/// Lists every annotation except links, form widgets and popups. Pages are 0-based.
+pub fn list(bytes: &[u8]) -> Result<Vec<Annot>> {
+    let doc = Document::load_mem(bytes).map_err(bad)?;
+    let mut out = Vec::new();
+    for (&number, &page_id) in &doc.get_pages() {
+        for (index, o) in annots_of(&doc, page_id)?.iter().enumerate() {
+            if is_kept(&doc, o) {
+                continue;
+            }
+            let Ok((_, Object::Dictionary(d))) = doc.dereference(o) else {
+                continue;
+            };
+            let kind = d
+                .get(b"Subtype")
+                .and_then(Object::as_name)
+                .unwrap_or_default();
+            out.push(Annot {
+                page: number - 1,
+                index: index as u32,
+                kind: String::from_utf8_lossy(kind).into_owned(),
+                contents: text(d, b"Contents"),
+                author: text(d, b"T"),
+                editable: matches!(kind, b"Text" | b"FreeText"),
+            });
+        }
+    }
+    Ok(out)
+}
+
+/// Removes the annotation at `index` of a page (see `list`).
+pub fn remove_index(bytes: &[u8], page: u32, index: u32) -> Result<Vec<u8>> {
+    let (mut doc, page_id) = open_page(bytes, page)?;
+    let annots = annots_of(&doc, page_id)?;
+    let target = annots
+        .get(index as usize)
+        .ok_or_else(|| bad("no such annotation"))?;
+    if is_kept(&doc, target) {
+        return Err(bad("not an annotation"));
+    }
+    drop_annot(&mut doc, page_id, index as usize)?;
     let mut out = Vec::new();
     doc.save_to(&mut out).map_err(bad)?;
-    Ok(Some(out))
+    Ok(out)
+}
+
+/// Sets the `Contents` of a note or free text annotation. A free text appearance is redrawn with the new text.
+pub fn set_contents(bytes: &[u8], page: u32, index: u32, contents: &str) -> Result<Vec<u8>> {
+    let (mut doc, page_id) = open_page(bytes, page)?;
+    let annots = annots_of(&doc, page_id)?;
+    let id = match annots
+        .get(index as usize)
+        .ok_or_else(|| bad("no such annotation"))?
+    {
+        Object::Reference(r) => *r,
+        _ => return Err(bad("direct annotation")),
+    };
+    let (kind, rect, color) = {
+        let d = doc.get_dictionary(id).map_err(bad)?;
+        let kind = d
+            .get(b"Subtype")
+            .and_then(Object::as_name)
+            .map_err(bad)?
+            .to_vec();
+        (kind, floats(d, b"Rect"), floats(d, b"C"))
+    };
+    if !matches!(kind.as_slice(), b"Text" | b"FreeText") {
+        return Err(bad("not editable"));
+    }
+    let appearance = (kind.as_slice() == b"FreeText" && rect.len() == 4).then(|| {
+        let size = [(rect[2] - rect[0]).abs(), (rect[1] - rect[3]).abs()];
+        let c: [f32; 3] = color.try_into().unwrap_or([0.0; 3]);
+        doc.add_object(free_text_appearance(contents, size, c))
+    });
+    let d = doc.get_dictionary_mut(id).map_err(bad)?;
+    d.set(
+        "Contents",
+        Object::string_literal(crate::meta::encode(contents)),
+    );
+    if let Some(ap) = appearance {
+        d.set("AP", dictionary! { "N" => ap });
+    }
+    let mut out = Vec::new();
+    doc.save_to(&mut out).map_err(bad)?;
+    Ok(out)
 }
 
 fn remap(d: &mut lopdf::Dictionary, f: &dyn Fn(f32, f32) -> (f32, f32)) {

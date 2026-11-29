@@ -12,8 +12,10 @@ mod pages;
 mod pdfa;
 mod redact;
 pub use annots::{
-    add as add_annotation, add_image, embed_image, move_at as move_annotation_at,
-    remove_at as remove_annotation_at, resize_at as resize_annotation_at, Shape,
+    add as add_annotation, add_image, embed_image, list as list_annotations,
+    move_at as move_annotation_at, remove_at as remove_annotation_at,
+    remove_index as remove_annotation_index, resize_at as resize_annotation_at,
+    set_contents as set_annotation_contents, Annot as AnnotationItem, Shape,
 };
 pub use forms::{fields as form_fields, set_field as set_form_field, Field as FormField};
 pub use meta::{has_digital_signature, metadata, set_metadata};
@@ -1095,6 +1097,78 @@ mod tests {
         assert!(remove_annotation_at(&multi, 0, 70.0, 70.0)
             .unwrap()
             .is_none());
+    }
+
+    /// REQ-ANN-100, REQ-ANN-120, REQ-ANN-170
+    #[test]
+    fn lists_deletes_and_edits_notes_by_index() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let e = PdfiumEngine::new(&root.join("vendor/pdfium/current")).unwrap();
+        let multi = std::fs::read(root.join("fixtures/multipage.pdf")).unwrap();
+        let note = add_annotation(
+            &multi,
+            1,
+            &Shape::Note("hello".into()),
+            [60.0, 300.0, 0.0, 0.0],
+            [200, 0, 0],
+            2.0,
+        )
+        .unwrap();
+        let both = add_annotation(
+            &note,
+            1,
+            &Shape::FreeText("free text".into()),
+            [60.0, 400.0, 140.0, 60.0],
+            [200, 0, 0],
+            2.0,
+        )
+        .unwrap();
+        let both = add_annotation(
+            &both,
+            1,
+            &Shape::Rect,
+            [60.0, 500.0, 140.0, 60.0],
+            [200, 0, 0],
+            2.0,
+        )
+        .unwrap();
+        let items = list_annotations(&both).unwrap();
+        let kinds: Vec<(&str, u32, u32, bool)> = items
+            .iter()
+            .map(|a| (a.kind.as_str(), a.page, a.index, a.editable))
+            .collect();
+        assert_eq!(
+            kinds,
+            [
+                ("Text", 1, 0, true),
+                ("FreeText", 1, 1, true),
+                ("Square", 1, 2, false)
+            ]
+        );
+        assert_eq!(items[0].contents, "hello");
+        assert!(list_annotations(&multi).unwrap().is_empty());
+
+        assert!(set_annotation_contents(&both, 1, 2, "x").is_err());
+        assert!(set_annotation_contents(&both, 1, 9, "x").is_err());
+        e.open(DocId(70), 1, "m", both.clone().into()).unwrap();
+        let before = e.render(DocId(70), 1, 1.0).unwrap();
+        let edited = set_annotation_contents(&both, 1, 1, "changed text Ä").unwrap();
+        assert_eq!(
+            list_annotations(&edited).unwrap()[1].contents,
+            "changed text Ä"
+        );
+        e.open(DocId(71), 1, "m", edited.clone().into()).unwrap();
+        assert_ne!(before.rgba, e.render(DocId(71), 1, 1.0).unwrap().rgba);
+
+        assert!(remove_annotation_index(&edited, 1, 2).is_ok());
+        let less = remove_annotation_index(&edited, 1, 0).unwrap();
+        let left: Vec<String> = list_annotations(&less)
+            .unwrap()
+            .into_iter()
+            .map(|a| a.kind)
+            .collect();
+        assert_eq!(left, ["FreeText", "Square"]);
+        assert!(remove_annotation_index(&less, 1, 7).is_err());
     }
 
     /// REQ-SIG-10
