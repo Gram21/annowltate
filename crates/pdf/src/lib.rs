@@ -26,7 +26,7 @@ pub use forms::{
 };
 pub use meta::{append_update, has_digital_signature, metadata, set_metadata};
 pub use ocr::add_text_layer;
-pub use pages::{insert, moved_order, page_count, rebuild, split};
+pub use pages::{insert, merge, moved_order, page_count, rebuild, split};
 pub use pdfa::{check as pdfa_check, claims_pdfa, convert as pdfa_convert, srgb_icc};
 pub use redact::{burn, flatten_page, remove_under_marks, sanitize};
 use std::collections::HashMap;

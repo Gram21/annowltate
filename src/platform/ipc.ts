@@ -58,6 +58,7 @@ export const docPagesDelete = (doc: number, pages: number[]) => invoke<void>("do
 export const docPagesMove = (doc: number, pages: number[], to: number) => invoke<void>("doc_pages_move", { doc, pages, to });
 export const docPagesInsertBlank = (doc: number, at: number) => invoke<void>("doc_pages_insert_blank", { doc, at });
 export const docPagesInsertFiles = (doc: number, at: number) => invoke<boolean>("doc_pages_insert_files", { doc, at });
+export const filesMerge = () => invoke<boolean>("files_merge");
 export const docPagesExtract = (doc: number, pages: number[]) => invoke<boolean>("doc_pages_extract", { doc, pages });
 export const docPagesSplit = (doc: number, groups: number[][]) => invoke<boolean>("doc_pages_split", { doc, groups });
 export const appPrintAsk = (message: string, labels: string[]) => invoke<boolean | null>("app_print_ask", { message, labels });

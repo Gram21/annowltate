@@ -25,7 +25,7 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Description:** When the user runs `page.moveTo` with a target position, the application shall move the selected pages to that position.
 - **Type:** Functional (ISO 25010: Usability)
 - **Priority:** SHOULD
-- **Status:** Planned
+- **Status:** Implemented
 - **Verification:** Unit. No fixture.
 
 ### REQ-PGE-40: Delete pages
@@ -53,7 +53,7 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Description:** When the user runs `file.merge` with an ordered list of PDF files, the application shall create a new document with all pages in that order.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** MUST
-- **Status:** Planned
+- **Status:** Implemented
 - **Verification:** Integration. `multipage.pdf`, `acroform.pdf`.
 
 ### REQ-PGE-80: Split by ranges
@@ -67,7 +67,7 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Description:** When the user runs `file.split` with a page count N, the application shall write one file for each block of N pages.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** SHOULD
-- **Status:** Planned
+- **Status:** Implemented
 - **Verification:** Unit. No fixture.
 
 ### REQ-PGE-100: Extract pages
@@ -88,7 +88,7 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Description:** When the application moves, inserts, merges, splits, or extracts pages, the application shall keep the annotations and form fields of each page.
 - **Type:** Non-functional (ISO 25010: Reliability)
 - **Priority:** MUST
-- **Status:** Planned
+- **Status:** Implemented
 - **Verification:** Integration. `annotated-foreign.pdf`, `acroform.pdf`.
 
 ### REQ-PGE-130: Dangling links and outline entries

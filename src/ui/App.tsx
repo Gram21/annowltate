@@ -4,7 +4,7 @@ import { commands, defaultToolbar, ribbonStep, ribbonTabs } from "../model/comma
 import { commandFor } from "../model/shortcuts";
 import { activeProfile, bindingsOf } from "../model/profiles";
 import { translate, type Key } from "../model/i18n";
-import { allPages, cancelOcr, runOcr, cancelRedact, confirmRedact, closeDoc, flattenForm, setRedactSanitize, loadRecent, openRecent, run, subscribeDocs, useStore } from "../state/store";
+import { allPages, cancelOcr, applyPageAsk, runOcr, cancelRedact, confirmRedact, closeDoc, flattenForm, setRedactSanitize, loadRecent, openRecent, run, subscribeDocs, useStore } from "../state/store";
 import { edgeStep, rows } from "../model/views";
 import { pageText, resolvePage } from "../model/labels";
 import { noticeKey } from "../model/synctex";
@@ -25,10 +25,10 @@ import { TabBar } from "./TabBar";
 import { MenuBar } from "./MenuBar";
 import { GroupDialog } from "./GroupDialog";
 
-const pageOps = ["movePageUp", "movePageDown", "insertBlank", "insertPages", "mergeFiles", "extractPages", "splitDoc"];
+const pageOps = ["movePageUp", "movePageDown", "movePageTo", "insertBlank", "insertPages", "mergeFiles", "extractPages", "splitDoc", "splitEvery"];
 
 export function App() {
-  const { tool, active, docs, locale, zoom, stale, conflict, theme, invertPages, settings, mode, current, sidebar, panel, findOpen, signNotice, signed, ocr, ocrAsk, synctexNotice, openError, placeholders, relocate, openFromGrid, setCurrent, goPage, jumpTo, picked, pickPage, dropPages, ribbon, flattenAsk, redactAsk, redactNotice } = useStore();
+  const { tool, active, docs, locale, zoom, stale, conflict, theme, invertPages, settings, mode, current, sidebar, panel, findOpen, signNotice, signed, ocr, ocrAsk, synctexNotice, openError, placeholders, relocate, openFromGrid, setCurrent, goPage, jumpTo, picked, pickPage, dropPages, ribbon, flattenAsk, pageAsk, redactAsk, redactNotice } = useStore();
   const t = (k: Key) => translate(locale, k);
   const ribbonGroups = (id: string) => activeProfile(settings).ribbon?.[id] ?? ribbonTabs.find((r) => r.id === id)?.groups ?? [];
 
@@ -181,6 +181,14 @@ export function App() {
             <button onClick={() => void confirmRedact()}>{t("redact.apply")}</button>
             <button onClick={cancelRedact}>{t("unsaved.cancel")}</button>
           </>
+        )}
+        {pageAsk && (
+          <form onSubmit={(e) => { e.preventDefault(); applyPageAsk(Number(new FormData(e.currentTarget).get("value"))); }}>
+            <span className="soon">{t(commands[pageAsk]!.label)}</span>
+            <input name="value" type="number" min={1} autoFocus aria-label={t("pageAsk.value")} />
+            <button type="submit">{t("pageAsk.apply")}</button>
+            <button type="button" onClick={() => useStore.setState({ pageAsk: null })}>{t("unsaved.cancel")}</button>
+          </form>
         )}
         {ribbon === "forms" && flattenAsk !== null && flattenAsk === active && (
           <>
