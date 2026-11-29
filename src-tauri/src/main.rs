@@ -165,7 +165,27 @@ async fn doc_ocr(
 }
 
 /// Only entry for paths: native dialog, CLI argument, drag and drop. The WebView never sends a path.
-fn open_path(app: &AppHandle, path: PathBuf) -> Result<(), IpcError> {
+fn open_path(app: &AppHandle, path: PathBuf) -> Result<DocId, IpcError> {
+    let path = annowltate_watch::existing_file(&path).unwrap_or(path);
+    let open = doc_for_path(
+        app.state::<App>()
+            .docs
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|(id, e)| (*id, e.path.as_path())),
+        &path,
+    );
+    match open {
+        Some(id) => {
+            let _ = app.emit("doc:focus", serde_json::json!({ "doc": id.0 }));
+            Ok(id)
+        }
+        None => open_new(app, path),
+    }
+}
+
+fn open_new(app: &AppHandle, path: PathBuf) -> Result<DocId, IpcError> {
     let state = app.state::<App>();
     let bytes = FsSource.read_all(&path)?;
     let id = DocId(state.next_id.fetch_add(1, Ordering::Relaxed));
@@ -214,7 +234,14 @@ fn open_path(app: &AppHandle, path: PathBuf) -> Result<(), IpcError> {
         },
     );
     let _ = app.emit("doc:opened", info);
-    Ok(())
+    Ok(id)
+}
+
+fn doc_for_path<'a>(
+    open: impl IntoIterator<Item = (DocId, &'a Path)>,
+    path: &Path,
+) -> Option<DocId> {
+    open.into_iter().find(|(_, p)| *p == path).map(|(id, _)| id)
 }
 
 fn reload(app: &AppHandle, id: DocId, bytes: Vec<u8>) {
@@ -256,7 +283,7 @@ async fn doc_open(app: AppHandle) -> Result<(), IpcError> {
         detail: e.to_string(),
     })?;
     match picked.and_then(|p| p.into_path().ok()) {
-        Some(path) => open_path(&app, path),
+        Some(path) => open_path(&app, path).map(|_| ()),
         None => Ok(()),
     }
 }
@@ -301,7 +328,7 @@ fn recent_open(app: AppHandle, index: usize) -> Result<(), IpcError> {
         .get(index)
         .map(|r| PathBuf::from(&r.path));
     match path {
-        Some(p) => open_path(&app, p),
+        Some(p) => open_path(&app, p).map(|_| ()),
         None => Ok(()),
     }
 }
@@ -594,7 +621,7 @@ async fn doc_save_as(app: AppHandle, doc: u64) -> Result<bool, IpcError> {
         code: "file_unwritable",
         detail: e.to_string(),
     })?;
-    open_path(&app, path)?;
+    open_new(&app, path)?;
     discard_doc(&app, DocId(doc));
     Ok(true)
 }
@@ -765,7 +792,7 @@ async fn doc_pages_extract(app: AppHandle, doc: u64, pages: Vec<u32>) -> Result<
     let bytes = app.state::<App>().engine.save(DocId(doc))?;
     let out = annowltate_pdf::rebuild(&bytes, |_| pages)?;
     write_new(&path, &out)?;
-    open_path(&app, path)?;
+    open_new(&app, path)?;
     Ok(true)
 }
 
@@ -1200,7 +1227,7 @@ async fn doc_pdfa_convert(
         });
     }
     write_new(&path, &out)?;
-    open_path(&app, path)?;
+    open_new(&app, path)?;
     Ok(Some(removed))
 }
 
@@ -1316,7 +1343,7 @@ fn doc_search(
 #[tauri::command]
 fn tab_reopen(app: AppHandle) -> Result<(), IpcError> {
     let path = app.state::<App>().closed.lock().unwrap().pop();
-    path.map_or(Ok(()), |p| open_path(&app, p))
+    path.map_or(Ok(()), |p| open_path(&app, p).map(|_| ()))
 }
 
 /// owl://localhost/tile/{doc}/{rev}/{page}/{scale}/{x}/{y}: body is u32 LE width, u32 LE height, then RGBA.
@@ -1503,7 +1530,18 @@ fn main() {
 
 #[cfg(test)]
 mod tests {
-    use super::{is_web_uri, link_host};
+    use super::{doc_for_path, is_web_uri, link_host};
+    use annowltate_domain::DocId;
+    use std::path::{Path, PathBuf};
+
+    /// REQ-TAB-30
+    #[test]
+    fn open_file_is_found_by_path() {
+        let (a, b) = (PathBuf::from("/a.pdf"), PathBuf::from("/b.pdf"));
+        let open = [(DocId(1), a.as_path()), (DocId(2), b.as_path())];
+        assert_eq!(doc_for_path(open, Path::new("/b.pdf")), Some(DocId(2)));
+        assert_eq!(doc_for_path(open, Path::new("/c.pdf")), None);
+    }
 
     /// REQ-VIW-260
     #[test]

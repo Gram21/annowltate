@@ -76,6 +76,7 @@ const DocFlag = z.object({ doc: z.number() });
 const Dirty = DocFlag.extend({ dirty: z.boolean() });
 export const onDirty = (cb: (d: { doc: number; dirty: boolean }) => void) => listen<unknown>("doc:dirty", (e) => cb(Dirty.parse(e.payload)));
 export const onConflict = (cb: (doc: number) => void) => listen<unknown>("doc:conflict", (e) => cb(DocFlag.parse(e.payload).doc));
+export const onFocusDoc = (cb: (doc: number) => void) => listen<unknown>("doc:focus", (e) => cb(DocFlag.parse(e.payload).doc));
 export const onCloseRequested = (cb: () => void) => listen<unknown>("app:close_requested", () => cb());
 
 export function onDoc(event: "doc:opened" | "doc:reloaded", cb: (d: DocInfo) => void) {

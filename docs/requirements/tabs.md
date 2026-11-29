@@ -26,7 +26,7 @@ The per-window tab model is in the [architecture](../plan/architecture.md#14-tab
 - **Description:** If the user opens a file that a tab of the window already shows, then the application shall activate that tab instead of a new tab.
 - **Type:** Functional (ISO 25010: Usability)
 - **Priority:** SHOULD
-- **Status:** Planned
+- **Status:** Implemented
 - **Verification:** Unit on the tab model. No fixture.
 
 ### REQ-TAB-40: Close tab
