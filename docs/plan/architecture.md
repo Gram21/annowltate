@@ -56,30 +56,33 @@ Command names use `snake_case` like SaiLoR. The frontend never sends a file path
 
 | IPC command or event | Use case | Requirements |
 |---|---|---|
-| `doc_open { path? }` (no path: core shows dialog). Returns the existing `DocId` if the file is open. The core then emits `doc:focus`. | `OpenDocument` | VIW-10--80, LIV-10, TAB-10, TAB-30, TAB-210 |
-| `doc_close { doc }` (asks to save if dirty, then unloads the document) | `CloseDocument` | PLT-120, TAB-40, TAB-120 |
-| `window_open { tabs }`, `tab_transfer { doc, view, window, index }`, event `tab:received` | `MoveTab` | TAB-130, TAB-140 |
-| `session_save { session }`. The core restores the session at startup with `restore_session`. | `ManageSession` | TAB-160--180 |
-| `doc_info { doc }`: pages, sizes, labels, outline, links, metadata | `DescribeDocument` | VIW-100, VIW-220--300, MET-10--30 |
+| `doc_open` (no argument: the core shows the dialog), `doc_unlock { doc, password }`. The core returns the existing `DocId` if the file is open. Then it emits `doc:opened` and `doc:focus`. | `OpenDocument` | VIW-10--80, LIV-10, TAB-10, TAB-30, TAB-210 |
+| `doc_close { doc }` (asks to save if dirty, then unloads the document), `tab_reopen`, `recent_list`, `recent_open` | `CloseDocument`, `OpenDocument` | PLT-120, TAB-40, TAB-120 |
+| `session_save { session }`, `session_restore_get`, `session_restore_set`, `app_ready` (returns the session to restore) | `ManageSession` | TAB-160--180 |
+| `doc_view`, `doc_set_view` (page and zoom of a document) | `ManageSession` | TAB-160--180 |
+| `doc_outline`, `doc_links`, `doc_metadata`, `doc_signed` | `DescribeDocument` | VIW-100, VIW-220--300, MET-10--30 |
 | `owl://localhost/tile/{doc}/{rev}/{page}/{scale}/{x}/{y}` | `RenderTile` | VIW-90, VIW-140, NFR-30 |
-| `page_text { doc, page }`: glyph runs with boxes | `ExtractText` | VIW-310, ANN-10--30 |
-| `doc_search { doc, query }` plus event `search:hit` | `SearchText` | VIW-320, PGE-220 |
-| `link_open { doc, link }` (link id, never a URL) | `OpenLink` | VIW-250--270 |
-| `edit_apply { doc, edit }` | `ApplyEdit` | ANN, FRM, SIG-90--110, PGE-10--140, PGE-200--230, MET-40 |
-| `print { doc, pages? }` (no pages: all pages) | `PrintDocument` | VIW-360--380 |
-| `synctex_inverse { doc, page, x, y }` | `InverseSearch` | SYN-50--80, SYN-100--130 |
+| `doc_text { doc, page, region }`: text in a region | `ExtractText` | VIW-310, ANN-10--30 |
+| `doc_search { doc, query }` | `SearchText` | VIW-320, PGE-220 |
+| `open_uri` (the core checks the scheme) | `OpenLink` | VIW-250--270 |
+| `doc_markup`, `doc_annotate`, `doc_annotations`, `doc_annotation_move`, `doc_annotation_resize`, `doc_annotation_style`, `doc_annotation_contents`, `doc_annotation_delete`, `doc_annotation_remove`, `doc_place_signature` | `ApplyEdit` | ANN, SIG-90--110, MET-40 |
+| `doc_form_fields`, `doc_form_set`, `doc_form_reset`, `doc_form_flatten` | `ApplyEdit` | FRM |
+| `doc_set_metadata` | `ApplyEdit` | MET-40 |
+| `doc_page_edit`, `doc_pages_delete`, `doc_pages_move`, `doc_pages_insert_blank`, `doc_pages_insert_files` | `ApplyEdit` | PGE-10--140 |
+| `app_print_ask`, `app_print` | `PrintDocument` | VIW-360--380 |
+| `synctex_inverse { doc, page, x, y }`, `synctex_editor_get`, `synctex_editor_set` | `InverseSearch` | SYN-50--80, SYN-100--130 |
 | CLI `--synctex-forward` and second-instance argv, event `synctex:target { doc, page, rects }` | `ForwardSearch` | SYN-10--40, SYN-90--130 |
-| `edit_undo`, `edit_redo` | `Undo`, `Redo` | ANN-190, FRM-180, PGE-140 |
+| `doc_undo`, `doc_redo` | `Undo`, `Redo` | ANN-190, FRM-180, PGE-140 |
 | `doc_save`, `doc_save_as` | `SaveDocument` | PLT-70--100, SIG-130, MET-50--60 |
-| `redact_apply { doc, sanitize }` | `ApplyRedaction` | PGE-240--310 |
-| `pages_merge`, `pages_split`, `pages_extract` | `MergeFiles`, `SplitFile`, `ExtractPages` | PGE-70--100 |
-| `ocr_start`, `ocr_cancel`, event `ocr:progress` | `RunOcr` | OCR-10--100 |
-| `sig_import`, `sig_list`, `sig_preview`, `sig_save`, `sig_delete` | `ManageSignatures` | SIG-10--80 |
-| `pdfa_check`, `pdfa_convert` | `CheckPdfA`, `ConvertPdfA` | PDA-10--70 |
-| `settings_get`, `settings_set`, `profile_*` | `ManageSettings` | CFG-100--180, SYN-60, SYN-70 |
-| `live_set { doc, on }` | `ToggleLiveReload` | LIV-110 |
-| events `doc:changed`, `doc:reloaded`, `doc:reload_failed`, `doc:conflict` (sent to every window with a tab of the document) | `WatchSource` | LIV-30--100, TAB-200 |
-| `update_check`, `update_download`, `update_install` | `Update` | PLT-50--60 |
+| `doc_redact` | `ApplyRedaction` | PGE-240--310 |
+| `doc_pages_extract`, `doc_pages_split` | `ExtractPages`, `SplitFile` | PGE-70--100 |
+| `doc_ocr`, `ocr_cancel` | `RunOcr` | OCR-10--100 |
+| `sig_list`, `sig_add`, `sig_remove` | `ManageSignatures` | SIG-10--80 |
+| `doc_pdfa_check`, `doc_pdfa_convert` | `CheckPdfA`, `ConvertPdfA` | PDA-10--70 |
+| `settings_export`, `app_quit` | `ManageSettings` | CFG-100--180 |
+| events `doc:reloaded`, `doc:conflict`, `synctex:error`, `app:close_requested` | `WatchSource` | LIV-30--100, TAB-200 |
+
+Planned, not in `main.rs`: `window_open`, `tab_transfer`, `doc_info`, `live_set`, `update_check`, `update_download`, `update_install`, `settings_get`, `settings_set`, `profile_*`, `pages_merge`, and the events `tab:received`, `search:hit`, `ocr:progress`, `doc:changed`, `doc:reload_failed`.
 
 ## 3. Rendering
 
@@ -214,7 +217,7 @@ No Rust tile cache. pdfium renders one tile in tens of milliseconds (estimate, U
 2. The log is the single source of truth. The frontend mirrors `canUndo`, `canRedo`, and `dirty` from the `doc:changed` event.
 3. `dirty` = log position differs from the saved position.
 4. Save keeps the log. Undo after save makes the document dirty again.
-5. `redact_apply`, `pdfa_convert`, merge, split, and extract write new files. They are not in the log.
+5. `doc_redact`, `doc_pdfa_convert`, merge, split, and extract write new files. They are not in the log.
 
 ## 10. Security
 
@@ -248,15 +251,17 @@ All checks run in CI and fail the build.
 
 | Check | Tool | Rule |
 |---|---|---|
-| Crate edges | `scripts/arch/c4.mjs --check` with `cargo metadata` | Every workspace edge is in `architecture/model.yaml` `allowed` |
+| Crate edges | `scripts/arch/c4.mjs` with `cargo metadata` | Every workspace edge is in `architecture/model.yaml` `allowed` |
 | Domain purity | same script | `annowltate-domain` external dependencies are a subset of `[serde, thiserror]` |
 | Single file access point | `clippy.toml` `disallowed-methods` for `std::fs::File::open`, `std::fs::read`, `std::fs::write`, `std::fs::OpenOptions::open` | Allowed only in `annowltate-watch` with `#[allow(clippy::disallowed_methods)]` (REQ-LIV-10). No `io` module exists |
 | Lints | `cargo clippy --workspace -- -D warnings` | as SaiLoR |
 | Licenses, bans, sources, advisories | `cargo-deny` | Allow list in [ci-cd.md](ci-cd.md#license-gate) |
-| Frontend layers | `dependency-cruiser` | Layer table above. `@tauri-apps/*` only in `src/platform`. No cycles. |
-| Frontend lint | ESLint flat config with `typescript-eslint` and `react-hooks` | No boundary rules here, dependency-cruiser owns them |
+| Frontend layers | same script | Every import between `src/` folders is in `architecture/model.yaml` `allowed`. The script reads `../<folder>/` imports of non-test files. |
+| Tauri imports | same script | Non-test files outside `src/platform` do not import `@tauri-apps/*` |
 
-Not used: `eslint-plugin-boundaries` duplicates dependency-cruiser. `cargo-modules` adds nothing while each crate has one layer. Add it if `annowltate-pdf` grows internal layers.
+Planned, not installed: `dependency-cruiser` (cycle check and root export rules) and ESLint with `typescript-eslint` and `react-hooks`.
+
+Not used: `eslint-plugin-boundaries` would duplicate the layer check. `cargo-modules` adds nothing while each crate has one layer. Add it if `annowltate-pdf` grows internal layers.
 
 ## 14. Tabs and windows
 
