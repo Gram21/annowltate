@@ -99,7 +99,7 @@ Requirement IDs refer to [docs/requirements](../requirements/index.md). A range 
 | Work item | Exit criterion |
 |---|---|
 | Redaction marks and review | PGE-200--240 |
-| Apply redaction | PGE-250--310. Raw byte search finds no secret in `redact-secrets.pdf` output. |
+| Apply redaction | PGE-250--310. Raw byte search finds no secret in the output of pages built in the tests. |
 | OCR | OCR-10--100. Accuracy measured on `scanned-en-de.pdf`. |
 
 ## M7: Metadata and PDF/A
