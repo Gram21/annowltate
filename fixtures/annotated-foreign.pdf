@@ -1,0 +1,87 @@
+%PDF-1.7
+%‚„œ”
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 5 0 R /Resources << /Font << /Helv 4 0 R >> >> /Annots [9 0 R 10 0 R 11 0 R 12 0 R 13 0 R 14 0 R 15 0 R 16 0 R] >>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>
+endobj
+5 0 obj
+<<  /Length 52 >>
+stream
+BT /Helv 14 Tf 72 760 Td (Foreign annotations) Tj ET
+endstream
+endobj
+6 0 obj
+<< /Type /XObject /Subtype /Form /BBox [0 0 100 40] /Length 27 >>
+stream
+1 0 0 RG 2 w 1 1 98 38 re S
+endstream
+endobj
+7 0 obj
+<< /Type /XObject /Subtype /Form /BBox [0 0 100 40] /Length 159 >>
+stream
+99.0 20.0 m 99.0 30.4937 77.0627 39.0 50.0 39.0 c 22.9373 39.0 1.0 30.4937 1.0 20.0 c 1.0 9.5063 22.9373 1.0 50.0 1.0 c 77.0627 1.0 99.0 9.5063 99.0 20.0 c h S
+endstream
+endobj
+8 0 obj
+<< /Type /EmbeddedFile /Length 14 >>
+stream
+attached note
+
+endstream
+endobj
+9 0 obj
+<< /Type /Annot /Subtype /Highlight /Rect [72 700 200 715] /QuadPoints [72 715 200 715 72 700 200 700] /C [1 1 0] /T (Other) /Contents (Highlighted) /F 4 >>
+endobj
+10 0 obj
+<< /Type /Annot /Subtype /Text /Rect [220 700 240 720] /Contents (Sticky note) /T (Other) /Name /Note /Open false /F 4 >>
+endobj
+11 0 obj
+<< /Type /Annot /Subtype /FreeText /Rect [72 640 250 670] /Contents (Free text) /DA (/Helv 12 Tf 0 g) /T (Other) /F 4 >>
+endobj
+12 0 obj
+<< /Type /Annot /Subtype /Square /Rect [72 580 172 620] /C [1 0 0] /BS << /W 2 >> /T (Other) /F 4 /AP << /N 6 0 R >> >>
+endobj
+13 0 obj
+<< /Type /Annot /Subtype /Circle /Rect [200 580 300 620] /C [0 0 1] /BS << /W 2 >> /T (Other) /F 4 /AP << /N 7 0 R >> >>
+endobj
+14 0 obj
+<< /Type /Annot /Subtype /Ink /Rect [320 640 420 700] /InkList [[330 650 360 690 410 660]] /C [0 0.5 0] /T (Other) /F 4 >>
+endobj
+15 0 obj
+<< /Type /Annot /Subtype /Link /Rect [72 520 200 540] /Border [0 0 0] /A << /S /URI /URI (https://example.invalid/) >> /T (Other) /F 4 >>
+endobj
+16 0 obj
+<< /Type /Annot /Subtype /FileAttachment /Rect [320 520 336 536] /Name /PushPin /T (Other) /F 4 /FS << /Type /Filespec /F (note.txt) /EF << /F 8 0 R >> >> >>
+endobj
+xref
+0 17
+0000000000 65535 f 
+0000000015 00000 n 
+0000000064 00000 n 
+0000000121 00000 n 
+0000000314 00000 n 
+0000000411 00000 n 
+0000000514 00000 n 
+0000000640 00000 n 
+0000000899 00000 n 
+0000000983 00000 n 
+0000001155 00000 n 
+0000001293 00000 n 
+0000001430 00000 n 
+0000001566 00000 n 
+0000001703 00000 n 
+0000001842 00000 n 
+0000001996 00000 n 
+trailer
+<< /Size 17 /Root 1 0 R >>
+startxref
+2170
+%%EOF
