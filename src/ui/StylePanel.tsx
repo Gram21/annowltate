@@ -5,13 +5,16 @@ import { styleColors } from "../model/markup";
 export function StylePanel() {
   const { style, locale } = useStore();
   const t = (k: Key) => translate(locale, k);
-  const rgb = style.rgb;
-  const same = (c: number[]) => rgb !== null && c.every((v, i) => v === rgb[i]);
+  const same = (current: number[] | null, c: number[]) => current !== null && c.every((v, i) => v === current[i]);
   return (
     <div className="stylepanel">
-      <button aria-pressed={rgb === null} onClick={() => useStore.setState({ style: { ...style, rgb: null } })}>{t("style.default")}</button>
+      <button aria-pressed={style.rgb === null} onClick={() => useStore.setState({ style: { ...style, rgb: null } })}>{t("style.default")}</button>
       {styleColors.map((c) => (
-        <button key={c.join()} className="swatch" aria-pressed={same(c)} title={t("style.color")} aria-label={t("style.color")} style={{ background: `rgb(${c.join(",")})` }} onClick={() => useStore.setState({ style: { ...style, rgb: c } })} />
+        <button key={c.join()} className="swatch" aria-pressed={same(style.rgb, c)} title={t("style.color")} aria-label={t("style.color")} style={{ background: `rgb(${c.join(",")})` }} onClick={() => useStore.setState({ style: { ...style, rgb: c } })} />
+      ))}
+      <button aria-pressed={style.fill === null} onClick={() => useStore.setState({ style: { ...style, fill: null } })}>{t("style.noFill")}</button>
+      {styleColors.map((c) => (
+        <button key={`fill-${c.join()}`} className="swatch" aria-pressed={same(style.fill, c)} title={t("style.fill")} aria-label={t("style.fill")} style={{ background: `rgb(${c.join(",")})` }} onClick={() => useStore.setState({ style: { ...style, fill: c } })} />
       ))}
       <label>
         {t("style.width")}

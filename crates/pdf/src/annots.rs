@@ -142,7 +142,18 @@ pub(crate) fn escape(s: &[u8]) -> Vec<u8> {
         .collect()
 }
 
-const WRITTEN: [&[u8]; 5] = [b"Square", b"Circle", b"Ink", b"Line", b"FreeText"];
+const WRITTEN: [&[u8]; 9] = [
+    b"Square",
+    b"Circle",
+    b"Ink",
+    b"Line",
+    b"FreeText",
+    b"Highlight",
+    b"Underline",
+    b"StrikeOut",
+    b"Squiggly",
+];
+const MARKUP: [&[u8]; 4] = [b"Highlight", b"Underline", b"StrikeOut", b"Squiggly"];
 
 fn unit(rgb: [u8; 3]) -> [f32; 3] {
     rgb.map(|v| f32::from(v) / 255.0)
@@ -150,6 +161,57 @@ fn unit(rgb: [u8; 3]) -> [f32; 3] {
 
 fn rg(c: [f32; 3]) -> String {
     format!("{} {} {}", c[0], c[1], c[2])
+}
+
+fn markup_quads(d: &Dictionary) -> Vec<[f32; 4]> {
+    dnums(d, b"QuadPoints")
+        .as_chunks::<8>()
+        .0
+        .iter()
+        .map(|q| {
+            let xs = [q[0], q[2], q[4], q[6]];
+            let ys = [q[1], q[3], q[5], q[7]];
+            [
+                xs.into_iter().fold(f32::MAX, f32::min),
+                ys.into_iter().fold(f32::MAX, f32::min),
+                xs.into_iter().fold(f32::MIN, f32::max),
+                ys.into_iter().fold(f32::MIN, f32::max),
+            ]
+        })
+        .collect()
+}
+
+fn markup_body(sub: &[u8], quads: &[[f32; 4]], c: [f32; 3]) -> String {
+    let col = rg(c);
+    let mut s = String::new();
+    for &[x0, y0, x1, y1] in quads {
+        let h = y1 - y0;
+        let lw = (h / 14.0).max(1.0);
+        match sub {
+            b"Highlight" => s.push_str(&format!("{col} rg {x0} {y0} {} {h} re f\n", x1 - x0)),
+            b"Underline" => s.push_str(&format!(
+                "{col} RG {lw} w {x0} {} m {x1} {} l S\n",
+                y0 + lw / 2.0,
+                y0 + lw / 2.0
+            )),
+            b"StrikeOut" => s.push_str(&format!(
+                "{col} RG {lw} w {x0} {m} m {x1} {m} l S\n",
+                m = (y0 + y1) / 2.0
+            )),
+            _ => {
+                let (step, amp) = ((h / 6.0).max(1.0), (h / 8.0).max(0.5));
+                let n = (((x1 - x0) / step).ceil().max(0.0) as u32).min(4096);
+                s.push_str(&format!("{col} RG {lw} w {x0} {y0} m "));
+                for i in 1..=n {
+                    let x = (x0 + step * i as f32).min(x1);
+                    let y = if i % 2 == 1 { y0 + amp } else { y0 };
+                    s.push_str(&format!("{x} {y} l "));
+                }
+                s.push_str("S\n");
+            }
+        }
+    }
+    s
 }
 
 fn free_text_da(c: [f32; 3]) -> String {
@@ -285,10 +347,13 @@ fn appearance(doc: &mut Document, d: &Dictionary) -> Result<Option<Object>> {
         r[0].max(r[2]),
         r[1].max(r[3]),
     );
+    let fill: Option<[f32; 3]> = dnums(d, b"IC").try_into().ok();
+    let fill_op = if fill.is_some() { "b" } else { "S" };
+    let fill_color = fill.map(|f| format!("{} rg ", rg(f))).unwrap_or_default();
     let (body, res) = match sub.as_slice() {
         b"Square" => (
             format!(
-                "{} RG {w} w {} {} {} {} re S\n",
+                "{fill_color}{} RG {w} w {} {} {} {} re {fill_op}\n",
                 rg(c),
                 x0 + w / 2.0,
                 y0 + w / 2.0,
@@ -303,7 +368,7 @@ fn appearance(doc: &mut Document, d: &Dictionary) -> Result<Option<Object>> {
             let (kx, ky) = (0.5523 * (ex1 - cx), 0.5523 * (ey1 - cy));
             (
                 format!(
-                    "{} RG {w} w {ex1} {cy} m {ex1} {} {} {ey1} {cx} {ey1} c {} {ey1} {ex0} {} {ex0} {cy} c {ex0} {} {} {ey0} {cx} {ey0} c {} {ey0} {ex1} {} {ex1} {cy} c h S\n",
+                    "{fill_color}{} RG {w} w {ex1} {cy} m {ex1} {} {} {ey1} {cx} {ey1} c {} {ey1} {ex0} {} {ex0} {cy} c {ex0} {} {} {ey0} {cx} {ey0} c {} {ey0} {ex1} {} {ex1} {cy} c h {fill_op}\n",
                     rg(c),
                     cy + ky,
                     cx + kx,
@@ -317,6 +382,7 @@ fn appearance(doc: &mut Document, d: &Dictionary) -> Result<Option<Object>> {
                 Dictionary::new(),
             )
         }
+        s if MARKUP.contains(&s) => (markup_body(s, &markup_quads(d), c), Dictionary::new()),
         b"Ink" => {
             let mut s = format!("{} RG {w} w 1 J 1 j\n", rg(c));
             if let Ok(Object::Array(lists)) = d.get(b"InkList") {
@@ -862,13 +928,15 @@ pub fn resize_at(
     })
 }
 
-/// Sets color, stroke width, and opacity of the topmost shape or line under `(u, v)`. `None` keeps the color. Returns `None` if no shape is hit.
+/// Sets color, opacity, and for shapes also stroke width and fill of the topmost annotation under `(u, v)`. `rgb` `None` keeps the color. `fill` `None` removes the fill of a Square or Circle. Returns `None` if no supported annotation is hit.
+#[allow(clippy::too_many_arguments)]
 pub fn restyle_at(
     bytes: &[u8],
     page: u32,
     u: f32,
     v: f32,
     rgb: Option<[u8; 3]>,
+    fill: Option<[u8; 3]>,
     width: f32,
     opacity: f32,
 ) -> Result<Option<Vec<u8>>> {
@@ -890,7 +958,7 @@ pub fn restyle_at(
     if !WRITTEN.contains(&sub.as_slice()) {
         return Ok(None);
     }
-    let stroked = sub != b"FreeText";
+    let stroked = matches!(sub.as_slice(), b"Square" | b"Circle" | b"Ink" | b"Line");
     let arrow = sub == b"Line" && is_arrow(&d);
     let pad = |w: f32| w.max(1.0) + if arrow { 6.0 + 3.0 * w } else { 0.0 };
     let delta = if stroked {
@@ -901,8 +969,19 @@ pub fn restyle_at(
     if let Some(rgb) = rgb {
         let c = unit(rgb);
         d.set("C", c.iter().map(|&v| Object::Real(v)).collect::<Vec<_>>());
-        if !stroked {
+        if sub == b"FreeText" {
             d.set("DA", Object::string_literal(free_text_da(c)));
+        }
+    }
+    if matches!(sub.as_slice(), b"Square" | b"Circle") {
+        match fill {
+            Some(f) => d.set(
+                "IC",
+                unit(f).iter().map(|&v| Object::Real(v)).collect::<Vec<_>>(),
+            ),
+            None => {
+                d.remove(b"IC");
+            }
         }
     }
     d.set("CA", opacity);
@@ -1154,4 +1233,242 @@ fn place_image(
     let mut out = Vec::new();
     doc.save_to(&mut out).map_err(bad)?;
     Ok(out)
+}
+
+#[cfg(test)]
+#[allow(clippy::disallowed_methods)]
+mod tests {
+    use super::*;
+    use std::path::Path;
+
+    fn fixture() -> Vec<u8> {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        std::fs::read(root.join("fixtures/multipage.pdf")).unwrap()
+    }
+
+    fn with_raw_annot(bytes: &[u8], page: u32, annot: Dictionary) -> Vec<u8> {
+        let mut doc = Document::load_mem(bytes).unwrap();
+        let page_id = *doc.get_pages().get(&(page + 1)).unwrap();
+        let id = doc.add_object(annot);
+        let page_dict = doc.get_dictionary_mut(page_id).unwrap();
+        match page_dict.get(b"Annots").cloned() {
+            Ok(Object::Reference(r)) => {
+                if let Ok(Object::Array(a)) = doc.get_object_mut(r) {
+                    a.push(id.into());
+                }
+            }
+            Ok(Object::Array(mut a)) => {
+                a.push(id.into());
+                page_dict.set("Annots", a);
+            }
+            _ => page_dict.set("Annots", vec![id.into()]),
+        }
+        let mut out = Vec::new();
+        doc.save_to(&mut out).unwrap();
+        out
+    }
+
+    fn markup(sub: &[u8], rect: [f32; 4]) -> Dictionary {
+        let [x0, y0, x1, y1] = rect;
+        dictionary! {
+            "Type" => "Annot",
+            "Subtype" => Object::Name(sub.to_vec()),
+            "Rect" => nums(&rect),
+            "QuadPoints" => nums(&[x0, y1, x1, y1, x0, y0, x1, y0]),
+            "C" => nums(&[1.0, 1.0, 0.0]),
+            "CA" => 1.0,
+            "F" => 4,
+        }
+    }
+
+    fn display_center(bytes: &[u8], page: u32, rect: [f32; 4]) -> (f32, f32) {
+        let doc = Document::load_mem(bytes).unwrap();
+        let g = geometry(&doc, *doc.get_pages().get(&(page + 1)).unwrap()).unwrap();
+        g.unmap((rect[0] + rect[2]) / 2.0, (rect[1] + rect[3]) / 2.0)
+    }
+
+    fn last_annot(bytes: &[u8], page: u32) -> (Dictionary, Option<String>) {
+        let doc = Document::load_mem(bytes).unwrap();
+        let page_id = *doc.get_pages().get(&(page + 1)).unwrap();
+        let annots = annots_of(&doc, page_id).unwrap();
+        let Object::Reference(id) = annots.last().unwrap() else {
+            panic!("direct annotation");
+        };
+        let d = doc.get_dictionary(*id).unwrap().clone();
+        let ap = d
+            .get(b"AP")
+            .and_then(Object::as_dict)
+            .and_then(|a| a.get(b"N"))
+            .ok()
+            .map(|n| {
+                let st = doc.dereference(n).unwrap().1.as_stream().unwrap().clone();
+                String::from_utf8(st.content).unwrap()
+            });
+        (d, ap)
+    }
+
+    /// REQ-ANN-50
+    #[test]
+    fn highlight_restyle_recolors_and_regenerates_appearance() {
+        let rect = [100.0, 500.0, 200.0, 520.0];
+        let bytes = with_raw_annot(&fixture(), 1, markup(b"Highlight", rect));
+        let (u, v) = display_center(&bytes, 1, rect);
+        let out = restyle_at(
+            &bytes,
+            1,
+            u,
+            v,
+            Some([0, 0, 255]),
+            Some([9, 9, 9]),
+            4.0,
+            0.5,
+        )
+        .unwrap()
+        .unwrap();
+        let (d, ap) = last_annot(&out, 1);
+        assert_eq!(dnums(&d, b"C"), vec![0.0, 0.0, 1.0]);
+        assert!((num(d.get(b"CA").unwrap()).unwrap() - 0.5).abs() < 1e-6);
+        assert_eq!(dnums(&d, b"Rect"), rect.to_vec());
+        assert!(d.get(b"IC").is_err(), "fill is only for shapes");
+        assert!(d.get(b"BS").is_err(), "width is only for shapes");
+        let ap = ap.unwrap();
+        assert!(ap.starts_with("/GS gs"), "{ap}");
+        assert!(ap.contains("0 0 1 rg 100 500 100 20 re f"), "{ap}");
+    }
+
+    /// REQ-ANN-20
+    #[test]
+    fn underline_strikeout_and_squiggly_appearances_follow_quads() {
+        let rect = [100.0, 500.0, 200.0, 520.0];
+        for sub in [&b"Underline"[..], b"StrikeOut", b"Squiggly"] {
+            let bytes = with_raw_annot(&fixture(), 1, markup(sub, rect));
+            let (u, v) = display_center(&bytes, 1, rect);
+            let out = restyle_at(&bytes, 1, u, v, Some([0, 128, 0]), None, 4.0, 1.0)
+                .unwrap()
+                .unwrap();
+            let (d, ap) = last_annot(&out, 1);
+            assert_eq!(d.get(b"Subtype").unwrap().as_name().unwrap(), sub);
+            assert_eq!(dnums(&d, b"Rect"), rect.to_vec());
+            let ap = ap.unwrap();
+            assert!(ap.contains("0 0.5019608 0 RG"), "{ap}");
+            assert!(ap.trim_end().ends_with('S'), "{ap}");
+            let segments = ap.matches(" l").count();
+            if sub == b"Squiggly" {
+                assert!(segments >= 25, "{ap}");
+            } else {
+                assert_eq!(segments, 1, "{ap}");
+            }
+        }
+    }
+
+    /// REQ-FRM-140
+    #[test]
+    fn square_fill_is_set_and_cleared_through_ic() {
+        let bytes = add(
+            &fixture(),
+            1,
+            &Shape::Rect,
+            [60.0, 300.0, 100.0, 50.0],
+            [200, 0, 0],
+            2.0,
+            1.0,
+        )
+        .unwrap();
+        let filled = restyle_at(&bytes, 1, 65.0, 305.0, None, Some([255, 255, 0]), 2.0, 1.0)
+            .unwrap()
+            .unwrap();
+        let (d, ap) = last_annot(&filled, 1);
+        assert_eq!(dnums(&d, b"IC"), vec![1.0, 1.0, 0.0]);
+        let ap = ap.unwrap();
+        assert!(ap.contains("1 1 0 rg"), "{ap}");
+        assert!(ap.contains(" re b\n"), "{ap}");
+
+        let cleared = restyle_at(&filled, 1, 65.0, 305.0, None, None, 2.0, 1.0)
+            .unwrap()
+            .unwrap();
+        let (d, ap) = last_annot(&cleared, 1);
+        assert!(d.get(b"IC").is_err());
+        let ap = ap.unwrap();
+        assert!(!ap.contains("rg"), "{ap}");
+        assert!(ap.contains(" re S\n"), "{ap}");
+    }
+
+    /// REQ-FRM-140
+    #[test]
+    fn circle_fill_closes_and_paints_the_path() {
+        let bytes = add(
+            &fixture(),
+            1,
+            &Shape::Ellipse,
+            [60.0, 300.0, 100.0, 50.0],
+            [200, 0, 0],
+            2.0,
+            1.0,
+        )
+        .unwrap();
+        let out = restyle_at(&bytes, 1, 65.0, 305.0, None, Some([0, 0, 255]), 2.0, 1.0)
+            .unwrap()
+            .unwrap();
+        let (_, ap) = last_annot(&out, 1);
+        let ap = ap.unwrap();
+        assert!(ap.contains("0 0 1 rg"), "{ap}");
+        assert!(ap.trim_end().ends_with("h b"), "{ap}");
+    }
+
+    /// REQ-FRM-140
+    #[test]
+    fn fill_is_ignored_for_ink() {
+        let bytes = add(
+            &fixture(),
+            1,
+            &Shape::Ink(vec![[60.0, 300.0], [160.0, 350.0]]),
+            [0.0, 0.0, 0.0, 0.0],
+            [200, 0, 0],
+            2.0,
+            1.0,
+        )
+        .unwrap();
+        let out = restyle_at(&bytes, 1, 60.0, 300.0, None, Some([0, 0, 255]), 2.0, 1.0)
+            .unwrap()
+            .unwrap();
+        let (d, _) = last_annot(&out, 1);
+        assert!(d.get(b"IC").is_err());
+    }
+
+    /// REQ-FRM-100
+    #[test]
+    fn freetext_restyle_keeps_the_original_matrix() {
+        let bytes = add(
+            &fixture(),
+            1,
+            &Shape::FreeText("note".into()),
+            [60.0, 300.0, 100.0, 50.0],
+            [20, 20, 20],
+            2.0,
+            1.0,
+        )
+        .unwrap();
+        let old = {
+            let doc = Document::load_mem(&bytes).unwrap();
+            let page_id = *doc.get_pages().get(&2).unwrap();
+            let annots = annots_of(&doc, page_id).unwrap();
+            let Object::Reference(id) = annots.last().unwrap() else {
+                panic!("direct annotation");
+            };
+            old_ap_matrix(&doc, doc.get_dictionary(*id).unwrap()).unwrap()
+        };
+        let out = restyle_at(&bytes, 1, 65.0, 305.0, Some([0, 0, 255]), None, 2.0, 1.0)
+            .unwrap()
+            .unwrap();
+        let doc = Document::load_mem(&out).unwrap();
+        let page_id = *doc.get_pages().get(&2).unwrap();
+        let annots = annots_of(&doc, page_id).unwrap();
+        let Object::Reference(id) = annots.last().unwrap() else {
+            panic!("direct annotation");
+        };
+        assert_eq!(
+            old_ap_matrix(&doc, doc.get_dictionary(*id).unwrap()).unwrap(),
+            old
+        );
+    }
 }

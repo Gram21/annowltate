@@ -17,8 +17,8 @@ export const docAnnotationResize = (doc: number, page: number, at: number[], by:
 export const docAnnotations = async (doc: number) => z.array(AnnotationItem).parse(await invoke("doc_annotations", { doc }));
 export const docAnnotationDelete = (doc: number, page: number, index: number) => invoke<void>("doc_annotation_delete", { doc, page, index });
 export const docAnnotationContents = (doc: number, page: number, index: number, contents: string) => invoke<void>("doc_annotation_contents", { doc, page, index, contents });
-export const docAnnotationStyle = (doc: number, page: number, at: number[], rgb: number[] | null, width: number, opacity: number) =>
-  invoke<void>("doc_annotation_style", { doc, page, at, rgb, width, opacity });
+export const docAnnotationStyle = (doc: number, page: number, at: number[], rgb: number[] | null, fill: number[] | null, width: number, opacity: number) =>
+  invoke<void>("doc_annotation_style", { doc, page, at, rgb, fill, width, opacity });
 export const docSigned = (doc: number) => invoke<boolean>("doc_signed", { doc });
 export const docOcr = (doc: number, pages: number[], langs: string[]) => invoke<number>("doc_ocr", { doc, pages, langs });
 export const ocrCancel = () => invoke<void>("ocr_cancel");
