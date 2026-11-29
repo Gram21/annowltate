@@ -71,6 +71,13 @@ pub fn touch_mod_date(bytes: &[u8], unix_secs: u64) -> Result<Vec<u8>> {
 }
 
 #[derive(Debug, Clone, PartialEq)]
+pub struct Conflict {
+    pub field: &'static str,
+    pub info: String,
+    pub xmp: String,
+}
+
+#[derive(Debug, Clone, PartialEq)]
 pub struct Properties {
     pub version: String,
     pub pages: usize,
@@ -79,6 +86,43 @@ pub struct Properties {
     pub encrypted: bool,
     pub tagged: bool,
     pub pdfa: String,
+    pub conflicts: Vec<Conflict>,
+}
+
+const XMP_FIELDS: [(&str, &str, &str); 4] = [
+    ("title", "Title", "dc:title"),
+    ("author", "Author", "dc:creator"),
+    ("subject", "Subject", "dc:description"),
+    ("keywords", "Keywords", "pdf:Keywords"),
+];
+
+fn xmp_element(xmp: &str, name: &str) -> String {
+    let Some(start) = xmp.find(&format!("<{name}")) else {
+        return String::new();
+    };
+    let Some(open_end) = xmp[start..].find('>').map(|i| start + i + 1) else {
+        return String::new();
+    };
+    let Some(len) = xmp[open_end..].find(&format!("</{name}>")) else {
+        return String::new();
+    };
+    let mut text = String::new();
+    let mut in_tag = false;
+    for c in xmp[open_end..open_end + len].chars() {
+        match c {
+            '<' => in_tag = true,
+            '>' => in_tag = false,
+            _ if !in_tag => text.push(c),
+            _ => {}
+        }
+    }
+    text.replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&quot;", "\"")
+        .replace("&apos;", "'")
+        .replace("&amp;", "&")
+        .trim()
+        .to_string()
 }
 
 fn media_box(doc: &Document, mut id: ObjectId) -> Option<[f64; 2]> {
@@ -140,6 +184,23 @@ pub fn properties(bytes: &[u8]) -> Result<Properties> {
         ),
         None => String::new(),
     };
+    let info = info_id(&doc).and_then(|id| doc.get_dictionary(id).ok());
+    let conflicts = XMP_FIELDS
+        .iter()
+        .filter_map(|&(field, key, element)| {
+            let info_value = info
+                .and_then(|d| d.get(key.as_bytes()).ok())
+                .and_then(|o| o.as_str().ok())
+                .map(decode)
+                .unwrap_or_default();
+            let xmp_value = xmp_element(&xmp, element);
+            (!xmp_value.is_empty() && xmp_value != info_value).then_some(Conflict {
+                field,
+                info: info_value,
+                xmp: xmp_value,
+            })
+        })
+        .collect();
     Ok(Properties {
         version: doc.version.clone(),
         pages: pages.len(),
@@ -148,6 +209,7 @@ pub fn properties(bytes: &[u8]) -> Result<Properties> {
         encrypted: doc.is_encrypted(),
         tagged,
         pdfa,
+        conflicts,
     })
 }
 
@@ -158,6 +220,7 @@ mod tests {
     fn fixture(name: &str) -> Vec<u8> {
         match name {
             "encrypted.pdf" => include_bytes!("../../../fixtures/encrypted.pdf").to_vec(),
+            "metadata.pdf" => include_bytes!("../../../fixtures/metadata.pdf").to_vec(),
             _ => include_bytes!("../../../fixtures/multipage.pdf").to_vec(),
         }
     }
@@ -189,6 +252,50 @@ mod tests {
         assert_eq!(all[7], "D:20240229123456Z");
         assert_eq!(all[6], "D:20200101000000Z");
         assert_eq!(all[0], "T");
+    }
+
+    /// REQ-MET-20
+    #[test]
+    fn properties_report_tagged_state_and_claimed_pdfa_level() {
+        let tagged = properties(&fixture("metadata.pdf")).unwrap();
+        assert!(tagged.tagged);
+        assert_eq!(tagged.pdfa, "2B");
+        let plain = properties(&fixture("multipage.pdf")).unwrap();
+        assert!(!plain.tagged);
+        assert_eq!(plain.pdfa, "");
+    }
+
+    /// REQ-MET-30
+    #[test]
+    fn properties_list_info_and_xmp_values_that_differ() {
+        let p = properties(&fixture("metadata.pdf")).unwrap();
+        assert_eq!(
+            p.conflicts,
+            vec![
+                Conflict {
+                    field: "title",
+                    info: "Info title".into(),
+                    xmp: "XMP title".into(),
+                },
+                Conflict {
+                    field: "author",
+                    info: "Fixture".into(),
+                    xmp: "XMP author".into(),
+                },
+            ]
+        );
+        assert!(properties(&fixture("multipage.pdf"))
+            .unwrap()
+            .conflicts
+            .is_empty());
+    }
+
+    #[test]
+    fn xmp_element_strips_containers_and_unescapes() {
+        let xmp = "<dc:creator><rdf:Seq><rdf:li>A &amp; B</rdf:li></rdf:Seq></dc:creator>";
+        assert_eq!(xmp_element(xmp, "dc:creator"), "A & B");
+        assert_eq!(xmp_element(xmp, "dc:title"), "");
+        assert_eq!(xmp_element("<pdf:Keywords/>", "pdf:Keywords"), "");
     }
 
     /// REQ-MET-10

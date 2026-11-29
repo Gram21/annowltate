@@ -1697,6 +1697,15 @@ struct DocProperties {
     encrypted: bool,
     tagged: bool,
     pdfa: String,
+    conflicts: Vec<PropConflict>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct PropConflict {
+    field: &'static str,
+    info: String,
+    xmp: String,
 }
 
 #[tauri::command]
@@ -1711,6 +1720,15 @@ fn doc_properties(app: AppHandle, doc: u64) -> Result<DocProperties, IpcError> {
         encrypted: p.encrypted,
         tagged: p.tagged,
         pdfa: p.pdfa,
+        conflicts: p
+            .conflicts
+            .into_iter()
+            .map(|c| PropConflict {
+                field: c.field,
+                info: c.info,
+                xmp: c.xmp,
+            })
+            .collect(),
     })
 }
 

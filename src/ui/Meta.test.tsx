@@ -31,13 +31,24 @@ describe("Meta", () => {
     act(() =>
       useStore.setState({
         meta: ["T", "A", "S", "K", "Writer", "Engine", "D:2020", "D:2024"],
-        props: { version: "1.7", pages: 12, firstPageSize: [595, 842], fileSize: 4096, encrypted: true, tagged: false, pdfa: "2B" },
+        props: { version: "1.7", pages: 12, firstPageSize: [595, 842], fileSize: 4096, encrypted: true, tagged: false, pdfa: "2B", conflicts: [] },
       }),
     );
     for (const v of ["Writer", "Engine", "D:2020", "D:2024"]) {
       expect((screen.getByDisplayValue(v) as HTMLInputElement).readOnly).toBe(true);
     }
     for (const v of ["1.7", "12", "595 x 842", "4,096", "PDF/A-2B"]) expect(screen.getByText(v)).toBeTruthy();
+  });
+
+  it("REQ-MET-30 shows the XMP value next to the Info value when they differ", () => {
+    act(() =>
+      useStore.setState({
+        props: { version: "1.7", pages: 1, firstPageSize: null, fileSize: 1, encrypted: false, tagged: true, pdfa: "", conflicts: [{ field: "title", info: "T", xmp: "X" }] },
+      }),
+    );
+    expect(screen.getByText("X")).toBeTruthy();
+    expect(screen.getByText("Title (XMP)")).toBeTruthy();
+    expect(screen.getByDisplayValue("T")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     expect(ipc.docSetMetadata).toHaveBeenCalledWith(3, ["T", "A", "S", "K"]);
   });
