@@ -161,7 +161,7 @@ The test plan is in [testing](../plan/testing.md#annotation-conformance).
 - **Type:** Non-functional (ISO 25010: Compatibility)
 - **Priority:** MUST
 - **Status:** Planned
-- **Verification:** External with `qpdf --check` and veraPDF, plus a unit test of the written dictionary. `multipage.pdf`. Gap: unit tests cover every shape written by `annots.rs`, the highlights from pdfium, and the stamp. The external checks did not run. The `/T` value is empty when the author setting is empty.
+- **Verification:** External with `qpdf --check` and veraPDF, plus a unit test of the written dictionary. `multipage.pdf`. Gap: unit tests cover every shape written by `annots.rs`, the highlights from pdfium, and the stamp. The external checks did not run. The `/T` value is `Anonymous` when the author setting is empty.
 
 ### REQ-ANN-210: QuadPoints for text markup
 - **Description:** When the application writes a `Highlight`, `Underline`, `StrikeOut`, or `Squiggly` annotation, the application shall write `/QuadPoints` with one quadrilateral per covered line in the order that ISO 32000 specifies.
@@ -189,7 +189,7 @@ The test plan is in [testing](../plan/testing.md#annotation-conformance).
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** MUST
 - **Status:** Planned
-- **Verification:** Integration with a round trip through pdf.js. `annotated-acrobat.pdf`. Gap: unit tests and a store test exist. The round trip through pdf.js did not run.
+- **Verification:** Integration with a round trip through pdf.js. `annotated-acrobat.pdf`. Gap: unit tests, a store test, and a reply form test exist. The round trip through pdf.js did not run.
 
 ### REQ-ANN-250: No sidecar storage
 - **Description:** The application shall store all annotations inside the PDF file and shall not need a sidecar file or a private database to show them.

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { formatDate, formatNumber, translate } from "../model/i18n";
 import { saveMeta, useStore } from "../state/store";
 import { useDialog } from "./useDialog";
@@ -44,6 +44,11 @@ export function Meta() {
             <dt>{t("props.encrypted")}</dt><dd>{t(props.encrypted ? "props.yes" : "props.no")}</dd>
             <dt>{t("props.tagged")}</dt><dd>{t(props.tagged ? "props.yes" : "props.no")}</dd>
             <dt>{t("props.pdfa")}</dt><dd>{props.pdfa ? `PDF/A-${props.pdfa}` : t("props.none")}</dd>
+            {props.conflicts.map((c) => (
+              <Fragment key={c.field}>
+                <dt>{t(`meta.${c.field}`)} ({t("meta.xmp")})</dt><dd>{c.xmp}</dd>
+              </Fragment>
+            ))}
           </dl>
         )}
         <div className="actions">

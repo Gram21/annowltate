@@ -43,7 +43,7 @@ export const sigAdd = (png: string) => invoke<string[]>("sig_add", { png });
 export const sigRemove = (index: number) => invoke<string[]>("sig_remove", { index });
 export const docPlaceSignature = (doc: number, page: number, rect: number[], index: number) => invoke<void>("doc_place_signature", { doc, page, rect, index });
 export const docMetadata = (doc: number) => invoke<string[]>("doc_metadata", { doc });
-export type DocProps = { version: string; pages: number; firstPageSize: [number, number] | null; fileSize: number; encrypted: boolean; tagged: boolean; pdfa: string };
+export type DocProps = { version: string; pages: number; firstPageSize: [number, number] | null; fileSize: number; encrypted: boolean; tagged: boolean; pdfa: string; conflicts: { field: "title" | "author" | "subject" | "keywords"; info: string; xmp: string }[] };
 export const docProperties = (doc: number) => invoke<DocProps>("doc_properties", { doc });
 export const setWindowTitle = async (title: string) => (await import("@tauri-apps/api/window")).getCurrentWindow().setTitle(title);
 export const docSetMetadata = (doc: number, values: string[]) => invoke<void>("doc_set_metadata", { doc, values });

@@ -18,17 +18,17 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Description:** When the user runs `doc.properties`, the application shall show PDF version, page count, size of the first page, file size, encryption state, tagged state, and claimed PDF/A level.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** MUST
-- **Status:** Planned
+- **Status:** Implemented
 - **Verification:** Integration. `metadata.pdf`, `encrypted.pdf`, `pdfa-candidate-embedded.pdf`.
-- **Gap:** The dialog shows all seven values. Tests cover page count, size, and encryption. Tagged state and claimed PDF/A level have no fixture test. No `metadata.pdf` fixture exists.
+- **Gap:** The dialog shows all seven values. Tests cover page count, size, encryption, tagged state, and claimed PDF/A level on `metadata.pdf`. The claimed level comes from XMP text and is not validated.
 
 ### REQ-MET-30: Info and XMP differ
 - **Description:** If the document information dictionary and the XMP metadata have different values for a field, then the application shall show both values.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** SHOULD
-- **Status:** Planned
+- **Status:** Implemented
 - **Verification:** Integration. `metadata.pdf`.
-- **Gap:** The dialog does not read XMP values. It does not compare them with the Info values.
+- **Gap:** Only Title, Author, Subject, and Keywords are compared. A field with no XMP value is not compared. XML entities other than the five standard ones are not decoded.
 
 ### REQ-MET-40: Edit metadata
 - **Description:** The application shall let the user edit title, author, subject, and keywords.

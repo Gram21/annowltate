@@ -152,6 +152,7 @@ Committed fixtures:
 | `javascript-launch.pdf` | `OpenAction` JavaScript, a `Launch` action, an `http` URI, a `file://` URI | `scripts/fixtures/javascript_launch.py` | VIW-270, NFR-100, NFR-110 |
 | `pdfa-candidate-embedded.pdf` | Type 3 font, RGB image with `Interpolate`, link without print flag, Info dates | `scripts/fixtures/pdfa_candidates.py` | PDA-10--60 |
 | `pdfa-candidate-unembedded.pdf` | Helvetica not embedded, transparency group, document JavaScript | `scripts/fixtures/pdfa_candidates.py` | PDA-10, PDA-40, PDA-50 |
+| `metadata.pdf` | Tagged, claims PDF/A-2B in XMP, Info and XMP differ in title and author | `scripts/fixtures/metadata.py` | MET-20, MET-30 |
 | `synctex/` | `main.tex`, `chapter.tex`, `main.pdf`, `main.synctex.gz` | Made once with `pdflatex -synctex=1` | SYN tests |
 
 Planned fixtures:
@@ -168,7 +169,6 @@ Planned fixtures:
 | `scanned-en-de.txt` | Ground truth text for `scanned-en-de.pdf` | Hand-checked | OCR-50 |
 | `signature-photo.jpg` | Phone photo of a pen signature on paper, uneven light | Own photo of a fake signature. Committed. | SIG-10--50 |
 | `signature-photo.mask.png` | Ground truth ink mask for `signature-photo.jpg` | Hand-made | SIG-20 |
-| `metadata.pdf` | Info dictionary and XMP with different titles and authors | Generated | MET tests |
 | `large-1000p.pdf` | 1,000 pages, text and vector graphics | Generated in CI. Not committed. | NFR-20, NFR-30, NFR-50 |
 | `broken-xref.pdf` | Valid content with a damaged cross-reference table | `multipage.pdf` with offsets changed by script | VIW-80, NFR-80 |
 | `redact-secrets.pdf` | The secret `SECRET-4711` in page text, a vector path, an image, an annotation, metadata, and an earlier incremental revision | Generated, then incremental update with qpdf | PGE-200--240. The PGE-250--310 tests build their pages in code in `crates/pdf/src/redact.rs` and `crates/pdf/src/lib.rs`. |
