@@ -73,11 +73,15 @@ export function toggleGroup(s: TabsState, groupId: string): TabsState {
   return { ...s, groups: s.groups.map((x) => (x.id === groupId ? { ...x, collapsed } : x)) };
 }
 
-export type Placement = { id: number; groupId?: string; pinned: boolean };
+export type Placement = { id: number; groupId?: string; pinned: boolean; title?: string };
 
 export function placeTabs(s: TabsState, placed: Placement[], groups: TabGroup[]): TabsState {
   const at = new Map(placed.map((p) => [p.id, p]));
-  const tabs = pinnedFirst(s.tabs.map((t) => (at.has(t.id) ? { ...t, groupId: at.get(t.id)!.groupId, pinned: at.get(t.id)!.pinned } : t)));
+  const known = new Set(s.tabs.map((t) => t.id));
+  const added = placed.filter((p) => !known.has(p.id) && p.title !== undefined).map((p) => ({ id: p.id, title: p.title! }));
+  const order = new Map(placed.map((p, i) => [p.id, i]));
+  const sorted = [...s.tabs, ...added].sort((a, b) => (order.get(a.id) ?? -1) - (order.get(b.id) ?? -1));
+  const tabs = pinnedFirst(sorted.map((t) => (at.has(t.id) ? { ...t, groupId: at.get(t.id)!.groupId, pinned: at.get(t.id)!.pinned } : t)));
   return { ...s, tabs, groups: groups.filter((g) => tabs.some((t) => t.groupId === g.id)) };
 }
 

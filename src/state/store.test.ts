@@ -1,6 +1,6 @@
 import { beforeAll, beforeEach, expect, test, vi } from "vitest";
 
-const ipc = vi.hoisted(() => ({ docSearch: vi.fn(), docClose: vi.fn(), settingsExport: vi.fn(), synctexInverse: vi.fn(), tabReopen: vi.fn() }));
+const ipc = vi.hoisted(() => ({ docSearch: vi.fn(), docClose: vi.fn(), settingsExport: vi.fn(), synctexInverse: vi.fn(), tabReopen: vi.fn(), tabLoad: vi.fn(), tabRelocate: vi.fn() }));
 vi.mock("../platform/ipc", async (orig) => ({ ...(await orig<object>()), ...ipc }));
 
 type Store = typeof import("./store");
@@ -22,6 +22,9 @@ beforeEach(() => {
   ipc.docSearch.mockReset().mockResolvedValue([]);
   ipc.docClose.mockReset().mockResolvedValue(true);
   ipc.tabReopen.mockReset().mockResolvedValue(null);
+  ipc.tabLoad.mockReset().mockResolvedValue(undefined);
+  ipc.tabRelocate.mockReset().mockResolvedValue(true);
+  store.useStore.setState({ placeholders: {} });
 });
 
 const open = (id: number, pages = 5) =>
@@ -177,4 +180,62 @@ test("REQ-SYN-50 inverse at cursor searches the last pointer position on the act
 test("REQ-SYN-60 synctex.setEditor opens the settings with the editor command focused", () => {
   store.run("synctex.setEditor");
   expect(store.useStore.getState()).toMatchObject({ settingsOpen: true, settingsFocus: "synctex" });
+});
+
+const placeholders = (pending: number, missing: number) => {
+  store.useStore.setState({
+    tabs: [{ id: 1, title: "a.pdf" }, { id: pending, title: "b.pdf" }, { id: missing, title: "c.pdf" }],
+    active: 1,
+    placeholders: { [pending]: { path: "/b.pdf", missing: false }, [missing]: { path: "/c.pdf", missing: true } },
+  });
+};
+
+test("REQ-TAB-180 a pending tab loads on first activation only", () => {
+  placeholders(2, 3);
+  store.useStore.getState().activate(2);
+  store.useStore.getState().activate(1);
+  store.useStore.getState().activate(2);
+  expect(ipc.tabLoad).toHaveBeenCalledTimes(1);
+  expect(ipc.tabLoad).toHaveBeenCalledWith(2);
+});
+
+test("REQ-TAB-180 an opened document replaces the pending tab without a second tab", () => {
+  placeholders(2, 3);
+  open(2);
+  const s = store.useStore.getState();
+  expect(s.tabs.filter((t) => t.id === 2)).toHaveLength(1);
+  expect(s.placeholders[2]).toBeUndefined();
+  expect(s.docs[2]).toBeDefined();
+});
+
+test("REQ-TAB-170 a missing file keeps its tab and does not load", () => {
+  placeholders(2, 3);
+  store.useStore.getState().activate(3);
+  expect(ipc.tabLoad).not.toHaveBeenCalled();
+  expect(store.useStore.getState().placeholders[3]).toMatchObject({ path: "/c.pdf", missing: true });
+});
+
+test("REQ-TAB-170 a failed lazy load turns the tab into a missing placeholder", async () => {
+  placeholders(2, 3);
+  ipc.tabLoad.mockRejectedValue(new Error("gone"));
+  store.useStore.getState().activate(2);
+  await vi.waitFor(() => expect(store.useStore.getState().placeholders[2]).toMatchObject({ missing: true, loading: false }));
+});
+
+test("REQ-TAB-170 relocate clears the placeholder and a cancelled dialog keeps it", async () => {
+  placeholders(2, 3);
+  ipc.tabRelocate.mockResolvedValueOnce(false);
+  store.useStore.getState().relocate(3);
+  await Promise.resolve();
+  expect(store.useStore.getState().placeholders[3]).toBeDefined();
+  store.useStore.getState().relocate(3);
+  await vi.waitFor(() => expect(store.useStore.getState().placeholders[3]).toBeUndefined());
+});
+
+test("REQ-TAB-170 closing a placeholder tab removes it", async () => {
+  placeholders(2, 3);
+  expect(await store.closeDoc(3)).toBe(true);
+  const s = store.useStore.getState();
+  expect(s.tabs.map((t) => t.id)).toEqual([1, 2]);
+  expect(s.placeholders[3]).toBeUndefined();
 });

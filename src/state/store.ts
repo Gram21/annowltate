@@ -9,11 +9,13 @@ import { translate, type Key } from "../model/i18n";
 import { defaultSettings, exportProfile, parseSettings, type Profile, type Settings } from "../model/profiles";
 import { DocInfo, type AnnotationItem } from "../model/doc";
 import { dropSlot, emptyPick, pick, splitGroups, target, type Pick } from "../model/pages";
-import { appQuit, appPrintAsk, docRedo, docSave, docSaveAs, onCloseRequested, onConflict, onDirty, appPrint, docAnnotate, docAnnotationRemove, docAnnotationMove, docAnnotationResize, docAnnotationStyle, docSigned, docOcr, ocrCancel, onOcrProgress, sigList, sigAdd, sigRemove, docPlaceSignature, docMetadata, docSetMetadata, docRedact, docFormFields, docFormSet, docFormReset, docFormFlatten, type AnnotationSpec, docPageEdit, docPagesDelete, docPagesMove, docPagesInsertBlank, docPagesInsertFiles, docPagesExtract, docPagesSplit, docText, docUndo, docMarkup, tabReopen, recentList, recentOpen, appReady, docSetView, docView, docClose, docLinks, docOutline, docSearch, openUri, docOpen, docUnlock, fetchTile, onDoc, onReloadFailed, onPasswordRequired, onOpenFailed, onFocusDoc, sessionSave, sessionRestoreGet, sessionRestoreSet, type SessionRestored, type SessionSave } from "../platform/ipc";
+import { appQuit, appPrintAsk, docRedo, docSave, docSaveAs, onCloseRequested, onConflict, onDirty, appPrint, docAnnotate, docAnnotationRemove, docAnnotationMove, docAnnotationResize, docAnnotationStyle, docSigned, docOcr, ocrCancel, onOcrProgress, sigList, sigAdd, sigRemove, docPlaceSignature, docMetadata, docSetMetadata, docRedact, docFormFields, docFormSet, docFormReset, docFormFlatten, type AnnotationSpec, docPageEdit, docPagesDelete, docPagesMove, docPagesInsertBlank, docPagesInsertFiles, docPagesExtract, docPagesSplit, docText, docUndo, docMarkup, tabReopen, recentList, recentOpen, appReady, docSetView, docView, docClose, docLinks, docOutline, docSearch, openUri, docOpen, docUnlock, tabLoad, tabRelocate, fetchTile, onDoc, onReloadFailed, onPasswordRequired, onOpenFailed, onFocusDoc, sessionSave, sessionRestoreGet, sessionRestoreSet, type SessionRestored, type SessionSave } from "../platform/ipc";
 import { docPdfaCheck, docPdfaConvert, type PdfaBlocker } from "../platform/ipc";
 import { docAnnotations, docAnnotationDelete, docAnnotationContents } from "../platform/ipc";
 import { settingsExport, onSynctexTarget, onSynctexError, synctexInverse, synctexEditorGet, synctexEditorSet, type SyncTarget } from "../platform/ipc";
 import { adjacentTab, addTab, closeTab, editGroup, emptyTabs, moveTab, moveToGroup, newGroup, pinTab, placeTabs, reopenTab, toggleGroup, updateTab, type TabsState } from "../model/tabs";
+
+export type Placeholder = { path: string; missing: boolean; loading?: boolean };
 
 type Store = TabsState & {
   docs: Record<number, DocInfo>;
@@ -25,7 +27,8 @@ type Store = TabsState & {
   openError: { name: string; code: string } | null;
   unlock: { doc: number; name: string; wrong: boolean } | null;
   markStale: (id: number) => void;
-  sessionMissing: string[];
+  placeholders: Record<number, Placeholder>;
+  relocate: (id: number) => void;
   reloaded: Record<number, true>;
   locale: string;
   zoom: number;
@@ -98,6 +101,11 @@ function switchTo(s: Store, active: number | null): Partial<Store> {
   return { active, views, current: view?.page ?? 0, zoom: view?.zoom ?? s.zoom, annotSel: null, reloaded };
 }
 
+function withoutKey<T>(m: Record<number, T>, id: number): Record<number, T> {
+  const { [id]: _gone, ...rest } = m;
+  return rest;
+}
+
 const showCurrentLater = () => setTimeout(() => useStore.getState().goPage(useStore.getState().current), 0);
 
 export const useStore = create<Store>((set, get) => ({
@@ -112,7 +120,7 @@ export const useStore = create<Store>((set, get) => ({
   openError: null,
   unlock: null,
   markStale: (id) => set((s) => ({ stale: { ...s.stale, [id]: true } })),
-  sessionMissing: [],
+  placeholders: {},
   reloaded: {},
   locale: navigator.language,
   zoom: 1,
@@ -184,8 +192,9 @@ export const useStore = create<Store>((set, get) => ({
   setZoom: (z) => set({ zoom: clampZoom(z) }),
   upsert: (info, isNew) =>
     set((s) => ({
-      ...(isNew ? { ...addTab(s, { id: info.id, title: info.title }), ...switchTo(s, info.id) } : updateTab(s, info.id, info.title)),
+      ...(isNew && !s.tabs.some((t) => t.id === info.id) ? { ...addTab(s, { id: info.id, title: info.title }), ...switchTo(s, info.id) } : updateTab(s, info.id, info.title)),
       docs: { ...s.docs, [info.id]: info },
+      placeholders: withoutKey(s.placeholders, info.id),
       stale: Object.fromEntries(Object.entries(s.stale).filter(([k]) => Number(k) !== info.id)),
       reloaded: !isNew && info.id !== s.active ? { ...s.reloaded, [info.id]: true as const } : s.reloaded,
     })),
@@ -194,7 +203,7 @@ export const useStore = create<Store>((set, get) => ({
     set((s) => {
       const { [id]: _gone, ...docs } = s.docs;
       const next = closeTab(s, id);
-      return { ...next, ...switchTo(s, next.active), docs };
+      return { ...next, ...switchTo(s, next.active), docs, placeholders: withoutKey(s.placeholders, id) };
     });
     if (get().active !== before) showCurrentLater();
   },
@@ -202,6 +211,15 @@ export const useStore = create<Store>((set, get) => ({
     if (get().active === id) return;
     set((s) => switchTo(s, id));
     showCurrentLater();
+    const ph = get().placeholders[id];
+    if (ph && !ph.missing && !ph.loading) {
+      const mark = (p: Partial<Placeholder>) => set((s) => (s.placeholders[id] ? { placeholders: { ...s.placeholders, [id]: { ...s.placeholders[id]!, ...p } } } : {}));
+      mark({ loading: true });
+      tabLoad(id).then(() => set((s) => ({ placeholders: withoutKey(s.placeholders, id) }))).catch(() => mark({ missing: true, loading: false }));
+    }
+  },
+  relocate: (id) => {
+    void tabRelocate(id).then((ok) => ok && set((s) => ({ placeholders: withoutKey(s.placeholders, id) }))).catch(() => undefined);
   },
   reorder: (id, to) => set((s) => moveTab(s, id, to)),
   setGroup: (id, groupId) => set((s) => moveToGroup(s, id, groupId)),
@@ -433,12 +451,12 @@ function applySession(r: SessionRestored) {
     const view = target === null ? undefined : views[target];
     if (target !== null) delete views[target];
     return {
-      ...placeTabs(s, r.tabs.map((t) => ({ id: t.doc, groupId: t.group ?? undefined, pinned: t.pinned })), r.groups),
+      ...placeTabs(s, r.tabs.map((t) => ({ id: t.doc, groupId: t.group ?? undefined, pinned: t.pinned, title: t.status === "open" ? undefined : t.title })), r.groups),
       active: target ?? s.active,
       current: view?.page ?? s.current,
       zoom: view?.zoom ?? s.zoom,
       views,
-      sessionMissing: r.missing,
+      placeholders: { ...s.placeholders, ...Object.fromEntries(r.tabs.filter((t) => t.status !== "open").map((t) => [t.doc, { path: t.path, missing: t.status === "missing" }])) },
     };
   });
   showCurrentLater();
