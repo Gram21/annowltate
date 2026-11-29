@@ -48,6 +48,8 @@ const list: Command[] = [
   { id: "mergeFiles", label: "cmd.mergeFiles", icon: "merge" },
   { id: "extractPages", label: "cmd.extractPages", icon: "extract" },
   { id: "splitDoc", label: "cmd.splitDoc", icon: "split" },
+  { id: "form.reset", label: "cmd.formReset", icon: "rotateCcw" },
+  { id: "form.flatten", label: "cmd.formFlatten", icon: "pdfaConvert" },
   { id: "outline", label: "cmd.outline", icon: "outline" },
   { id: "annotations", label: "cmd.annotations", icon: "note" },
   { id: "find", label: "cmd.find", icon: "search", keys: ["mod+f"] },
@@ -90,7 +92,7 @@ export const ribbonTabs: RibbonTab[] = [
       ["pdfaCheck", "pdfaConvert"],
     ],
   },
-  { id: "forms", label: "ribbon.forms", groups: [] },
+  { id: "forms", label: "ribbon.forms", groups: [["form.reset", "form.flatten"]] },
   { id: "sign", label: "ribbon.sign", groups: [] },
 ];
 

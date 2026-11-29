@@ -43,3 +43,9 @@ test("REQ-PDA-10 REQ-PDA-20 PDF/A check and convert sit in the organize tab", ()
   const organize = ribbonTabs.find((r) => r.id === "organize")!.groups.flat();
   expect(organize).toEqual(expect.arrayContaining(["pdfaCheck", "pdfaConvert"]));
 });
+
+test("REQ-FRM-70 REQ-FRM-80 reset and flatten sit in the forms ribbon tab", () => {
+  const forms = ribbonTabs.find((r) => r.id === "forms")!.groups.flat();
+  expect(forms).toEqual(expect.arrayContaining(["form.reset", "form.flatten"]));
+  expect(commands["form.flatten"]?.keys).toBeUndefined();
+});
