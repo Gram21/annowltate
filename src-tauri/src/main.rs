@@ -1,8 +1,8 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-use annowltate_domain::{DocId, DomainError, PdfEngine, SourceFiles};
+use annowltate_domain::{DocId, DomainError, PdfEngine, Settings, SettingsStore, SourceFiles};
 use annowltate_pdf::PdfiumEngine;
-use annowltate_watch::{FileWatch, FsSource};
+use annowltate_watch::{FileWatch, FsSource, JsonSettings};
 use serde::Serialize;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -16,6 +16,7 @@ use tauri_plugin_dialog::DialogExt;
 struct DocEntry {
     rev: u32,
     name: String,
+    path: PathBuf,
     _watch: FileWatch,
 }
 
@@ -24,6 +25,8 @@ struct App {
     docs: Mutex<HashMap<DocId, DocEntry>>,
     next_id: AtomicU64,
     startup: Mutex<Option<PathBuf>>,
+    settings: Mutex<Settings>,
+    store: JsonSettings,
 }
 
 #[derive(Serialize, Clone)]
@@ -63,6 +66,12 @@ fn open_path(app: &AppHandle, path: PathBuf) -> Result<(), IpcError> {
         .unwrap_or_default();
     let info = state.engine.open(id, 0, &name, bytes.clone().into())?;
 
+    let path_key = path.to_string_lossy().into_owned();
+    {
+        let mut s = state.settings.lock().unwrap();
+        s.touch(&path_key);
+        let _ = state.store.save(&s);
+    }
     let handle = app.clone();
     let watch = FileWatch::start(path, &bytes, Duration::from_millis(300), move |new_bytes| {
         reload(&handle, id, new_bytes)
@@ -76,6 +85,7 @@ fn open_path(app: &AppHandle, path: PathBuf) -> Result<(), IpcError> {
         DocEntry {
             rev: 0,
             name,
+            path: path_key.into(),
             _watch: watch,
         },
     );
@@ -133,6 +143,64 @@ fn app_ready(app: AppHandle) {
     if let Some(p) = path {
         let _ = open_path(&app, p);
     }
+}
+
+#[tauri::command]
+fn recent_list(app: AppHandle) -> Vec<String> {
+    app.state::<App>()
+        .settings
+        .lock()
+        .unwrap()
+        .recent
+        .iter()
+        .map(|r| {
+            Path::new(&r.path)
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_else(|| r.path.clone())
+        })
+        .collect()
+}
+
+#[tauri::command]
+fn recent_open(app: AppHandle, index: usize) -> Result<(), IpcError> {
+    let path = app
+        .state::<App>()
+        .settings
+        .lock()
+        .unwrap()
+        .recent
+        .get(index)
+        .map(|r| PathBuf::from(&r.path));
+    match path {
+        Some(p) => open_path(&app, p),
+        None => Ok(()),
+    }
+}
+
+#[tauri::command]
+fn doc_view(app: AppHandle, doc: u64) -> Option<(u32, f32)> {
+    let state = app.state::<App>();
+    let path = state.docs.lock().unwrap().get(&DocId(doc))?.path.clone();
+    let view = state.settings.lock().unwrap().view(&path.to_string_lossy());
+    view
+}
+
+#[tauri::command]
+fn doc_set_view(app: AppHandle, doc: u64, page: u32, zoom: f32) {
+    let state = app.state::<App>();
+    let Some(path) = state
+        .docs
+        .lock()
+        .unwrap()
+        .get(&DocId(doc))
+        .map(|e| e.path.clone())
+    else {
+        return;
+    };
+    let mut s = state.settings.lock().unwrap();
+    s.set_view(&path.to_string_lossy(), page, zoom.clamp(0.05, 16.0));
+    let _ = state.store.save(&s);
 }
 
 #[tauri::command]
@@ -250,6 +318,10 @@ fn main() {
             doc_close,
             doc_links,
             doc_outline,
+            recent_list,
+            recent_open,
+            doc_view,
+            doc_set_view,
             doc_search,
             open_uri,
             app_ready
@@ -267,7 +339,15 @@ fn main() {
         .setup(|app| {
             let engine =
                 PdfiumEngine::new(&pdfium_dir(app.handle())).map_err(|e| format!("pdfium: {e}"))?;
+            let store = JsonSettings(
+                app.path()
+                    .app_config_dir()
+                    .map_err(|e| format!("config dir: {e}"))?
+                    .join("settings.json"),
+            );
             app.manage(App {
+                settings: Mutex::new(store.load()),
+                store,
                 engine: Arc::new(engine),
                 docs: Mutex::new(HashMap::new()),
                 next_id: AtomicU64::new(1),
