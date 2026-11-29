@@ -90,7 +90,9 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y tesseract-ocr patchelf
       - name: Install Tesseract (Windows)
         if: runner.os == 'Windows'
-        run: choco install tesseract -y --no-progress && echo "C:\Program Files\Tesseract-OCR" >> "$env:GITHUB_PATH"
+        run: |
+          choco install tesseract -y --no-progress
+          echo "/c/Program Files/Tesseract-OCR" >> "$GITHUB_PATH"
       - name: Bundle Tesseract
         shell: bash
         run: scripts/tesseract/vendor.sh

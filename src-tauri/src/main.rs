@@ -1125,10 +1125,10 @@ struct PdfaReport {
 }
 
 #[tauri::command]
-async fn doc_pdfa_check(app: AppHandle, doc: u64) -> Result<PdfaReport, IpcError> {
+async fn doc_pdfa_check(app: AppHandle, doc: u64, unicode: bool) -> Result<PdfaReport, IpcError> {
     let bytes = app.state::<App>().engine.save(DocId(doc))?;
     Ok(PdfaReport {
-        blockers: annowltate_pdf::pdfa_check(&bytes)?,
+        blockers: annowltate_pdf::pdfa_check(&bytes, unicode)?,
         ghostscript: annowltate_watch::ghostscript().is_some(),
     })
 }
@@ -1142,7 +1142,7 @@ fn pdfa_ghostscript(bytes: &[u8]) -> Result<(Vec<u8>, Vec<String>), IpcError> {
     let gs = annowltate_watch::ghostscript().ok_or_else(|| failed("not installed".into()))?;
     let out = annowltate_watch::ghostscript_pdfa(&gs, bytes, &annowltate_pdf::srgb_icc())
         .map_err(|e| failed(e.to_string()))?;
-    let left = annowltate_pdf::pdfa_check(&out)?;
+    let left = annowltate_pdf::pdfa_check(&out, false)?;
     if !left.is_empty() || !annowltate_pdf::claims_pdfa(&out) {
         let codes: Vec<String> = left.into_iter().map(|b| b.code).collect();
         return Err(DomainError::PdfaBlocked(codes.join(",")).into());
@@ -1156,13 +1156,20 @@ async fn doc_pdfa_convert(
     app: AppHandle,
     doc: u64,
     ghostscript: bool,
+    unicode: bool,
 ) -> Result<Option<Vec<String>>, IpcError> {
+    if ghostscript && unicode {
+        return Err(IpcError {
+            code: "pdfa.converter",
+            detail: "PDF/A-2u needs the built-in converter".into(),
+        });
+    }
     let state = app.state::<App>();
     let bytes = state.engine.save(DocId(doc))?;
     let (out, removed) = if ghostscript {
         pdfa_ghostscript(&bytes)?
     } else {
-        annowltate_pdf::pdfa_convert(&bytes)?
+        annowltate_pdf::pdfa_convert(&bytes, unicode)?
     };
     let (source, stem) = state
         .docs

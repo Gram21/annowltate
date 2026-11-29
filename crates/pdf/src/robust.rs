@@ -127,8 +127,14 @@ fn exercise(bytes: &[u8]) -> Vec<Call<'_>> {
                 ))
             }),
         ),
-        ("pdfa_check", Box::new(move || drop(pdfa::check(bytes)))),
-        ("pdfa_convert", Box::new(move || drop(pdfa::convert(bytes)))),
+        (
+            "pdfa_check",
+            Box::new(move || drop(pdfa::check(bytes, false))),
+        ),
+        (
+            "pdfa_convert",
+            Box::new(move || drop(pdfa::convert(bytes, false))),
+        ),
         (
             "pdfa_claims",
             Box::new(move || {
