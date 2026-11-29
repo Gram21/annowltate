@@ -599,6 +599,23 @@ async fn doc_save_as(app: AppHandle, doc: u64) -> Result<bool, IpcError> {
     Ok(true)
 }
 
+#[tauri::command]
+async fn settings_export(app: AppHandle, name: String, json: String) -> Result<bool, IpcError> {
+    let picked = on_dialog(&app, move |a| {
+        a.dialog()
+            .file()
+            .add_filter("JSON", &["json"])
+            .set_file_name(name)
+            .blocking_save_file()
+    })
+    .await?;
+    let Some(path) = picked.and_then(|p| p.into_path().ok()) else {
+        return Ok(false);
+    };
+    write_new(&path, json.as_bytes())?;
+    Ok(true)
+}
+
 fn discard_doc(app: &AppHandle, id: DocId) {
     let state = app.state::<App>();
     state.edits.lock().unwrap().remove(&id);
@@ -1420,6 +1437,7 @@ fn main() {
             doc_redo,
             doc_save,
             doc_save_as,
+            settings_export,
             doc_text,
             app_print,
             app_print_ask,

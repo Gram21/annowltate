@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
 import { translate, type Key } from "../model/i18n";
 import { commands, defaultMenu, ribbonTabs } from "../model/commands";
-import { activeProfile, addIn, allProfiles, copyProfile, defaultRibbon, deleteProfile, exportProfile, importProfile, isBuiltin, moveIn, removeIn, saveProfile, setActive, shortcutConflicts, shortcutOf, validateProfile, type Groups, type Profile } from "../model/profiles";
+import { activeProfile, addIn, allProfiles, copyProfile, defaultRibbon, deleteProfile, importProfile, isBuiltin, moveIn, removeIn, saveProfile, setActive, shortcutConflicts, shortcutOf, validateProfile, type Groups, type Profile } from "../model/profiles";
 import { editorPresets, parseEditor, presetOf, type EditorPreset } from "../model/synctex";
-import { commitSettings, loadEditorCommand, run, saveEditorCommand, useStore } from "../state/store";
+import { commitSettings, exportProfileFile, loadEditorCommand, run, saveEditorCommand, useStore } from "../state/store";
 import { useDialog } from "./useDialog";
 
 type T = (k: Key) => string;
@@ -163,11 +163,7 @@ export function Settings() {
       setError(t("settings.invalid"));
     }
   };
-  const exportFile = () => {
-    const url = URL.createObjectURL(new Blob([exportProfile(active)], { type: "application/json" }));
-    Object.assign(document.createElement("a"), { href: url, download: `${active.name}.json` }).click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-  };
+  const exportFile = () => void exportProfileFile(active).then(() => setError(null), () => setError(t("settings.exportFailed")));
   return (
     <div ref={root} className="metabox" role="dialog" aria-label={t("cmd.settings")}>
       <div>

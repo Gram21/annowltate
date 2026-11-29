@@ -1,6 +1,6 @@
 import { beforeAll, beforeEach, expect, test, vi } from "vitest";
 
-const ipc = vi.hoisted(() => ({ docSearch: vi.fn(), docClose: vi.fn() }));
+const ipc = vi.hoisted(() => ({ docSearch: vi.fn(), docClose: vi.fn(), settingsExport: vi.fn() }));
 vi.mock("../platform/ipc", async (orig) => ({ ...(await orig<object>()), ...ipc }));
 
 type Store = typeof import("./store");
@@ -98,4 +98,11 @@ test("REQ-VIW-120 fit width and fit page set the zoom from the view size", () =>
   expect(store.useStore.getState().zoom).toBe(2);
   store.run("fitPage");
   expect(store.useStore.getState().zoom).toBe(0.5);
+});
+
+test("REQ-CFG-150 export hands the profile JSON and its file name to the native save dialog", async () => {
+  ipc.settingsExport.mockResolvedValue(true);
+  const profile = { name: "Mine", toolbar: [], shortcuts: {} };
+  await expect(store.exportProfileFile(profile)).resolves.toBe(true);
+  expect(ipc.settingsExport).toHaveBeenCalledWith("Mine.json", JSON.stringify(profile, null, 2));
 });

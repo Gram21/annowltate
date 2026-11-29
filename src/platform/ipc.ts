@@ -71,6 +71,7 @@ export const docSave = (doc: number) => invoke<void>("doc_save", { doc });
 export const docSaveAs = (doc: number) => invoke<boolean>("doc_save_as", { doc });
 export const docRedo = (doc: number) => invoke<void>("doc_redo", { doc });
 export const appQuit = () => invoke<void>("app_quit");
+export const settingsExport = (name: string, json: string) => invoke<boolean>("settings_export", { name, json });
 
 const DocFlag = z.object({ doc: z.number() });
 const Dirty = DocFlag.extend({ dirty: z.boolean() });

@@ -151,6 +151,7 @@
   "settings.import": "Import profile (JSON)",
   "settings.hint": "Built-in profiles are read-only. Copy a profile to edit it.",
   "settings.invalid": "Invalid settings. The active profile is unchanged.",
+  "settings.exportFailed": "The profile could not be exported.",
   "settings.close": "Close",
   "settings.synctex": "SyncTeX editor command",
   "settings.synctexPreset": "Editor preset",
