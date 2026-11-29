@@ -91,6 +91,14 @@ pub struct OutlineItem {
 }
 
 /// Port: parse and render PDF documents. Implemented in `annowltate-pdf`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum MarkupKind {
+    Highlight,
+    Underline,
+    Strikeout,
+}
+
 pub trait PdfEngine: Send + Sync {
     fn open(&self, id: DocId, rev: u32, name: &str, bytes: Arc<[u8]>) -> Result<DocInfo>;
     fn render(&self, id: DocId, page: u32, scale: f32) -> Result<Bitmap>;
@@ -102,6 +110,17 @@ pub trait PdfEngine: Send + Sync {
     fn outline(&self, id: DocId) -> Result<Vec<OutlineItem>>;
     /// All matches in page order, capped at `SEARCH_MAX_HITS`. Rects are `[x, y, width, height]`.
     fn search(&self, id: DocId, query: &str, match_case: bool) -> Result<Vec<SearchHit>>;
+    /// Add a text markup over `rects` (`[x, y, width, height]` from the top-left, PDF points).
+    fn add_markup(
+        &self,
+        id: DocId,
+        page: u32,
+        kind: MarkupKind,
+        rects: &[[f32; 4]],
+        rgb: [u8; 3],
+    ) -> Result<()>;
+    /// Serialize the document with all edits.
+    fn save(&self, id: DocId) -> Result<Vec<u8>>;
     fn close(&self, id: DocId);
 }
 

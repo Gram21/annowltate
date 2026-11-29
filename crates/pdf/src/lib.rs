@@ -1,7 +1,7 @@
 //! pdfium adapter. One actor thread owns `Pdfium` and every loaded document.
 use annowltate_domain::{
-    Bitmap, DocId, DocInfo, DomainError, Link, LinkTarget, OutlineItem, PageSize, PdfEngine,
-    Result, SearchHit, SEARCH_MAX_HITS, TILE_SIZE,
+    Bitmap, DocId, DocInfo, DomainError, Link, LinkTarget, MarkupKind, OutlineItem, PageSize,
+    PdfEngine, Result, SearchHit, SEARCH_MAX_HITS, TILE_SIZE,
 };
 use pdfium_render::prelude::*;
 use std::collections::HashMap;
@@ -41,6 +41,18 @@ enum Msg {
         query: String,
         match_case: bool,
         reply: Reply<Vec<SearchHit>>,
+    },
+    Markup {
+        id: DocId,
+        page: u32,
+        kind: MarkupKind,
+        rects: Vec<[f32; 4]>,
+        rgb: [u8; 3],
+        reply: Reply<()>,
+    },
+    Save {
+        id: DocId,
+        reply: Reply<Vec<u8>>,
     },
     Close {
         id: DocId,
@@ -95,6 +107,24 @@ impl PdfiumEngine {
                             reply,
                         } => {
                             let _ = reply.send(search(&docs, id, &query, match_case));
+                        }
+                        Msg::Markup {
+                            id,
+                            page,
+                            kind,
+                            rects,
+                            rgb,
+                            reply,
+                        } => {
+                            let _ = reply.send(markup(&docs, id, page, kind, &rects, rgb));
+                        }
+                        Msg::Save { id, reply } => {
+                            let _ = reply.send(
+                                docs.get(&id).ok_or(DomainError::UnknownDoc).and_then(|d| {
+                                    d.save_to_bytes()
+                                        .map_err(|e| DomainError::PdfInvalid(e.to_string()))
+                                }),
+                            );
                         }
                         Msg::Close { id } => {
                             docs.remove(&id);
@@ -253,6 +283,56 @@ fn outline_level(
     out
 }
 
+fn markup(
+    docs: &HashMap<DocId, PdfDocument<'_>>,
+    id: DocId,
+    page: u32,
+    kind: MarkupKind,
+    rects: &[[f32; 4]],
+    rgb: [u8; 3],
+) -> Result<()> {
+    let doc = docs.get(&id).ok_or(DomainError::UnknownDoc)?;
+    let mut page = doc
+        .pages()
+        .get(i32::try_from(page).map_err(|_| DomainError::PageOutOfRange)?)
+        .map_err(|_| DomainError::PageOutOfRange)?;
+    let height = page.height().value;
+    let bad = |e: PdfiumError| DomainError::PdfInvalid(e.to_string());
+    let color = PdfColor::new(rgb[0], rgb[1], rgb[2], 255);
+    let quad = |r: &[f32; 4]| {
+        let (l, rt, top, bot) = (r[0], r[0] + r[2], height - r[1], height - r[1] - r[3]);
+        PdfQuadPoints::new_from_values(l, top, rt, top, l, bot, rt, bot)
+    };
+    let mut annots = page.annotations_mut();
+    macro_rules! apply {
+        ($a:expr) => {{
+            let mut a = $a.map_err(bad)?;
+            a.set_stroke_color(color).map_err(bad)?;
+            a.set_fill_color(color).map_err(bad)?;
+            for r in rects {
+                a.attachment_points_mut()
+                    .create_attachment_point_at_end(quad(r))
+                    .map_err(bad)?;
+            }
+            if let Some(first) = rects.first() {
+                let (l, t, w, h) = (first[0], first[1], first[2], first[3]);
+                let _ = a.set_bounds(PdfRect::new_from_values(
+                    height - t - h,
+                    l,
+                    height - t,
+                    l + w,
+                ));
+            }
+        }};
+    }
+    match kind {
+        MarkupKind::Highlight => apply!(annots.create_highlight_annotation()),
+        MarkupKind::Underline => apply!(annots.create_underline_annotation()),
+        MarkupKind::Strikeout => apply!(annots.create_strikeout_annotation()),
+    }
+    Ok(())
+}
+
 fn links(docs: &HashMap<DocId, PdfDocument<'_>>, id: DocId, page: u32) -> Result<Vec<Link>> {
     let doc = docs.get(&id).ok_or(DomainError::UnknownDoc)?;
     let page = doc
@@ -372,6 +452,26 @@ impl PdfEngine for PdfiumEngine {
     }
     fn outline(&self, id: DocId) -> Result<Vec<OutlineItem>> {
         self.call(|reply| Msg::Outline { id, reply })
+    }
+    fn add_markup(
+        &self,
+        id: DocId,
+        page: u32,
+        kind: MarkupKind,
+        rects: &[[f32; 4]],
+        rgb: [u8; 3],
+    ) -> Result<()> {
+        self.call(|reply| Msg::Markup {
+            id,
+            page,
+            kind,
+            rects: rects.to_vec(),
+            rgb,
+            reply,
+        })
+    }
+    fn save(&self, id: DocId) -> Result<Vec<u8>> {
+        self.call(|reply| Msg::Save { id, reply })
     }
     fn search(&self, id: DocId, query: &str, match_case: bool) -> Result<Vec<SearchHit>> {
         self.call(|reply| Msg::Search {
@@ -516,6 +616,37 @@ mod tests {
         assert!(hits[0].rects[0][2] > 0.0);
         assert!(e.search(DocId(1), "body text", true).unwrap().is_empty());
         assert!(e.search(DocId(1), "", false).unwrap().is_empty());
+    }
+
+    /// REQ-ANN-10, REQ-ANN-20
+    #[test]
+    fn markup_survives_save_and_changes_the_render() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let e = PdfiumEngine::new(&root.join("vendor/pdfium/current")).unwrap();
+        let bytes = std::fs::read(root.join("fixtures/multipage.pdf")).unwrap();
+        e.open(DocId(7), 1, "m", bytes.into()).unwrap();
+        let before = e.render(DocId(7), 1, 1.0).unwrap();
+        for kind in [
+            MarkupKind::Highlight,
+            MarkupKind::Underline,
+            MarkupKind::Strikeout,
+        ] {
+            e.add_markup(
+                DocId(7),
+                1,
+                kind,
+                &[[50.0, 50.0, 200.0, 20.0]],
+                [255, 235, 0],
+            )
+            .unwrap();
+        }
+        let saved = e.save(DocId(7)).unwrap();
+        e.open(DocId(8), 1, "m", saved.into()).unwrap();
+        let after = e.render(DocId(8), 1, 1.0).unwrap();
+        assert_ne!(before.rgba, after.rgba);
+        assert!(e
+            .add_markup(DocId(7), 99, MarkupKind::Highlight, &[], [0, 0, 0])
+            .is_err());
     }
 
     /// REQ-LIV-70: a failed reload keeps the previous version.
