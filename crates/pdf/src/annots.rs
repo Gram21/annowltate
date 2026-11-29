@@ -142,7 +142,8 @@ pub(crate) fn escape(s: &[u8]) -> Vec<u8> {
         .collect()
 }
 
-const WRITTEN: [&[u8]; 9] = [
+const WRITTEN: [&[u8]; 10] = [
+    b"Text",
     b"Square",
     b"Circle",
     b"Ink",
@@ -225,8 +226,41 @@ fn markup_body(sub: &[u8], quads: &[[f32; 4]], c: [f32; 3]) -> String {
 
 const DEFAULT_FONT_SIZE: f32 = 12.0;
 
-fn free_text_da(c: [f32; 3], size: f32) -> String {
-    format!("/Helv {size} Tf {} rg", rg(c))
+fn free_text_da(c: [f32; 3], size: f32, border: Option<[f32; 3]>) -> String {
+    let stroke = border.map(|b| format!(" {} RG", rg(b))).unwrap_or_default();
+    format!("/Helv {size} Tf {} rg{stroke}", rg(c))
+}
+
+fn free_text_border(d: &Dictionary) -> Option<[f32; 3]> {
+    let words: Vec<&[u8]> = d
+        .get(b"DA")
+        .and_then(Object::as_str)
+        .ok()?
+        .split(|c| c.is_ascii_whitespace())
+        .collect();
+    let at = words.iter().position(|w| *w == b"RG")?;
+    let parse = |w: &&[u8]| std::str::from_utf8(w).ok()?.parse::<f32>().ok();
+    words
+        .get(at.checked_sub(3)?..at)?
+        .iter()
+        .map(parse)
+        .collect::<Option<Vec<f32>>>()?
+        .try_into()
+        .ok()
+}
+
+fn border_ops(d: &Dictionary, size: [f32; 2]) -> String {
+    free_text_border(d).map_or_else(String::new, |b| {
+        let w = stroke_width(d);
+        format!(
+            "{} RG {w} w {} {} {} {} re S\n",
+            rg(b),
+            w / 2.0,
+            w / 2.0,
+            (size[0] - w).max(0.0),
+            (size[1] - w).max(0.0)
+        )
+    })
 }
 
 fn font_size(d: &Dictionary) -> f32 {
@@ -318,10 +352,11 @@ fn free_text_appearance(
     c: [f32; 3],
     font: f32,
     matrix: [f32; 6],
+    border: &str,
 ) -> Stream {
     let lead = font + 2.0;
     let mut content = format!(
-        "BT /Helv {font} Tf {} {} {} rg {lead} TL 2 {} Td\n",
+        "{border}BT /Helv {font} Tf {} {} {} rg {lead} TL 2 {} Td\n",
         c[0],
         c[1],
         c[2],
@@ -416,6 +451,21 @@ fn appearance(doc: &mut Document, d: &Dictionary) -> Result<Option<Object>> {
                 Dictionary::new(),
             )
         }
+        b"Text" => {
+            let (w, h) = (x1 - x0, y1 - y0);
+            let body = format!(
+                "{} rg 0 0 0 RG 1 w 0.5 0.5 {} {} re b\n",
+                rg(c),
+                (w - 1.0).max(0.0),
+                (h - 1.0).max(0.0)
+            );
+            return Ok(Some(Object::Reference(doc.add_object(form(
+                [0.0, 0.0, w, h],
+                opacity,
+                body.into_bytes(),
+                Dictionary::new(),
+            )))));
+        }
         s if MARKUP.contains(&s) => (markup_body(s, &markup_quads(d), c), Dictionary::new()),
         b"Ink" => {
             let mut s = format!("{} RG {w} w 1 J 1 j\n", rg(c));
@@ -445,7 +495,8 @@ fn appearance(doc: &mut Document, d: &Dictionary) -> Result<Option<Object>> {
             let font = font_size(d);
             let lead = font + 2.0;
             let mut content = format!(
-                "BT /Helv {font} Tf {} rg {lead} TL 2 {} Td\n",
+                "{}BT /Helv {font} Tf {} rg {lead} TL 2 {} Td\n",
+                border_ops(d, [x1 - x0, y1 - y0]),
                 rg(c),
                 (y1 - y0) - lead
             )
@@ -588,7 +639,7 @@ pub fn add(
             d.set("Contents", Object::string_literal(pdf_string(text)));
             d.set(
                 "DA",
-                Object::string_literal(free_text_da(c, DEFAULT_FONT_SIZE)),
+                Object::string_literal(free_text_da(c, DEFAULT_FONT_SIZE, None)),
             );
             let size = [w.max(20.0), h.max(16.0)];
             d.set("Rect", nums(&g.user_rect(u, v, size[0], size[1])));
@@ -872,7 +923,13 @@ pub fn set_contents(bytes: &[u8], page: u32, index: u32, contents: &str) -> Resu
         let matrix: [f32; 6] = old
             .and_then(|m| m.try_into().ok())
             .unwrap_or([1.0, 0.0, 0.0, 1.0, 0.0, 0.0]);
-        doc.add_object(free_text_appearance(contents, size, c, font, matrix))
+        let border = doc
+            .get_dictionary(id)
+            .map(|d| border_ops(d, size))
+            .unwrap_or_default();
+        doc.add_object(free_text_appearance(
+            contents, size, c, font, matrix, &border,
+        ))
     });
     let d = doc.get_dictionary_mut(id).map_err(bad)?;
     d.set(
@@ -1048,7 +1105,7 @@ pub fn resize_at(
     })
 }
 
-/// Sets color, opacity, for free text also the font size `font_size_pt`, and for shapes also stroke width and fill of the topmost annotation under `(u, v)`. `rgb` `None` keeps the color. `fill` `None` keeps the fill, `Some(None)` removes the fill of a Square or Circle, `Some(Some(c))` sets it. Returns `None` if no supported annotation is hit.
+/// Sets color, opacity, for free text also the font size `font_size_pt` and the border color `border`, and for shapes also stroke width and fill of the topmost annotation under `(u, v)`. `rgb` `None` keeps the color. `fill` `None` keeps the fill, `Some(None)` removes the fill of a Square or Circle, `Some(Some(c))` sets it. `border` works the same for the border of a free text, which `width` sizes. Returns `None` if no supported annotation is hit.
 #[allow(clippy::too_many_arguments)]
 pub fn restyle_at(
     bytes: &[u8],
@@ -1060,6 +1117,7 @@ pub fn restyle_at(
     width: f32,
     opacity: f32,
     font_size_pt: Option<f32>,
+    border: Option<Option<[u8; 3]>>,
 ) -> Result<Option<Vec<u8>>> {
     let (mut doc, page_id) = open_page(bytes, page)?;
     let (x, y) = geometry(&doc, page_id)?.map(u, v);
@@ -1091,10 +1149,20 @@ pub fn restyle_at(
         let c = unit(rgb);
         d.set("C", c.iter().map(|&v| Object::Real(v)).collect::<Vec<_>>());
     }
-    if sub == b"FreeText" && (rgb.is_some() || font_size_pt.is_some()) {
+    if sub == b"FreeText" && (rgb.is_some() || font_size_pt.is_some() || border.is_some()) {
         let c: [f32; 3] = dnums(&d, b"C").try_into().unwrap_or([0.0; 3]);
         let size = font_size_pt.map_or_else(|| font_size(&d), |s| s.clamp(4.0, 200.0));
-        d.set("DA", Object::string_literal(free_text_da(c, size)));
+        let stroke = border.map_or_else(|| free_text_border(&d), |b| b.map(unit));
+        d.set("DA", Object::string_literal(free_text_da(c, size, stroke)));
+        if stroke.is_some() {
+            let mut bs = d
+                .get(b"BS")
+                .and_then(Object::as_dict)
+                .cloned()
+                .unwrap_or_else(|_| Dictionary::new());
+            bs.set("W", width);
+            d.set("BS", bs);
+        }
     }
     if matches!(sub.as_slice(), b"Square" | b"Circle") {
         match fill {
@@ -1470,6 +1538,7 @@ mod tests {
             4.0,
             0.5,
             None,
+            None,
         )
         .unwrap()
         .unwrap();
@@ -1491,9 +1560,20 @@ mod tests {
         for sub in [&b"Underline"[..], b"StrikeOut", b"Squiggly"] {
             let bytes = with_raw_annot(&fixture(), 1, markup(sub, rect));
             let (u, v) = display_center(&bytes, 1, rect);
-            let out = restyle_at(&bytes, 1, u, v, Some([0, 128, 0]), None, 4.0, 1.0, None)
-                .unwrap()
-                .unwrap();
+            let out = restyle_at(
+                &bytes,
+                1,
+                u,
+                v,
+                Some([0, 128, 0]),
+                None,
+                4.0,
+                1.0,
+                None,
+                None,
+            )
+            .unwrap()
+            .unwrap();
             let (d, ap) = last_annot(&out, 1);
             assert_eq!(d.get(b"Subtype").unwrap().as_name().unwrap(), sub);
             assert_eq!(dnums(&d, b"Rect"), rect.to_vec());
@@ -1532,6 +1612,7 @@ mod tests {
             2.0,
             1.0,
             None,
+            None,
         )
         .unwrap()
         .unwrap();
@@ -1551,15 +1632,27 @@ mod tests {
             2.0,
             1.0,
             None,
+            None,
         )
         .unwrap()
         .unwrap();
         let (d, _) = last_annot(&kept, 1);
         assert_eq!(dnums(&d, b"IC"), vec![1.0, 1.0, 0.0]);
 
-        let cleared = restyle_at(&filled, 1, 65.0, 305.0, None, Some(None), 2.0, 1.0, None)
-            .unwrap()
-            .unwrap();
+        let cleared = restyle_at(
+            &filled,
+            1,
+            65.0,
+            305.0,
+            None,
+            Some(None),
+            2.0,
+            1.0,
+            None,
+            None,
+        )
+        .unwrap()
+        .unwrap();
         let (d, ap) = last_annot(&cleared, 1);
         assert!(d.get(b"IC").is_err());
         let ap = ap.unwrap();
@@ -1589,6 +1682,7 @@ mod tests {
             Some(Some([0, 0, 255])),
             2.0,
             1.0,
+            None,
             None,
         )
         .unwrap()
@@ -1622,6 +1716,7 @@ mod tests {
             2.0,
             1.0,
             None,
+            None,
         )
         .unwrap()
         .unwrap();
@@ -1642,14 +1737,25 @@ mod tests {
             1.0,
         )
         .unwrap();
-        let out = restyle_at(&bytes, 1, 65.0, 305.0, None, None, 2.0, 1.0, Some(20.0))
-            .unwrap()
-            .unwrap();
+        let out = restyle_at(
+            &bytes,
+            1,
+            65.0,
+            305.0,
+            None,
+            None,
+            2.0,
+            1.0,
+            Some(20.0),
+            None,
+        )
+        .unwrap()
+        .unwrap();
         let (d, ap) = last_annot(&out, 1);
         assert_eq!(font_size(&d), 20.0);
         assert!(ap.unwrap().contains("/Helv 20 Tf"));
         assert_eq!(dnums(&d, b"C").len(), 3);
-        let small = restyle_at(&out, 1, 65.0, 305.0, None, None, 2.0, 1.0, None)
+        let small = restyle_at(&out, 1, 65.0, 305.0, None, None, 2.0, 1.0, None, None)
             .unwrap()
             .unwrap();
         assert_eq!(font_size(&last_annot(&small, 1).0), 20.0);
@@ -1687,6 +1793,7 @@ mod tests {
             2.0,
             1.0,
             None,
+            None,
         )
         .unwrap()
         .unwrap();
@@ -1700,6 +1807,154 @@ mod tests {
             old_ap_matrix(&doc, doc.get_dictionary(*id).unwrap()).unwrap(),
             old
         );
+    }
+
+    /// REQ-FRM-100
+    #[test]
+    fn freetext_border_color_is_set_kept_and_cleared() {
+        let bytes = add(
+            &fixture(),
+            1,
+            &Shape::FreeText("note".into()),
+            [60.0, 300.0, 100.0, 50.0],
+            [20, 20, 20],
+            2.0,
+            1.0,
+        )
+        .unwrap();
+        assert!(free_text_border(&last_annot(&bytes, 1).0).is_none());
+        let set = restyle_at(
+            &bytes,
+            1,
+            65.0,
+            305.0,
+            None,
+            None,
+            3.0,
+            1.0,
+            None,
+            Some(Some([0, 0, 255])),
+        )
+        .unwrap()
+        .unwrap();
+        let (d, ap) = last_annot(&set, 1);
+        assert_eq!(free_text_border(&d), Some([0.0, 0.0, 1.0]));
+        assert_eq!(dnums(&d, b"C"), vec![20.0 / 255.0; 3]);
+        assert_eq!(font_size(&d), DEFAULT_FONT_SIZE);
+        assert!(ap.unwrap().contains("0 0 1 RG 3 w"));
+        let kept = restyle_at(
+            &set,
+            1,
+            65.0,
+            305.0,
+            Some([255, 0, 0]),
+            None,
+            3.0,
+            1.0,
+            None,
+            None,
+        )
+        .unwrap()
+        .unwrap();
+        assert_eq!(
+            free_text_border(&last_annot(&kept, 1).0),
+            Some([0.0, 0.0, 1.0])
+        );
+        let cleared = restyle_at(
+            &kept,
+            1,
+            65.0,
+            305.0,
+            None,
+            None,
+            3.0,
+            1.0,
+            None,
+            Some(None),
+        )
+        .unwrap()
+        .unwrap();
+        let (d, ap) = last_annot(&cleared, 1);
+        assert!(free_text_border(&d).is_none());
+        assert!(!ap.unwrap().contains(" RG "));
+    }
+
+    /// REQ-FRM-100
+    #[test]
+    fn freetext_border_survives_a_contents_edit() {
+        let bytes = add(
+            &fixture(),
+            1,
+            &Shape::FreeText("note".into()),
+            [60.0, 300.0, 100.0, 50.0],
+            [20, 20, 20],
+            2.0,
+            1.0,
+        )
+        .unwrap();
+        let set = restyle_at(
+            &bytes,
+            1,
+            65.0,
+            305.0,
+            None,
+            None,
+            2.0,
+            1.0,
+            None,
+            Some(Some([0, 0, 255])),
+        )
+        .unwrap()
+        .unwrap();
+        let index = list(&set)
+            .unwrap()
+            .iter()
+            .position(|a| a.kind == "FreeText")
+            .unwrap();
+        let out = set_contents(&set, 1, index as u32, "other").unwrap();
+        assert!(last_annot(&out, 1).1.unwrap().contains("0 0 1 RG"));
+    }
+
+    /// REQ-ANN-170
+    #[test]
+    fn note_color_and_position_are_editable() {
+        let bytes = add(
+            &fixture(),
+            1,
+            &Shape::Note("hello".into()),
+            [60.0, 300.0, 0.0, 0.0],
+            [200, 0, 0],
+            2.0,
+            1.0,
+        )
+        .unwrap();
+        assert!(last_annot(&bytes, 1)
+            .1
+            .unwrap()
+            .contains("0.78431374 0 0 rg"));
+        let out = restyle_at(
+            &bytes,
+            1,
+            65.0,
+            305.0,
+            Some([0, 0, 255]),
+            None,
+            2.0,
+            0.5,
+            None,
+            None,
+        )
+        .unwrap()
+        .unwrap();
+        let (d, ap) = last_annot(&out, 1);
+        assert_eq!(dnums(&d, b"C"), vec![0.0, 0.0, 1.0]);
+        assert_eq!(d.get(b"Subtype").unwrap().as_name().unwrap(), b"Text");
+        assert!(ap.unwrap().contains("0 0 1 rg"));
+        let before = dnums(&d, b"Rect");
+        let moved = move_at(&out, 1, 65.0, 305.0, 30.0, 20.0).unwrap().unwrap();
+        let after = dnums(&last_annot(&moved, 1).0, b"Rect");
+        assert!((after[0] - before[0] - 30.0).abs() < 1e-3);
+        assert!((after[1] - before[1] + 20.0).abs() < 1e-3);
     }
 
     /// REQ-FRM-150

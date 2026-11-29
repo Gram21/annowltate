@@ -133,7 +133,7 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Description:** The application shall let the user change color, comment, and position of foreign annotations of the subtypes `Highlight`, `Underline`, `StrikeOut`, `Text`, `FreeText`, `Square`, and `Circle`.
 - **Type:** Non-functional (ISO 25010: Compatibility)
 - **Priority:** SHOULD
-- **Status:** Planned
+- **Status:** Implemented
 - **Verification:** Integration. `annotated-foreign.pdf`.
 
 ### REQ-ANN-180: Preserve unsupported annotations

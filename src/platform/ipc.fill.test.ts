@@ -18,6 +18,8 @@ test("REQ-FRM-140 the style call sends stroke color, fill color, width and opaci
     width: 2,
     opacity: 0.5,
     fontSize: null,
+    border: null,
+    keepBorder: true,
   });
 });
 
@@ -34,4 +36,11 @@ test("REQ-FRM-140 an undefined fill is sent as keep so the backend leaves the fi
 test("REQ-FRM-100 the style call sends the free text font size", async () => {
   await docAnnotationStyle(3, 1, [10, 20], null, undefined, 2, 1, 18);
   expect(invoke).toHaveBeenLastCalledWith("doc_annotation_style", expect.objectContaining({ fontSize: 18 }));
+});
+
+test("REQ-FRM-100 the style call sends a border color, and null clears it", async () => {
+  await docAnnotationStyle(3, 1, [10, 20], null, undefined, 2, 1, undefined, [0, 0, 255]);
+  expect(invoke).toHaveBeenLastCalledWith("doc_annotation_style", expect.objectContaining({ border: [0, 0, 255], keepBorder: false }));
+  await docAnnotationStyle(3, 1, [10, 20], null, undefined, 2, 1, undefined, null);
+  expect(invoke).toHaveBeenLastCalledWith("doc_annotation_style", expect.objectContaining({ border: null, keepBorder: false }));
 });

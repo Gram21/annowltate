@@ -1676,6 +1676,8 @@ fn doc_annotation_style(
     width: f32,
     opacity: f32,
     font_size: Option<f32>,
+    border: Option<[u8; 3]>,
+    keep_border: bool,
 ) -> Result<(), IpcError> {
     let id = DocId(doc);
     let before = app.state::<App>().engine.save(id)?;
@@ -1689,6 +1691,7 @@ fn doc_annotation_style(
         width.clamp(0.5, 40.0),
         opacity.clamp(0.0, 1.0),
         font_size,
+        (!keep_border).then_some(border),
     )? {
         commit(&app, id, before, bytes);
     }

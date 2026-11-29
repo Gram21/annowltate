@@ -31,6 +31,10 @@ export function StylePanel() {
       {palette.map((c) => (
         <button key={`fill-${c.join()}`} className="swatch" aria-pressed={same(style.fill, c)} title={t("style.fill")} aria-label={`${t("style.fill")} ${c.join(", ")}`} style={{ background: `rgb(${c.join(",")})` }} onClick={() => useStore.setState({ style: { ...style, fill: c } })} />
       ))}
+      <button aria-pressed={style.border === null} onClick={() => useStore.setState({ style: { ...style, border: null } })}>{t("style.noBorder")}</button>
+      {palette.map((c) => (
+        <button key={`border-${c.join()}`} className="swatch" aria-pressed={same(style.border, c)} title={t("style.border")} aria-label={`${t("style.border")} ${c.join(", ")}`} style={{ background: `rgb(${c.join(",")})` }} onClick={() => useStore.setState({ style: { ...style, border: c } })} />
+      ))}
       <label>
         {t("style.width")}
         <select value={style.width} onChange={(e) => useStore.setState({ style: { ...style, width: Number(e.target.value) } })}>

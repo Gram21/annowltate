@@ -76,7 +76,7 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Description:** The application shall let the user set font size, text color, and border color of a free text box.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** MUST
-- **Status:** Planned
+- **Status:** Implemented
 - **Verification:** Integration. `multipage.pdf`.
 
 ### REQ-FRM-110: German characters in free text
