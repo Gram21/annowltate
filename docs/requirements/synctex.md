@@ -89,7 +89,7 @@ All tests use the fixture `synctex/`: `main.tex`, `chapter.tex`, `main.pdf`, and
 - **Type:** Functional (ISO 25010: Usability)
 - **Priority:** SHOULD
 - **Status:** Implemented
-- **Verification:** Integration. `text-multipage.pdf`.
+- **Verification:** Integration. `multipage.pdf`.
 
 ### REQ-SYN-120: SyncTeX after live reload
 - **Description:** When a live reload loads a new version of the PDF, the application shall read the SyncTeX file again before the next search and shall not hold a handle on the SyncTeX file.

@@ -20,7 +20,7 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Type:** Non-functional (ISO 25010: Performance Efficiency)
 - **Priority:** SHOULD
 - **Status:** Planned
-- **Verification:** Benchmark. `text-multipage.pdf`, `large-1000p.pdf`.
+- **Verification:** Benchmark. `multipage.pdf`, `large-1000p.pdf`.
 
 ### REQ-NFR-30: Sharp page after scroll
 - **Description:** When scrolling stops, the application shall show visible pages at full resolution within 150 ms.
@@ -57,7 +57,7 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Type:** Non-functional (ISO 25010: Reliability)
 - **Priority:** MUST
 - **Status:** Planned
-- **Verification:** Integration with a file hash before and after a session. `text-multipage.pdf`.
+- **Verification:** Integration with a file hash before and after a session. `multipage.pdf`.
 
 ### REQ-NFR-80: Malformed input
 - **Description:** If a document is malformed, then the application shall report an error and shall not terminate.
@@ -184,11 +184,11 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Type:** Non-functional (ISO 25010: Compatibility)
 - **Priority:** MUST
 - **Status:** Planned
-- **Verification:** External round-trip matrix in the `conformance` CI job ([testing](../plan/testing.md#annotation-conformance)). `text-multipage.pdf`, `acroform.pdf`.
+- **Verification:** External round-trip matrix in the `conformance` CI job ([testing](../plan/testing.md#annotation-conformance)). `multipage.pdf`, `acroform.pdf`.
 
 ### REQ-NFR-250: Acrobat compatibility check
 - **Description:** Before each release, the application shall pass the Acrobat compatibility checklist in [testing](../plan/testing.md#acrobat-checklist).
 - **Type:** Non-functional (ISO 25010: Compatibility)
 - **Priority:** MUST
 - **Status:** Planned
-- **Verification:** Manual with Adobe Acrobat Reader. `text-multipage.pdf`, `acroform.pdf`.
+- **Verification:** Manual with Adobe Acrobat Reader. `multipage.pdf`, `acroform.pdf`.

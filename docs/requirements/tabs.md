@@ -20,14 +20,14 @@ The per-window tab model is in the [architecture](../plan/architecture.md#14-tab
 - **Type:** Functional (ISO 25010: Usability)
 - **Priority:** MUST
 - **Status:** Implemented
-- **Verification:** E2E. `text-multipage.pdf`, `mixed-pages.pdf`.
+- **Verification:** E2E. `multipage.pdf`, `mixed-pages.pdf`.
 
 ### REQ-TAB-30: Same file once per window
 - **Description:** If the user opens a file that a tab of the window already shows, then the application shall activate that tab instead of a new tab.
 - **Type:** Functional (ISO 25010: Usability)
 - **Priority:** SHOULD
 - **Status:** Implemented
-- **Verification:** Unit on the tab model. No fixture.
+- **Verification:** Unit on `doc_for_path` in `src-tauri/src/main.rs`. No fixture.
 
 ### REQ-TAB-40: Close tab
 - **Description:** When the user runs `tab.close`, the application shall close the active tab and activate the tab to its right, or else the tab to its left.
@@ -108,14 +108,14 @@ The per-window tab model is in the [architecture](../plan/architecture.md#14-tab
 - **Type:** Functional (ISO 25010: Usability)
 - **Priority:** SHOULD
 - **Status:** Planned
-- **Verification:** Manual. `text-multipage.pdf`.
+- **Verification:** Manual. `multipage.pdf`.
 
 ### REQ-TAB-150: Tab indicators
 - **Description:** The application shall show in each tab the document title or file name, a dirty mark while the document is dirty, and a reload mark while a live reload runs.
 - **Type:** Functional (ISO 25010: Usability)
 - **Priority:** MUST
 - **Status:** Planned
-- **Verification:** E2E. `text-multipage.pdf`.
+- **Verification:** E2E. `multipage.pdf`.
 
 ## Session
 
@@ -124,7 +124,7 @@ The per-window tab model is in the [architecture](../plan/architecture.md#14-tab
 - **Type:** Functional (ISO 25010: Usability)
 - **Priority:** MUST
 - **Status:** Planned
-- **Verification:** E2E. `text-multipage.pdf`, `mixed-pages.pdf`.
+- **Verification:** E2E. `multipage.pdf`, `mixed-pages.pdf`.
 
 ### REQ-TAB-170: Missing files on restore
 - **Description:** If a file of the restored session no longer exists, then the application shall show the tab with a notice and the path and shall not stop the restore.
@@ -161,4 +161,4 @@ The per-window tab model is in the [architecture](../plan/architecture.md#14-tab
 - **Type:** Non-functional (ISO 25010: Performance Efficiency)
 - **Priority:** SHOULD
 - **Status:** Planned
-- **Verification:** Unit on the document registry. No fixture.
+- **Verification:** Unit on the document map `App.docs` in `src-tauri`. No fixture.

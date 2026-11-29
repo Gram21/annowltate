@@ -14,7 +14,7 @@ Test levels, fixtures, and benchmarks. Requirement `Verification` fields name a 
 | E2E | WebdriverIO 10.2.0 plus `tauri-driver` 2.2.0 | `e2e/` | `e2e` job on Linux and Windows |
 | E2E smoke (macOS) | Probe build like SaiLoR: the app runs a scripted session and writes a report | `e2e/probe/` | `e2e-macos` job |
 | Benchmark | `criterion` (license MIT OR Apache-2.0, UNVERIFIED) for Rust. Timed probe runs for app start and first page. | `crates/*/benches/`, `e2e/probe/` | Manual on the reference machine. CI runs them without thresholds to catch crashes. |
-| External | qpdf 12.4.2, veraPDF 1.31.246 | `scripts/check-outputs.sh` | `outputs` job |
+| External | veraPDF (optional, local) | `scripts/verapdf-check.sh` | Not in CI. Planned: qpdf and an `outputs` job. |
 | External (conformance) | pdfium, MuPDF `mutool`, pdf.js, poppler `pdftoppm` as separate processes | `scripts/conformance/` | `conformance` job, Linux x64 |
 | Inspection | Review checklist in the pull request template | `.github/pull_request_template.md` | Review |
 | Manual | Scripted steps in `docs/release-checklist.md` | | Before each release |
@@ -54,7 +54,7 @@ The tests run on all 5 targets. Windows is the critical target.
 
 ## Output checks
 
-Every test that writes a PDF stores it in `target/test-outputs/`. The `outputs` job then runs:
+Planned. No `outputs` job and no `target/test-outputs/` exist. For now, `scripts/verapdf-check.sh` runs veraPDF locally on the fixture conversions. The planned `outputs` job runs:
 
 1. `qpdf --check` on every file (REQ-NFR-90).
 2. veraPDF on every file whose name starts with `pdfa-` (REQ-PDA-20, REQ-PDA-40).
@@ -77,7 +77,7 @@ Round-trip matrix. Each row is one test. The writer creates the file, and the re
 | annowltate | pdf.js | Render compare and annotation list compare (`getAnnotations`) |
 | annowltate | poppler `pdftoppm` | Render compare. A pixel diff above the golden threshold fails. |
 | annowltate | `mutool show`, `qpdf --json` | Keys `/Subtype`, `/QuadPoints`, `/C`, `/CA`, `/Contents`, `/T`, `/NM`, `/M`, `/F`, `/AP`, `/Popup`, `/IRT` present and typed per ISO 32000 |
-| annowltate | `qpdf --check`, veraPDF (PDF/A files only) | No error |
+| annowltate | `qpdf --check`, veraPDF (PDF/A files only). Planned. CI runs neither tool. | No error |
 | foreign fixtures | annowltate | Annotation list matches `qpdf --json`. Render matches the golden image. |
 | foreign fixtures | annowltate, then save without edits | Unchanged annotation objects are byte equal (REQ-ANN-180) |
 | foreign fixtures | annowltate edit, then pdf.js and `mutool` | Edited annotation shows the new color and comment. Other annotations stay unchanged. |
@@ -104,7 +104,7 @@ Run this checklist before each release with the free Adobe Acrobat Reader on mac
 ## SyncTeX tests
 
 The fixture `fixtures/synctex/` holds `main.tex`, `chapter.tex` (included with a relative path), `main.pdf`, and `main.synctex.gz`.
-`scripts/fixtures/synctex.sh` makes them with `pdflatex -synctex=1`. CI does not run TeX. The files are committed with their SHA-256.
+Someone made them once with `pdflatex -synctex=1`. No script exists. CI does not run TeX. The files are committed with their SHA-256 in `fixtures/SHA256SUMS`.
 
 | Test | Method | Requirements |
 |---|---|---|
@@ -132,44 +132,55 @@ The tile cache test fills 256 MB with a background tab and checks that its tiles
 ## Fuzzing
 
 `cargo-fuzz` (license UNVERIFIED) targets the load path: bytes in, `DescribeDocument` out.
-The seed corpus is `fixtures/pdf/` plus `broken-xref.pdf`. CI runs 5 minutes per week. Crashes become regression fixtures in `fixtures/pdf/malformed/`.
+The seed corpus is `fixtures/*.pdf` plus `broken-xref.pdf`. CI runs 5 minutes per week. Crashes become regression fixtures in `fixtures/malformed/`.
 
 ## Fixture corpus
 
-All fixtures live in `fixtures/pdf/` unless noted. Scripts in `scripts/fixtures/` create them with reportlab 5.1.2 (BSD) and qpdf 12.4.2 (Apache-2.0).
-Generated files are committed with `fixtures/SHA256SUMS`. `make fixtures-check` regenerates them and compares hashes.
-Caution: reportlab output may differ between versions. Pin reportlab in `scripts/fixtures/requirements.txt`.
+All fixtures live in `fixtures/`. Files marked Planned do not exist yet.
+Two scripts in `scripts/fixtures/` write `javascript-launch.pdf` and the two `pdfa-candidate-*.pdf` files. They use the Python standard library only.
+The other committed files have no generator script.
+Committed files are listed in `fixtures/SHA256SUMS`. `make fixtures-check` verifies the hashes. It does not regenerate files.
+
+Committed fixtures:
 
 | File | Content | Source | Used by |
 |---|---|---|---|
-| `text-multipage.pdf` | 30 pages, A4. English and German text with umlauts and `ß`. Outline with 2 levels. Internal links, web links, page labels (`i`--`iv`, then `1`--`26`). | Generated | Most VIW, CFG, PLT tests |
+| `multipage.pdf` | 4 pages, Letter | Committed | Most VIW, CFG, PLT tests |
+| `outline.pdf` | 2 pages with an outline | Committed | VIW tests, robustness tests |
+| `paper-a.pdf` | 1 page | Committed | PDF/A and robustness tests |
+| `encrypted.pdf` | RC4 128-bit (PDF `/V 2`, `/R 3`), user password `annowltate` | Committed | VIW-70 |
+| `javascript-launch.pdf` | `OpenAction` JavaScript, a `Launch` action, an `http` URI, a `file://` URI | `scripts/fixtures/javascript_launch.py` | VIW-270, NFR-100, NFR-110 |
+| `pdfa-candidate-embedded.pdf` | Type 3 font, RGB image with `Interpolate`, link without print flag, Info dates | `scripts/fixtures/pdfa_candidates.py` | PDA-10--60 |
+| `pdfa-candidate-unembedded.pdf` | Helvetica not embedded, transparency group, document JavaScript | `scripts/fixtures/pdfa_candidates.py` | PDA-10, PDA-40, PDA-50 |
+| `synctex/` | `main.tex`, `chapter.tex`, `main.pdf`, `main.synctex.gz` | Made once with `pdflatex -synctex=1` | SYN tests |
+
+Planned fixtures:
+
+| File | Content | Source | Used by |
+|---|---|---|---|
 | `mixed-pages.pdf` | A4 portrait, Letter, A3 landscape, one page with `/Rotate 90` | Generated | VIW-100, PGE-110, PGE-120 |
 | `latex/` | `main.tex`, a prebuilt `main.pdf` in 2 versions, `rebuild.py` with 3 modes | Generated | LIV tests, NFR-40 |
 | `annotated-foreign.pdf` | `Highlight`, `Text`, `FreeText`, `Square`, `Circle`, `Ink`, `Link`, and one `FileAttachment` (unsupported). Author `Other`. | Generated, then annotations added with qpdf JSON | ANN-160--180, PLT-70--100 |
 | `acroform.pdf` | Text field, multiline field, checkbox, radio group, combo box, list box, one unsigned signature field | Generated (reportlab AcroForm) | FRM-10--80 |
 | `xfa-stub.pdf` | AcroForm with a synthetic `/XFA` entry | Generated | FRM-60 |
 | `signed.pdf` | One PAdES digital signature | Generated with pyHanko (license UNVERIFIED). If the license fails, use a self-made test certificate and a short Rust test helper. | SIG-130 |
-| `scanned-en-de.pdf` | 2 scanned pages, 300 dpi, English and German text, no text layer | Rendered from `text-multipage.pdf` page text, printed and scanned once. Committed. | OCR tests |
+| `scanned-en-de.pdf` | 2 scanned pages, 300 dpi, English and German text, no text layer | Rendered from `multipage.pdf` page text, printed and scanned once. Committed. | OCR tests |
 | `scanned-en-de.txt` | Ground truth text for `scanned-en-de.pdf` | Hand-checked | OCR-50 |
 | `signature-photo.jpg` | Phone photo of a pen signature on paper, uneven light | Own photo of a fake signature. Committed. | SIG-10--50 |
 | `signature-photo.mask.png` | Ground truth ink mask for `signature-photo.jpg` | Hand-made | SIG-20 |
 | `metadata.pdf` | Info dictionary and XMP with different titles and authors | Generated | MET tests |
-| `encrypted.pdf` | AES-256, user password `annowltate` | qpdf `--encrypt` | VIW-70 |
 | `large-1000p.pdf` | 1,000 pages, text and vector graphics | Generated in CI. Not committed. | NFR-20, NFR-30, NFR-50 |
-| `broken-xref.pdf` | Valid content with a damaged cross-reference table | `text-multipage.pdf` with offsets changed by script | VIW-80, NFR-80 |
+| `broken-xref.pdf` | Valid content with a damaged cross-reference table | `multipage.pdf` with offsets changed by script | VIW-80, NFR-80 |
 | `redact-secrets.pdf` | The secret `SECRET-4711` in page text, a vector path, an image, an annotation, metadata, and an earlier incremental revision | Generated, then incremental update with qpdf | PGE-200--310 |
-| `pdfa-candidate-embedded.pdf` | All fonts embedded, no transparency | Generated | PDA-10--60 |
-| `pdfa-candidate-unembedded.pdf` | Standard 14 font not embedded, transparency group, document JavaScript | Generated | PDA-10, PDA-40, PDA-50 |
 | `incremental-revisions.pdf` | 3 incremental updates | Generated, then qpdf | ANN-180, SIG-130 |
-| `javascript-launch.pdf` | `OpenAction` JavaScript, a `Launch` action, an `http` URI, a `file://` URI | Generated | VIW-270, NFR-100, NFR-110 |
-| `annotated-acrobat.pdf` | Highlight with popup, reply chain with `/IRT`, sticky note, ink, stamp | Made once in Adobe Acrobat by hand. Source note in `fixtures/pdf/SOURCES.md`. License UNVERIFIED. | ANN-180, ANN-240, ANN-260 |
+| `annotated-acrobat.pdf` | Highlight with popup, reply chain with `/IRT`, sticky note, ink, stamp | Made once in Adobe Acrobat by hand. Source note in `fixtures/SOURCES.md`. License UNVERIFIED. | ANN-180, ANN-240, ANN-260 |
 | `annotated-preview.pdf` | Highlight, underline, note, shapes from Apple Preview | Made once in Preview by hand | ANN-260 |
 | `annotated-okular.pdf` | Highlight, note, inline note, ink from Okular | Made once in Okular by hand | ANN-260 |
 | `annotated-foxit.pdf` | Highlight with reply, typewriter text, shapes from Foxit PDF Reader | Made once in Foxit by hand. License UNVERIFIED. | ANN-260 |
 | `annotated-zotero.pdf` | Highlights and notes from the Zotero PDF reader after "Export PDF" | Made once in Zotero by hand | ANN-260 |
 | `acroform-needappearances.pdf` | `acroform.pdf` with `/NeedAppearances true` and no field `/AP` | Generated, qpdf | FRM-190, FRM-200 |
 
-External corpora (veraPDF corpus CC BY 4.0, pdf.js test files with per-file licenses UNVERIFIED) are not committed. A weekly CI job may download the veraPDF corpus for extra PDF/A checks.
+External corpora (veraPDF corpus CC BY 4.0, pdf.js test files with per-file licenses UNVERIFIED) are not committed. A weekly CI job may download the veraPDF corpus for extra PDF/A checks. No such job exists.
 
 ## Benchmarks
 
@@ -189,7 +200,7 @@ The M1 Air is a low-end Apple silicon device in 2026. A second reference (Window
 | Requirement | Metric | Method |
 |---|---|---|
 | NFR-10 | Process start to first window paint | Probe build writes timestamps |
-| NFR-20 | `doc_open` call to first tile drawn | Probe build, `text-multipage.pdf`, `large-1000p.pdf` |
+| NFR-20 | `doc_open` call to first tile drawn | Probe build, `multipage.pdf`, `large-1000p.pdf` |
 | NFR-30 | Scroll end to all visible tiles at full scale | Probe build scrolls to 20 random pages in `large-1000p.pdf` |
 | NFR-40 | File change event to reloaded tile drawn | `latex/` rebuild, 100-page version |
 | NFR-50 | Peak resident memory | `/usr/bin/time -l` during the NFR-30 run |

@@ -45,7 +45,7 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** SHOULD
 - **Status:** Planned
-- **Verification:** Integration. `text-multipage.pdf`.
+- **Verification:** Integration. `multipage.pdf`.
 
 ### REQ-OCR-70: Progress and cancel
 - **Description:** While OCR runs, the application shall show the progress per page and stop after the current page when the user cancels.

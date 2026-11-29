@@ -13,35 +13,35 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** MUST
 - **Status:** Planned
-- **Verification:** E2E. `text-multipage.pdf`.
+- **Verification:** E2E. `multipage.pdf`.
 
 ### REQ-VIW-20: Open via drag and drop
 - **Description:** When the user drops a PDF file on a window, the application shall open that file.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** SHOULD
 - **Status:** Planned
-- **Verification:** Manual. `text-multipage.pdf`.
+- **Verification:** Manual. `multipage.pdf`.
 
 ### REQ-VIW-30: Open via command-line argument
 - **Description:** When the application starts with a PDF path as argument, the application shall open that file.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** MUST
 - **Status:** Planned
-- **Verification:** E2E. `text-multipage.pdf`.
+- **Verification:** E2E. `multipage.pdf`.
 
 ### REQ-VIW-40: Register as PDF handler
 - **Description:** Where the user enables the option during installation, the application shall register itself as a handler for the `.pdf` file type.
 - **Type:** Functional (ISO 25010: Compatibility)
 - **Priority:** SHOULD
 - **Status:** Planned
-- **Verification:** Manual. `text-multipage.pdf`.
+- **Verification:** Manual. `multipage.pdf`.
 
 ### REQ-VIW-50: Forward files to the running instance
 - **Description:** When a second instance starts with a PDF path, the application shall open the file in the running instance and end the second instance.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** SHOULD
 - **Status:** Planned
-- **Verification:** E2E. `text-multipage.pdf`.
+- **Verification:** E2E. `multipage.pdf`.
 
 ### REQ-VIW-60: One window per document
 - **Description:** The application shall show each open document in its own window.
@@ -69,7 +69,7 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** MUST
 - **Status:** Planned
-- **Verification:** Golden. `text-multipage.pdf`, `mixed-pages.pdf`, `annotated-foreign.pdf`.
+- **Verification:** Golden. `multipage.pdf`, `mixed-pages.pdf`, `annotated-foreign.pdf`.
 
 ### REQ-VIW-100: Page sizes and page rotation
 - **Description:** The application shall show each page in its own size and with its `/Rotate` value applied.
@@ -106,7 +106,7 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** MUST
 - **Status:** Implemented
-- **Verification:** Golden. `text-multipage.pdf`.
+- **Verification:** Golden. `multipage.pdf`.
 
 ## View modes
 
@@ -115,7 +115,7 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** MUST
 - **Status:** Implemented
-- **Verification:** E2E. `text-multipage.pdf`.
+- **Verification:** E2E. `multipage.pdf`.
 
 ### REQ-VIW-160: Single page mode
 - **Description:** While the view mode is `single`, the application shall show one page at a time.
@@ -129,14 +129,14 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Type:** Functional (ISO 25010: Usability)
 - **Priority:** MUST
 - **Status:** Implemented
-- **Verification:** E2E. `text-multipage.pdf`.
+- **Verification:** E2E. `multipage.pdf`.
 
 ### REQ-VIW-175: Scroll past the page start in single page mode
 - **Description:** While the view mode is `single`, when the user scrolls up past the top edge of the page, the application shall show the bottom of the previous page.
 - **Type:** Functional (ISO 25010: Usability)
 - **Priority:** MUST
 - **Status:** Implemented
-- **Verification:** E2E. `text-multipage.pdf`.
+- **Verification:** E2E. `multipage.pdf`.
 
 ### REQ-VIW-180: Side-by-side mode
 - **Description:** While the view mode is `spread`, the application shall show two pages next to each other.
@@ -164,7 +164,7 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Type:** Functional (ISO 25010: Usability)
 - **Priority:** MUST
 - **Status:** Implemented
-- **Verification:** E2E. `text-multipage.pdf`.
+- **Verification:** E2E. `multipage.pdf`.
 
 ## Navigation
 
@@ -173,14 +173,14 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** MUST
 - **Status:** Planned
-- **Verification:** E2E. `text-multipage.pdf`.
+- **Verification:** E2E. `multipage.pdf`.
 
 ### REQ-VIW-230: Go to page
 - **Description:** When the user enters a page number or a page label, the application shall show that page.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** MUST
 - **Status:** Planned
-- **Verification:** E2E. `text-multipage.pdf`.
+- **Verification:** E2E. `multipage.pdf`.
 
 ### REQ-VIW-240: Next, previous, first, last page
 - **Description:** When the user runs `nav.next`, `nav.prev`, `nav.first`, or `nav.last`, the application shall show the matching page.
@@ -194,7 +194,7 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** MUST
 - **Status:** Implemented
-- **Verification:** E2E. `text-multipage.pdf`.
+- **Verification:** E2E. `multipage.pdf`.
 
 ### REQ-VIW-260: Web links
 - **Description:** When the user activates a link with the scheme `http`, `https`, or `mailto`, the application shall open the target with the default handler of the operating system.
@@ -215,7 +215,7 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Type:** Functional (ISO 25010: Usability)
 - **Priority:** SHOULD
 - **Status:** Planned
-- **Verification:** E2E. `text-multipage.pdf`.
+- **Verification:** E2E. `multipage.pdf`.
 
 ### REQ-VIW-290: Back and forward history
 - **Description:** When the user runs `nav.back` or `nav.forward`, the application shall return to the view position before or after the last jump by link, outline, go-to-page, or search.
@@ -238,7 +238,7 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** MUST
 - **Status:** Planned
-- **Verification:** E2E. `text-multipage.pdf`.
+- **Verification:** E2E. `multipage.pdf`.
 
 ### REQ-VIW-320: Search text
 - **Description:** When the user searches for a term, the application shall mark all matches in the document and show the first match after the current position.
@@ -279,7 +279,7 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** MUST
 - **Status:** Planned
-- **Verification:** Manual on macOS, Windows, and Linux. `text-multipage.pdf`.
+- **Verification:** Manual on macOS, Windows, and Linux. `multipage.pdf`.
 
 ### REQ-VIW-370: Print annotations and form values
 - **Description:** When the application prints a document, the application shall print the annotations, form values, and unsaved edits as they appear on screen.
@@ -358,7 +358,7 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Type:** Non-functional (ISO 25010: Performance Efficiency)
 - **Priority:** SHOULD
 - **Status:** Planned
-- **Verification:** Integration. `text-multipage.pdf`.
+- **Verification:** Integration. `multipage.pdf`.
 
 ### REQ-LIV-100: Protect edits from reload
 - **Description:** If the source file changes while the document is dirty, then the application shall not reload and shall ask the user to reload, save as a new file, or keep the edits.

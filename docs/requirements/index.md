@@ -77,7 +77,7 @@ Code tags follow SaiLoR: `// [impl->req~viw-130~1]` and `// [utest->req~viw-130~
 
 ## Fixtures
 
-Verification names a file from the fixture corpus in `fixtures/`.
+Verification names a file from the fixture corpus in `fixtures/`. [testing.md](../plan/testing.md#fixture-corpus) marks files that do not exist yet as planned.
 [testing.md](../plan/testing.md#fixture-corpus) defines each file and its source.
 
 ## Glossary
