@@ -309,11 +309,11 @@ export type Pdfa = { blockers: PdfaBlocker[]; ghostscript: boolean; removed: str
 
 const errorCode = (e: unknown) => (typeof e === "object" && e !== null && "code" in e ? String(e.code) : String(e));
 
-export async function convertPdfa(ghostscript: boolean) {
+export async function convertPdfa(ghostscript: boolean, confirmed = false) {
   const { active, pdfa } = useStore.getState();
   if (active === null || !pdfa) return;
   try {
-    const removed = await docPdfaConvert(active, ghostscript);
+    const removed = await docPdfaConvert(active, ghostscript, confirmed);
     if (removed) useStore.setState({ pdfa: { ...pdfa, removed, error: null } });
   } catch (e) {
     useStore.setState({ pdfa: { ...pdfa, error: errorCode(e) } });

@@ -26,7 +26,7 @@ export function Pdfa() {
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          void convertPdfa(hard.length > 0);
+          void convertPdfa(hard.length > 0, pdfa.error === "signature.rewrite");
         }}
         onKeyDown={(e) => e.key === "Escape" && close()}
       >
@@ -61,7 +61,7 @@ export function Pdfa() {
         <div className="actions">
           <button type="button" autoFocus onClick={close}>{pdfa.removed ? t("pdfa.close") : t("meta.cancel")}</button>
           {!pdfa.removed && (hard.length === 0 || pdfa.ghostscript) && (
-            <button type="submit">{hard.length > 0 ? t("pdfa.convertGs") : t("pdfa.convert")}</button>
+            <button type="submit">{pdfa.error === "signature.rewrite" ? t("pdfa.convertAnyway") : hard.length > 0 ? t("pdfa.convertGs") : t("pdfa.convert")}</button>
           )}
         </div>
       </form>

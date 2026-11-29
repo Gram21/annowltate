@@ -69,6 +69,8 @@
   "pdfa.page": "Seite {}",
   "pdfa.convert": "Umwandeln",
   "pdfa.convertGs": "Mit Ghostscript umwandeln",
+  "pdfa.convertAnyway": "Trotzdem konvertieren",
+  "signature.rewrite": "Die PDF/A-Kopie wird vollständig neu geschrieben. Vorhandene Signaturen werden nicht übernommen und werden ungültig. Die Quelldatei bleibt unverändert.",
   "pdfa.noGs": "Installieren Sie Ghostscript, um dieses Dokument umzuwandeln.",
   "pdfa.close": "Schließen",
   "pdfa.failed": "Die Umwandlung ist fehlgeschlagen.",
