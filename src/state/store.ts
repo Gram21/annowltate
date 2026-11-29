@@ -61,6 +61,8 @@ type Store = TabsState & {
   printPages: number[] | null;
   pdfa: Pdfa | null;
   flattenAsk: number | null;
+  redactAsk: RedactAsk | null;
+  redactNotice: number | null;
   find: { doc: number; query: string; hits: Hit[]; index: number } | null;
   findOpen: boolean;
   history: History;
@@ -146,6 +148,8 @@ export const useStore = create<Store>((set, get) => ({
   printPages: null,
   pdfa: null,
   flattenAsk: null,
+  redactAsk: null,
+  redactNotice: null,
   find: null,
   findOpen: false,
   history: emptyHistory,
@@ -243,9 +247,26 @@ export function flattenForm(doc: number) {
   useStore.setState({ flattenAsk: null });
   void docFormFlatten(doc).catch(() => undefined);
 }
+export type RedactAsk = { doc: number; page: number; rect: number[]; sanitize: boolean };
 export function redact(doc: number, page: number, rect: number[]) {
-  const t = (k: Key) => translate(useStore.getState().locale, k);
-  void docRedact(doc, page, rect, t("redact.confirm"), [t("redact.apply"), t("unsaved.cancel")]).catch(() => undefined);
+  useStore.setState({ redactAsk: { doc, page, rect, sanitize: false }, redactNotice: null });
+}
+export const setRedactSanitize = (sanitize: boolean) => useStore.setState((st) => ({ redactAsk: st.redactAsk && { ...st.redactAsk, sanitize } }));
+export function cancelRedact() {
+  useStore.setState({ redactAsk: null });
+}
+export async function confirmRedact() {
+  const ask = useStore.getState().redactAsk;
+  if (!ask) return;
+  useStore.setState({ redactAsk: null });
+  try {
+    const r = await docRedact(ask.doc, ask.page, ask.rect, ask.sanitize, !!useStore.getState().signed[ask.doc]);
+    if (!r.applied) return;
+    if (r.raster_page !== null) useStore.setState({ redactNotice: r.raster_page });
+    if (await docSaveAs(ask.doc, "-redacted")) await closeDoc(ask.doc);
+  } catch {
+    return;
+  }
 }
 export const loadAnnotations = docAnnotations;
 export const deleteAnnotation = (doc: number, page: number, index: number) => {

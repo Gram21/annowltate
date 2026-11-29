@@ -768,14 +768,22 @@ fn doc_save(app: AppHandle, doc: u64) -> Result<(), IpcError> {
 }
 
 #[tauri::command]
-async fn doc_save_as(app: AppHandle, doc: u64) -> Result<bool, IpcError> {
+async fn doc_save_as(app: AppHandle, doc: u64, suffix: Option<String>) -> Result<bool, IpcError> {
+    let name = suffix.and_then(|suffix| {
+        let state = app.state::<App>();
+        let docs = state.docs.lock().unwrap();
+        docs.get(&DocId(doc))
+            .map(|e| format!("{}{suffix}.pdf", e.name.trim_end_matches(".pdf")))
+    });
     let picked = tauri::async_runtime::spawn_blocking({
         let app = app.clone();
         move || {
-            app.dialog()
-                .file()
-                .add_filter("PDF", &["pdf"])
-                .blocking_save_file()
+            let dialog = app.dialog().file().add_filter("PDF", &["pdf"]);
+            match name {
+                Some(name) => dialog.set_file_name(name),
+                None => dialog,
+            }
+            .blocking_save_file()
         }
     })
     .await
@@ -1301,30 +1309,22 @@ struct RedactReport {
 }
 
 #[tauri::command]
-async fn doc_redact(
+fn doc_redact(
     app: AppHandle,
     doc: u64,
     page: u32,
     rect: [f32; 4],
-    message: String,
-    labels: [String; 2],
+    sanitize: bool,
+    confirmed: bool,
 ) -> Result<RedactReport, IpcError> {
-    let [ok, cancel] = labels;
-    let sure = on_dialog(&app, move |a| {
-        a.dialog()
-            .message(message)
-            .buttons(MessageDialogButtons::OkCancelCustom(ok, cancel))
-            .blocking_show()
-    })
-    .await?;
-    if !sure {
-        return Ok(RedactReport {
-            applied: false,
-            raster_page: None,
-        });
-    }
     let id = DocId(doc);
     let before = app.state::<App>().engine.save(id)?;
+    if !confirmed && annowltate_pdf::has_digital_signature(&before)? {
+        return Err(IpcError {
+            code: "signature.rewrite",
+            detail: String::new(),
+        });
+    }
     let (bytes, raster_page) = match annowltate_pdf::remove_under_marks(&before, page, &[rect])? {
         Some(bytes) => (bytes, None),
         None => {
@@ -1336,6 +1336,11 @@ async fn doc_redact(
             )?;
             (bytes, Some(page))
         }
+    };
+    let bytes = if sanitize {
+        annowltate_pdf::sanitize(&bytes)?
+    } else {
+        bytes
     };
     commit(&app, id, before, bytes);
     Ok(RedactReport {

@@ -49,7 +49,7 @@ export const docFormFields = (doc: number, page: number) => invoke<FormField[]>(
 export const docFormSet = (doc: number, id: number, value: string) => invoke<void>("doc_form_set", { doc, id, value });
 export const docFormReset = (doc: number) => invoke<void>("doc_form_reset", { doc });
 export const docFormFlatten = (doc: number) => invoke<void>("doc_form_flatten", { doc });
-export const docRedact = (doc: number, page: number, rect: number[], message: string, labels: string[]) => invoke<{ applied: boolean; raster_page: number | null }>("doc_redact", { doc, page, rect, message, labels });
+export const docRedact = (doc: number, page: number, rect: number[], sanitize: boolean, confirmed: boolean) => invoke<{ applied: boolean; raster_page: number | null }>("doc_redact", { doc, page, rect, sanitize, confirmed });
 export const docText = (doc: number, page: number, region: number[]) => invoke<string>("doc_text", { doc, page, region });
 export const docPageEdit = (doc: number, pages: number[], edit: "rotateCw" | "rotateCcw") => invoke<void>("doc_page_edit", { doc, pages, edit });
 export const docPagesDelete = (doc: number, pages: number[]) => invoke<void>("doc_pages_delete", { doc, pages });
@@ -79,7 +79,7 @@ export const docSetView = (doc: number, page: number, zoom: number) => invoke<vo
 export const tabReopen = () => invoke<number | null>("tab_reopen");
 export const docClose = (doc: number, message: string, labels: string[]) => invoke<boolean>("doc_close", { doc, message, labels });
 export const docSave = (doc: number) => invoke<void>("doc_save", { doc });
-export const docSaveAs = (doc: number) => invoke<boolean>("doc_save_as", { doc });
+export const docSaveAs = (doc: number, suffix?: string) => invoke<boolean>("doc_save_as", { doc, suffix });
 export const docRedo = (doc: number) => invoke<void>("doc_redo", { doc });
 export const appQuit = () => invoke<void>("app_quit");
 export const settingsExport = (name: string, json: string) => invoke<boolean>("settings_export", { name, json });
