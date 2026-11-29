@@ -219,6 +219,7 @@
   "cmd.synctexInverse": "Quelle an Cursor anzeigen",
   "cmd.synctexSetEditor": "SyncTeX-Editor setzen",
   "cmd.theme": "Design wechseln",
+  "cmd.invertPages": "Dunkle Seitendarstellung",
   "cmd.viewMode": "Ansicht wechseln",
   "cmd.outline": "Gliederung",
   "cmd.annotations": "Anmerkungen",

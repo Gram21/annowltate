@@ -27,7 +27,7 @@ import { GroupDialog } from "./GroupDialog";
 const pageOps = ["movePageUp", "movePageDown", "insertBlank", "insertPages", "mergeFiles", "extractPages", "splitDoc"];
 
 export function App() {
-  const { tool, active, docs, locale, zoom, stale, conflict, theme, settings, mode, current, sidebar, panel, findOpen, signNotice, signed, ocr, synctexNotice, openError, placeholders, relocate, openFromGrid, setCurrent, goPage, jumpTo, picked, pickPage, dropPages, ribbon, flattenAsk, redactAsk, redactNotice } = useStore();
+  const { tool, active, docs, locale, zoom, stale, conflict, theme, invertPages, settings, mode, current, sidebar, panel, findOpen, signNotice, signed, ocr, synctexNotice, openError, placeholders, relocate, openFromGrid, setCurrent, goPage, jumpTo, picked, pickPage, dropPages, ribbon, flattenAsk, redactAsk, redactNotice } = useStore();
   const t = (k: Key) => translate(locale, k);
   const ribbonGroups = (id: string) => activeProfile(settings).ribbon?.[id] ?? ribbonTabs.find((r) => r.id === id)?.groups ?? [];
 
@@ -41,6 +41,9 @@ export function App() {
     if (theme === "system") root.removeAttribute("data-theme");
     else root.dataset.theme = theme;
   }, [theme]);
+  useEffect(() => {
+    document.documentElement.toggleAttribute("data-invert", invertPages);
+  }, [invertPages]);
 
   useEffect(() => {
     const mac = /Mac/i.test(navigator.platform);

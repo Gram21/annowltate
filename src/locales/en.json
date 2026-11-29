@@ -219,6 +219,7 @@
   "cmd.synctexInverse": "Go to source at cursor",
   "cmd.synctexSetEditor": "Set SyncTeX editor",
   "cmd.theme": "Switch theme",
+  "cmd.invertPages": "Dark page rendering",
   "cmd.viewMode": "Switch view mode",
   "cmd.outline": "Outline",
   "cmd.annotations": "Annotations",

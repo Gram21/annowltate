@@ -49,3 +49,7 @@ test("REQ-NFR-220 group labels use the ink with higher contrast", () => {
   expect(labelInk("#e8823f")).toBe("#000000");
   expect(labelInk("#3d7a9c")).toBe("#ffffff");
 });
+
+test("REQ-CFG-30 inverted pages invert lightness and rotate hue back", () => {
+  expect(css).toContain(':root[data-invert] .page { filter: invert(1) hue-rotate(180deg); }');
+});
