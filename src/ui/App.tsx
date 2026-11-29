@@ -3,8 +3,8 @@ import { useEffect, useRef, useState } from "react";
 import { commands, defaultToolbar, ribbonStep, ribbonTabs } from "../model/commands";
 import { commandFor } from "../model/shortcuts";
 import { activeProfile, bindingsOf } from "../model/profiles";
-import { translate, type Key } from "../model/i18n";
-import { allPages, keepEdits, reloadFromDisk, cancelOcr, applyPageAsk, runOcr, cancelRedact, confirmRedact, closeDoc, flattenForm, setRedactSanitize, loadRecent, openRecent, run, setTitle, subscribeDocs, useStore } from "../state/store";
+import { formatNumber, translate, type Key } from "../model/i18n";
+import { allPages, keepEdits, reloadFromDisk, cancelOcr, applyPageAsk, runOcr, cancelRedact, confirmRedact, closeDoc, flattenForm, initLanguage, setRedactSanitize, loadRecent, openRecent, run, setTitle, subscribeDocs, useStore } from "../state/store";
 import { edgeStep, rows } from "../model/views";
 import { pageText, resolvePage } from "../model/labels";
 import { noticeKey } from "../model/synctex";
@@ -36,6 +36,9 @@ export function App() {
   const ribbonGroups = (id: string) => activeProfile(settings).ribbon?.[id] ?? ribbonTabs.find((r) => r.id === id)?.groups ?? [];
 
   useEffect(subscribeDocs, []);
+  useEffect(() => {
+    void initLanguage().catch(() => undefined);
+  }, []);
   const [recent, setRecent] = useState<string[]>([]);
   useEffect(() => {
     if (active === null) void loadRecent().then(setRecent).catch(() => setRecent([]));
@@ -129,7 +132,7 @@ export function App() {
         <span className="total">/ {count || "–"}</span>
       </span>
     ) : (
-      <span key={id} className="zoom">{Math.round(zoom * 100)}%</span>
+      <span key={id} className="zoom">{formatNumber(locale, Math.round(zoom * 100))}%</span>
     );
 
   return (

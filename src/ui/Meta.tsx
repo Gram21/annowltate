@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { translate } from "../model/i18n";
+import { formatDate, formatNumber, translate } from "../model/i18n";
 import { saveMeta, useStore } from "../state/store";
 import { useDialog } from "./useDialog";
 
@@ -32,15 +32,15 @@ export function Meta() {
         {readOnly.map((f, i) => (
           <label key={f}>
             {t(`meta.${f}`)}
-            <input readOnly value={meta[i + 4] ?? ""} />
+            <input readOnly value={i >= 2 ? formatDate(locale, meta[i + 4] ?? "") : (meta[i + 4] ?? "")} />
           </label>
         ))}
         {props && (
           <dl>
             <dt>{t("props.version")}</dt><dd>{props.version}</dd>
-            <dt>{t("props.pages")}</dt><dd>{props.pages}</dd>
-            <dt>{t("props.pageSize")}</dt><dd>{props.firstPageSize ? props.firstPageSize.map((v) => Math.round(v * 100) / 100).join(" x ") : t("props.none")}</dd>
-            <dt>{t("props.fileSize")}</dt><dd>{props.fileSize}</dd>
+            <dt>{t("props.pages")}</dt><dd>{formatNumber(locale, props.pages)}</dd>
+            <dt>{t("props.pageSize")}</dt><dd>{props.firstPageSize ? props.firstPageSize.map((v) => formatNumber(locale, v)).join(" x ") : t("props.none")}</dd>
+            <dt>{t("props.fileSize")}</dt><dd>{formatNumber(locale, props.fileSize)}</dd>
             <dt>{t("props.encrypted")}</dt><dd>{t(props.encrypted ? "props.yes" : "props.no")}</dd>
             <dt>{t("props.tagged")}</dt><dd>{t(props.tagged ? "props.yes" : "props.no")}</dd>
             <dt>{t("props.pdfa")}</dt><dd>{props.pdfa ? `PDF/A-${props.pdfa}` : t("props.none")}</dd>

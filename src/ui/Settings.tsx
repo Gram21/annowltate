@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
-import { translate, type Key } from "../model/i18n";
+import { languages, translate, type Key } from "../model/i18n";
 import { commands, defaultMenu, ribbonTabs } from "../model/commands";
 import { activeProfile, addIn, allProfiles, copyProfile, defaultRibbon, deleteProfile, importProfile, isBuiltin, moveIn, removeIn, saveProfile, setActive, shortcutConflicts, shortcutOf, validateProfile, type Groups, type Profile } from "../model/profiles";
 import { editorPresets, parseEditor, presetOf, type EditorPreset } from "../model/synctex";
-import { commitSettings, exportProfileFile, loadAuthor, loadEditorCommand, loadRestoreSession, loadSettle, run, saveAuthor, saveEditorCommand, saveRestoreSession, saveSettle, useStore } from "../state/store";
+import { commitSettings, exportProfileFile, loadAuthor, loadEditorCommand, loadLanguage, loadRestoreSession, loadSettle, run, saveAuthor, saveLanguage, saveEditorCommand, saveRestoreSession, saveSettle, useStore } from "../state/store";
 import { useDialog } from "./useDialog";
 
 type T = (k: Key) => string;
@@ -131,6 +131,7 @@ export function Settings() {
   const [restore, setRestore] = useState(true);
   const [settle, setSettle] = useState(300);
   const [author, setAuthor] = useState("");
+  const [language, setLanguage] = useState("");
   useEffect(() => {
     if (!open) return;
     void loadEditorCommand()
@@ -142,6 +143,7 @@ export function Settings() {
     void loadRestoreSession().then(setRestore, () => undefined);
     void loadSettle().then(setSettle, () => undefined);
     void loadAuthor().then(setAuthor, () => undefined);
+    void loadLanguage().then(setLanguage, () => undefined);
   }, [open]);
   const close = () => {
     setError(null);
@@ -240,6 +242,24 @@ export function Settings() {
         <label>
           <input type="checkbox" checked={settings.coverPage} onChange={(e) => commitSettings((s) => ({ ...s, coverPage: e.target.checked }))} />
           {t("settings.coverPage")}
+        </label>
+        <label>
+          {t("settings.language")}
+          <select
+            value={language}
+            onChange={(e) => {
+              const next = e.target.value;
+              void saveLanguage(next).then(() => {
+                setLanguage(next);
+                setError(null);
+              }, () => setError(t("settings.languageSaveFailed")));
+            }}
+          >
+            <option value="">{t("settings.languageSystem")}</option>
+            {languages.map((l) => (
+              <option key={l} value={l}>{t(`language.${l}` as Key)}</option>
+            ))}
+          </select>
         </label>
         <label>
           {t("settings.author")}

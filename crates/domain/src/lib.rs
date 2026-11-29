@@ -250,6 +250,9 @@ pub struct Settings {
     /// Name written to `/T` of every annotation the application creates.
     #[serde(default)]
     pub author: String,
+    /// Stored interface language tag. Empty means the system default.
+    #[serde(default)]
+    pub language: String,
 }
 
 impl Default for Settings {
@@ -264,6 +267,7 @@ impl Default for Settings {
             settle_ms: SETTLE_DEFAULT_MS,
             window: None,
             author: String::new(),
+            language: String::new(),
         }
     }
 }

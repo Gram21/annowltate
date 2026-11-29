@@ -74,6 +74,8 @@ export const docSearch = async (doc: number, query: string, matchCase: boolean) 
 export const openUri = (uri: string, message: string, labels: string[]) => invoke<void>("open_uri", { uri, message, labels });
 export const synctexInverse = (doc: number, page: number, x: number, y: number) => invoke<void>("synctex_inverse", { doc, page, x, y });
 export const authorGet = () => invoke<string>("author_get");
+export const languageGet = () => invoke<string>("language_get");
+export const languageSet = (language: string) => invoke<void>("language_set", { language });
 export const authorSet = (author: string) => invoke<void>("author_set", { author });
 export const synctexEditorGet = () => invoke<string[]>("synctex_editor_get");
 export const synctexEditorSet = (editor: string[]) => invoke<void>("synctex_editor_set", { editor });

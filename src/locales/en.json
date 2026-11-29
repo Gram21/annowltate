@@ -317,5 +317,10 @@
   "props.pdfa": "Claimed PDF/A level",
   "props.yes": "Yes",
   "props.no": "No",
-  "props.none": "None"
+  "props.none": "None",
+  "settings.language": "Language",
+  "settings.languageSystem": "System default",
+  "settings.languageSaveFailed": "The language could not be saved.",
+  "language.en": "English",
+  "language.de": "German"
 }

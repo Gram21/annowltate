@@ -495,6 +495,21 @@ mod settings_tests {
         assert_eq!(store.load().author, "Ada");
     }
 
+    /// REQ-CFG-50
+    #[test]
+    fn language_persists_and_old_settings_files_load_without_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = JsonSettings(dir.path().join("settings.json"));
+        atomic_write(&store.0, br#"{"recent":[]}"#).unwrap();
+        assert_eq!(store.load().language, "");
+        let s = Settings {
+            language: "de".into(),
+            ..Settings::default()
+        };
+        store.save(&s).unwrap();
+        assert_eq!(store.load().language, "de");
+    }
+
     /// REQ-SIG-60, REQ-SIG-70
     #[test]
     fn signature_library_persists_and_deletion_removes_the_data() {
