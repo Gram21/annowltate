@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { commands, defaultToolbar } from "../model/commands";
+import { commands, defaultToolbar, ribbonTabs } from "../model/commands";
 import { commandFor } from "../model/shortcuts";
 import { translate, type Key } from "../model/i18n";
 import { loadRecent, openRecent, run, subscribeDocs, useStore } from "../state/store";
@@ -14,7 +14,7 @@ import { TabBar } from "./TabBar";
 const pageOps = ["movePageUp", "movePageDown", "insertBlank", "insertPages", "mergeFiles", "extractPages", "splitDoc"];
 
 export function App() {
-  const { tool, active, docs, locale, zoom, stale, conflict, theme, mode, current, sidebar, panel, findOpen, openFromGrid, setCurrent, goPage, picked, pickPage, dropPages } = useStore();
+  const { tool, active, docs, locale, zoom, stale, conflict, theme, mode, current, sidebar, panel, findOpen, openFromGrid, setCurrent, goPage, picked, pickPage, dropPages, ribbon } = useStore();
   const t = (k: Key) => translate(locale, k);
 
   useEffect(subscribeDocs, []);
@@ -87,18 +87,31 @@ export function App() {
       <header className="toolbar">
         {defaultToolbar.map((group, g) => (
           <div key={g} className="group">
-            {group.map((id) =>
-              id.startsWith("@") ? (
-                widget(id)
-              ) : (
+            {group.map((id) => (id.startsWith("@") ? widget(id) : (
                 <button key={id} className="icon" aria-pressed={commands[id]!.icon && tool === id ? true : undefined} title={t(commands[id]!.label)} aria-label={t(commands[id]!.label)} disabled={id !== "open" && id !== "theme" && !doc} onClick={() => run(id)}>
                   <Icon name={commands[id]!.icon ?? "plus"} />
                 </button>
-              ),
-            )}
+              )))}
           </div>
         ))}
       </header>
+      <nav className="ribbon-tabs" role="tablist">
+        {ribbonTabs.map((r) => (
+          <button key={r.id} role="tab" aria-selected={ribbon === r.id} onClick={() => useStore.setState({ ribbon: r.id })}>{t(r.label as Key)}</button>
+        ))}
+      </nav>
+      <div className="toolbar ribbon" role="tabpanel">
+        {(ribbonTabs.find((r) => r.id === ribbon) ?? ribbonTabs[0]!).groups.map((group, g) => (
+          <div key={g} className="group">
+            {group.map((id) => (
+                <button key={id} className="icon" aria-pressed={commands[id]!.icon && tool === id ? true : undefined} title={t(commands[id]!.label)} aria-label={t(commands[id]!.label)} disabled={id !== "open" && id !== "theme" && !doc} onClick={() => run(id)}>
+                  <Icon name={commands[id]!.icon ?? "plus"} />
+                </button>
+              ))}
+          </div>
+        ))}
+        {!(ribbonTabs.find((r) => r.id === ribbon) ?? ribbonTabs[0]!).groups.length && <span className="soon">{t("ribbon.soon")}</span>}
+      </div>
       <TabBar />
       {doc && findOpen && <FindBar placeholder={t("find.placeholder")} />}
       {doc && conflict[doc.id] && <div className="banner" role="alert">{t("error.conflict")}</div>}

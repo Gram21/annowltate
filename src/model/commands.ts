@@ -50,8 +50,23 @@ export const defaultToolbar: string[][] = [
   ["prevPage", "@page", "nextPage"],
   ["zoomOut", "@zoom", "zoomIn"],
   ["find", "viewMode"],
-  ["select", "highlight", "underline", "strikeout"],
-  ["rotateCcw", "rotateCw", "deletePage"],
   ["theme"],
 ];
 
+export type RibbonTab = { id: string; label: string; groups: string[][] };
+
+export const ribbonTabs: RibbonTab[] = [
+  { id: "annotate", label: "ribbon.annotate", groups: [["select", "highlight", "underline", "strikeout"]] },
+  {
+    id: "organize",
+    label: "ribbon.organize",
+    groups: [
+      ["rotateCcw", "rotateCw", "deletePage"],
+      ["movePageUp", "movePageDown"],
+      ["insertBlank", "insertPages", "mergeFiles"],
+      ["extractPages", "splitDoc"],
+    ],
+  },
+  { id: "forms", label: "ribbon.forms", groups: [] },
+  { id: "sign", label: "ribbon.sign", groups: [] },
+];

@@ -23,6 +23,7 @@ type Store = TabsState & {
   mode: ViewMode;
   returnMode: ViewMode;
   current: number;
+  ribbon: string;
   picked: Pick;
   pickPage: (page: number, mods: { toggle: boolean; range: boolean }) => void;
   dropPages: (before: number) => void;
@@ -65,6 +66,7 @@ export const useStore = create<Store>((set, get) => ({
   mode: "continuous",
   returnMode: "continuous",
   current: 0,
+  ribbon: "annotate",
   picked: emptyPick,
   pickPage: (page, mods) => set((s) => ({ picked: pick(s.picked, page, mods), current: page })),
   dropPages: (before) => {

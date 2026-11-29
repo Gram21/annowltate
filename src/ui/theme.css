@@ -28,8 +28,15 @@ body { margin: 0; background: var(--canvas); color: var(--fg); font: 13px system
 .group-label { color: #fff; padding: 2px 8px; border-radius: 10px; margin-right: 2px; cursor: pointer; font-size: 12px; }
 
 .toolbar { display: flex; align-items: center; gap: 4px; padding: 6px 12px; background: var(--bar); border-bottom: 1px solid var(--line); }
+.ribbon-tabs { display: flex; gap: 2px; padding: 4px 12px 0; background: var(--bar); }
+.ribbon-tabs button { border: 0; background: none; color: var(--muted); padding: 4px 12px; border-radius: 6px 6px 0 0; cursor: pointer; font: inherit; font-size: 12px; }
+.ribbon-tabs button[aria-selected="true"] { color: var(--fg); background: var(--hover); }
+.ribbon { min-height: 42px; }
+.ribbon .group:last-child { border-right: 0; }
+.toolbar:not(.ribbon) { border-bottom: 0; padding-bottom: 2px; }
+.ribbon .soon { color: var(--muted); font-size: 12px; padding: 0 8px; }
 .group { display: flex; align-items: center; gap: 2px; padding-right: 8px; margin-right: 4px; border-right: 1px solid var(--line); }
-.group:last-child { margin-left: auto; border-right: 0; padding-right: 0; margin-right: 0; }
+.toolbar:not(.ribbon) .group:last-child { margin-left: auto; border-right: 0; padding-right: 0; margin-right: 0; }
 button.icon { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; border: 0; border-radius: 6px; background: none; color: var(--fg); cursor: pointer; }
 button.icon:hover:not(:disabled) { background: var(--hover); }
 button.icon[aria-pressed="true"] { background: var(--hover); color: var(--accent, var(--fg)); }
