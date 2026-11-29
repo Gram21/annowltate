@@ -1,7 +1,7 @@
 # annowltate: Software Requirements
 
 These requirements describe annowltate before implementation starts.
-Every requirement has the status `Planned`.
+New requirements start with the status `Planned`.
 The format follows SaiLoR (`docs/requirements/` in the SaiLoR repository).
 The format adds the fields `Priority` and `Verification`.
 
@@ -77,7 +77,7 @@ Code tags follow SaiLoR: `// [impl->req~viw-130~1]` and `// [utest->req~viw-130~
 
 ## Fixtures
 
-Verification names a file from the fixture corpus in `fixtures/pdf/`.
+Verification names a file from the fixture corpus in `fixtures/`.
 [testing.md](../plan/testing.md#fixture-corpus) defines each file and its source.
 
 ## Glossary

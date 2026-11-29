@@ -10,7 +10,7 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Description:** The application shall offer a light theme and a dark theme for all windows and dialogs.
 - **Type:** Functional (ISO 25010: Usability)
 - **Priority:** MUST
-- **Status:** Planned
+- **Status:** Implemented
 - **Verification:** E2E. No fixture.
 
 ### REQ-CFG-20: Follow the operating system
@@ -61,7 +61,7 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Description:** If a locale file lacks a key, has an extra key, has an empty value, or has different placeholders than English, then the build shall fail.
 - **Type:** Non-functional (ISO 25010: Maintainability)
 - **Priority:** MUST
-- **Status:** Planned
+- **Status:** Implemented
 - **Verification:** Unit. No fixture.
 
 ### REQ-CFG-90: Localized numbers and dates

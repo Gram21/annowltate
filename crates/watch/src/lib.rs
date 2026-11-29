@@ -167,6 +167,7 @@ mod tests {
         format!("%PDF-1.4\n{tag}\n%%EOF\n").into_bytes()
     }
 
+    /// REQ-LIV-120
     #[test]
     fn detects_in_place_and_rename_writes_and_ignores_own_and_identical() {
         let dir = tempfile::tempdir().unwrap();

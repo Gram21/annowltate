@@ -4,7 +4,12 @@ import { addTab, closeTab, editGroup, emptyTabs, groupTabIds, moveTab, moveToGro
 const three = (): TabsState => [1, 2, 3].reduce((s, id) => addTab(s, { id, title: `t${id}` }), emptyTabs);
 const ids = (s: TabsState) => s.tabs.map((t) => t.id);
 
-test("closing active tab activates neighbour, last close clears", () => {
+test("REQ-TAB-10 opened tab becomes active", () => {
+  expect(ids(three())).toEqual([1, 2, 3]);
+  expect(three().active).toBe(3);
+});
+
+test("REQ-TAB-40 closing active tab activates neighbour, last close clears", () => {
   let s = addTab(addTab(emptyTabs, { id: 1, title: "a" }), { id: 2, title: "b" });
   expect(s.active).toBe(2);
   s = closeTab(s, 2);

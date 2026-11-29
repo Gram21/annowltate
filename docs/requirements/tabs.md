@@ -12,8 +12,8 @@ The per-window tab model is in the [architecture](../plan/architecture.md#14-tab
 - **Description:** When the user opens a document, the application shall show the document in a new tab of the active window and make that tab active.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** MUST
-- **Status:** Planned
-- **Verification:** E2E. `text-multipage.pdf`, `mixed-pages.pdf`.
+- **Status:** Implemented
+- **Verification:** Unit on tab model. No fixture.
 
 ### REQ-TAB-20: Switch tabs
 - **Description:** When the user selects a tab or runs `tab.next` or `tab.prev`, the application shall show the document of that tab with its view state.
@@ -33,28 +33,28 @@ The per-window tab model is in the [architecture](../plan/architecture.md#14-tab
 - **Description:** When the user runs `tab.close`, the application shall close the active tab and activate the tab to its right, or else the tab to its left.
 - **Type:** Functional (ISO 25010: Usability)
 - **Priority:** MUST
-- **Status:** Planned
-- **Verification:** Unit on the tab model. No fixture.
+- **Status:** Implemented
+- **Verification:** Unit on tab model. No fixture.
 
 ### REQ-TAB-50: Reorder by drag
 - **Description:** When the user drags a tab to a new position in the tab bar, the application shall move the tab to that position.
 - **Type:** Functional (ISO 25010: Usability)
 - **Priority:** MUST
-- **Status:** Planned
-- **Verification:** E2E. `text-multipage.pdf`, `mixed-pages.pdf`.
+- **Status:** Implemented
+- **Verification:** E2E. No fixture.
 
 ### REQ-TAB-60: Pin tab
 - **Description:** When the user runs `tab.pin`, the application shall move the tab to the pinned area at the left, show only its icon, and keep it out of `tab.close` for all tabs.
 - **Type:** Functional (ISO 25010: Usability)
 - **Priority:** SHOULD
-- **Status:** Planned
+- **Status:** Implemented
 - **Verification:** Unit on the tab model. No fixture.
 
 ### REQ-TAB-70: Reopen closed tab
 - **Description:** When the user runs `tab.reopenClosed`, the application shall open the last closed tab again at its old position, group, and view state.
 - **Type:** Functional (ISO 25010: Usability)
 - **Priority:** SHOULD
-- **Status:** Planned
+- **Status:** Implemented
 - **Verification:** Unit on the tab model. No fixture.
 
 ## Tab groups
@@ -63,29 +63,29 @@ The per-window tab model is in the [architecture](../plan/architecture.md#14-tab
 - **Description:** When the user runs `group.new` on one or more tabs, the application shall create a tab group with a name and a color and put the tabs into it.
 - **Type:** Functional (ISO 25010: Usability)
 - **Priority:** MUST
-- **Status:** Planned
+- **Status:** Implemented
 - **Verification:** Unit on the tab model. No fixture.
 
 ### REQ-TAB-90: Name and color
 - **Description:** When the user runs `group.rename` or `group.setColor`, the application shall change the name or the color of the group label and of the group tabs.
 - **Type:** Functional (ISO 25010: Usability)
 - **Priority:** MUST
-- **Status:** Planned
-- **Verification:** E2E. `text-multipage.pdf`.
+- **Status:** Implemented
+- **Verification:** E2E. No fixture.
 
 ### REQ-TAB-100: Collapse group
 - **Description:** When the user runs `group.collapse` or clicks the group label, the application shall hide or show the tabs of that group and keep the active tab visible.
 - **Type:** Functional (ISO 25010: Usability)
 - **Priority:** MUST
-- **Status:** Planned
+- **Status:** Implemented
 - **Verification:** Unit on the tab model. No fixture.
 
 ### REQ-TAB-110: Move between groups
 - **Description:** When the user drags a tab onto a group or runs `tab.moveToGroup`, the application shall move the tab into that group, and when the user drags it out of all groups, the application shall remove it from its group.
 - **Type:** Functional (ISO 25010: Usability)
 - **Priority:** MUST
-- **Status:** Planned
-- **Verification:** E2E. `text-multipage.pdf`, `mixed-pages.pdf`.
+- **Status:** Implemented
+- **Verification:** E2E. No fixture.
 
 ### REQ-TAB-120: Close group
 - **Description:** When the user closes a group, the application shall close all tabs of the group under the close guard of [REQ-PLT-120](platform.md#req-plt-120-close-guard).

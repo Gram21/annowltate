@@ -13,15 +13,15 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Description:** When the user selects text and runs `annot.highlight`, the application shall create a highlight annotation that covers the selected text.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** MUST
-- **Status:** Planned
-- **Verification:** E2E. `text-multipage.pdf`.
+- **Status:** Implemented
+- **Verification:** E2E. `multipage.pdf`.
 
 ### REQ-ANN-20: Underline and strikeout
 - **Description:** When the user selects text and runs `annot.underline` or `annot.strikeout`, the application shall create the matching markup annotation.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** SHOULD
-- **Status:** Planned
-- **Verification:** Integration. `text-multipage.pdf`.
+- **Status:** Implemented
+- **Verification:** Integration. `multipage.pdf`.
 
 ### REQ-ANN-30: Markup across lines and pages
 - **Description:** When a text selection spans several lines, the application shall cover each line with its own area, and when it spans several pages, the application shall create one annotation per page.
@@ -73,8 +73,8 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Description:** When the user drags a sticky note, the application shall move the note to the drop point on the same page.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** SHOULD
-- **Status:** Planned
-- **Verification:** E2E. `text-multipage.pdf`.
+- **Status:** Implemented
+- **Verification:** E2E. `multipage.pdf`.
 
 ### REQ-ANN-100: Delete annotation
 - **Description:** When the user deletes a selected annotation, the application shall remove the annotation and its popup.
@@ -147,7 +147,7 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Description:** When the user runs `edit.undo` or `edit.redo`, the application shall revert or repeat the last annotation edit.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** MUST
-- **Status:** Planned
+- **Status:** Implemented
 - **Verification:** Unit. No fixture.
 
 ## ISO 32000 conformance
