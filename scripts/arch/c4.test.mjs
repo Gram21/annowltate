@@ -12,10 +12,10 @@ const none = { folders: [], edges: [] };
 test("clean graph passes", () => {
   expect(derive(model, [crate("a", ["p"]), crate("d"), crate("p", ["d"])], none).errors).toEqual([]);
 });
-test("forbidden edge", () => {
+test("REQ-NFR-170 forbidden edge", () => {
   expect(derive(model, [crate("a"), crate("d", ["p"]), crate("p")], none).errors[0]).toMatch(/edge: domain -> pdf/);
 });
-test("uncovered crate and ghost component", () => {
+test("REQ-NFR-170 uncovered crate and ghost component", () => {
   const e = derive(model, [crate("a"), crate("d"), crate("x")], none).errors.join();
   expect(e).toMatch(/coverage: crate x/);
   expect(e).toMatch(/ghost: component pdf/);
@@ -31,4 +31,8 @@ test("render is stable and splice keeps outside text", () => {
   expect(render(model, [["app", "pdf"]])).toBe(body);
   const doc = splice("head\n", body);
   expect(splice(doc, body)).toBe(doc);
+});
+test("REQ-NFR-180 a changed edge set changes the rendered diagram", () => {
+  const doc = splice("head\n", render(model, [["app", "pdf"]]));
+  expect(splice(doc, render(model, [["app", "pdf"], ["pdf", "domain"]]))).not.toBe(doc);
 });

@@ -13,42 +13,42 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Type:** Non-functional (ISO 25010: Performance Efficiency)
 - **Priority:** SHOULD
 - **Status:** Planned
-- **Verification:** Benchmark. No fixture.
+- **Verification:** Benchmark. No fixture. Gap: needs a timed start on the reference machine. No harness exists.
 
 ### REQ-NFR-20: First page
 - **Description:** When the user opens a document, the application shall show the first page within 500 ms.
 - **Type:** Non-functional (ISO 25010: Performance Efficiency)
 - **Priority:** SHOULD
 - **Status:** Planned
-- **Verification:** Benchmark. `multipage.pdf`, `large-1000p.pdf`.
+- **Verification:** Benchmark. `multipage.pdf`, `large-1000p.pdf`. Gap: needs a timed run on the reference machine with a real window. No harness exists.
 
 ### REQ-NFR-30: Sharp page after scroll
 - **Description:** When scrolling stops, the application shall show visible pages at full resolution within 150 ms.
 - **Type:** Non-functional (ISO 25010: Performance Efficiency)
 - **Priority:** SHOULD
 - **Status:** Planned
-- **Verification:** Benchmark. `large-1000p.pdf`.
+- **Verification:** Benchmark. `large-1000p.pdf`. Gap: needs a timed render on the reference machine. No harness exists.
 
 ### REQ-NFR-40: Reload time
 - **Description:** When a live reload starts, the application shall show the reloaded current page within 300 ms for a document of 100 pages.
 - **Type:** Non-functional (ISO 25010: Performance Efficiency)
 - **Priority:** SHOULD
 - **Status:** Planned
-- **Verification:** Benchmark. `latex/` rebuild script.
+- **Verification:** Benchmark. `latex/` rebuild script. Gap: needs a timed reload on the reference machine and the `latex/` rebuild script. No harness exists.
 
 ### REQ-NFR-50: Memory
 - **Description:** While one window shows `large-1000p.pdf`, the application shall use less than 400 MB resident memory.
 - **Type:** Non-functional (ISO 25010: Performance Efficiency)
 - **Priority:** SHOULD
 - **Status:** Planned
-- **Verification:** Benchmark. `large-1000p.pdf`.
+- **Verification:** Benchmark. `large-1000p.pdf`. Gap: needs resident memory measured on the reference machine. `large-1000p.pdf` is not in `fixtures/`.
 
 ### REQ-NFR-60: Installer size
 - **Description:** Each installer shall be smaller than 45 MB including English and German OCR data.
 - **Type:** Non-functional (ISO 25010: Performance Efficiency)
 - **Priority:** SHOULD
 - **Status:** Planned
-- **Verification:** Inspection by the `tauri-build` CI job.
+- **Verification:** Inspection by the `tauri-build` CI job. Gap: needs a built installer with OCR data. The `tauri-build` CI job has no size check.
 
 ## Reliability
 
@@ -57,7 +57,7 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Type:** Non-functional (ISO 25010: Reliability)
 - **Priority:** MUST
 - **Status:** Planned
-- **Verification:** Integration with a file hash before and after a session. `multipage.pdf`.
+- **Verification:** Integration with a file hash before and after a session. `multipage.pdf`. Gap: no integration test hashes a source file around a session. All writes go through `annowltate_watch::atomic_write` from save and export commands, but no test enforces this.
 
 ### REQ-NFR-80: Malformed input
 - **Description:** If a document is malformed, then the application shall report an error and shall not terminate.
@@ -71,7 +71,7 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Type:** Non-functional (ISO 25010: Reliability)
 - **Priority:** MUST
 - **Status:** Planned
-- **Verification:** External with qpdf on every saved test output.
+- **Verification:** External with qpdf on every saved test output. Gap: `qpdf` is not installed or called in CI. Only `scripts/verapdf-check.sh` runs.
 
 ## Security
 
@@ -79,50 +79,50 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Description:** The application shall not execute JavaScript from a document.
 - **Type:** Non-functional (ISO 25010: Security)
 - **Priority:** MUST
-- **Status:** Planned
-- **Verification:** Integration. `javascript-launch.pdf`.
+- **Status:** Implemented
+- **Verification:** Integration. `javascript-launch.pdf` (`opens_document_with_javascript_and_launch_actions`). Unit: `scripts/ci/nfr.test.mjs` checks that the pinned pdfium build is not the V8 build.
 
 ### REQ-NFR-110: No launch actions
 - **Description:** The application shall not run launch actions and shall not open embedded files without a user command.
 - **Type:** Non-functional (ISO 25010: Security)
 - **Priority:** MUST
-- **Status:** Planned
-- **Verification:** Integration. `javascript-launch.pdf`.
+- **Status:** Implemented
+- **Verification:** Integration. `javascript-launch.pdf` (`opens_document_with_javascript_and_launch_actions`). The link model has URI and page targets only. No code opens embedded files.
 
 ### REQ-NFR-120: Session-authorized paths
 - **Description:** The application core shall read or write only paths that the user selected in this session by dialog, drop, command-line argument, or recent-files entry.
 - **Type:** Non-functional (ISO 25010: Security)
 - **Priority:** MUST
 - **Status:** Planned
-- **Verification:** Unit. No fixture.
+- **Verification:** Unit. No fixture. Gap: capabilities grant no `fs` permission (tested in `scripts/ci/security.test.mjs`). The core has no authorized-path set and no unit test for it.
 
 ### REQ-NFR-130: Content security policy
 - **Description:** The user interface shall run under a content security policy that blocks inline scripts, `eval`, and remote origins.
 - **Type:** Non-functional (ISO 25010: Security)
 - **Priority:** MUST
 - **Status:** Planned
-- **Verification:** Unit on `tauri.conf.json`. E2E probe that a blocked request fails.
+- **Verification:** Unit on `tauri.conf.json`. E2E probe that a blocked request fails. Gap: the unit test on `tauri.conf.json` exists in `scripts/ci/security.test.mjs`. The E2E probe that a blocked request fails is missing.
 
 ### REQ-NFR-140: Network use
 - **Description:** The application shall make network requests only for the update check and for links that the user activates.
 - **Type:** Non-functional (ISO 25010: Security)
 - **Priority:** MUST
-- **Status:** Planned
-- **Verification:** Inspection of capabilities and CSP `connect-src`.
+- **Status:** Implemented
+- **Verification:** Unit: `scripts/ci/security.test.mjs` (CSP `connect-src`, capabilities) and `scripts/ci/nfr.test.mjs` (no network call in web sources, no HTTP client crate). No update check exists yet ([REQ-PLT-50](platform.md)).
 
 ### REQ-NFR-150: No telemetry
 - **Description:** The application shall not collect or send usage data.
 - **Type:** Non-functional (ISO 25010: Security)
 - **Priority:** MUST
-- **Status:** Planned
-- **Verification:** Inspection.
+- **Status:** Implemented
+- **Verification:** Unit: `scripts/ci/security.test.mjs` and `scripts/ci/nfr.test.mjs` (no telemetry package, no telemetry crate, no network call in web sources).
 
 ### REQ-NFR-160: Signed and attested releases
 - **Description:** Each release shall include SHA-256 checksums, SBOMs, a build provenance attestation, and updater signatures for all installers.
 - **Type:** Non-functional (ISO 25010: Security)
 - **Priority:** MUST
 - **Status:** Planned
-- **Verification:** Inspection by the `checksums` release job.
+- **Verification:** Inspection by the `checksums` release job. Gap: `scripts/ci/nfr.test.mjs` checks checksums, SBOMs, and attestation in `release.yml`. The Tauri updater and its signatures are not configured.
 
 ## Maintainability
 
@@ -130,29 +130,29 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Description:** If code breaks a dependency rule of the architecture, then CI shall fail.
 - **Type:** Non-functional (ISO 25010: Maintainability)
 - **Priority:** MUST
-- **Status:** Planned
-- **Verification:** Unit on a seeded violation in `scripts/arch` tests.
+- **Status:** Implemented
+- **Verification:** Unit on a seeded violation in `scripts/arch/c4.test.mjs`. The `arch` CI job runs `scripts/ci/arch.sh`.
 
 ### REQ-NFR-180: Current C4 diagram
 - **Description:** If the committed C4 diagram differs from the diagram generated from the code, then CI shall fail.
 - **Type:** Non-functional (ISO 25010: Maintainability)
 - **Priority:** MUST
-- **Status:** Planned
-- **Verification:** Unit on a seeded difference in `scripts/arch` tests.
+- **Status:** Implemented
+- **Verification:** Unit on a seeded difference in `scripts/arch/c4.test.mjs`. The `arch` CI job fails on `git diff --exit-code -- docs/architecture`.
 
 ### REQ-NFR-190: Traceability
 - **Description:** If a `MUST` requirement has no implementation tag or a required test tag, then CI shall fail.
 - **Type:** Non-functional (ISO 25010: Maintainability)
 - **Priority:** MUST
 - **Status:** Planned
-- **Verification:** Inspection of the `trace` CI job output.
+- **Verification:** Inspection of the `trace` CI job output. Gap: `scripts/ci/nfr.test.mjs` checks that each Implemented MUST requirement is cited in source or tests. The OpenFastTrace `trace` job is not in `ci.yml`, and tags do not separate impl from test.
 
 ### REQ-NFR-200: License compatibility
 - **Description:** If a shipped dependency has a license outside the GPL-3.0-only allow list, then CI shall fail.
 - **Type:** Non-functional (ISO 25010: Maintainability)
 - **Priority:** MUST
-- **Status:** Planned
-- **Verification:** Inspection of `deny.toml` and the npm license check.
+- **Status:** Implemented
+- **Verification:** Unit: `scripts/ci/nfr.test.mjs` checks npm licenses from `package-lock.json`. The `audit` CI job runs `cargo deny check` with `deny.toml`.
 
 ## Accessibility
 
@@ -161,21 +161,21 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Type:** Non-functional (ISO 25010: Usability)
 - **Priority:** MUST
 - **Status:** Planned
-- **Verification:** Unit on the command registry. E2E for focus order.
+- **Verification:** Unit on the command registry. E2E for focus order. Gap: no E2E test of focus order. Unit tests cover ribbon, tab menu, and dialog keys.
 
 ### REQ-NFR-220: Contrast
 - **Description:** The application shall meet WCAG 2.2 level AA contrast for text and controls in both themes.
 - **Type:** Non-functional (ISO 25010: Usability)
 - **Priority:** SHOULD
 - **Status:** Planned
-- **Verification:** Unit on theme tokens. Manual spot check.
+- **Verification:** Unit on theme tokens. Manual spot check. Gap: `src/model/contrast.test.ts` covers the theme tokens. The manual spot check is open.
 
 ### REQ-NFR-230: Accessible names
 - **Description:** The application shall give every control an accessible name in the active language.
 - **Type:** Non-functional (ISO 25010: Usability)
 - **Priority:** SHOULD
 - **Status:** Planned
-- **Verification:** E2E with an accessibility tree query.
+- **Verification:** E2E with an accessibility tree query. Gap: `src/ui/a11y.test.tsx` checks the default window only. Dialogs and the sticky-note textarea in `src/ui/Page.tsx` are not checked, and that textarea has no accessible name.
 
 ## Compatibility
 
@@ -184,11 +184,11 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Type:** Non-functional (ISO 25010: Compatibility)
 - **Priority:** MUST
 - **Status:** Planned
-- **Verification:** External round-trip matrix in the `conformance` CI job ([testing](../plan/testing.md#annotation-conformance)). `multipage.pdf`, `acroform.pdf`.
+- **Verification:** External round-trip matrix in the `conformance` CI job ([testing](../plan/testing.md#annotation-conformance)). `multipage.pdf`, `acroform.pdf`. Gap: the `conformance` CI job does not exist.
 
 ### REQ-NFR-250: Acrobat compatibility check
 - **Description:** Before each release, the application shall pass the Acrobat compatibility checklist in [testing](../plan/testing.md#acrobat-checklist).
 - **Type:** Non-functional (ISO 25010: Compatibility)
 - **Priority:** MUST
 - **Status:** Planned
-- **Verification:** Manual with Adobe Acrobat Reader. `multipage.pdf`, `acroform.pdf`.
+- **Verification:** Manual with Adobe Acrobat Reader. `multipage.pdf`, `acroform.pdf`. Gap: manual with Acrobat Reader before a release.
