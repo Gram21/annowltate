@@ -51,4 +51,18 @@ export function regionOf(a: Pt, b: Pt, zoom: number): [number, number, number, n
 
 export const toPoints = (pts: Pt[], zoom: number): [number, number][] => pts.map((p) => [p.x / zoom, p.y / zoom]);
 
-export const toggleTool = (current: Tool | null, next: Tool): Tool | null => (current === next ? null : next);
+export type PageSpan = { page: number; region: [number, number, number, number] };
+
+export function spanRegions(first: number, a: Pt, last: number, b: Pt, sizes: { width: number; height: number }[], zoom: number): PageSpan[] {
+  if (first === last) return [{ page: first, region: regionOf(a, b, zoom) }];
+  const [from, to, start, end] = first < last ? [first, last, a, b] : [last, first, b, a];
+  return Array.from({ length: to - from + 1 }, (_, i) => {
+    const page = from + i;
+    const { width, height } = sizes[page] ?? { width: 0, height: 0 };
+    const top = page === from ? start.y / zoom : 0;
+    const bottom = page === to ? end.y / zoom : height;
+    return { page, region: [0, top, width, Math.max(bottom - top, 0)] as [number, number, number, number] };
+  });
+}
+
+export const toggleTool =(current: Tool | null, next: Tool): Tool | null => (current === next ? null : next);

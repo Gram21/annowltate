@@ -4,7 +4,7 @@ import { nextTheme, parseTheme, type Theme } from "../model/theme";
 import { clampPage, nextMode, type ViewMode } from "../model/views";
 import { emptyHistory, goBack, goForward, jump, type History } from "../model/history";
 import { firstFrom, wrapIndex, type Hit } from "../model/search";
-import { markupColor, shapeKinds, shapeColor, isShape, toggleTool, defaultStyle, type AnnotationStyle, type Tool } from "../model/markup";
+import { markupColor, shapeKinds, shapeColor, isShape, toggleTool, defaultStyle, type AnnotationStyle, type PageSpan, type Tool } from "../model/markup";
 import { translate, type Key } from "../model/i18n";
 import { annotationsMarkdown } from "../model/annotations";
 import { defaultSettings, exportProfile, parseSettings, type Profile, type Settings } from "../model/profiles";
@@ -278,7 +278,14 @@ export function applyMarkup(doc: number, page: number, region: [number, number, 
     useStore.setState({ selectedText: t });
     return navigator.clipboard.writeText(t);
   }).catch(() => undefined);
-  else if (kind && kind !== "eraser" && kind !== "move" && kind !== "resize" && kind !== "style" && kind !== "sign" && kind !== "redact" && kind !== "redact.markText" && !isShape(kind)) void docMarkup(doc, page, kind, region, useStore.getState().style.rgb ?? markupColor[kind]).catch(() => undefined);
+  else if (kind && kind !== "eraser" && kind !== "move" && kind !== "resize" && kind !== "style" && kind !== "sign" && kind !== "redact" && kind !== "redact.markText" && !isShape(kind)) return docMarkup(doc, page, kind, region, useStore.getState().style.rgb ?? markupColor[kind]).catch(() => undefined);
+}
+export async function applyMarkupSpan(doc: number, spans: PageSpan[]) {
+  const kind = useStore.getState().tool;
+  if (!kind || kind === "select") return;
+  for (const { page, region } of spans) {
+    if (region[3] > 0) await applyMarkup(doc, page, region);
+  }
 }
 export const setTitle = (title: string) => void setWindowTitle(title).catch(() => undefined);
 export const saveMeta = (values: string[]) => {
