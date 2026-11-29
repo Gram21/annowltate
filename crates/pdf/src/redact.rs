@@ -1061,6 +1061,133 @@ mod tests {
         assert!(!leaks(&out));
     }
 
+    const RIGHT: [f32; 4] = [100.0, 10.0, 95.0, 40.0];
+    const PAGE_TLBR: [f32; 4] = [0.0, 0.0, 200.0, 100.0];
+
+    fn text(bytes: &[u8], tlbr: [f32; 4]) -> String {
+        let e = engine();
+        e.open(DocId(82), 1, "t", bytes.to_vec().into()).unwrap();
+        e.text_in(DocId(82), 0, tlbr).unwrap()
+    }
+
+    fn edited(content: &str, edit: impl FnOnce(&mut Document, ObjectId)) -> Vec<u8> {
+        let mut doc = Document::load_mem(&page_pdf(content, true, false)).unwrap();
+        let page = doc.get_pages()[&1];
+        edit(&mut doc, page);
+        let mut out = Vec::new();
+        doc.save_to(&mut out).unwrap();
+        out
+    }
+
+    fn assert_redacted(src: &[u8], mark: [f32; 4], tlbr: [f32; 4]) -> Vec<u8> {
+        assert!(leaks(src), "fixture must contain the secret");
+        let out = remove_under_marks(src, 0, &[mark])
+            .unwrap()
+            .expect("exact removal");
+        assert!(!leaks(&out));
+        let left = text(&out, tlbr);
+        assert!(left.trim().is_empty(), "{left:?} {}", page_content(&out));
+        out
+    }
+
+    /// REQ-PGE-250: lines placed by TL, TD, T*, ' and " are tracked, so the secret goes and the last line stays.
+    #[test]
+    fn exact_removal_follows_line_operators() {
+        let src = page_pdf(
+            &format!(
+                "BT /F1 8 Tf 10 TL 20 84 Td ({SECRET}) Tj ({SECRET}) ' 0 -12 TD ({SECRET}) Tj \
+                 1 0 ({SECRET}) \" 26 TL (keep me) ' ET"
+            ),
+            true,
+            false,
+        );
+        let out = assert_redacted(&src, MARK, MARK_TLBR);
+        assert!(text(&out, KEEP_TLBR).contains("keep me"));
+    }
+
+    /// REQ-PGE-250: a rotated text matrix moves the glyph boxes with it.
+    #[test]
+    fn exact_removal_follows_rotated_text_matrix() {
+        let src = page_pdf(
+            &format!(
+                "BT /F1 8 Tf 0.866 0.5 -0.5 0.866 20 55 Tm ({SECRET}) Tj \
+                 0 -1 1 0 20 38 Tm (keep me) Tj ET"
+            ),
+            true,
+            false,
+        );
+        let out = assert_redacted(&src, MARK, MARK_TLBR);
+        assert!(page_content(&out).contains("(keep me) Tj"));
+    }
+
+    /// REQ-PGE-250: nested cm operators compose in order, and Q restores the matrix.
+    #[test]
+    fn exact_removal_follows_scaled_ctm() {
+        let src = page_pdf(
+            &format!(
+                "1 0 0 1 0 40 cm q 2 0 0 2 0 0 cm BT /F1 6 Tf 10 10 Td ({SECRET}) Tj ET Q \
+                 q 0.5 0 0 0.5 0 0 cm BT /F1 24 Tf 40 -40 Td (keep me) Tj ET Q"
+            ),
+            true,
+            false,
+        );
+        let out = assert_redacted(&src, MARK, MARK_TLBR);
+        assert!(text(&out, KEEP_TLBR).contains("keep me"));
+    }
+
+    /// REQ-PGE-250: TJ offsets move by 1/1000 em times the horizontal scaling.
+    #[test]
+    fn exact_removal_follows_tj_kerning_and_scaling() {
+        let src = page_pdf(
+            &format!("BT /F1 10 Tf 50 Tz 5 60 Td [(keep) -26000 ({SECRET}) 20000 (tail)] TJ ET"),
+            true,
+            false,
+        );
+        let out = assert_redacted(&src, RIGHT, RIGHT);
+        let content = page_content(&out);
+        assert!(
+            content.contains("(keep)") && content.contains("(tail)"),
+            "{content}"
+        );
+    }
+
+    /// REQ-PGE-250: a secret split over several Tj operators and moved by word spacing is removed.
+    #[test]
+    fn exact_removal_follows_text_split_across_operators() {
+        let src = page_pdf(
+            "BT /F1 10 Tf 5 60 Td 80 Tw (keep ) Tj (SEC) Tj (RET-4) Tj (711) Tj ET",
+            true,
+            false,
+        );
+        assert!(text(&src, RIGHT).contains("SECRET-4711"));
+        let out = remove_under_marks(&src, 0, &[RIGHT])
+            .unwrap()
+            .expect("exact removal");
+        let all = text(&out, PAGE_TLBR);
+        assert!(all.contains("keep"), "{all}");
+        for part in ["SEC", "RET", "711"] {
+            assert!(!all.contains(part), "{all}");
+            assert!(!page_content(&out).contains(part));
+        }
+    }
+
+    /// REQ-PGE-250, REQ-PGE-290: a page with several content streams becomes one stream without the secret.
+    #[test]
+    fn exact_removal_handles_split_content_streams() {
+        let src = edited("", |doc, page| {
+            let a = doc.add_object(Stream::new(dictionary! {}, b"BT /F1 24 Tf".to_vec()));
+            let b = doc.add_object(Stream::new(
+                dictionary! {},
+                format!("20 60 Td ({SECRET}) Tj 0 -40 Td (keep me) Tj ET").into_bytes(),
+            ));
+            doc.get_dictionary_mut(page)
+                .unwrap()
+                .set("Contents", vec![a.into(), b.into()]);
+        });
+        let out = assert_redacted(&src, MARK, MARK_TLBR);
+        assert!(text(&out, KEEP_TLBR).contains("keep me"));
+    }
+
     fn append_revision(base: &[u8], id: u32, body: &[u8]) -> Vec<u8> {
         let text = String::from_utf8_lossy(base).into_owned();
         let prev: usize = text
