@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { defaultStyle, isShape, regionOf, styleColors, toggleTool, toPoints, wantsText } from "./markup";
+import { defaultStyle, hexToRgb, isShape, markupColor, regionOf, styleColors, toggleTool, toPoints, wantsText, withColor } from "./markup";
 
 test("REQ-ANN-10 drag in any direction gives a page-point region", () => {
   expect(regionOf({ x: 200, y: 100 }, { x: 100, y: 40 }, 2)).toEqual([50, 20, 50, 30]);
@@ -33,4 +33,16 @@ test("REQ-FRM-140 the style palette offers process inks, gray, black and white",
 test("REQ-ANN-40 the style palette has six colors and new annotations keep per-kind colors by default", () => {
   expect(styleColors.length).toBeGreaterThanOrEqual(6);
   expect(defaultStyle).toEqual({ rgb: null, width: 2, opacity: 1 });
+});
+
+test("REQ-ANN-40 the default highlight color is yellow and part of the palette", () => {
+  expect(markupColor.highlight).toEqual([255, 235, 0]);
+  expect(styleColors).toContainEqual(markupColor.highlight);
+});
+
+test("REQ-ANN-60 a custom RGB value parses from hex and joins the palette once", () => {
+  expect(hexToRgb("#10ff80")).toEqual([16, 255, 128]);
+  expect(hexToRgb("10ff80")).toBeNull();
+  expect(withColor(styleColors, [1, 2, 3])).toHaveLength(styleColors.length + 1);
+  expect(withColor(styleColors, styleColors[0]!)).toHaveLength(styleColors.length);
 });

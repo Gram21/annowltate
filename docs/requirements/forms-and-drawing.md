@@ -32,7 +32,7 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Description:** When the user presses Tab in a form field, the application shall move the focus to the next field in the tab order of the page.
 - **Type:** Functional (ISO 25010: Usability)
 - **Priority:** SHOULD
-- **Status:** Planned
+- **Status:** Implemented
 - **Verification:** E2E. `acroform.pdf`.
 
 ### REQ-FRM-50: Visible values in other viewers
