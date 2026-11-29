@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { commands, defaultToolbar } from "../model/commands";
 import { commandFor } from "../model/shortcuts";
 import { translate, type Key } from "../model/i18n";
-import { run, subscribeDocs, useStore } from "../state/store";
+import { loadRecent, openRecent, run, subscribeDocs, useStore } from "../state/store";
 import { rows } from "../model/views";
 import { FindBar } from "./FindBar";
 import { Outline } from "./Outline";
@@ -15,6 +15,10 @@ export function App() {
   const t = (k: Key) => translate(locale, k);
 
   useEffect(subscribeDocs, []);
+  const [recent, setRecent] = useState<string[]>([]);
+  useEffect(() => {
+    if (active === null) void loadRecent().then(setRecent).catch(() => setRecent([]));
+  }, [active]);
   useEffect(() => {
     const root = document.documentElement;
     if (theme === "system") root.removeAttribute("data-theme");
@@ -125,6 +129,13 @@ export function App() {
               <img src="/logo-mark.svg" alt="" width="96" height="96" />
               <p>{t("empty.hint")}</p>
               <button className="primary" onClick={() => run("open")}>{t("empty.open")}</button>
+              {recent.length > 0 && (
+                <ul className="recent">
+                  {recent.map((name, i) => (
+                    <li key={i}><button onClick={() => void openRecent(i)}>{name}</button></li>
+                  ))}
+                </ul>
+              )}
             </div>
           )}
         </main>

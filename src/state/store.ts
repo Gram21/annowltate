@@ -5,7 +5,7 @@ import { clampPage, nextMode, type ViewMode } from "../model/views";
 import { emptyHistory, goBack, goForward, jump, type History } from "../model/history";
 import { firstFrom, wrapIndex, type Hit } from "../model/search";
 import { DocInfo } from "../model/doc";
-import { appReady, docClose, docLinks, docOutline, docSearch, openUri, docOpen, fetchTile, onDoc, onReloadFailed } from "../platform/ipc";
+import { recentList, recentOpen, appReady, docSetView, docView, docClose, docLinks, docOutline, docSearch, openUri, docOpen, fetchTile, onDoc, onReloadFailed } from "../platform/ipc";
 import { addTab, closeTab, editGroup, emptyTabs, moveToGroup, newGroup, pinTab, toggleGroup, updateTab, type TabsState } from "../model/tabs";
 
 type Store = TabsState & {
@@ -109,6 +109,8 @@ export const loadTile = fetchTile;
 export const loadLinks = docLinks;
 export const openLink = openUri;
 export const loadOutline = docOutline;
+export const loadRecent = recentList;
+export const openRecent = recentOpen;
 
 let findSeq = 0;
 export async function runSearch(query: string) {
@@ -138,10 +140,26 @@ export function closeDoc(id: number) {
 
 export function subscribeDocs(): () => void {
   const { upsert } = useStore.getState();
-  const subs = [onDoc("doc:opened", (d) => upsert(d, true)), onDoc("doc:reloaded", (d) => upsert(d, false))];
+  const restore = async (id: number) => {
+    const v = await docView(id).catch(() => null);
+    if (!v) return;
+    useStore.getState().setZoom(v[1]);
+    setTimeout(() => useStore.getState().goPage(v[0]), 150);
+  };
+  const subs = [onDoc("doc:opened", (d) => { upsert(d, true); void restore(d.id); }), onDoc("doc:reloaded", (d) => upsert(d, false))];
   subs.push(onReloadFailed((d) => useStore.getState().markStale(d.doc)));
   void Promise.all(subs).then(appReady);
-  return () => subs.forEach((p) => p.then((off) => off()));
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const unsave = useStore.subscribe((n, p) => {
+    if (n.active === null || n.active !== p.active || (n.current === p.current && n.zoom === p.zoom)) return;
+    clearTimeout(timer);
+    timer = setTimeout(() => void docSetView(n.active!, n.current, n.zoom), 500);
+  });
+  return () => {
+    unsave();
+    clearTimeout(timer);
+    subs.forEach((p) => p.then((off) => off()));
+  };
 }
 
 export function run(id: string) {

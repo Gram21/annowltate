@@ -10,6 +10,10 @@ export const docOutline = async (doc: number) => z.array(OutlineItem).parse(awai
 export const docSearch = async (doc: number, query: string, matchCase: boolean) =>
   z.array(SearchHit).parse(await invoke("doc_search", { doc, query, matchCase }));
 export const openUri = (uri: string) => invoke<void>("open_uri", { uri });
+export const recentList = async () => z.array(z.string()).parse(await invoke("recent_list"));
+export const recentOpen = (index: number) => invoke<void>("recent_open", { index });
+export const docView = async (doc: number) => z.tuple([z.number(), z.number()]).nullable().parse(await invoke("doc_view", { doc }));
+export const docSetView = (doc: number, page: number, zoom: number) => invoke<void>("doc_set_view", { doc, page, zoom });
 export const docClose = (doc: number) => invoke<void>("doc_close", { doc });
 
 export function onDoc(event: "doc:opened" | "doc:reloaded", cb: (d: DocInfo) => void) {
