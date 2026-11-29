@@ -38,6 +38,7 @@
   "link.open": "Öffnen",
   "link.always": "{} immer erlauben",
   "print.message": "Markierungen und andere Anmerkungen mitdrucken?",
+  "print.messageSelected": "Nur die gewählten Seiten drucken. Markierungen und andere Anmerkungen mitdrucken?",
   "print.with": "Mit Anmerkungen",
   "print.without": "Ohne",
   "cmd.undo": "Rückgängig",

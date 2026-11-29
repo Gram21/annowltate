@@ -36,6 +36,7 @@ type Store = TabsState & {
   tool: Tool | null;
   printing: boolean;
   printAnnotations: boolean;
+  printPages: number[] | null;
   find: { doc: number; query: string; hits: Hit[]; index: number } | null;
   findOpen: boolean;
   history: History;
@@ -84,6 +85,7 @@ export const useStore = create<Store>((set, get) => ({
   tool: null,
   printing: false,
   printAnnotations: true,
+  printPages: null,
   find: null,
   findOpen: false,
   history: emptyHistory,
@@ -250,8 +252,8 @@ export function run(id: string) {
     print: () => {
       if (s.active === null) return;
       const t = (k: Key) => translate(s.locale, k);
-      void appPrintAsk(t("print.message"), [t("print.with"), t("print.without"), t("unsaved.cancel")]).then(
-        (annotations) => annotations !== null && useStore.setState({ printing: true, printAnnotations: annotations }),
+      void appPrintAsk(t(s.picked.pages.length > 1 ? "print.messageSelected" : "print.message"), [t("print.with"), t("print.without"), t("unsaved.cancel")]).then(
+        (annotations) => annotations !== null && useStore.setState({ printing: true, printAnnotations: annotations, printPages: s.picked.pages.length > 1 ? s.picked.pages : null }),
       );
     },
     save: () => s.active !== null && void docSave(s.active),

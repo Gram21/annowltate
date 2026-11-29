@@ -38,6 +38,7 @@
   "link.open": "Open",
   "link.always": "Always allow {}",
   "print.message": "Print markups and other annotations too?",
+  "print.messageSelected": "Print only the selected pages. Include markups and other annotations?",
   "print.with": "With annotations",
   "print.without": "Without",
   "cmd.undo": "Undo",

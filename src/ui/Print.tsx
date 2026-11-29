@@ -7,15 +7,18 @@ const SCALE = 2;
 export function Print() {
   const printing = useStore((s) => s.printing);
   const annotations = useStore((s) => s.printAnnotations);
+  const only = useStore((s) => s.printPages);
   const doc = useStore((s) => (s.active === null ? undefined : s.docs[s.active]));
   const root = useRef<HTMLDivElement>(null);
+  const pages = only ?? doc?.pages.map((_, i) => i) ?? [];
   useEffect(() => {
     if (!printing || !doc || !root.current) return;
     let live = true;
     const canvases = [...root.current.querySelectorAll("canvas")];
     (async () => {
-      for (const [i, p] of doc.pages.entries()) {
-        const c = canvases[i]!;
+      for (const [k, i] of pages.entries()) {
+        const p = doc.pages[i]!;
+        const c = canvases[k]!;
         c.width = Math.round(p.width * SCALE);
         c.height = Math.round(p.height * SCALE);
         const g = c.getContext("2d")!;
@@ -31,11 +34,11 @@ export function Print() {
     return () => {
       live = false;
     };
-  }, [printing, doc, annotations]);
+  }, [printing, doc, annotations, only]);
   if (!printing || !doc) return null;
   return (
     <div className="printroot" ref={root}>
-      {doc.pages.map((_, i) => (
+      {pages.map((i) => (
         <canvas key={i} />
       ))}
     </div>
