@@ -87,6 +87,8 @@ button.icon:disabled { color: var(--muted); opacity: 0.45; cursor: default; }
 
 .mark { position: absolute; pointer-events: none; background: color-mix(in srgb, #ffd000 45%, transparent); mix-blend-mode: multiply; }
 .mark.cur { background: color-mix(in srgb, #ff8a00 60%, transparent); outline: 1px solid #ff8a00; }
+.redactmark { position: absolute; pointer-events: none; outline: 2px solid #d00000; background: rgba(208, 0, 0, .12); }
+.redact-review ul { display: inline-flex; flex-wrap: wrap; gap: 4px; margin: 0 8px; padding: 0; list-style: none; max-height: 4.5em; overflow-y: auto; vertical-align: middle; }
 .findbar { display: flex; align-items: center; gap: 10px; padding: 6px 12px; background: var(--bar); border-bottom: 1px solid var(--line); color: var(--muted); }
 .findbar input { width: 260px; padding: 4px 10px; border-radius: 6px; border: 1px solid var(--control); background: var(--canvas); color: var(--fg); font: inherit; }
 

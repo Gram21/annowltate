@@ -3,7 +3,7 @@ import { translate } from "../model/i18n";
 import { tileGrid, TILE_SIZE } from "../model/tiles";
 import { tileScale } from "../model/zoom";
 import { resizeKeepingAspect, signatureRect } from "../model/signature";
-import { moveAnnotation, resizeAnnotation, restyleAnnotation, annotate, eraseAt, redact, loadFields, setField, placeSignature, applyMarkup, loadLinks, openLink, loadTile, inverseSearch, setCursor, useStore } from "../state/store";
+import { moveAnnotation, resizeAnnotation, restyleAnnotation, annotate, eraseAt, markArea, markText, loadFields, setField, placeSignature, applyMarkup, loadLinks, openLink, loadTile, inverseSearch, setCursor, useStore } from "../state/store";
 import { isInverseClick } from "../model/synctex";
 import type { Link } from "../model/doc";
 import type { FormField } from "../state/store";
@@ -42,6 +42,7 @@ export function Page({ doc, rev, page, width, height, zoom: fixed }: Props) {
       {fixed === undefined && <Drag {...{ doc, page, zoom }} />}
       {fixed === undefined && <SignGhost {...{ doc, page, zoom }} />}
       {fixed === undefined && <Marks {...{ doc, page, zoom }} />}
+      {fixed === undefined && <RedactMarks {...{ doc, page, zoom }} />}
       {fixed === undefined && <AnnotMark {...{ doc, page, zoom }} />}
       {fixed === undefined && <SyncMark {...{ doc, page, zoom }} />}
     </div>
@@ -206,6 +207,17 @@ function Marks({ doc, page, zoom }: { doc: number; page: number; zoom: number })
   );
 }
 
+export function RedactMarks({ doc, page, zoom }: { doc: number; page: number; zoom: number }) {
+  const marks = useStore((s) => s.redactMarks[doc]);
+  return (
+    <>
+      {marks?.map(({ page: p, rect: [x, y, w, ht] }, i) =>
+        p !== page ? null : <span key={i} className="redactmark" style={{ left: x * zoom, top: y * zoom, width: w * zoom, height: ht * zoom }} />,
+      )}
+    </>
+  );
+}
+
 export function Drag({ doc, page, zoom }: { doc: number; page: number; zoom: number }) {
   const tool = useStore((s) => s.tool);
   const [drag, setDrag] = useState<{ a: Pt; b: Pt } | null>(null);
@@ -248,8 +260,9 @@ export function Drag({ doc, page, zoom }: { doc: number; page: number; zoom: num
         if (tool === "resize" && drag) return resizeAnnotation(doc, page, [drag.a.x / zoom, drag.a.y / zoom], [(at(e).x - drag.a.x) / zoom, (at(e).y - drag.a.y) / zoom]);
         if (tool === "eraser") return eraseAt(doc, page, r[0], r[1]);
         if (tool === "style") return restyleAnnotation(doc, page, [r[0], r[1]]);
+        if (tool === "redact.markText") return void markText(doc, page, r);
         if (tool === "redact") {
-          if (r[2] > 2 && r[3] > 2) redact(doc, page, r);
+          if (r[2] > 2 && r[3] > 2) markArea(doc, page, r);
         } else if (shape === "ink") {
           if (trail.length > 1) annotate(doc, page, { kind: "ink", rect: r, points: toPoints(trail, zoom), text: "" });
           setTrail([]);

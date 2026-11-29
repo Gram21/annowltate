@@ -9,7 +9,7 @@ import { translate, type Key } from "../model/i18n";
 import { defaultSettings, exportProfile, parseSettings, type Profile, type Settings } from "../model/profiles";
 import { DocInfo, type AnnotationItem } from "../model/doc";
 import { dropSlot, emptyPick, moveSlot, pick, splitEvery, splitGroups, target, type Pick } from "../model/pages";
-import { docLiveSet, docReloadDisk, settleGet, settleSet, appQuit, appPrintAsk, docRedo, docSave, docSaveAs, onCloseRequested, onConflict, onDirty, appPrint, docAnnotate, docAnnotationRemove, docAnnotationMove, docAnnotationResize, docAnnotationStyle, docSigned, docOcr, ocrLanguages, ocrCancel, onOcrProgress, sigList, sigAdd, sigRemove, docPlaceSignature, setWindowTitle, docMetadata, docProperties, type DocProps, docSetMetadata, docRedact, docFormFields, docFormSet, docFormReset, docFormFlatten, type AnnotationSpec, docPageEdit, docPagesDelete, docPagesMove, docPagesInsertBlank, docPagesInsertFiles, docPagesExtract, docPagesSplit, filesMerge, docText, docUndo, docMarkup, tabReopen, recentList, recentOpen, appReady, docSetView, docView, docClose, docLinks, docOutline, docSearch, openUri, docOpen, docUnlock, tabLoad, tabRelocate, fetchTile, onDoc, onReloadFailed, onPasswordRequired, onOpenFailed, onFocusDoc, sessionSave, sessionRestoreGet, sessionRestoreSet, type SessionRestored, type SessionSave } from "../platform/ipc";
+import { docLiveSet, docReloadDisk, settleGet, settleSet, appQuit, appPrintAsk, docRedo, docSave, docSaveAs, onCloseRequested, onConflict, onDirty, appPrint, docAnnotate, docAnnotationRemove, docAnnotationMove, docAnnotationResize, docAnnotationStyle, docSigned, docOcr, ocrLanguages, ocrCancel, onOcrProgress, sigList, sigAdd, sigRemove, docPlaceSignature, setWindowTitle, docMetadata, docProperties, type DocProps, docSetMetadata, docRedact, docTextRects, docFormFields, docFormSet, docFormReset, docFormFlatten, type AnnotationSpec, docPageEdit, docPagesDelete, docPagesMove, docPagesInsertBlank, docPagesInsertFiles, docPagesExtract, docPagesSplit, filesMerge, docText, docUndo, docMarkup, tabReopen, recentList, recentOpen, appReady, docSetView, docView, docClose, docLinks, docOutline, docSearch, openUri, docOpen, docUnlock, tabLoad, tabRelocate, fetchTile, onDoc, onReloadFailed, onPasswordRequired, onOpenFailed, onFocusDoc, sessionSave, sessionRestoreGet, sessionRestoreSet, type SessionRestored, type SessionSave } from "../platform/ipc";
 import { docPdfaCheck, docPdfaConvert, type PdfaBlocker } from "../platform/ipc";
 import { docAnnotations, docAnnotationDelete, docAnnotationContents } from "../platform/ipc";
 import { settingsExport, onSynctexTarget, onSynctexError, synctexInverse, synctexEditorGet, synctexEditorSet, type SyncTarget } from "../platform/ipc";
@@ -72,8 +72,9 @@ type Store = TabsState & {
   pdfa: Pdfa | null;
   flattenAsk: number | null;
   pageAsk: "movePageTo" | "splitEvery" | null;
+  redactMarks: Record<number, RedactMark[]>;
   redactAsk: RedactAsk | null;
-  redactNotice: number | null;
+  redactNotice: number[] | null;
   find: { doc: number; query: string; hits: Hit[]; index: number } | null;
   findOpen: boolean;
   history: History;
@@ -171,6 +172,7 @@ export const useStore = create<Store>((set, get) => ({
   pdfa: null,
   flattenAsk: null,
   pageAsk: null,
+  redactMarks: {},
   redactAsk: null,
   redactNotice: null,
   find: null,
@@ -275,7 +277,7 @@ export function applyMarkup(doc: number, page: number, region: [number, number, 
     useStore.setState({ selectedText: t });
     return navigator.clipboard.writeText(t);
   }).catch(() => undefined);
-  else if (kind && kind !== "eraser" && kind !== "move" && kind !== "resize" && kind !== "style" && kind !== "sign" && kind !== "redact" && !isShape(kind)) void docMarkup(doc, page, kind, region, useStore.getState().style.rgb ?? markupColor[kind]).catch(() => undefined);
+  else if (kind && kind !== "eraser" && kind !== "move" && kind !== "resize" && kind !== "style" && kind !== "sign" && kind !== "redact" && kind !== "redact.markText" && !isShape(kind)) void docMarkup(doc, page, kind, region, useStore.getState().style.rgb ?? markupColor[kind]).catch(() => undefined);
 }
 export const setTitle = (title: string) => void setWindowTitle(title).catch(() => undefined);
 export const saveMeta = (values: string[]) => {
@@ -302,9 +304,26 @@ export function applyPageAsk(value: number) {
   useStore.setState({ picked: { pages: moving.map((_, i) => first + i), anchor: first }, current: first });
   return void docPagesMove(s.active, moving, first).catch(() => undefined);
 }
-export type RedactAsk = { doc: number; page: number; rect: number[]; sanitize: boolean };
-export function redact(doc: number, page: number, rect: number[]) {
-  useStore.setState({ redactAsk: { doc, page, rect, sanitize: false }, redactNotice: null });
+export type RedactMark = { page: number; rect: [number, number, number, number] };
+export type RedactAsk = { doc: number; sanitize: boolean };
+function addMarks(doc: number, marks: RedactMark[]) {
+  if (marks.length) useStore.setState((s) => ({ redactMarks: { ...s.redactMarks, [doc]: [...(s.redactMarks[doc] ?? []), ...marks] } }));
+}
+export const markArea = (doc: number, page: number, rect: RedactMark["rect"]) => addMarks(doc, [{ page, rect }]);
+export const markText = (doc: number, page: number, region: number[]) =>
+  docTextRects(doc, page, region).then((rects) => addMarks(doc, rects.map((rect) => ({ page, rect }))), () => undefined);
+export function markMatches() {
+  const { active, find } = useStore.getState();
+  if (active === null) return;
+  if (!find || find.doc !== active || !find.hits.length) return useStore.setState({ findOpen: true });
+  addMarks(active, find.hits.flatMap((h) => h.rects.map((rect) => ({ page: h.page, rect }))));
+}
+export const removeMark = (doc: number, index: number) =>
+  useStore.setState((s) => ({ redactMarks: { ...s.redactMarks, [doc]: (s.redactMarks[doc] ?? []).filter((_, i) => i !== index) } }));
+export const clearMarks = (doc: number) => useStore.setState((s) => ({ redactMarks: withoutKey(s.redactMarks, doc) }));
+export function askRedact() {
+  const { active, redactMarks } = useStore.getState();
+  if (active !== null && redactMarks[active]?.length) useStore.setState({ redactAsk: { doc: active, sanitize: false }, redactNotice: null });
 }
 export const setRedactSanitize = (sanitize: boolean) => useStore.setState((st) => ({ redactAsk: st.redactAsk && { ...st.redactAsk, sanitize } }));
 export function cancelRedact() {
@@ -313,11 +332,17 @@ export function cancelRedact() {
 export async function confirmRedact() {
   const ask = useStore.getState().redactAsk;
   if (!ask) return;
+  const marks = useStore.getState().redactMarks[ask.doc] ?? [];
+  const pages = [...new Set(marks.map((m) => m.page))].sort((a, b) => a - b);
   useStore.setState({ redactAsk: null });
   try {
-    const r = await docRedact(ask.doc, ask.page, ask.rect, ask.sanitize, !!useStore.getState().signed[ask.doc]);
-    if (!r.applied) return;
-    if (r.raster_page !== null) useStore.setState({ redactNotice: r.raster_page });
+    const raster: number[] = [];
+    for (const page of pages) {
+      const r = await docRedact(ask.doc, page, marks.filter((m) => m.page === page).map((m) => m.rect), ask.sanitize, !!useStore.getState().signed[ask.doc]);
+      if (!r.applied) return;
+      if (r.raster_page !== null) raster.push(r.raster_page);
+    }
+    useStore.setState((s) => ({ redactMarks: withoutKey(s.redactMarks, ask.doc), redactNotice: raster.length ? raster : null }));
     if (await docSaveAs(ask.doc, "-redacted")) await closeDoc(ask.doc);
   } catch {
     return;
@@ -610,6 +635,9 @@ export function run(id: string) {
     pdfaCheck: () => void checkPdfa(false, false),
     pdfaConvert: () => void checkPdfa(true, false),
     redact: () => useStore.setState({ tool: toggleTool(s.tool, "redact") }),
+    "redact.markText": () => useStore.setState({ tool: toggleTool(s.tool, "redact.markText") }),
+    "redact.markMatches": markMatches,
+    "redact.apply": askRedact,
     "form.reset": () => s.active !== null && resetForm(s.active),
     "form.flatten": () => s.active !== null && useStore.setState({ flattenAsk: s.active }),
     move: () => useStore.setState({ tool: toggleTool(s.tool, "move") }),

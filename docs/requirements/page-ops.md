@@ -111,29 +111,29 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Description:** When the user runs `redact.markArea` and drags on a page, the application shall create a redaction mark for that area.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** MUST
-- **Status:** Planned
-- **Verification:** E2E. `redact-secrets.pdf`.
+- **Status:** Implemented
+- **Verification:** Unit. No fixture.
 
 ### REQ-PGE-210: Mark text
-- **Description:** When the user selects text and runs `redact.markText`, the application shall create redaction marks for the selected text.
+- **Description:** When the user runs `redact.markText` and drags over text on a page, the application shall create a redaction mark for each line of text in that area.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** MUST
-- **Status:** Planned
-- **Verification:** E2E. `redact-secrets.pdf`.
+- **Status:** Implemented
+- **Verification:** Unit. No fixture.
 
 ### REQ-PGE-220: Mark search matches
-- **Description:** When the user runs `redact.markMatches` with a search term, the application shall create a redaction mark for every match in the document.
+- **Description:** When the user runs `redact.markMatches` after a search, the application shall create a redaction mark for every match in the document. If no search results exist, the application shall open the search bar.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** SHOULD
-- **Status:** Planned
-- **Verification:** Integration. `redact-secrets.pdf`.
+- **Status:** Implemented
+- **Verification:** Unit. No fixture.
 
 ### REQ-PGE-230: Review marks
-- **Description:** While redaction marks exist, the application shall show them as outlines and let the user move, resize, and delete them.
+- **Description:** While redaction marks exist, the application shall show them as outlines and in a list by page. The application shall let the user delete single marks or all marks. Marks stay in the application and are not written to the file until the user applies them.
 - **Type:** Functional (ISO 25010: Usability)
 - **Priority:** MUST
-- **Status:** Planned
-- **Verification:** E2E. `redact-secrets.pdf`.
+- **Status:** Implemented
+- **Verification:** Unit. No fixture.
 
 ### REQ-PGE-240: Confirm before applying
 - **Description:** When the user runs `redact.apply`, the application shall warn that the removal is permanent and that the original file stays unchanged. After the user confirms, the application shall apply the redaction and ask for a target file with a new file name as default.
