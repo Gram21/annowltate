@@ -224,7 +224,11 @@ mod tests {
         let start = std::time::Instant::now();
         std::fs::write(&path, pdf("v2")).unwrap();
         assert_eq!(rx.recv_timeout(Duration::from_secs(5)).unwrap(), pdf("v2"));
-        assert!(start.elapsed() < Duration::from_secs(1), "{:?}", start.elapsed());
+        assert!(
+            start.elapsed() < Duration::from_secs(1),
+            "{:?}",
+            start.elapsed()
+        );
     }
 
     /// REQ-LIV-80: replacing the file by rename reloads like an in-place write.
