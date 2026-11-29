@@ -264,6 +264,14 @@ fn write_file(app: &AppHandle, id: DocId, path: &Path, bytes: &[u8]) -> Result<(
 }
 
 #[tauri::command]
+fn doc_text(app: AppHandle, doc: u64, page: u32, region: [f32; 4]) -> Result<String, IpcError> {
+    Ok(app
+        .state::<App>()
+        .engine
+        .text_in(DocId(doc), page, region)?)
+}
+
+#[tauri::command]
 fn doc_undo(app: AppHandle, doc: u64) -> Result<(), IpcError> {
     let state = app.state::<App>();
     let Some(prev) = state
@@ -423,6 +431,7 @@ fn main() {
             doc_outline,
             doc_markup,
             doc_undo,
+            doc_text,
             tab_reopen,
             recent_list,
             recent_open,

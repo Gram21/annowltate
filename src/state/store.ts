@@ -4,9 +4,9 @@ import { nextTheme, parseTheme, type Theme } from "../model/theme";
 import { clampPage, nextMode, type ViewMode } from "../model/views";
 import { emptyHistory, goBack, goForward, jump, type History } from "../model/history";
 import { firstFrom, wrapIndex, type Hit } from "../model/search";
-import { markupColor, toggleTool, type MarkupKind } from "../model/markup";
+import { markupColor, toggleTool, type Tool } from "../model/markup";
 import { DocInfo } from "../model/doc";
-import { docUndo, docMarkup, tabReopen, recentList, recentOpen, appReady, docSetView, docView, docClose, docLinks, docOutline, docSearch, openUri, docOpen, fetchTile, onDoc, onReloadFailed } from "../platform/ipc";
+import { docText, docUndo, docMarkup, tabReopen, recentList, recentOpen, appReady, docSetView, docView, docClose, docLinks, docOutline, docSearch, openUri, docOpen, fetchTile, onDoc, onReloadFailed } from "../platform/ipc";
 import { addTab, closeTab, editGroup, emptyTabs, moveToGroup, newGroup, pinTab, toggleGroup, updateTab, type TabsState } from "../model/tabs";
 
 type Store = TabsState & {
@@ -25,7 +25,7 @@ type Store = TabsState & {
   openFromGrid: (page: number) => void;
   goPage: (page: number) => void;
   panel: "thumbs" | "outline";
-  tool: MarkupKind | null;
+  tool: Tool | null;
   find: { doc: number; query: string; hits: Hit[]; index: number } | null;
   findOpen: boolean;
   history: History;
@@ -114,7 +114,8 @@ export const openLink = openUri;
 export const loadOutline = docOutline;
 export function applyMarkup(doc: number, page: number, region: [number, number, number, number]) {
   const kind = useStore.getState().tool;
-  if (kind) void docMarkup(doc, page, kind, region, markupColor[kind]).catch(() => undefined);
+  if (kind === "select") void docText(doc, page, region).then((t) => (t ? navigator.clipboard.writeText(t) : undefined)).catch(() => undefined);
+  else if (kind) void docMarkup(doc, page, kind, region, markupColor[kind]).catch(() => undefined);
 }
 export const loadRecent = recentList;
 export const openRecent = recentOpen;
@@ -175,6 +176,7 @@ export function run(id: string) {
   const go = (d: number) => s.tabs.length && s.activate(s.tabs[(i + d + s.tabs.length) % s.tabs.length]!.id);
   const actions: Record<string, () => void> = {
     open: openDialog,
+    select: () => useStore.setState({ tool: toggleTool(s.tool, "select") }),
     highlight: () => useStore.setState({ tool: toggleTool(s.tool, "highlight") }),
     underline: () => useStore.setState({ tool: toggleTool(s.tool, "underline") }),
     strikeout: () => useStore.setState({ tool: toggleTool(s.tool, "strikeout") }),

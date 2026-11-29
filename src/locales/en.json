@@ -6,6 +6,7 @@
   "error.reload": "The file changed but cannot be read yet.",
   "group.rename": "Rename group",
   "cmd.closeTab": "Close tab",
+  "cmd.select": "Select and copy text",
   "cmd.highlight": "Highlight",
   "cmd.underline": "Underline",
   "cmd.strikeout": "Strike out",

@@ -10,3 +10,9 @@ test("REQ-ANN-20 selecting the active tool again turns it off", () => {
   expect(toggleTool("highlight", "underline")).toBe("underline");
   expect(toggleTool(null, "strikeout")).toBe("strikeout");
 });
+
+test("REQ-VIW-310 select tool toggles like markup tools", () => {
+  expect(toggleTool(null, "select")).toBe("select");
+  expect(toggleTool("select", "select")).toBeNull();
+  expect(toggleTool("select", "highlight")).toBe("highlight");
+});

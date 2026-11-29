@@ -11,6 +11,7 @@ const paths: Record<string, string> = {
   search: "M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM15.5 15.5L20 20",
   back: "M10 6l-6 6 6 6M4 12h16",
   forward: "M14 6l6 6-6 6M20 12H4",
+  select: "M5 3l14 9-6 1-3 6z",
   highlight: "M14 4l6 6-8 8H6v-6zM4 21h16",
   underline: "M7 4v7a5 5 0 0 0 10 0V4M5 20h14",
   strikeout: "M4 12h16M16 7a4 4 0 0 0-8 1c0 3 8 2 8 6a4 4 0 0 1-8 1",

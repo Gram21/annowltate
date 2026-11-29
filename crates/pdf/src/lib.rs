@@ -56,6 +56,12 @@ enum Msg {
         rect: [f32; 4],
         reply: Reply<Vec<[f32; 4]>>,
     },
+    Text {
+        id: DocId,
+        page: u32,
+        rect: [f32; 4],
+        reply: Reply<String>,
+    },
     Save {
         id: DocId,
         reply: Reply<Vec<u8>>,
@@ -131,6 +137,14 @@ impl PdfiumEngine {
                             reply,
                         } => {
                             let _ = reply.send(snap_text(&docs, id, page, rect));
+                        }
+                        Msg::Text {
+                            id,
+                            page,
+                            rect,
+                            reply,
+                        } => {
+                            let _ = reply.send(text_in(&docs, id, page, rect));
                         }
                         Msg::Save { id, reply } => {
                             let _ = reply.send(
@@ -347,6 +361,47 @@ fn snap_text(
     Ok(lines)
 }
 
+fn text_in(
+    docs: &HashMap<DocId, PdfDocument<'_>>,
+    id: DocId,
+    page: u32,
+    rect: [f32; 4],
+) -> Result<String> {
+    let doc = docs.get(&id).ok_or(DomainError::UnknownDoc)?;
+    let page = doc
+        .pages()
+        .get(i32::try_from(page).map_err(|_| DomainError::PageOutOfRange)?)
+        .map_err(|_| DomainError::PageOutOfRange)?;
+    let height = page.height().value;
+    let text = page
+        .text()
+        .map_err(|e| DomainError::PdfInvalid(e.to_string()))?;
+    let (x0, x1, y0, y1) = (rect[0], rect[0] + rect[2], rect[1], rect[1] + rect[3]);
+    let mut out = String::new();
+    let mut line_y: Option<f32> = None;
+    for ch in text.chars().iter() {
+        let (Some(c), Ok(b)) = (ch.unicode_char(), ch.loose_bounds()) else {
+            continue;
+        };
+        let (top, bottom) = (height - b.top().value, height - b.bottom().value);
+        let (cx, cy) = (
+            (b.left().value + b.right().value) / 2.0,
+            (top + bottom) / 2.0,
+        );
+        if !(x0..=x1).contains(&cx) || !(y0..=y1).contains(&cy) || c.is_control() {
+            continue;
+        }
+        if let Some(prev) = line_y {
+            if (cy - prev).abs() > (bottom - top) / 2.0 {
+                out.push('\n');
+            }
+        }
+        line_y = Some(cy);
+        out.push(c);
+    }
+    Ok(out)
+}
+
 fn markup(
     docs: &HashMap<DocId, PdfDocument<'_>>,
     id: DocId,
@@ -542,6 +597,14 @@ impl PdfEngine for PdfiumEngine {
             reply,
         })
     }
+    fn text_in(&self, id: DocId, page: u32, rect: [f32; 4]) -> Result<String> {
+        self.call(|reply| Msg::Text {
+            id,
+            page,
+            rect,
+            reply,
+        })
+    }
     fn save(&self, id: DocId) -> Result<Vec<u8>> {
         self.call(|reply| Msg::Save { id, reply })
     }
@@ -707,6 +770,25 @@ mod tests {
             .snap_text(DocId(9), 1, [0.0, 700.0, 600.0, 20.0])
             .unwrap()
             .is_empty());
+    }
+
+    /// REQ-VIW-310
+    #[test]
+    fn reads_text_inside_a_region() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let e = PdfiumEngine::new(&root.join("vendor/pdfium/current")).unwrap();
+        let bytes = std::fs::read(root.join("fixtures/multipage.pdf")).unwrap();
+        e.open(DocId(10), 1, "m", bytes.into()).unwrap();
+        let hit = e.search(DocId(10), "body text", false).unwrap()[0].rects[0];
+        let drag = [0.0, hit[1] - 2.0, 600.0, hit[3] + 4.0];
+        assert!(e
+            .text_in(DocId(10), 1, drag)
+            .unwrap()
+            .starts_with("Body text"));
+        assert_eq!(
+            e.text_in(DocId(10), 1, [0.0, 700.0, 600.0, 20.0]).unwrap(),
+            ""
+        );
     }
 
     /// REQ-ANN-10, REQ-ANN-20
