@@ -3,7 +3,7 @@ import { commands, defaultToolbar, ribbonStep, ribbonTabs } from "../model/comma
 import { commandFor } from "../model/shortcuts";
 import { activeProfile, bindingsOf } from "../model/profiles";
 import { translate, type Key } from "../model/i18n";
-import { cancelOcr, loadRecent, openRecent, run, subscribeDocs, useStore } from "../state/store";
+import { cancelOcr, flattenForm, loadRecent, openRecent, run, subscribeDocs, useStore } from "../state/store";
 import { rows } from "../model/views";
 import { noticeKey } from "../model/synctex";
 import { FindBar } from "./FindBar";
@@ -22,7 +22,7 @@ import { TabBar } from "./TabBar";
 const pageOps = ["movePageUp", "movePageDown", "insertBlank", "insertPages", "mergeFiles", "extractPages", "splitDoc"];
 
 export function App() {
-  const { tool, active, docs, locale, zoom, stale, conflict, theme, settings, mode, current, sidebar, panel, findOpen, signNotice, signed, ocr, synctexNotice, openFromGrid, setCurrent, goPage, picked, pickPage, dropPages, ribbon } = useStore();
+  const { tool, active, docs, locale, zoom, stale, conflict, theme, settings, mode, current, sidebar, panel, findOpen, signNotice, signed, ocr, synctexNotice, openFromGrid, setCurrent, goPage, picked, pickPage, dropPages, ribbon, flattenAsk } = useStore();
   const t = (k: Key) => translate(locale, k);
 
   useEffect(subscribeDocs, []);
@@ -134,8 +134,14 @@ export function App() {
         ))}
         {ribbon === "sign" && <SignPanel />}
         {ribbon === "annotate" && <StylePanel />}
-        {ribbon !== "sign" && !(ribbonTabs.find((r) => r.id === ribbon) ?? ribbonTabs[0]!).groups.length && <span className="soon">{t(ribbon === "forms" ? "ribbon.formsHint" : "ribbon.soon")}</span>}
-      </div>
+        {ribbon === "forms" && <span className="soon">{t("ribbon.formsHint")}</span>}
+        {ribbon === "forms" && flattenAsk !== null && flattenAsk === active && (
+          <>
+            <span className="soon">{t("flatten.confirm")}</span>
+            <button onClick={() => flattenForm(flattenAsk)}>{t("flatten.apply")}</button>
+            <button onClick={() => useStore.setState({ flattenAsk: null })}>{t("unsaved.cancel")}</button>
+          </>
+        )}      </div>
       <TabBar />
       {doc && findOpen && <FindBar placeholder={t("find.placeholder")} />}
       {doc && signed[doc.id] && <div className="banner" role="alert">{t("sign.signedDoc")}</div>}

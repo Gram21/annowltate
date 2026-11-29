@@ -9,7 +9,7 @@ import { translate, type Key } from "../model/i18n";
 import { defaultSettings, parseSettings, type Settings } from "../model/profiles";
 import { DocInfo, type AnnotationItem } from "../model/doc";
 import { dropSlot, emptyPick, pick, splitGroups, target, type Pick } from "../model/pages";
-import { appQuit, appPrintAsk, docRedo, docSave, docSaveAs, onCloseRequested, onConflict, onDirty, appPrint, docAnnotate, docAnnotationRemove, docAnnotationMove, docAnnotationResize, docAnnotationStyle, docSigned, docOcr, ocrCancel, onOcrProgress, sigList, sigAdd, sigRemove, docPlaceSignature, docMetadata, docSetMetadata, docRedact, docFormFields, docFormSet, type AnnotationSpec, docPageEdit, docPagesDelete, docPagesMove, docPagesInsertBlank, docPagesInsertFiles, docPagesExtract, docPagesSplit, docText, docUndo, docMarkup, tabReopen, recentList, recentOpen, appReady, docSetView, docView, docClose, docLinks, docOutline, docSearch, openUri, docOpen, fetchTile, onDoc, onReloadFailed } from "../platform/ipc";
+import { appQuit, appPrintAsk, docRedo, docSave, docSaveAs, onCloseRequested, onConflict, onDirty, appPrint, docAnnotate, docAnnotationRemove, docAnnotationMove, docAnnotationResize, docAnnotationStyle, docSigned, docOcr, ocrCancel, onOcrProgress, sigList, sigAdd, sigRemove, docPlaceSignature, docMetadata, docSetMetadata, docRedact, docFormFields, docFormSet, docFormReset, docFormFlatten, type AnnotationSpec, docPageEdit, docPagesDelete, docPagesMove, docPagesInsertBlank, docPagesInsertFiles, docPagesExtract, docPagesSplit, docText, docUndo, docMarkup, tabReopen, recentList, recentOpen, appReady, docSetView, docView, docClose, docLinks, docOutline, docSearch, openUri, docOpen, fetchTile, onDoc, onReloadFailed } from "../platform/ipc";
 import { docPdfaCheck, docPdfaConvert, type PdfaBlocker } from "../platform/ipc";
 import { docAnnotations, docAnnotationDelete, docAnnotationContents } from "../platform/ipc";
 import { onSynctexTarget, onSynctexError, synctexInverse, synctexEditorGet, synctexEditorSet, type SyncTarget } from "../platform/ipc";
@@ -55,6 +55,7 @@ type Store = TabsState & {
   signed: Record<number, true>;
   printPages: number[] | null;
   pdfa: Pdfa | null;
+  flattenAsk: number | null;
   find: { doc: number; query: string; hits: Hit[]; index: number } | null;
   findOpen: boolean;
   history: History;
@@ -118,6 +119,7 @@ export const useStore = create<Store>((set, get) => ({
   signed: {},
   printPages: null,
   pdfa: null,
+  flattenAsk: null,
   find: null,
   findOpen: false,
   history: emptyHistory,
@@ -190,6 +192,11 @@ export const saveMeta = (values: string[]) => {
 export type { FormField } from "../platform/ipc";
 export const loadFields = docFormFields;
 export const setField = (doc: number, id: number, value: string) => void docFormSet(doc, id, value).catch(() => undefined);
+export const resetForm = (doc: number) => void docFormReset(doc).catch(() => undefined);
+export function flattenForm(doc: number) {
+  useStore.setState({ flattenAsk: null });
+  void docFormFlatten(doc).catch(() => undefined);
+}
 export function redact(doc: number, page: number, rect: number[]) {
   const t = (k: Key) => translate(useStore.getState().locale, k);
   void docRedact(doc, page, rect, t("redact.confirm"), [t("redact.apply"), t("unsaved.cancel")]).catch(() => undefined);
@@ -366,6 +373,8 @@ export function run(id: string) {
     pdfaCheck: () => void checkPdfa(false),
     pdfaConvert: () => void checkPdfa(true),
     redact: () => useStore.setState({ tool: toggleTool(s.tool, "redact") }),
+    "form.reset": () => s.active !== null && resetForm(s.active),
+    "form.flatten": () => s.active !== null && useStore.setState({ flattenAsk: s.active }),
     move: () => useStore.setState({ tool: toggleTool(s.tool, "move") }),
     resize: () => useStore.setState({ tool: toggleTool(s.tool, "resize") }),
     eraser: () => useStore.setState({ tool: toggleTool(s.tool, "eraser") }),
