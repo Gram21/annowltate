@@ -7,10 +7,9 @@ export const docOpen = () => invoke<void>("doc_open");
 export const docUnlock = (doc: number, password: string) => invoke<void>("doc_unlock", { doc, password });
 const TabGroupIn = z.object({ id: z.string(), name: z.string(), color: z.string(), collapsed: z.boolean() });
 const SessionRestored = z.object({
-  tabs: z.array(z.object({ doc: z.number(), group: z.string().nullable(), pinned: z.boolean(), page: z.number(), zoom: z.number() })),
+  tabs: z.array(z.object({ doc: z.number(), path: z.string(), title: z.string(), status: z.enum(["open", "pending", "missing"]), group: z.string().nullable(), pinned: z.boolean(), page: z.number(), zoom: z.number() })),
   groups: z.array(TabGroupIn),
   active: z.number().nullable(),
-  missing: z.array(z.string()),
 });
 export type SessionRestored = z.infer<typeof SessionRestored>;
 export type SessionSave = { tabs: { doc: number; group: string | null; pinned: boolean; page: number; zoom: number }[]; groups: { id: string; name: string; color: string; collapsed: boolean }[]; active: number | null };
@@ -78,6 +77,8 @@ export const recentList = async () => z.array(z.string()).parse(await invoke("re
 export const recentOpen = (index: number) => invoke<void>("recent_open", { index });
 export const docView = async (doc: number) => z.tuple([z.number(), z.number()]).nullable().parse(await invoke("doc_view", { doc }));
 export const docSetView = (doc: number, page: number, zoom: number) => invoke<void>("doc_set_view", { doc, page, zoom });
+export const tabLoad = (doc: number) => invoke<void>("tab_load", { doc });
+export const tabRelocate = (doc: number) => invoke<boolean>("tab_relocate", { doc });
 export const tabReopen = () => invoke<number | null>("tab_reopen");
 export const docClose = (doc: number, message: string, labels: string[]) => invoke<boolean>("doc_close", { doc, message, labels });
 export const docSave = (doc: number) => invoke<void>("doc_save", { doc });

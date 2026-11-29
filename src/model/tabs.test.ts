@@ -87,3 +87,9 @@ describe("groups", () => {
     expect(moveToGroup(s, 1, "nope")).toBe(s);
   });
 });
+
+test("REQ-TAB-170 placeTabs adds titled tabs in session order", () => {
+  const s = placeTabs(three(), [{ id: 3, pinned: false }, { id: 9, pinned: false, title: "gone.pdf" }, { id: 2, pinned: false }], []);
+  expect(ids(s)).toEqual([1, 3, 9, 2]);
+  expect(s.tabs.find((t) => t.id === 9)?.title).toBe("gone.pdf");
+});

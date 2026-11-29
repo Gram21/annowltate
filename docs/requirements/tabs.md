@@ -111,7 +111,7 @@ The per-window tab model is in the [architecture](../plan/architecture.md#14-tab
 - **Verification:** Manual. `multipage.pdf`.
 
 ### REQ-TAB-150: Tab indicators
-- **Description:** The application shall show in each tab the document title or file name, a dirty mark while the document is dirty, and a reload mark while a live reload runs.
+- **Description:** The application shall show in each tab the document title or file name, a dirty mark while the document is dirty, and a reload mark after a live reload of a background tab. The application keeps the reload mark until the user shows the tab.
 - **Type:** Functional (ISO 25010: Usability)
 - **Priority:** MUST
 - **Status:** Planned
@@ -127,17 +127,17 @@ The per-window tab model is in the [architecture](../plan/architecture.md#14-tab
 - **Verification:** E2E. `multipage.pdf`, `mixed-pages.pdf`.
 
 ### REQ-TAB-170: Missing files on restore
-- **Description:** If a file of the restored session no longer exists, then the application shall show the tab with a notice and the path and shall not stop the restore.
+- **Description:** If a file of the restored session no longer exists, then the application shall show the tab with a notice and the path and shall not stop the restore. The tab shall offer the actions to relocate the file and to close the tab.
 - **Type:** Non-functional (ISO 25010: Reliability)
 - **Priority:** MUST
-- **Status:** Planned
+- **Status:** Implemented
 - **Verification:** Integration. No fixture.
 
 ### REQ-TAB-180: Lazy load of background tabs
 - **Description:** When the application restores a session, the application shall load only the active tab of each window and load other tabs when the user selects them.
 - **Type:** Non-functional (ISO 25010: Performance Efficiency)
 - **Priority:** SHOULD
-- **Status:** Planned
+- **Status:** Implemented
 - **Verification:** Benchmark with 20 restored tabs. `large-1000p.pdf`.
 
 ## Resources

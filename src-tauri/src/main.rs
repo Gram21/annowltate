@@ -32,6 +32,7 @@ struct App {
     engine: Arc<PdfiumEngine>,
     docs: Mutex<HashMap<DocId, DocEntry>>,
     locked: Mutex<HashMap<DocId, PathBuf>>,
+    deferred: Mutex<HashMap<DocId, PathBuf>>,
     next_id: AtomicU64,
     startup: Mutex<Option<PathBuf>>,
     synctex_forward: Mutex<Option<synctex::ForwardRequest>>,
@@ -195,8 +196,12 @@ fn open_path(app: &AppHandle, path: PathBuf) -> Result<DocId, IpcError> {
     }
 }
 
+fn new_doc_id(app: &AppHandle) -> DocId {
+    DocId(app.state::<App>().next_id.fetch_add(1, Ordering::Relaxed))
+}
+
 fn open_new(app: &AppHandle, path: PathBuf) -> Result<DocId, IpcError> {
-    let id = DocId(app.state::<App>().next_id.fetch_add(1, Ordering::Relaxed));
+    let id = new_doc_id(app);
     match open_doc(app, id, &path, None) {
         Ok(()) => Ok(id),
         Err(e) => {
@@ -381,9 +386,34 @@ fn app_ready(app: AppHandle) -> Option<SessionRestore> {
     }
 }
 
+#[derive(Serialize, Clone, Copy, PartialEq, Debug)]
+#[serde(rename_all = "lowercase")]
+enum RestoreStatus {
+    Open,
+    Pending,
+    Missing,
+}
+
+fn restore_status(
+    index: usize,
+    active: usize,
+    opened: Option<bool>,
+    exists: impl Fn() -> bool,
+) -> RestoreStatus {
+    match (index == active, opened) {
+        (true, Some(true)) => RestoreStatus::Open,
+        (true, _) => RestoreStatus::Missing,
+        (false, _) if exists() => RestoreStatus::Pending,
+        _ => RestoreStatus::Missing,
+    }
+}
+
 #[derive(Serialize)]
 struct RestoredTab {
     doc: u64,
+    path: String,
+    title: String,
+    status: RestoreStatus,
     group: Option<String>,
     pinned: bool,
     page: u32,
@@ -395,7 +425,6 @@ struct SessionRestore {
     tabs: Vec<RestoredTab>,
     groups: Vec<SessionGroup>,
     active: Option<u64>,
-    missing: Vec<String>,
 }
 
 fn restore_session(app: &AppHandle) -> Option<SessionRestore> {
@@ -407,30 +436,124 @@ fn restore_session(app: &AppHandle) -> Option<SessionRestore> {
     if !enabled || session.tabs.is_empty() {
         return None;
     }
+    let n = session.tabs.len();
+    let active = session.active.filter(|i| *i < n).unwrap_or(n - 1);
     let mut restored = SessionRestore {
         tabs: Vec::new(),
         groups: session.groups,
         active: None,
-        missing: Vec::new(),
     };
     for (i, t) in session.tabs.iter().enumerate() {
-        match open_path(app, PathBuf::from(&t.path)) {
-            Ok(id) => {
-                if session.active == Some(i) {
-                    restored.active = Some(id.0);
-                }
-                restored.tabs.push(RestoredTab {
-                    doc: id.0,
-                    group: t.group.clone(),
-                    pinned: t.pinned,
-                    page: t.page,
-                    zoom: t.zoom,
-                });
+        let path = PathBuf::from(&t.path);
+        let (id, opened) = if i == active {
+            match open_path(app, path.clone()) {
+                Ok(id) => (id, Some(true)),
+                Err(_) => (new_doc_id(app), Some(false)),
             }
-            Err(_) => restored.missing.push(t.path.clone()),
+        } else {
+            (new_doc_id(app), None)
+        };
+        let status = restore_status(i, active, opened, || {
+            annowltate_watch::existing_file(&path).is_some()
+        });
+        if status != RestoreStatus::Open {
+            app.state::<App>()
+                .deferred
+                .lock()
+                .unwrap()
+                .insert(id, path.clone());
         }
+        if i == active {
+            restored.active = Some(id.0);
+        }
+        restored.tabs.push(RestoredTab {
+            doc: id.0,
+            path: t.path.clone(),
+            title: file_name(&path),
+            status,
+            group: t.group.clone(),
+            pinned: t.pinned,
+            page: t.page,
+            zoom: t.zoom,
+        });
     }
     Some(restored)
+}
+
+#[tauri::command]
+fn tab_load(app: AppHandle, doc: u64) -> Result<(), IpcError> {
+    let id = DocId(doc);
+    let state = app.state::<App>();
+    let path = state
+        .deferred
+        .lock()
+        .unwrap()
+        .get(&id)
+        .cloned()
+        .ok_or(DomainError::UnknownDoc)?;
+    load_deferred(&app, id, path)
+}
+
+fn load_deferred(app: &AppHandle, id: DocId, path: PathBuf) -> Result<(), IpcError> {
+    let state = app.state::<App>();
+    match open_doc(app, id, &path, None) {
+        Ok(()) => {
+            state.deferred.lock().unwrap().remove(&id);
+            Ok(())
+        }
+        Err(e) if e.code == DomainError::PasswordRequired.code() => {
+            state.deferred.lock().unwrap().remove(&id);
+            report_open(app, id, path, e);
+            Ok(())
+        }
+        Err(e) => Err(e),
+    }
+}
+
+#[tauri::command]
+async fn tab_relocate(app: AppHandle, doc: u64) -> Result<bool, IpcError> {
+    let id = DocId(doc);
+    if !app
+        .state::<App>()
+        .deferred
+        .lock()
+        .unwrap()
+        .contains_key(&id)
+    {
+        return Err(DomainError::UnknownDoc.into());
+    }
+    let picked = tauri::async_runtime::spawn_blocking({
+        let app = app.clone();
+        move || {
+            app.dialog()
+                .file()
+                .add_filter("PDF", &["pdf"])
+                .blocking_pick_file()
+        }
+    })
+    .await
+    .map_err(|e| IpcError {
+        code: "internal",
+        detail: e.to_string(),
+    })?;
+    let Some(path) = picked.and_then(|p| p.into_path().ok()) else {
+        return Ok(false);
+    };
+    let path = annowltate_watch::existing_file(&path).unwrap_or(path);
+    let open = doc_for_path(
+        app.state::<App>()
+            .docs
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|(i, e)| (*i, e.path.as_path())),
+        &path,
+    );
+    if let Some(other) = open {
+        let _ = app.emit("doc:focus", serde_json::json!({ "doc": other.0 }));
+        return Ok(false);
+    }
+    load_deferred(&app, id, path).map(|()| true)
 }
 
 #[derive(Deserialize)]
@@ -453,14 +576,20 @@ struct SessionIn {
 fn session_save(app: AppHandle, session: SessionIn) {
     let state = app.state::<App>();
     let docs = state.docs.lock().unwrap();
+    let deferred = state.deferred.lock().unwrap();
     let mut settings = state.settings.lock().unwrap();
     let mut tabs = Vec::new();
     let mut active = None;
     for t in session.tabs {
-        let Some(entry) = docs.get(&DocId(t.doc)) else {
-            continue;
+        let id = DocId(t.doc);
+        let path = match docs.get(&id) {
+            Some(entry) => entry.path.clone(),
+            None => match deferred.get(&id) {
+                Some(p) => p.clone(),
+                None => continue,
+            },
         };
-        let path = entry.path.to_string_lossy().into_owned();
+        let path = path.to_string_lossy().into_owned();
         let zoom = t.zoom.clamp(0.05, 16.0);
         settings.set_view(&path, t.page, zoom);
         if session.active == Some(t.doc) {
@@ -852,6 +981,9 @@ fn discard_doc(app: &AppHandle, id: DocId) {
     state.own_writes.lock().unwrap().remove(&id);
     if let Some(entry) = state.docs.lock().unwrap().remove(&id) {
         state.closed.lock().unwrap().push(entry.path);
+    }
+    if let Some(path) = state.deferred.lock().unwrap().remove(&id) {
+        state.closed.lock().unwrap().push(path);
     }
     state.engine.close(id);
 }
@@ -1714,7 +1846,9 @@ fn main() {
             synctex::synctex_editor_get,
             synctex::synctex_editor_set,
             open_uri,
-            app_ready
+            app_ready,
+            tab_load,
+            tab_relocate
         ])
         .on_window_event(|window, event| {
             if let WindowEvent::CloseRequested { api, .. } = event {
@@ -1758,6 +1892,7 @@ fn main() {
                 engine: Arc::new(engine),
                 docs: Mutex::new(HashMap::new()),
                 locked: Mutex::new(HashMap::new()),
+                deferred: Mutex::new(HashMap::new()),
                 next_id: AtomicU64::new(1),
                 startup: Mutex::new(
                     std::env::args()
@@ -1777,7 +1912,7 @@ fn main() {
 
 #[cfg(test)]
 mod tests {
-    use super::{doc_for_path, is_web_uri, link_host};
+    use super::{doc_for_path, is_web_uri, link_host, restore_status, RestoreStatus};
     use annowltate_domain::DocId;
     use std::path::{Path, PathBuf};
 
@@ -1788,6 +1923,16 @@ mod tests {
         let open = [(DocId(1), a.as_path()), (DocId(2), b.as_path())];
         assert_eq!(doc_for_path(open, Path::new("/b.pdf")), Some(DocId(2)));
         assert_eq!(doc_for_path(open, Path::new("/c.pdf")), None);
+    }
+
+    /// REQ-TAB-170, REQ-TAB-180
+    #[test]
+    fn restore_opens_only_the_active_tab_and_marks_missing_files() {
+        let st = |i, opened, exists| restore_status(i, 1, opened, || exists);
+        assert_eq!(st(1, Some(true), true), RestoreStatus::Open);
+        assert_eq!(st(1, Some(false), false), RestoreStatus::Missing);
+        assert_eq!(st(0, None, true), RestoreStatus::Pending);
+        assert_eq!(st(2, None, false), RestoreStatus::Missing);
     }
 
     /// REQ-VIW-260

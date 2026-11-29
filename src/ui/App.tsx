@@ -3,7 +3,7 @@ import { commands, defaultToolbar, ribbonStep, ribbonTabs } from "../model/comma
 import { commandFor } from "../model/shortcuts";
 import { activeProfile, bindingsOf } from "../model/profiles";
 import { translate, type Key } from "../model/i18n";
-import { cancelOcr, cancelRedact, confirmRedact, flattenForm, setRedactSanitize, loadRecent, openRecent, run, subscribeDocs, useStore } from "../state/store";
+import { cancelOcr, cancelRedact, confirmRedact, closeDoc, flattenForm, setRedactSanitize, loadRecent, openRecent, run, subscribeDocs, useStore } from "../state/store";
 import { edgeStep, rows } from "../model/views";
 import { pageText, resolvePage } from "../model/labels";
 import { noticeKey } from "../model/synctex";
@@ -27,7 +27,7 @@ import { GroupDialog } from "./GroupDialog";
 const pageOps = ["movePageUp", "movePageDown", "insertBlank", "insertPages", "mergeFiles", "extractPages", "splitDoc"];
 
 export function App() {
-  const { tool, active, docs, locale, zoom, stale, conflict, theme, settings, mode, current, sidebar, panel, findOpen, signNotice, signed, ocr, synctexNotice, openError, sessionMissing, openFromGrid, setCurrent, goPage, jumpTo, picked, pickPage, dropPages, ribbon, flattenAsk, redactAsk, redactNotice } = useStore();
+  const { tool, active, docs, locale, zoom, stale, conflict, theme, settings, mode, current, sidebar, panel, findOpen, signNotice, signed, ocr, synctexNotice, openError, placeholders, relocate, openFromGrid, setCurrent, goPage, jumpTo, picked, pickPage, dropPages, ribbon, flattenAsk, redactAsk, redactNotice } = useStore();
   const t = (k: Key) => translate(locale, k);
   const ribbonGroups = (id: string) => activeProfile(settings).ribbon?.[id] ?? ribbonTabs.find((r) => r.id === id)?.groups ?? [];
 
@@ -174,7 +174,6 @@ export function App() {
       {ocr && <div className="banner" role="status">{t("ocr.running")} {ocr.done}/{ocr.total}<button onClick={cancelOcr}>{t("ocr.cancel")}</button></div>}
       {redactNotice !== null && <div className="banner" role="status">{t("redact.raster").replace("{}", String(redactNotice + 1))}<button aria-label={t("banner.dismiss")} onClick={() => useStore.setState({ redactNotice: null })}>×</button></div>}
       {doc && signNotice && <div className="banner" role="status">{t("sign.notice")}<button aria-label={t("banner.dismiss")} onClick={() => useStore.setState({ signNotice: false })}>×</button></div>}
-      {sessionMissing.length > 0 && <div className="banner" role="status">{t("session.missing")} {sessionMissing.join(", ")}<button aria-label={t("banner.dismiss")} onClick={() => useStore.setState({ sessionMissing: [] })}>×</button></div>}
       {synctexNotice && <div className="banner" role="status">{t(noticeKey(synctexNotice.code))} {synctexNotice.detail}<button onClick={() => useStore.setState({ synctexNotice: null })}>×</button></div>}
       {openError && <div className="banner" role="alert">{t("open.failed").replace("{}", openError.name)} {t(openReasonKey(openError.code))}<button aria-label={t("banner.dismiss")} onClick={() => useStore.setState({ openError: null })}>×</button></div>}
       {doc && conflict[doc.id] && <div className="banner" role="alert">{t("error.conflict")}</div>}
@@ -236,6 +235,19 @@ export function App() {
                 })}
               </div>
             ))
+          ) : active !== null && placeholders[active] ? (
+            <div className="empty placeholder" role="status">
+              {placeholders[active]!.missing ? (
+                <>
+                  <p>{t("tab.missing")}</p>
+                  <p className="path">{placeholders[active]!.path}</p>
+                  <button className="primary" onClick={() => relocate(active)}>{t("tab.relocate")}</button>
+                  <button onClick={() => void closeDoc(active)}>{t("tab.close")}</button>
+                </>
+              ) : (
+                <p>{t("tab.loading")}</p>
+              )}
+            </div>
           ) : (
             <div className="empty">
               <img src="/logo-mark.svg" alt="" width="96" height="96" />
