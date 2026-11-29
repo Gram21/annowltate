@@ -95,7 +95,6 @@ pub struct OutlineItem {
 pub enum PageEdit {
     RotateCw,
     RotateCcw,
-    Delete,
 }
 
 /// Port: parse and render PDF documents. Implemented in `annowltate-pdf`.

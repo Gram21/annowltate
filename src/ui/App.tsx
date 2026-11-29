@@ -11,8 +11,10 @@ import { Print } from "./Print";
 import { Icon } from "./icons";
 import { TabBar } from "./TabBar";
 
+const pageOps = ["movePageUp", "movePageDown", "insertBlank", "insertPages", "mergeFiles", "extractPages", "splitDoc"];
+
 export function App() {
-  const { tool, active, docs, locale, zoom, stale, conflict, theme, mode, current, sidebar, panel, findOpen, openFromGrid, setCurrent, goPage } = useStore();
+  const { tool, active, docs, locale, zoom, stale, conflict, theme, mode, current, sidebar, panel, findOpen, openFromGrid, setCurrent, goPage, picked, pickPage, dropPages } = useStore();
   const t = (k: Key) => translate(locale, k);
 
   useEffect(subscribeDocs, []);
@@ -104,12 +106,31 @@ export function App() {
       <div className="body">
         {doc && sidebar && (
           <aside className={panel === "outline" ? "sidebar outline-panel" : "sidebar"}>
-            {panel === "outline" ? <Outline doc={doc.id} rev={doc.rev} empty={t("outline.none")} /> : doc.pages.map((p, i) => (
-              <button key={`${doc.id}-${i}`} className={i === current ? "thumb sel" : "thumb"} onClick={() => goPage(i)}>
-                <Page doc={doc.id} rev={doc.rev} page={i} width={p.width} height={p.height} zoom={120 / p.width} />
-                <span>{i + 1}</span>
-              </button>
-            ))}
+            {panel === "outline" ? <Outline doc={doc.id} rev={doc.rev} empty={t("outline.none")} /> : (
+              <>
+                <div className="pageops">
+                  {pageOps.map((id) => (
+                    <button key={id} className="icon" title={t(commands[id]!.label)} aria-label={t(commands[id]!.label)} onClick={() => run(id)}>
+                      <Icon name={commands[id]!.icon ?? "plus"} size={16} />
+                    </button>
+                  ))}
+                </div>
+                {doc.pages.map((p, i) => (
+                  <button
+                    key={`${doc.id}-${i}`}
+                    className={picked.pages.includes(i) ? "thumb sel" : i === current ? "thumb cur" : "thumb"}
+                    draggable
+                    onClick={(e) => { pickPage(i, { toggle: e.metaKey || e.ctrlKey, range: e.shiftKey }); goPage(i); }}
+                    onDragStart={(e) => { if (!picked.pages.includes(i)) pickPage(i, { toggle: false, range: false }); e.dataTransfer.effectAllowed = "move"; }}
+                    onDragOver={(e) => e.preventDefault()}
+                    onDrop={(e) => { e.preventDefault(); dropPages(i); }}
+                  >
+                    <Page doc={doc.id} rev={doc.rev} page={i} width={p.width} height={p.height} zoom={120 / p.width} />
+                    <span>{i + 1}</span>
+                  </button>
+                ))}
+              </>
+            )}
           </aside>
         )}
         <main className="view" onScroll={onScroll}>

@@ -4,6 +4,8 @@ use annowltate_domain::{
     PageSize, PdfEngine, Result, SearchHit, SEARCH_MAX_HITS, TILE_SIZE,
 };
 use pdfium_render::prelude::*;
+mod pages;
+pub use pages::{insert, moved_order, page_count, rebuild};
 use std::collections::HashMap;
 use std::path::Path;
 use std::sync::mpsc::{channel, Sender};
@@ -460,12 +462,6 @@ fn edit_page(
         .get(i32::try_from(page).map_err(|_| DomainError::PageOutOfRange)?)
         .map_err(|_| DomainError::PageOutOfRange)?;
     let bad = |e: PdfiumError| DomainError::PdfInvalid(e.to_string());
-    if edit == PageEdit::Delete {
-        if pages.len() < 2 {
-            return Err(DomainError::PageOutOfRange);
-        }
-        return page.delete().map_err(bad);
-    }
     let turns = |r: PdfPageRenderRotation| (r.as_degrees() as i32) / 90;
     let now = turns(page.rotation().map_err(bad)?);
     let next = (now + if edit == PageEdit::RotateCw { 1 } else { 3 }) % 4;
@@ -832,6 +828,55 @@ mod tests {
         assert!(e.outline(DocId(2)).unwrap().is_empty());
     }
 
+    /// REQ-PGE-20, REQ-PGE-40, REQ-PGE-50, REQ-PGE-60, REQ-PGE-130
+    #[test]
+    fn rebuilt_documents_keep_valid_links_and_outline() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let e = PdfiumEngine::new(&root.join("vendor/pdfium/current")).unwrap();
+        let open = |id: u64, bytes: Vec<u8>| e.open(DocId(id), 1, "x", bytes.into()).unwrap();
+        let multi = std::fs::read(root.join("fixtures/multipage.pdf")).unwrap();
+        let links_of = |id: u64| e.links(DocId(id), 0).unwrap();
+
+        let moved = rebuild(&multi, |_| vec![0, 2, 1, 3]).unwrap();
+        assert_eq!(open(20, moved).pages.len(), 4);
+        assert!(links_of(20)
+            .iter()
+            .any(|l| l.target == LinkTarget::Page { page: 1 }));
+
+        let dropped = rebuild(&multi, |_| vec![0, 1, 3]).unwrap();
+        assert_eq!(open(21, dropped).pages.len(), 3);
+        assert!(links_of(21)
+            .iter()
+            .all(|l| !matches!(l.target, LinkTarget::Page { .. })));
+
+        let outline = std::fs::read(root.join("fixtures/outline.pdf")).unwrap();
+        let cut = rebuild(&outline, |_| vec![0]).unwrap();
+        open(22, cut);
+        let o = e.outline(DocId(22)).unwrap();
+        assert_eq!(o.len(), 1);
+        assert_eq!((o[0].title.as_str(), o[0].page), ("Chapter 1", Some(0)));
+        assert!(o[0].children.is_empty());
+
+        assert_eq!(
+            open(23, rebuild(&multi, |_| vec![]).unwrap()).pages.len(),
+            1
+        );
+        let grown = insert(&multi, 1, Some((&outline, &[]))).unwrap();
+        assert_eq!(open(24, grown).pages.len(), 4 + 2);
+        let blank = insert(&multi, 0, None).unwrap();
+        assert_eq!(open(25, blank).pages.len(), 5);
+        assert_eq!(
+            open(26, rebuild(&multi, |n| moved_order(n, &[3], 0)).unwrap())
+                .pages
+                .len(),
+            4
+        );
+        assert_eq!(moved_order(5, &[1, 2], 3), vec![0, 3, 4, 1, 2]);
+        assert_eq!(moved_order(4, &[3], 0), vec![3, 0, 1, 2]);
+        assert!(rebuild(&multi, |_| vec![0, 0]).is_err());
+        assert!(rebuild(&multi, |_| vec![99]).is_err());
+    }
+
     /// REQ-VIW-320
     #[test]
     fn finds_text_on_pages() {
@@ -890,9 +935,9 @@ mod tests {
         assert_eq!(e.text_in(DocId(10), 1, [1.0, 1.0, 0.0, 0.0]).unwrap(), "");
     }
 
-    /// REQ-PGE-110, REQ-PGE-40
+    /// REQ-PGE-110
     #[test]
-    fn rotates_and_deletes_pages() {
+    fn rotates_pages() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
         let e = PdfiumEngine::new(&root.join("vendor/pdfium/current")).unwrap();
         let bytes = std::fs::read(root.join("fixtures/multipage.pdf")).unwrap();
@@ -904,10 +949,6 @@ mod tests {
         assert_eq!(again.pages.len(), info.pages.len());
         let after = again.pages[0];
         assert_eq!((after.width, after.height), (before.height, before.width));
-        e.edit_page(DocId(11), 0, PageEdit::Delete).unwrap();
-        let saved = e.save(DocId(11)).unwrap();
-        let fewer = e.open(DocId(11), 3, "m", saved.into()).unwrap();
-        assert_eq!(fewer.pages.len(), info.pages.len() - 1);
     }
 
     /// REQ-ANN-10, REQ-ANN-20

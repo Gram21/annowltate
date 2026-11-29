@@ -7,3 +7,4 @@ license.workspace = true
 [dependencies]
 annowltate-domain = { path = "../domain" }
 pdfium-render = { version = "0.9.6", default-features = false, features = ["pdfium_8125", "thread_safe"] }
+lopdf = { version = "0.46", default-features = false }

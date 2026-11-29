@@ -534,7 +534,12 @@ fn edit_doc(
         return Ok(());
     }
     let bytes = state.engine.save(id)?;
-    state
+    commit(app, id, before, bytes);
+    Ok(())
+}
+
+fn commit(app: &AppHandle, id: DocId, before: Vec<u8>, bytes: Vec<u8>) {
+    app.state::<App>()
         .edits
         .lock()
         .unwrap()
@@ -543,7 +548,144 @@ fn edit_doc(
         .record(before);
     reload(app, id, bytes);
     emit_dirty(app, id);
+}
+
+fn edit_bytes(
+    app: &AppHandle,
+    doc: u64,
+    change: impl FnOnce(&[u8]) -> Result<Vec<u8>, DomainError>,
+) -> Result<(), IpcError> {
+    let id = DocId(doc);
+    let before = app.state::<App>().engine.save(id)?;
+    let bytes = change(&before)?;
+    commit(app, id, before, bytes);
     Ok(())
+}
+
+async fn on_dialog<T: Send + 'static>(
+    app: &AppHandle,
+    ask: impl FnOnce(AppHandle) -> T + Send + 'static,
+) -> Result<T, IpcError> {
+    let app = app.clone();
+    tauri::async_runtime::spawn_blocking(move || ask(app))
+        .await
+        .map_err(|e| IpcError {
+            code: "dialog.failed",
+            detail: e.to_string(),
+        })
+}
+
+fn pdf_dialog(app: &AppHandle) -> tauri_plugin_dialog::FileDialogBuilder<tauri::Wry> {
+    app.dialog().file().add_filter("PDF", &["pdf"])
+}
+
+#[tauri::command]
+fn doc_pages_delete(app: AppHandle, doc: u64, pages: Vec<u32>) -> Result<(), IpcError> {
+    edit_bytes(&app, doc, |b| {
+        annowltate_pdf::rebuild(b, |n| (0..n).filter(|p| !pages.contains(p)).collect())
+    })
+}
+
+#[tauri::command]
+fn doc_pages_move(app: AppHandle, doc: u64, pages: Vec<u32>, to: u32) -> Result<(), IpcError> {
+    edit_bytes(&app, doc, |b| {
+        annowltate_pdf::rebuild(b, |n| annowltate_pdf::moved_order(n, &pages, to))
+    })
+}
+
+#[tauri::command]
+fn doc_pages_insert_blank(app: AppHandle, doc: u64, at: u32) -> Result<(), IpcError> {
+    edit_bytes(&app, doc, |b| annowltate_pdf::insert(b, at, None))
+}
+
+#[tauri::command]
+async fn doc_pages_insert_files(app: AppHandle, doc: u64, at: u32) -> Result<bool, IpcError> {
+    let picked = on_dialog(&app, |a| pdf_dialog(&a).blocking_pick_files()).await?;
+    let paths: Vec<PathBuf> = picked
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|p| p.into_path().ok())
+        .collect();
+    if paths.is_empty() {
+        return Ok(false);
+    }
+    let files = paths
+        .iter()
+        .map(|p| FsSource.read_all(p))
+        .collect::<Result<Vec<_>, _>>()?;
+    edit_bytes(&app, doc, |b| {
+        let mut at = at;
+        let mut out = b.to_vec();
+        for f in &files {
+            let added = annowltate_pdf::page_count(f)?;
+            out = annowltate_pdf::insert(&out, at, Some((f, &[])))?;
+            at = at.saturating_add(added);
+        }
+        Ok(out)
+    })?;
+    Ok(true)
+}
+
+#[tauri::command]
+async fn doc_pages_extract(app: AppHandle, doc: u64, pages: Vec<u32>) -> Result<bool, IpcError> {
+    let picked = on_dialog(&app, |a| pdf_dialog(&a).blocking_save_file()).await?;
+    let Some(path) = picked.and_then(|p| p.into_path().ok()) else {
+        return Ok(false);
+    };
+    let bytes = app.state::<App>().engine.save(DocId(doc))?;
+    let out = annowltate_pdf::rebuild(&bytes, |_| pages)?;
+    write_new(&path, &out)?;
+    open_path(&app, path)?;
+    Ok(true)
+}
+
+#[tauri::command]
+async fn doc_pages_split(
+    app: AppHandle,
+    doc: u64,
+    groups: Vec<Vec<u32>>,
+) -> Result<bool, IpcError> {
+    let Some(dir) = on_dialog(&app, |a| a.dialog().file().blocking_pick_folder())
+        .await?
+        .and_then(|p| p.into_path().ok())
+    else {
+        return Ok(false);
+    };
+    let state = app.state::<App>();
+    let stem = state
+        .docs
+        .lock()
+        .unwrap()
+        .get(&DocId(doc))
+        .map(|e| e.name.trim_end_matches(".pdf").to_owned())
+        .unwrap_or_default();
+    let bytes = state.engine.save(DocId(doc))?;
+    let width = groups.len().to_string().len();
+    let parts = groups
+        .into_iter()
+        .enumerate()
+        .map(|(i, g)| {
+            let out = annowltate_pdf::rebuild(&bytes, |_| g)?;
+            Ok((dir.join(format!("{stem}-{:0width$}.pdf", i + 1)), out))
+        })
+        .collect::<Result<Vec<_>, DomainError>>()?;
+    if parts.iter().any(|(p, _)| p.exists()) {
+        return Err(IpcError {
+            code: "file.exists",
+            detail: dir.to_string_lossy().into_owned(),
+        });
+    }
+    for (path, out) in parts {
+        write_new(&path, &out)?;
+    }
+    Ok(true)
+}
+
+fn write_new(path: &Path, bytes: &[u8]) -> Result<(), IpcError> {
+    annowltate_watch::atomic_write(path, bytes).map_err(|e| IpcError {
+        code: "file_unwritable",
+        detail: e.to_string(),
+    })
 }
 
 #[tauri::command]
@@ -566,10 +708,17 @@ fn doc_markup(
 }
 
 #[tauri::command]
-fn doc_page_edit(app: AppHandle, doc: u64, page: u32, edit: PageEdit) -> Result<(), IpcError> {
+fn doc_page_edit(
+    app: AppHandle,
+    doc: u64,
+    pages: Vec<u32>,
+    edit: PageEdit,
+) -> Result<(), IpcError> {
     edit_doc(&app, doc, |engine| {
-        engine.edit_page(DocId(doc), page, edit)?;
-        Ok(true)
+        for page in &pages {
+            engine.edit_page(DocId(doc), *page, edit)?;
+        }
+        Ok(!pages.is_empty())
     })
 }
 
@@ -672,6 +821,12 @@ fn main() {
             app_print_ask,
             app_quit,
             doc_page_edit,
+            doc_pages_delete,
+            doc_pages_move,
+            doc_pages_insert_blank,
+            doc_pages_insert_files,
+            doc_pages_extract,
+            doc_pages_split,
             tab_reopen,
             recent_list,
             recent_open,

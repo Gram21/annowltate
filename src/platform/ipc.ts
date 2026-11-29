@@ -10,7 +10,13 @@ export const docOutline = async (doc: number) => z.array(OutlineItem).parse(awai
 export const docMarkup = (doc: number, page: number, kind: string, region: number[], rgb: number[]) =>
   invoke<void>("doc_markup", { doc, page, kind, region, rgb });
 export const docText = (doc: number, page: number, region: number[]) => invoke<string>("doc_text", { doc, page, region });
-export const docPageEdit = (doc: number, page: number, edit: string) => invoke<void>("doc_page_edit", { doc, page, edit });
+export const docPageEdit = (doc: number, pages: number[], edit: "rotateCw" | "rotateCcw") => invoke<void>("doc_page_edit", { doc, pages, edit });
+export const docPagesDelete = (doc: number, pages: number[]) => invoke<void>("doc_pages_delete", { doc, pages });
+export const docPagesMove = (doc: number, pages: number[], to: number) => invoke<void>("doc_pages_move", { doc, pages, to });
+export const docPagesInsertBlank = (doc: number, at: number) => invoke<void>("doc_pages_insert_blank", { doc, at });
+export const docPagesInsertFiles = (doc: number, at: number) => invoke<boolean>("doc_pages_insert_files", { doc, at });
+export const docPagesExtract = (doc: number, pages: number[]) => invoke<boolean>("doc_pages_extract", { doc, pages });
+export const docPagesSplit = (doc: number, groups: number[][]) => invoke<boolean>("doc_pages_split", { doc, groups });
 export const appPrintAsk = (message: string, labels: string[]) => invoke<boolean | null>("app_print_ask", { message, labels });
 export const appPrint = () => invoke<void>("app_print");
 export const docUndo = (doc: number) => invoke<void>("doc_undo", { doc });

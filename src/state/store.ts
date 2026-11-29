@@ -7,7 +7,8 @@ import { firstFrom, wrapIndex, type Hit } from "../model/search";
 import { markupColor, toggleTool, type Tool } from "../model/markup";
 import { translate, type Key } from "../model/i18n";
 import { DocInfo } from "../model/doc";
-import { appQuit, appPrintAsk, docRedo, docSave, docSaveAs, onCloseRequested, onConflict, onDirty, appPrint, docPageEdit, docText, docUndo, docMarkup, tabReopen, recentList, recentOpen, appReady, docSetView, docView, docClose, docLinks, docOutline, docSearch, openUri, docOpen, fetchTile, onDoc, onReloadFailed } from "../platform/ipc";
+import { dropSlot, emptyPick, pick, splitGroups, target, type Pick } from "../model/pages";
+import { appQuit, appPrintAsk, docRedo, docSave, docSaveAs, onCloseRequested, onConflict, onDirty, appPrint, docPageEdit, docPagesDelete, docPagesMove, docPagesInsertBlank, docPagesInsertFiles, docPagesExtract, docPagesSplit, docText, docUndo, docMarkup, tabReopen, recentList, recentOpen, appReady, docSetView, docView, docClose, docLinks, docOutline, docSearch, openUri, docOpen, fetchTile, onDoc, onReloadFailed } from "../platform/ipc";
 import { addTab, closeTab, editGroup, emptyTabs, moveToGroup, newGroup, pinTab, toggleGroup, updateTab, type TabsState } from "../model/tabs";
 
 type Store = TabsState & {
@@ -22,6 +23,9 @@ type Store = TabsState & {
   mode: ViewMode;
   returnMode: ViewMode;
   current: number;
+  picked: Pick;
+  pickPage: (page: number, mods: { toggle: boolean; range: boolean }) => void;
+  dropPages: (before: number) => void;
   sidebar: boolean;
   setCurrent: (page: number) => void;
   setMode: (m: ViewMode) => void;
@@ -61,6 +65,15 @@ export const useStore = create<Store>((set, get) => ({
   mode: "continuous",
   returnMode: "continuous",
   current: 0,
+  picked: emptyPick,
+  pickPage: (page, mods) => set((s) => ({ picked: pick(s.picked, page, mods), current: page })),
+  dropPages: (before) => {
+    const s = get();
+    if (s.active === null) return;
+    const moving = target(s.picked.pages, s.current);
+    set({ picked: emptyPick });
+    void docPagesMove(s.active, moving, dropSlot(moving, before)).catch(() => undefined);
+  },
   sidebar: true,
   setCurrent: (current) => set({ current }),
   setMode: (mode) => set((s) => ({ mode, returnMode: mode === "grid" ? s.returnMode : mode })),
@@ -200,6 +213,18 @@ export function subscribeDocs(): () => void {
   };
 }
 
+function movePicked(delta: number) {
+  const s = useStore.getState();
+  const count = s.active === null ? 0 : (s.docs[s.active]?.pages.length ?? 0);
+  const moving = target(s.picked.pages, s.current);
+  const first = moving[0]!;
+  const last = moving[moving.length - 1]!;
+  if ((delta < 0 && first === 0) || (delta > 0 && last === count - 1)) return;
+  const before = delta < 0 ? first - 1 : last + 2;
+  useStore.setState({ picked: { pages: moving.map((p) => p + delta), anchor: first + delta }, current: s.current + delta });
+  return docPagesMove(s.active!, moving, dropSlot(moving, before)).catch(() => undefined);
+}
+
 export function run(id: string) {
   const s = useStore.getState();
   const i = s.tabs.findIndex((x) => x.id === s.active);
@@ -210,9 +235,16 @@ export function run(id: string) {
     highlight: () => useStore.setState({ tool: toggleTool(s.tool, "highlight") }),
     underline: () => useStore.setState({ tool: toggleTool(s.tool, "underline") }),
     strikeout: () => useStore.setState({ tool: toggleTool(s.tool, "strikeout") }),
-    rotateCw: () => s.active !== null && void docPageEdit(s.active, s.current, "rotateCw"),
-    rotateCcw: () => s.active !== null && void docPageEdit(s.active, s.current, "rotateCcw"),
-    deletePage: () => s.active !== null && void docPageEdit(s.active, s.current, "delete").catch(() => undefined),
+    rotateCw: () => s.active !== null && void docPageEdit(s.active, target(s.picked.pages, s.current), "rotateCw"),
+    rotateCcw: () => s.active !== null && void docPageEdit(s.active, target(s.picked.pages, s.current), "rotateCcw"),
+    deletePage: () => s.active !== null && void docPagesDelete(s.active, target(s.picked.pages, s.current)).then(() => useStore.setState({ picked: emptyPick })).catch(() => undefined),
+    movePageUp: () => s.active !== null && void movePicked(-1),
+    movePageDown: () => s.active !== null && void movePicked(1),
+    insertBlank: () => s.active !== null && void docPagesInsertBlank(s.active, s.current + 1).catch(() => undefined),
+    insertPages: () => s.active !== null && void docPagesInsertFiles(s.active, s.current + 1).catch(() => undefined),
+    mergeFiles: () => s.active !== null && void docPagesInsertFiles(s.active, s.docs[s.active]?.pages.length ?? 0).catch(() => undefined),
+    extractPages: () => s.active !== null && void docPagesExtract(s.active, target(s.picked.pages, s.current)).catch(() => undefined),
+    splitDoc: () => s.active !== null && void docPagesSplit(s.active, splitGroups(s.docs[s.active]?.pages.length ?? 0, s.picked.pages)).catch(() => undefined),
     print: () => {
       if (s.active === null) return;
       const t = (k: Key) => translate(s.locale, k);
