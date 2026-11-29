@@ -19,8 +19,7 @@ pub use annots::{
     move_at as move_annotation_at, remove_at as remove_annotation_at,
     remove_index as remove_annotation_index, reply as reply_annotation,
     resize_at as resize_annotation_at, restyle_at as restyle_annotation_at,
-    set_contents as set_annotation_contents, stamp_last as stamp_last_annotation,
-    Annot as AnnotationItem, Shape,
+    set_contents as set_annotation_contents, Annot as AnnotationItem, Shape,
 };
 pub use forms::{
     fields as form_fields, flatten as flatten_form, has_xfa as form_has_xfa, reset as reset_form,
@@ -84,6 +83,7 @@ enum Msg {
         kind: MarkupKind,
         rects: Vec<[f32; 4]>,
         rgb: [u8; 3],
+        author: String,
         reply: Reply<()>,
     },
     Snap {
@@ -184,9 +184,12 @@ impl PdfiumEngine {
                             kind,
                             rects,
                             rgb,
+                            author,
                             reply,
                         } => {
-                            let _ = reply.send(markup(&docs, id, page, kind, &rects, rgb));
+                            let _ = reply.send(markup(
+                                &pdfium, &mut docs, id, page, kind, &rects, rgb, &author,
+                            ));
                         }
                         Msg::Snap {
                             id,
@@ -524,54 +527,67 @@ fn edit_page(
     Ok(())
 }
 
-fn markup(
-    docs: &HashMap<DocId, PdfDocument<'_>>,
+#[allow(clippy::too_many_arguments)]
+fn markup<'a>(
+    pdfium: &'a Pdfium,
+    docs: &mut HashMap<DocId, PdfDocument<'a>>,
     id: DocId,
     page: u32,
     kind: MarkupKind,
     rects: &[[f32; 4]],
     rgb: [u8; 3],
+    author: &str,
 ) -> Result<()> {
-    let doc = docs.get(&id).ok_or(DomainError::UnknownDoc)?;
-    let mut page = doc
-        .pages()
-        .get(i32::try_from(page).map_err(|_| DomainError::PageOutOfRange)?)
-        .map_err(|_| DomainError::PageOutOfRange)?;
-    let height = page.height().value;
-    let bad = |e: PdfiumError| DomainError::PdfInvalid(e.to_string());
-    let color = PdfColor::new(rgb[0], rgb[1], rgb[2], 255);
-    let quad = |r: &[f32; 4]| {
-        let (l, rt, top, bot) = (r[0], r[0] + r[2], height - r[1], height - r[1] - r[3]);
-        PdfQuadPoints::new_from_values(l, top, rt, top, l, bot, rt, bot)
+    let bytes = {
+        let doc = docs.get(&id).ok_or(DomainError::UnknownDoc)?;
+        let mut pdf_page = doc
+            .pages()
+            .get(i32::try_from(page).map_err(|_| DomainError::PageOutOfRange)?)
+            .map_err(|_| DomainError::PageOutOfRange)?;
+        let height = pdf_page.height().value;
+        let bad = |e: PdfiumError| DomainError::PdfInvalid(e.to_string());
+        let color = PdfColor::new(rgb[0], rgb[1], rgb[2], 255);
+        let quad = |r: &[f32; 4]| {
+            let (l, rt, top, bot) = (r[0], r[0] + r[2], height - r[1], height - r[1] - r[3]);
+            PdfQuadPoints::new_from_values(l, top, rt, top, l, bot, rt, bot)
+        };
+        let annots = pdf_page.annotations_mut();
+        macro_rules! apply {
+            ($a:expr) => {{
+                let mut a = $a.map_err(bad)?;
+                a.set_stroke_color(color).map_err(bad)?;
+                a.set_fill_color(color).map_err(bad)?;
+                a.set_contents("").map_err(bad)?;
+                for r in rects {
+                    a.attachment_points_mut()
+                        .create_attachment_point_at_end(quad(r))
+                        .map_err(bad)?;
+                }
+                if !rects.is_empty() {
+                    let (mut l, mut t, mut r, mut b) = (f32::MAX, f32::MAX, f32::MIN, f32::MIN);
+                    for q in rects {
+                        l = l.min(q[0]);
+                        t = t.min(q[1]);
+                        r = r.max(q[0] + q[2]);
+                        b = b.max(q[1] + q[3]);
+                    }
+                    let _ = a.set_bounds(PdfRect::new_from_values(height - b, l, height - t, r));
+                }
+            }};
+        }
+        match kind {
+            MarkupKind::Highlight => apply!(annots.create_highlight_annotation()),
+            MarkupKind::Underline => apply!(annots.create_underline_annotation()),
+            MarkupKind::Strikeout => apply!(annots.create_strikeout_annotation()),
+        }
+        doc.save_to_bytes()
+            .map_err(|e| DomainError::PdfInvalid(e.to_string()))?
     };
-    let annots = page.annotations_mut();
-    macro_rules! apply {
-        ($a:expr) => {{
-            let mut a = $a.map_err(bad)?;
-            a.set_stroke_color(color).map_err(bad)?;
-            a.set_fill_color(color).map_err(bad)?;
-            a.set_contents("").map_err(bad)?;
-            for r in rects {
-                a.attachment_points_mut()
-                    .create_attachment_point_at_end(quad(r))
-                    .map_err(bad)?;
-            }
-            if let Some(first) = rects.first() {
-                let (l, t, w, h) = (first[0], first[1], first[2], first[3]);
-                let _ = a.set_bounds(PdfRect::new_from_values(
-                    height - t - h,
-                    l,
-                    height - t,
-                    l + w,
-                ));
-            }
-        }};
-    }
-    match kind {
-        MarkupKind::Highlight => apply!(annots.create_highlight_annotation()),
-        MarkupKind::Underline => apply!(annots.create_underline_annotation()),
-        MarkupKind::Strikeout => apply!(annots.create_strikeout_annotation()),
-    }
+    let stamped = annots::stamp_last(&bytes, page, author)?;
+    let reloaded = pdfium
+        .load_pdf_from_byte_vec(stamped, None)
+        .map_err(|e| DomainError::PdfInvalid(e.to_string()))?;
+    docs.insert(id, reloaded);
     Ok(())
 }
 
@@ -722,6 +738,7 @@ impl PdfEngine for PdfiumEngine {
         kind: MarkupKind,
         rects: &[[f32; 4]],
         rgb: [u8; 3],
+        author: &str,
     ) -> Result<()> {
         self.call(|reply| Msg::Markup {
             id,
@@ -729,6 +746,7 @@ impl PdfEngine for PdfiumEngine {
             kind,
             rects: rects.to_vec(),
             rgb,
+            author: author.to_string(),
             reply,
         })
     }
@@ -1091,8 +1109,15 @@ mod tests {
         let bytes = std::fs::read(root.join("fixtures/multipage.pdf")).unwrap();
         e.open(DocId(11), 1, "m", bytes.into()).unwrap();
         let hit = e.search(DocId(11), "body text", false).unwrap()[0].rects[0];
-        e.add_markup(DocId(11), 1, MarkupKind::Highlight, &[hit], [255, 200, 0])
-            .unwrap();
+        e.add_markup(
+            DocId(11),
+            1,
+            MarkupKind::Highlight,
+            &[hit],
+            [255, 200, 0],
+            "",
+        )
+        .unwrap();
         let saved = e.save(DocId(11)).unwrap();
         let items = list_annotations(&saved).unwrap();
         let mark = items.iter().find(|a| a.kind == "Highlight").unwrap();
@@ -1161,6 +1186,7 @@ mod tests {
                 kind,
                 &[[50.0, 50.0, 200.0, 20.0]],
                 [255, 235, 0],
+                "",
             )
             .unwrap();
         }
@@ -1172,7 +1198,7 @@ mod tests {
         let full = e.render_tile_with(DocId(8), 1, 1.0, 0, 0, true).unwrap();
         assert_ne!(plain.rgba, full.rgba);
         assert!(e
-            .add_markup(DocId(7), 99, MarkupKind::Highlight, &[], [0, 0, 0])
+            .add_markup(DocId(7), 99, MarkupKind::Highlight, &[], [0, 0, 0], "")
             .is_err());
     }
 

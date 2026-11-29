@@ -120,7 +120,7 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Type:** Non-functional (ISO 25010: Compatibility)
 - **Priority:** MUST
 - **Status:** Planned
-- **Verification:** Integration with `qpdf --check` and a pdf.js render. `multipage.pdf`. Gap: qpdf is not installed and pdf.js did not run. Pdfium highlights have no `/AP /N` (see REQ-ANN-220).
+- **Verification:** Integration with `qpdf --check` and a pdf.js render. `multipage.pdf`. Gap: qpdf is not installed and pdf.js did not run. Engine highlights now have `/AP /N` (see REQ-ANN-220). No automated qpdf or render check exists.
 
 ### REQ-ANN-160: Show foreign annotations
 - **Description:** The application shall show annotations that other tools created, including subtypes that the application cannot edit.
@@ -161,7 +161,7 @@ The test plan is in [testing](../plan/testing.md#annotation-conformance).
 - **Type:** Non-functional (ISO 25010: Compatibility)
 - **Priority:** MUST
 - **Status:** Planned
-- **Verification:** External with `qpdf --check` and veraPDF, plus a unit test of the written dictionary. `multipage.pdf`. Gap: unit tests cover the dictionary of every shape written by `annots.rs` and of the stamp. Pdfium highlights have `/Contents` (test `highlight_written_by_the_engine_has_contents_and_appearance`) but lack `/T`, `/NM`, `/M`, and `/F`, because `add_markup` has no author argument. The external checks did not run. The `/T` value is `Anonymous` when the author setting is empty.
+- **Verification:** External with `qpdf --check` and veraPDF, plus a unit test of the written dictionary. `multipage.pdf`. Unit tests `highlight_written_by_the_engine_has_contents_and_appearance` and `highlight_without_author_is_titled_anonymous` check these keys on an engine highlight. Gap: the external checks did not run. The `/T` value is `Anonymous` when the author setting is empty.
 
 ### REQ-ANN-210: QuadPoints for text markup
 - **Description:** When the application writes a `Highlight`, `Underline`, `StrikeOut`, or `Squiggly` annotation, the application shall write `/QuadPoints` with one quadrilateral per covered line in the order that ISO 32000 specifies.
@@ -174,8 +174,8 @@ The test plan is in [testing](../plan/testing.md#annotation-conformance).
 - **Description:** When the application writes or changes an annotation, the application shall write a normal appearance stream `/AP /N` that shows the annotation without the annotation dictionary.
 - **Type:** Non-functional (ISO 25010: Compatibility)
 - **Priority:** MUST
-- **Status:** Planned
-- **Verification:** Unit. `multipage.pdf`. Test `every_written_shape_has_the_standard_dictionary` checks that shapes have `/AP /N`. Gap: pdfium highlights have no `/AP /N`. A manual `pdftoppm` render of a saved `multipage.pdf` with a square and a highlight succeeded; poppler draws the highlight with its own fallback. mutool and pdf.js did not run. No automated render compare exists.
+- **Status:** Implemented
+- **Verification:** Unit. `multipage.pdf`. Test `every_written_shape_has_the_standard_dictionary` checks that shapes have `/AP /N`. Test `highlight_written_by_the_engine_has_contents_and_appearance` checks the `/AP /N` of an engine highlight, and `two_line_highlight_box_covers_both_lines` checks that its box covers every line. Gap: a manual `pdftoppm` render of a saved two-line highlight drew both lines. mutool and pdf.js did not run. No automated render compare exists.
 
 ### REQ-ANN-230: Popup for notes
 - **Description:** When the application writes a sticky note or a markup annotation with a comment, the application shall write a `Popup` annotation and link it with `/Popup` and `/Parent`.
@@ -196,7 +196,7 @@ The test plan is in [testing](../plan/testing.md#annotation-conformance).
 - **Type:** Non-functional (ISO 25010: Compatibility)
 - **Priority:** MUST
 - **Status:** Planned
-- **Verification:** External render with `pdftoppm` of the saved file alone in an empty folder. `multipage.pdf`. Gap: no automated test exists. A manual run succeeded for a saved square and a saved highlight.
+- **Verification:** External render with `pdftoppm` of the saved file alone in an empty folder. `multipage.pdf`. Gap: no automated test exists, so no source or test file cites REQ-ANN-250. `docs/plan/testing.md` (rule 2) describes a test that the code does not have. Manual runs rendered a saved square and a saved two-line highlight.
 
 ### REQ-ANN-260: Read annotations from other tools
 - **Description:** The application shall show and list the annotations that Adobe Acrobat, Apple Preview, Okular, Foxit, and Zotero write, including replies and popups.
