@@ -23,6 +23,8 @@ const paths: Record<string, string> = {
   merge: "M5 4h6v6H5zM13 14h6v6h-6zM8 10v4h5M16 14v-4h-3",
   extract: "M5 4h9l3 3v6M5 4v16h7M14 18h7M18 14l4 4-4 4",
   split: "M12 3v18M4 7h5M4 12h5M4 17h5M15 7h5M15 12h5M15 17h5",
+  undo: "M9 14L4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3",
+  redo: "M15 14l5-5-5-5M20 9H10a6 6 0 0 0 0 12h3",
   close: "M6 6l12 12M18 6L6 18",
 };
 

@@ -16,8 +16,8 @@ const list: Command[] = [
   { id: "nextPage", label: "cmd.nextPage", icon: "down", keys: ["mod+arrowdown"] },
   { id: "back", label: "cmd.back", icon: "back", keys: ["mod+["] },
   { id: "forward", label: "cmd.forward", icon: "forward", keys: ["mod+]"] },
-  { id: "undo", label: "cmd.undo", keys: ["mod+z"] },
-  { id: "redo", label: "cmd.redo", keys: ["mod+shift+z", "mod+y"] },
+  { id: "undo", label: "cmd.undo", icon: "undo", keys: ["mod+z"] },
+  { id: "redo", label: "cmd.redo", icon: "redo", keys: ["mod+shift+z", "mod+y"] },
   { id: "select", label: "cmd.select", icon: "select", keys: ["mod+shift+c"] },
   { id: "highlight", label: "cmd.highlight", icon: "highlight", keys: ["mod+shift+h"] },
   { id: "underline", label: "cmd.underline", icon: "underline" },
@@ -49,6 +49,7 @@ export const defaultToolbar: string[][] = [
   ["back", "forward"],
   ["prevPage", "@page", "nextPage"],
   ["zoomOut", "@zoom", "zoomIn"],
+  ["undo", "redo"],
   ["find", "viewMode"],
   ["theme"],
 ];
