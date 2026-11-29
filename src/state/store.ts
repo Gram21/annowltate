@@ -7,7 +7,7 @@ import { firstFrom, wrapIndex, type Hit } from "../model/search";
 import { markupColor, shapeKinds, shapeColor, isShape, toggleTool, defaultStyle, type AnnotationStyle, type Tool } from "../model/markup";
 import { translate, type Key } from "../model/i18n";
 import { defaultSettings, parseSettings, type Settings } from "../model/profiles";
-import { DocInfo } from "../model/doc";
+import { DocInfo, type AnnotationItem } from "../model/doc";
 import { dropSlot, emptyPick, pick, splitGroups, target, type Pick } from "../model/pages";
 import { appQuit, appPrintAsk, docRedo, docSave, docSaveAs, onCloseRequested, onConflict, onDirty, appPrint, docAnnotate, docAnnotationRemove, docAnnotationMove, docAnnotationResize, docAnnotationStyle, docSigned, docOcr, ocrCancel, onOcrProgress, sigList, sigAdd, sigRemove, docPlaceSignature, docMetadata, docSetMetadata, docRedact, docFormFields, docFormSet, type AnnotationSpec, docPageEdit, docPagesDelete, docPagesMove, docPagesInsertBlank, docPagesInsertFiles, docPagesExtract, docPagesSplit, docText, docUndo, docMarkup, tabReopen, recentList, recentOpen, appReady, docSetView, docView, docClose, docLinks, docOutline, docSearch, openUri, docOpen, fetchTile, onDoc, onReloadFailed } from "../platform/ipc";
 import { docPdfaCheck, docPdfaConvert, type PdfaBlocker } from "../platform/ipc";
@@ -58,6 +58,8 @@ type Store = TabsState & {
   find: { doc: number; query: string; hits: Hit[]; index: number } | null;
   findOpen: boolean;
   history: History;
+  annotSel: { doc: number; page: number; index: number; rect: AnnotationItem["rect"] } | null;
+  selectAnnot: (sel: NonNullable<Store["annotSel"]>) => void;
   jumpTo: (page: number) => void;
   cycleTheme: () => void;
   setZoom: (z: number) => void;
@@ -119,6 +121,8 @@ export const useStore = create<Store>((set, get) => ({
   find: null,
   findOpen: false,
   history: emptyHistory,
+  annotSel: null,
+  selectAnnot: (annotSel) => set({ annotSel }),
   jumpTo: (page) => {
     const from = get().current;
     get().goPage(page);

@@ -633,6 +633,7 @@ fn floats(d: &Dictionary, key: &[u8]) -> Vec<f32> {
 }
 
 /// An annotation of a page. `index` is its position in the page's `Annots` array.
+/// `rect` and `covered` are `[x, y, width, height]` from the top-left, in PDF points.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Annot {
     pub page: u32,
@@ -641,6 +642,25 @@ pub struct Annot {
     pub contents: String,
     pub author: String,
     pub editable: bool,
+    pub rect: [f32; 4],
+    pub color: Option<[u8; 3]>,
+    pub covered: Option<[f32; 4]>,
+}
+
+fn top_left(g: &Geometry, points: &[f32]) -> Option<[f32; 4]> {
+    let mut b = [f32::MAX, f32::MAX, f32::MIN, f32::MIN];
+    for p in points.as_chunks::<2>().0 {
+        let (u, v) = g.unmap(p[0], p[1]);
+        b = [b[0].min(u), b[1].min(v), b[2].max(u), b[3].max(v)];
+    }
+    (b[0] <= b[2]).then(|| [b[0], b[1], b[2] - b[0], b[3] - b[1]])
+}
+
+fn color(d: &Dictionary) -> Option<[u8; 3]> {
+    match floats(d, b"C").as_slice() {
+        &[r, g, b] => Some([r, g, b].map(|v| (v.clamp(0.0, 1.0) * 255.0).round() as u8)),
+        _ => None,
+    }
 }
 
 /// Lists every annotation except links, form widgets and popups. Pages are 0-based.
@@ -648,6 +668,7 @@ pub fn list(bytes: &[u8]) -> Result<Vec<Annot>> {
     let doc = Document::load_mem(bytes).map_err(bad)?;
     let mut out = Vec::new();
     for (&number, &page_id) in &doc.get_pages() {
+        let g = geometry(&doc, page_id)?;
         for (index, o) in annots_of(&doc, page_id)?.iter().enumerate() {
             if is_kept(&doc, o) {
                 continue;
@@ -659,6 +680,10 @@ pub fn list(bytes: &[u8]) -> Result<Vec<Annot>> {
                 .get(b"Subtype")
                 .and_then(Object::as_name)
                 .unwrap_or_default();
+            let markup = matches!(
+                kind,
+                b"Highlight" | b"Underline" | b"StrikeOut" | b"Squiggly"
+            );
             out.push(Annot {
                 page: number - 1,
                 index: index as u32,
@@ -666,6 +691,11 @@ pub fn list(bytes: &[u8]) -> Result<Vec<Annot>> {
                 contents: text(d, b"Contents"),
                 author: text(d, b"T"),
                 editable: matches!(kind, b"Text" | b"FreeText"),
+                rect: top_left(&g, &floats(d, b"Rect")).unwrap_or_default(),
+                color: color(d),
+                covered: markup
+                    .then(|| top_left(&g, &floats(d, b"QuadPoints")))
+                    .flatten(),
             });
         }
     }

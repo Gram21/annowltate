@@ -25,7 +25,17 @@ export const OutlineItem: z.ZodType<OutlineItem> = z.lazy(() =>
   z.object({ title: z.string(), page: z.number().nullable(), children: z.array(OutlineItem) }),
 );
 
-export const AnnotationItem = z.object({ page: z.number(), index: z.number(), kind: z.string(), contents: z.string(), author: z.string(), editable: z.boolean() });
+export const AnnotationItem = z.object({
+  page: z.number(),
+  index: z.number(),
+  kind: z.string(),
+  contents: z.string(),
+  author: z.string(),
+  editable: z.boolean(),
+  rect: z.tuple([z.number(), z.number(), z.number(), z.number()]),
+  color: z.tuple([z.number(), z.number(), z.number()]).nullable(),
+  covered: z.string(),
+});
 export type AnnotationItem = z.infer<typeof AnnotationItem>;
 
 export const SearchHit = z.object({ page: z.number(), rects: z.array(z.tuple([z.number(), z.number(), z.number(), z.number()])) });
