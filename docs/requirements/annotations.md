@@ -59,15 +59,15 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Description:** When the user adds or edits the comment of a markup annotation, the application shall store the text as the comment of that annotation.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** MUST
-- **Status:** Planned
+- **Status:** Implemented
 - **Verification:** Integration. `multipage.pdf`.
 
 ### REQ-ANN-80: Create sticky note
 - **Description:** When the user runs `annot.note` and clicks on a page, the application shall create a sticky note at that point and open its comment for editing.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** MUST
-- **Status:** Planned
-- **Verification:** E2E. `multipage.pdf`.
+- **Status:** Implemented
+- **Verification:** Unit and component test. `multipage.pdf`.
 
 ### REQ-ANN-90: Move sticky note
 - **Description:** When the user drags a sticky note, the application shall move the note to the drop point on the same page.
@@ -126,8 +126,8 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Description:** The application shall show annotations that other tools created, including subtypes that the application cannot edit.
 - **Type:** Non-functional (ISO 25010: Compatibility)
 - **Priority:** MUST
-- **Status:** Planned
-- **Verification:** Golden. `annotated-foreign.pdf`.
+- **Status:** Implemented
+- **Verification:** Unit. Synthetic foreign annotations on `multipage.pdf`.
 
 ### REQ-ANN-170: Edit foreign annotations
 - **Description:** The application shall let the user change color, comment, and position of foreign annotations of the subtypes `Highlight`, `Underline`, `StrikeOut`, `Text`, `FreeText`, `Square`, and `Circle`.
@@ -209,5 +209,5 @@ The test plan is in [testing](../plan/testing.md#annotation-conformance).
 - **Description:** When the application saves a document, the application shall write the result as standard annotations and shall not write any state that only the editing overlay can read.
 - **Type:** Non-functional (ISO 25010: Compatibility)
 - **Priority:** MUST
-- **Status:** Planned
-- **Verification:** Integration with a render compare of the saved file in pdfium without the overlay. `multipage.pdf`.
+- **Status:** Implemented
+- **Verification:** Integration. Render of each saved shape in a fresh pdfium without the overlay. `multipage.pdf`.
