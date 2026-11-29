@@ -13,3 +13,8 @@ test("every command has labels in all locales and a unique shortcut", () => {
   expect(new Set(keys).size).toBe(keys.length);
   for (const id of defaultToolbar.flat().filter((i) => !i.startsWith("@"))) expect(commands[id]).toBeDefined();
 });
+
+test("REQ-VIW-360 print has a toolbar button and mod+p", () => {
+  expect(commands.print?.keys).toContain("mod+p");
+  expect(defaultToolbar.flat()).toContain("print");
+});

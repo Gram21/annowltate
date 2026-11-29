@@ -18,6 +18,7 @@ const paths: Record<string, string> = {
   rotateCw: "M20 5v6h-6M19 11a7 7 0 1 0-2 6",
   rotateCcw: "M4 5v6h6M5 11a7 7 0 1 1 2 6",
   trash: "M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13",
+  print: "M7 8V4h10v4M7 17H4v-7h16v7h-3M7 14h10v6H7z",
   close: "M6 6l12 12M18 6L6 18",
 };
 

@@ -13,6 +13,7 @@
   "cmd.rotateCw": "Rotate page clockwise",
   "cmd.rotateCcw": "Rotate page counterclockwise",
   "cmd.deletePage": "Delete page",
+  "cmd.print": "Print",
   "cmd.undo": "Undo",
   "cmd.reopenTab": "Reopen closed tab",
   "cmd.zoomIn": "Zoom in",

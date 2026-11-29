@@ -13,6 +13,7 @@
   "cmd.rotateCw": "Seite im Uhrzeigersinn drehen",
   "cmd.rotateCcw": "Seite gegen den Uhrzeigersinn drehen",
   "cmd.deletePage": "Seite löschen",
+  "cmd.print": "Drucken",
   "cmd.undo": "Rückgängig",
   "cmd.reopenTab": "Geschlossenen Tab wieder öffnen",
   "cmd.zoomIn": "Vergrößern",

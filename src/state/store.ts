@@ -6,7 +6,7 @@ import { emptyHistory, goBack, goForward, jump, type History } from "../model/hi
 import { firstFrom, wrapIndex, type Hit } from "../model/search";
 import { markupColor, toggleTool, type Tool } from "../model/markup";
 import { DocInfo } from "../model/doc";
-import { docPageEdit, docText, docUndo, docMarkup, tabReopen, recentList, recentOpen, appReady, docSetView, docView, docClose, docLinks, docOutline, docSearch, openUri, docOpen, fetchTile, onDoc, onReloadFailed } from "../platform/ipc";
+import { appPrint, docPageEdit, docText, docUndo, docMarkup, tabReopen, recentList, recentOpen, appReady, docSetView, docView, docClose, docLinks, docOutline, docSearch, openUri, docOpen, fetchTile, onDoc, onReloadFailed } from "../platform/ipc";
 import { addTab, closeTab, editGroup, emptyTabs, moveToGroup, newGroup, pinTab, toggleGroup, updateTab, type TabsState } from "../model/tabs";
 
 type Store = TabsState & {
@@ -26,6 +26,7 @@ type Store = TabsState & {
   goPage: (page: number) => void;
   panel: "thumbs" | "outline";
   tool: Tool | null;
+  printing: boolean;
   find: { doc: number; query: string; hits: Hit[]; index: number } | null;
   findOpen: boolean;
   history: History;
@@ -60,6 +61,7 @@ export const useStore = create<Store>((set, get) => ({
   openFromGrid: (page) => set((s) => ({ mode: s.returnMode, current: page })),
   panel: "thumbs",
   tool: null,
+  printing: false,
   find: null,
   findOpen: false,
   history: emptyHistory,
@@ -117,6 +119,7 @@ export function applyMarkup(doc: number, page: number, region: [number, number, 
   if (kind === "select") void docText(doc, page, region).then((t) => (t ? navigator.clipboard.writeText(t) : undefined)).catch(() => undefined);
   else if (kind) void docMarkup(doc, page, kind, region, markupColor[kind]).catch(() => undefined);
 }
+export const printNow = appPrint;
 export const loadRecent = recentList;
 export const openRecent = recentOpen;
 
@@ -183,6 +186,7 @@ export function run(id: string) {
     rotateCw: () => s.active !== null && void docPageEdit(s.active, s.current, "rotateCw"),
     rotateCcw: () => s.active !== null && void docPageEdit(s.active, s.current, "rotateCcw"),
     deletePage: () => s.active !== null && void docPageEdit(s.active, s.current, "delete").catch(() => undefined),
+    print: () => s.active !== null && useStore.setState({ printing: true }),
     undo: () => s.active !== null && void docUndo(s.active),
     reopenTab: () => void tabReopen(),
     closeTab: () => s.active !== null && closeDoc(s.active),

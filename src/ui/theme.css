@@ -78,3 +78,12 @@ button.icon:disabled { color: var(--muted); opacity: 0.45; cursor: default; }
 
 .drag { position: absolute; inset: 0; cursor: text; touch-action: none; }
 .dragbox { position: absolute; border: 1px solid #1e78ff; background: rgba(30,120,255,.15); }
+
+.printroot { display: none; }
+@media print {
+  @page { margin: 0; }
+  .app > :not(.printroot) { display: none !important; }
+  .app { display: block !important; height: auto !important; overflow: visible !important; }
+  .printroot { display: block; }
+  .printroot canvas { display: block; width: 100%; max-height: 100vh; object-fit: contain; break-after: page; }
+}

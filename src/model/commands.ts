@@ -4,6 +4,7 @@ export type Command = { id: string; label: Key; icon?: string; keys?: string[] }
 
 const list: Command[] = [
   { id: "open", label: "cmd.open", icon: "open", keys: ["mod+o"] },
+  { id: "print", label: "cmd.print", icon: "print", keys: ["mod+p"] },
   { id: "closeTab", label: "cmd.closeTab", keys: ["mod+w"] },
   { id: "reopenTab", label: "cmd.reopenTab", keys: ["mod+shift+t"] },
   { id: "zoomIn", label: "cmd.zoomIn", icon: "plus", keys: ["mod+=", "mod++"] },
@@ -34,7 +35,7 @@ const list: Command[] = [
 export const commands: Record<string, Command> = Object.fromEntries(list.map((c) => [c.id, c]));
 
 export const defaultToolbar: string[][] = [
-  ["open", "sidebar", "outline"],
+  ["open", "print", "sidebar", "outline"],
   ["back", "forward"],
   ["prevPage", "@page", "nextPage"],
   ["zoomOut", "@zoom", "zoomIn"],

@@ -272,6 +272,14 @@ fn doc_text(app: AppHandle, doc: u64, page: u32, region: [f32; 4]) -> Result<Str
 }
 
 #[tauri::command]
+fn app_print(window: tauri::WebviewWindow) -> Result<(), IpcError> {
+    window.print().map_err(|e| IpcError {
+        code: "print.failed",
+        detail: e.to_string(),
+    })
+}
+
+#[tauri::command]
 fn doc_undo(app: AppHandle, doc: u64) -> Result<(), IpcError> {
     let state = app.state::<App>();
     let Some(prev) = state
@@ -451,6 +459,7 @@ fn main() {
             doc_markup,
             doc_undo,
             doc_text,
+            app_print,
             doc_page_edit,
             tab_reopen,
             recent_list,
