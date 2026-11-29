@@ -139,7 +139,7 @@ fn page_map(doc: &Document) -> HashMap<ObjectId, u32> {
     map
 }
 
-fn inspect(doc: &Document, d: &Dictionary, page: Option<u32>, found: &mut Found) {
+fn inspect(doc: &Document, d: &Dictionary, page: Option<u32>, found: &mut Found, unicode: bool) {
     let mut hard = |code: &'static str, detail: &[u8]| {
         found.insert((
             page,
@@ -183,6 +183,14 @@ fn inspect(doc: &Document, d: &Dictionary, page: Option<u32>, found: &mut Found)
         } else if !normal && !empty && subtype != b"Popup" && subtype != b"Link" {
             hard("annotation_appearance", subtype);
         }
+    }
+    if unicode
+        && name(d, b"Type") == Some(b"Font")
+        && subtype != b"CIDFontType0"
+        && subtype != b"CIDFontType2"
+        && !d.has(b"ToUnicode")
+    {
+        hard("unicode_mapping", name(d, b"BaseFont").unwrap_or_default());
     }
     if d.has(b"XFA") {
         hard("xfa", b"");
@@ -264,7 +272,7 @@ fn repair(
     }
 }
 
-fn fix(doc: &mut Document) -> Vec<PdfaBlocker> {
+fn fix(doc: &mut Document, unicode: bool) -> Vec<PdfaBlocker> {
     let mut found = Found::new();
     if doc.is_encrypted() {
         found.insert((None, "password", String::new(), false));
@@ -312,7 +320,7 @@ fn fix(doc: &mut Document) -> Vec<PdfaBlocker> {
             if let Ok(ap) = d.get(b"AP").and_then(Object::as_reference) {
                 appearances.insert(ap);
             }
-            inspect(doc, d, page, &mut found)
+            inspect(doc, d, page, &mut found, unicode)
         });
     }
     for (id, obj) in doc.objects.iter_mut() {
@@ -342,19 +350,20 @@ fn finish(found: Found) -> Vec<PdfaBlocker> {
         .collect()
 }
 
-/// Lists every item that stops PDF/A-2b; `removable` items are fixed by [`convert`].
-pub fn check(bytes: &[u8]) -> Result<Vec<PdfaBlocker>> {
+/// Lists every item that stops PDF/A-2b, or PDF/A-2u when `unicode` is set.
+/// `removable` items are fixed by [`convert`].
+pub fn check(bytes: &[u8], unicode: bool) -> Result<Vec<PdfaBlocker>> {
     let mut doc = Document::load_mem(bytes).map_err(bad)?;
     doc.prune_objects();
-    Ok(fix(&mut doc))
+    Ok(fix(&mut doc, unicode))
 }
 
-/// Converts to PDF/A-2b and returns the new file with the codes of removed items.
+/// Converts to PDF/A-2b, or PDF/A-2u when `unicode` is set, and returns the new file with the codes of removed items.
 /// Fails with [`DomainError::PdfaBlocked`] while an item cannot be removed.
-pub fn convert(bytes: &[u8]) -> Result<(Vec<u8>, Vec<String>)> {
+pub fn convert(bytes: &[u8], unicode: bool) -> Result<(Vec<u8>, Vec<String>)> {
     let mut doc = Document::load_mem(bytes).map_err(bad)?;
     doc.prune_objects();
-    let found = fix(&mut doc);
+    let found = fix(&mut doc, unicode);
     let hard: BTreeSet<&str> = found
         .iter()
         .filter(|b| !b.removable)
@@ -366,7 +375,7 @@ pub fn convert(bytes: &[u8]) -> Result<(Vec<u8>, Vec<String>)> {
         ));
     }
     let removed: BTreeSet<String> = found.into_iter().map(|b| b.code).collect();
-    let xmp = xmp(&mut doc);
+    let xmp = xmp(&mut doc, unicode);
     let metadata = doc.add_object(
         Stream::new(
             dictionary! { "Type" => "Metadata", "Subtype" => "XML" },
@@ -463,7 +472,7 @@ fn iso_date(raw: &str) -> Option<String> {
     Some(if n > 8 { out + &tz } else { out })
 }
 
-fn xmp(doc: &mut Document) -> String {
+fn xmp(doc: &mut Document, unicode: bool) -> String {
     let mut body = String::new();
     let info = info_id(doc).and_then(|id| doc.get_dictionary_mut(id).ok());
     if let Some(info) = info {
@@ -518,6 +527,7 @@ fn xmp(doc: &mut Document) -> String {
             body += "\n";
         }
     }
+    let conformance = if unicode { "U" } else { "B" };
     format!(
         "<?xpacket begin=\"\u{feff}\" id=\"W5M0MpCehiHzreSzNTczkc9d\"?>\n\
 <x:xmpmeta xmlns:x=\"adobe:ns:meta/\">\n\
@@ -525,7 +535,7 @@ fn xmp(doc: &mut Document) -> String {
 <rdf:Description rdf:about=\"\" xmlns:pdfaid=\"http://www.aiim.org/pdfa/ns/id/\" \
 xmlns:dc=\"http://purl.org/dc/elements/1.1/\" xmlns:xmp=\"http://ns.adobe.com/xap/1.0/\" \
 xmlns:pdf=\"http://ns.adobe.com/pdf/1.3/\">\n\
-<pdfaid:part>2</pdfaid:part>\n<pdfaid:conformance>B</pdfaid:conformance>\n{body}\
+<pdfaid:part>2</pdfaid:part>\n<pdfaid:conformance>{conformance}</pdfaid:conformance>\n{body}\
 </rdf:Description>\n</rdf:RDF>\n</x:xmpmeta>\n<?xpacket end=\"w\"?>"
     )
 }
@@ -652,7 +662,7 @@ mod tests {
     /// REQ-PDA-10: unembedded fonts are listed with their page.
     #[test]
     fn check_lists_unembedded_font_with_page() {
-        let found = check(&fixture("pdfa-candidate-unembedded.pdf")).unwrap();
+        let found = check(&fixture("pdfa-candidate-unembedded.pdf"), false).unwrap();
         let font = found
             .iter()
             .find(|b| b.code == "font_not_embedded")
@@ -667,7 +677,7 @@ mod tests {
     /// REQ-PDA-40: a blocker that cannot be removed stops conversion and is listed.
     #[test]
     fn convert_refuses_unembedded_font() {
-        match convert(&fixture("pdfa-candidate-unembedded.pdf")) {
+        match convert(&fixture("pdfa-candidate-unembedded.pdf"), false) {
             Err(DomainError::PdfaBlocked(list)) => assert_eq!(list, "font_not_embedded"),
             other => panic!("expected refusal, got {:?}", other.map(|r| r.1)),
         }
@@ -678,12 +688,12 @@ mod tests {
     fn converts_embedded_candidate() {
         let source = fixture("pdfa-candidate-embedded.pdf");
         let before = source.clone();
-        assert!(check(&source).unwrap().iter().all(|b| b.removable));
-        let (out, removed) = convert(&source).unwrap();
+        assert!(check(&source, false).unwrap().iter().all(|b| b.removable));
+        let (out, removed) = convert(&source, false).unwrap();
         assert_eq!(source, before);
         assert!(out.starts_with(b"%PDF-1.7\n%\xE2\xE3\xCF\xD3\n"));
         assert_eq!(removed, ["annotation_flags", "interpolate"]);
-        assert!(check(&out).unwrap().is_empty());
+        assert!(check(&out, false).unwrap().is_empty());
         assert!(claims_pdfa(&out) && !claims_pdfa(&source));
         let xmp = xmp_of(&out);
         assert!(xmp.contains("<pdfaid:part>2</pdfaid:part>"));
@@ -712,30 +722,66 @@ mod tests {
         );
     }
 
+    /// REQ-PDA-30: PDF/A-2u lists fonts without a Unicode mapping and converts once each has one.
+    #[test]
+    fn converts_to_pdfa_2u_when_every_font_has_unicode_mapping() {
+        let source = fixture("pdfa-candidate-embedded.pdf");
+        let gaps = check(&source, true).unwrap();
+        assert!(gaps
+            .iter()
+            .any(|b| b.code == "unicode_mapping" && !b.removable));
+        assert!(convert(&source, true).is_err());
+        let mut doc = Document::load_mem(&source).unwrap();
+        let fonts: Vec<ObjectId> = doc
+            .objects
+            .iter()
+            .filter(|(_, o)| o.as_dict().is_ok_and(|d| name(d, b"Type") == Some(b"Font")))
+            .map(|(id, _)| *id)
+            .collect();
+        let cmap = doc.add_object(Stream::new(
+            dictionary! {},
+            b"/CIDInit /ProcSet findresource begin end".to_vec(),
+        ));
+        for id in fonts {
+            doc.get_dictionary_mut(id).unwrap().set("ToUnicode", cmap);
+        }
+        let mut with_cmap = Vec::new();
+        doc.save_to(&mut with_cmap).unwrap();
+        assert!(check(&with_cmap, true).unwrap().iter().all(|b| b.removable));
+        let (out, _) = convert(&with_cmap, true).unwrap();
+        assert!(check(&out, true).unwrap().is_empty());
+        assert!(xmp_of(&out).contains("<pdfaid:conformance>U</pdfaid:conformance>"));
+        assert!(xmp_of(&convert(&with_cmap, false).unwrap().0)
+            .contains("<pdfaid:conformance>B</pdfaid:conformance>"));
+    }
+
     /// REQ-PDA-50: JavaScript and launch actions are removed and reported.
     #[test]
     fn removes_javascript_and_launch() {
-        let (out, removed) = convert(&fixture("javascript-launch.pdf")).unwrap();
+        let (out, removed) = convert(&fixture("javascript-launch.pdf"), false).unwrap();
         assert!(removed.contains(&"javascript".to_string()));
         assert!(removed.contains(&"launch".to_string()));
         let has = |needle: &[u8]| out.windows(needle.len()).any(|w| w == needle);
         assert!(!has(b"JavaScript") && !has(b"Launch") && !has(b"calc.exe") && !has(b"app.alert"));
         assert!(has(b"http://example.invalid/"));
-        assert!(check(&out).unwrap().is_empty());
+        assert!(check(&out, false).unwrap().is_empty());
     }
 
     /// REQ-PDA-50: encryption with an empty user password is removed; a real password blocks.
     #[test]
     fn handles_encryption() {
         let open = encrypted("");
-        assert!(codes(&check(&open).unwrap()).contains(&"encryption"));
-        let (out, removed) = convert(&open).unwrap();
+        assert!(codes(&check(&open, false).unwrap()).contains(&"encryption"));
+        let (out, removed) = convert(&open, false).unwrap();
         assert!(removed.contains(&"encryption".to_string()));
         assert!(!Document::load_mem(&out).unwrap().trailer.has(b"Encrypt"));
-        assert!(check(&out).unwrap().is_empty());
+        assert!(check(&out, false).unwrap().is_empty());
         let locked = encrypted("secret");
-        assert_eq!(codes(&check(&locked).unwrap()), ["password"]);
-        assert!(matches!(convert(&locked), Err(DomainError::PdfaBlocked(_))));
+        assert_eq!(codes(&check(&locked, false).unwrap()), ["password"]);
+        assert!(matches!(
+            convert(&locked, false),
+            Err(DomainError::PdfaBlocked(_))
+        ));
     }
 
     #[test]

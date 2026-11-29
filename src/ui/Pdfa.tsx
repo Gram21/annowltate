@@ -1,11 +1,13 @@
 import { translate, type Key } from "../model/i18n";
-import { convertPdfa, useStore } from "../state/store";
+import { convertPdfa, setPdfaLevel, useStore } from "../state/store";
 
 export function Pdfa() {
   const pdfa = useStore((s) => s.pdfa);
   const locale = useStore((s) => s.locale);
   if (!pdfa) return null;
   const t = (k: Key) => translate(locale, k);
+  const level = pdfa.unicode ? "PDF/A-2u" : "PDF/A-2b";
+  const named = (k: Key) => t(k).replace("{}", level);
   const label = (code: string) => translate(locale, `pdfa.${code}` as Key) ?? code;
   const close = () => useStore.setState({ pdfa: null });
   const hard = pdfa.blockers.filter((b) => !b.removable);
@@ -32,7 +34,7 @@ export function Pdfa() {
       >
         {pdfa.removed ? (
           <>
-            <p>{t("pdfa.done")}</p>
+            <p>{named("pdfa.done")}</p>
             {pdfa.removed.length > 0 && (
               <>
                 <p>{t("pdfa.removed")}</p>
@@ -42,13 +44,13 @@ export function Pdfa() {
           </>
         ) : hard.length > 0 ? (
           <>
-            <p>{t("pdfa.blockers")}</p>
+            <p>{named("pdfa.blockers")}</p>
             {list(hard)}
-            {!pdfa.ghostscript && <p>{t("pdfa.noGs")}</p>}
+            {!pdfa.ghostscript && !pdfa.unicode && <p>{t("pdfa.noGs")}</p>}
           </>
         ) : (
           <>
-            <p>{t("pdfa.ready")}</p>
+            <p>{named("pdfa.ready")}</p>
             {fixes.length > 0 && (
               <>
                 <p>{t("pdfa.fixes")}</p>
@@ -57,10 +59,21 @@ export function Pdfa() {
             )}
           </>
         )}
+        {!pdfa.removed && (
+          <fieldset>
+            <legend>{t("pdfa.level")}</legend>
+            <label>
+              <input type="radio" name="pdfa-level" checked={!pdfa.unicode} onChange={() => setPdfaLevel(false)} /> {t("pdfa.level2b")}
+            </label>{" "}
+            <label>
+              <input type="radio" name="pdfa-level" checked={pdfa.unicode} onChange={() => setPdfaLevel(true)} /> {t("pdfa.level2u")}
+            </label>
+          </fieldset>
+        )}
         {pdfa.error && <p role="alert">{translate(locale, pdfa.error as Key) ?? `${t("pdfa.failed")} (${pdfa.error})`}</p>}
         <div className="actions">
           <button type="button" autoFocus onClick={close}>{pdfa.removed ? t("pdfa.close") : t("meta.cancel")}</button>
-          {!pdfa.removed && (hard.length === 0 || pdfa.ghostscript) && (
+          {!pdfa.removed && (hard.length === 0 || (pdfa.ghostscript && !pdfa.unicode)) && (
             <button type="submit">{hard.length > 0 ? t("pdfa.convertGs") : t("pdfa.convert")}</button>
           )}
         </div>

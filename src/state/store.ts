@@ -305,7 +305,7 @@ export function subscribeDocs(): () => void {
   };
 }
 
-export type Pdfa = { blockers: PdfaBlocker[]; ghostscript: boolean; removed: string[] | null; error: string | null };
+export type Pdfa = { blockers: PdfaBlocker[]; ghostscript: boolean; unicode: boolean; removed: string[] | null; error: string | null };
 
 const errorCode = (e: unknown) => (typeof e === "object" && e !== null && "code" in e ? String(e.code) : String(e));
 
@@ -313,20 +313,22 @@ export async function convertPdfa(ghostscript: boolean) {
   const { active, pdfa } = useStore.getState();
   if (active === null || !pdfa) return;
   try {
-    const removed = await docPdfaConvert(active, ghostscript);
+    const removed = await docPdfaConvert(active, ghostscript, pdfa.unicode);
     if (removed) useStore.setState({ pdfa: { ...pdfa, removed, error: null } });
   } catch (e) {
     useStore.setState({ pdfa: { ...pdfa, error: errorCode(e) } });
   }
 }
 
-async function checkPdfa(convert: boolean) {
+async function checkPdfa(convert: boolean, unicode: boolean) {
   const { active } = useStore.getState();
   if (active === null) return;
-  const report = await docPdfaCheck(active).catch((e: unknown) => ({ blockers: [], ghostscript: false, error: errorCode(e) }));
-  useStore.setState({ pdfa: { removed: null, error: null, ...report } });
+  const report = await docPdfaCheck(active, unicode).catch((e: unknown) => ({ blockers: [], ghostscript: false, error: errorCode(e) }));
+  useStore.setState({ pdfa: { removed: null, error: null, unicode, ...report } });
   if (convert && !report.blockers.some((b) => !b.removable)) await convertPdfa(false);
 }
+
+export const setPdfaLevel = (unicode: boolean) => void checkPdfa(false, unicode);
 
 function movePicked(delta: number) {
   const s = useStore.getState();
@@ -356,8 +358,8 @@ export function run(id: string) {
     ...Object.fromEntries(shapeKinds.map((k) => [k, () => useStore.setState({ tool: toggleTool(s.tool, k) })])),
     ocr: () => s.active !== null && s.ocr === null && runOcr(s.active, s.docs[s.active]?.pages.length ?? 0),
     metadata: () => s.active !== null && void docMetadata(s.active).then((meta) => useStore.setState({ meta })).catch(() => undefined),
-    pdfaCheck: () => void checkPdfa(false),
-    pdfaConvert: () => void checkPdfa(true),
+    pdfaCheck: () => void checkPdfa(false, false),
+    pdfaConvert: () => void checkPdfa(true, false),
     redact: () => useStore.setState({ tool: toggleTool(s.tool, "redact") }),
     move: () => useStore.setState({ tool: toggleTool(s.tool, "move") }),
     resize: () => useStore.setState({ tool: toggleTool(s.tool, "resize") }),
