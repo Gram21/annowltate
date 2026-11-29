@@ -107,6 +107,15 @@ function Fields({ doc, rev, page, zoom }: { doc: number; rev: number; page: numb
               <option key={o} value={o}>{o}</option>
             ))}
           </select>
+        ) : f.multiline ? (
+          <textarea
+            key={`${f.id}-${rev}`}
+            className="field"
+            aria-label={f.name}
+            style={{ ...style, fontSize: Math.max(8, 12 * zoom), resize: "none" }}
+            defaultValue={f.value}
+            onBlur={(e) => e.target.value !== f.value && setField(doc, f.id, e.target.value)}
+          />
         ) : (
           <input
             key={`${f.id}-${rev}`}

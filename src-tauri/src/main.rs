@@ -934,6 +934,7 @@ struct FormFieldDto {
     name: String,
     value: String,
     checked: bool,
+    multiline: bool,
     rect: [f32; 4],
     options: Vec<String>,
 }
@@ -949,6 +950,7 @@ fn doc_form_fields(app: AppHandle, doc: u64, page: u32) -> Result<Vec<FormFieldD
             name: f.name,
             value: f.value,
             checked: f.checked,
+            multiline: f.multiline,
             rect: f.rect,
             options: f.options,
         })
