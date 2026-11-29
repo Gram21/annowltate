@@ -44,8 +44,8 @@ All tests use the fixture `synctex/`: `main.tex`, `chapter.tex`, `main.pdf`, and
 - **Description:** When the user clicks on a page with Ctrl on Windows and Linux or Cmd on macOS, the application shall find the source file, line, and column for that point and run the editor command.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** SHOULD
-- **Status:** Planned
-- **Verification:** E2E with a stub editor command that writes its arguments to a file. `synctex/`.
+- **Status:** Implemented
+- **Verification:** Unit on the page component (Ctrl+click calls the inverse search) and on the backend (inverse hit runs a stub editor command that writes its arguments to a file). No end-to-end test joins both. `synctex/`.
 
 ### REQ-SYN-60: Configurable editor command
 - **Description:** The application shall let the user set the editor command as a program and an argument list in which `%f`, `%l`, and `%c` stand for the source file, the line, and the column.

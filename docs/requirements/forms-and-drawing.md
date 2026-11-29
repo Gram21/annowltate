@@ -39,14 +39,15 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Description:** When the application saves form values, the application shall write `/V` and a new normal appearance stream `/AP /N` for each changed field.
 - **Type:** Non-functional (ISO 25010: Compatibility)
 - **Priority:** MUST
-- **Status:** Planned
-- **Verification:** Integration with a pdf.js render. `acroform.pdf`.
+- **Status:** Implemented
+- **Verification:** Unit on the PDF writer. The test reads `/V` and `/AP /N` of a text field. No pdf.js render.
 
 ### REQ-FRM-60: XFA notice
 - **Description:** If a document contains an XFA form, then the application shall show a notice that XFA forms are not supported.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** MUST
 - **Status:** Planned
+- **Gap:** The viewer shows no XFA notice. Only the PDF/A check detects XFA. `xfa-stub.pdf` is missing.
 - **Verification:** Integration. `xfa-stub.pdf`.
 
 ### REQ-FRM-70: Reset form
@@ -69,8 +70,8 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Description:** When the user runs `draw.text` and clicks on a page, the application shall create a free text box at that point and start text entry.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** MUST
-- **Status:** Planned
-- **Verification:** E2E. `multipage.pdf`.
+- **Status:** Implemented
+- **Verification:** Unit on the page component. Tool is `freetext`. The user drags a box. No fixture.
 
 ### REQ-FRM-100: Free text style
 - **Description:** The application shall let the user set font size, text color, and border color of a free text box.
@@ -83,8 +84,8 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Description:** The application shall show and save free text with the characters of the German alphabet, including umlauts and ß.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** MUST
-- **Status:** Planned
-- **Verification:** Golden. `multipage.pdf`.
+- **Status:** Implemented
+- **Verification:** Unit on the annotation writer. The test checks the bytes of `/Contents` and of the appearance stream. No fixture.
 
 ## Shapes
 
@@ -92,15 +93,15 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Description:** When the user runs `draw.rect` and drags on a page, the application shall create a rectangle that spans the drag area.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** MUST
-- **Status:** Planned
-- **Verification:** E2E. `multipage.pdf`.
+- **Status:** Implemented
+- **Verification:** Unit on the page component. Tool is `rect`. No fixture.
 
 ### REQ-FRM-130: Ellipse
 - **Description:** When the user runs `draw.ellipse` and drags on a page, the application shall create an ellipse inside the drag area.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** MUST
-- **Status:** Planned
-- **Verification:** E2E. `multipage.pdf`.
+- **Status:** Implemented
+- **Verification:** Unit on the page component. Tool is `ellipse`. No fixture.
 
 ### REQ-FRM-140: Shape style
 - **Description:** The application shall let the user set stroke color, fill color or no fill, stroke width, and opacity of a shape.
@@ -120,22 +121,22 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Description:** When the user runs `draw.ink` and drags on a page, the application shall create an ink annotation along the pointer path.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** COULD
-- **Status:** Planned
-- **Verification:** Integration. `multipage.pdf`.
+- **Status:** Implemented
+- **Verification:** Unit on the page component. Tool is `ink`. No fixture.
 
 ### REQ-FRM-170: Standard objects
 - **Description:** The application shall save free text boxes and shapes as `FreeText`, `Square`, and `Circle` annotations with appearance streams.
 - **Type:** Non-functional (ISO 25010: Compatibility)
 - **Priority:** MUST
-- **Status:** Planned
-- **Verification:** Integration with `qpdf --check` and a pdf.js render. `multipage.pdf`.
+- **Status:** Implemented
+- **Verification:** Unit on the annotation writer. The test checks Subtype and `/AP`. No `qpdf` check and no pdf.js render.
 
 ### REQ-FRM-180: Undo and redo
 - **Description:** When the user runs `edit.undo` or `edit.redo`, the application shall revert or repeat the last form or drawing edit.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** MUST
-- **Status:** Planned
-- **Verification:** Unit. No fixture.
+- **Status:** Implemented
+- **Verification:** Unit on the edit commands in `src-tauri`. No fixture.
 
 ## AcroForm conformance
 
@@ -144,6 +145,7 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Type:** Non-functional (ISO 25010: Compatibility)
 - **Priority:** MUST
 - **Status:** Planned
+- **Gap:** `forms.rs` does not read `/NeedAppearances`. `acroform-needappearances.pdf` is missing.
 - **Verification:** Integration with a `pdftoppm` render of the saved file. `acroform-needappearances.pdf`.
 
 ### REQ-FRM-200: Clear NeedAppearances after save
@@ -151,4 +153,5 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Type:** Non-functional (ISO 25010: Compatibility)
 - **Priority:** SHOULD
 - **Status:** Planned
+- **Gap:** The code never reads or writes `/NeedAppearances`. `acroform-needappearances.pdf` is missing.
 - **Verification:** Unit. `acroform-needappearances.pdf`.
