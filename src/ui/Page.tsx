@@ -3,11 +3,11 @@ import { translate } from "../model/i18n";
 import { tileGrid, TILE_SIZE } from "../model/tiles";
 import { tileScale } from "../model/zoom";
 import { resizeKeepingAspect, signatureRect } from "../model/signature";
-import { moveAnnotation, resizeAnnotation, restyleAnnotation, annotate, eraseAt, markArea, markText, loadFields, setField, placeSignature, applyMarkup, loadLinks, openLink, loadTile, inverseSearch, setCursor, useStore } from "../state/store";
+import { moveAnnotation, resizeAnnotation, restyleAnnotation, annotate, eraseAt, markArea, markText, loadFields, setField, placeSignature, applyMarkup, applyMarkupSpan, loadLinks, openLink, loadTile, inverseSearch, setCursor, useStore } from "../state/store";
 import { isInverseClick } from "../model/synctex";
 import type { Link } from "../model/doc";
 import type { FormField } from "../state/store";
-import { isShape, NOTE_SIZE, regionOf, toPoints, type Pt, type ShapeKind } from "../model/markup";
+import { isShape, NOTE_SIZE, regionOf, spanRegions, toPoints, type Pt, type ShapeKind } from "../model/markup";
 
 type Props = { doc: number; rev: number; page: number; width: number; height: number; zoom?: number };
 
@@ -273,7 +273,13 @@ export function Drag({ doc, page, zoom }: { doc: number; page: number; zoom: num
         else if (shape === "freetext") (done.current = false, setPending({ kind: "freetext", rect: [r[0], r[1], Math.max(r[2], 120), Math.max(r[3], 24)] }));
         else if (shape) {
           if (r[2] > 2 && r[3] > 2) annotate(doc, page, { kind: shape, rect: r, points: [], text: "" });
-        } else if (r[2] > 0 || r[3] > 0) applyMarkup(doc, page, r);
+        } else if (r[2] > 0 || r[3] > 0) {
+          const el = document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>('[id^="page-"]');
+          const last = el ? Number(el.id.slice(5)) : page;
+          if (!el || !drag || tool === "select" || last === page) return applyMarkup(doc, page, r);
+          const pr = el.getBoundingClientRect();
+          void applyMarkupSpan(doc, spanRegions(page, drag.a, last, { x: e.clientX - pr.left, y: e.clientY - pr.top }, useStore.getState().docs[doc]?.pages ?? [], zoom));
+        }
       }}
       onDoubleClick={(e) => {
         if (tool === "select") applyMarkup(doc, page, regionOf(at(e), at(e), zoom));

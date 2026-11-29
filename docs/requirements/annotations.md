@@ -27,8 +27,8 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Description:** When a text selection spans several lines, the application shall cover each line with its own area, and when it spans several pages, the application shall create one annotation per page.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** MUST
-- **Status:** Planned
-- **Verification:** Unit. `multipage.pdf`.
+- **Status:** Implemented
+- **Verification:** Unit. `multipage.pdf`. Gap: unit tests cover the per-page regions and the sequential requests. The pointer handler in `Page.tsx` and `multipage.pdf` did not run in a test. A selection starts at the drag point and ends at the pointer, with full page width on the pages between.
 
 ## Colors
 
@@ -110,8 +110,8 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Description:** When the user runs `annot.exportMarkdown`, the application shall write a Markdown file with page, covered text, and comment of each annotation.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** COULD
-- **Status:** Planned
-- **Verification:** Unit. `annotated-foreign.pdf`.
+- **Status:** Implemented
+- **Verification:** Unit. `annotated-foreign.pdf`. Gap: unit tests cover the Markdown builder and the command with a mocked save. The native save dialog and `annotated-foreign.pdf` did not run. The file name is fixed to `annotations.md`.
 
 ## Interoperability
 

@@ -72,6 +72,7 @@ const list: Command[] = [
   { id: "form.flatten", label: "cmd.formFlatten", icon: "pdfaConvert" },
   { id: "outline", label: "cmd.outline", icon: "outline" },
   { id: "annotations", label: "cmd.annotations", icon: "note" },
+  { id: "annot.exportMarkdown", label: "cmd.annotExportMarkdown" },
   { id: "copy", label: "cmd.copy" },
   { id: "liveReload", label: "cmd.liveReload" },
   { id: "find", label: "cmd.find", icon: "search", keys: ["mod+f"] },
@@ -100,7 +101,7 @@ export const defaultToolbar: string[][] = [
 ];
 
 export const defaultMenu: Record<string, string[]> = {
-  file: ["open", "save", "saveAs", "file.print", "file.printSelection"],
+  file: ["open", "save", "saveAs", "annot.exportMarkdown", "file.print", "file.printSelection"],
   edit: ["undo", "redo", "copy", "find", "findNext", "findPrev"],
   view: ["zoomIn", "zoomOut", "viewMode", "liveReload", "sidebar", "outline", "annotations", "prevPage", "nextPage", "back", "forward", "view.invertPages", "theme"],
   tab: ["tab.new", "tab.close", "tab.reopenClosed", "tab.next", "tab.prev", "tab.pin", "tab.detach", "tab.moveToGroup", "group.new", "group.rename", "group.setColor", "group.collapse"],
