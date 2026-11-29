@@ -21,6 +21,7 @@ components:
     - { id: pdf, source: "crate:annowltate-pdf" }
     - { id: watch, source: "crate:annowltate-watch" }
     - { id: ocr, source: "crate:annowltate-ocr" }
+    - { id: synctex, source: "crate:annowltate-synctex" }
 allowed:
   - [ui, state]
   - [ui, model]
@@ -31,6 +32,7 @@ allowed:
   - [pdf, domain]
   - [watch, domain]
   - [ocr, domain]
+  - [synctex, domain]
 relations:
   - [user, webview, Uses]
   - [platform, app, "IPC and owl:// protocol"]

@@ -15,6 +15,8 @@ pub enum DomainError {
     PageOutOfRange,
     #[error("pdfa.blocked")]
     PdfaBlocked(String),
+    #[error("synctex.invalid")]
+    SyncTexInvalid(String),
 }
 
 impl DomainError {
@@ -26,6 +28,7 @@ impl DomainError {
             Self::UnknownDoc => "doc.unknown",
             Self::PageOutOfRange => "page.out_of_range",
             Self::PdfaBlocked(_) => "pdfa.blocked",
+            Self::SyncTexInvalid(_) => "synctex.invalid",
         }
     }
 }
@@ -178,6 +181,9 @@ pub struct Settings {
     pub allowed_domains: Vec<String>,
     #[serde(default)]
     pub signatures: Vec<String>,
+    /// Editor for inverse search: program, then arguments. `%f`, `%l`, `%c` are replaced.
+    #[serde(default)]
+    pub synctex_editor: Vec<String>,
 }
 
 impl Settings {
@@ -234,6 +240,42 @@ pub trait SettingsStore: Send + Sync {
     /// Missing or unreadable state yields the defaults.
     fn load(&self) -> Settings;
     fn save(&self, settings: &Settings) -> Result<()>;
+}
+
+/// A box on a page in PDF points, origin top-left. `page` is 0-based.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+pub struct SyncTarget {
+    pub page: u32,
+    pub rect: [f32; 4],
+}
+
+/// A source position. `column` is 0: the SyncTeX format stores no columns.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SourceLocation {
+    pub file: std::path::PathBuf,
+    pub line: u32,
+    pub column: u32,
+}
+
+/// Port: SyncTeX lookups on the bytes of a `.synctex.gz` or `.synctex` file. Implemented in `annowltate-synctex`.
+pub trait SourceMap: Send + Sync {
+    /// `pdf_dir` resolves relative source paths. `Ok(None)` if the file has no box for the line.
+    fn forward(
+        &self,
+        data: &[u8],
+        pdf_dir: &std::path::Path,
+        source: &std::path::Path,
+        line: u32,
+    ) -> Result<Option<SyncTarget>>;
+    /// `Ok(None)` if no box contains the point.
+    fn inverse(
+        &self,
+        data: &[u8],
+        pdf_dir: &std::path::Path,
+        page: u32,
+        x: f32,
+        y: f32,
+    ) -> Result<Option<SourceLocation>>;
 }
 
 /// Port: access to source files. Implemented in `annowltate-watch`.
