@@ -811,4 +811,32 @@ mod tests {
         assert_eq!(&icc[36..40], b"acsp");
         assert_eq!(u32::from_be_bytes(icc[128..132].try_into().unwrap()), 9);
     }
+
+    #[test]
+    #[ignore]
+    #[allow(clippy::disallowed_methods)]
+    fn exports_fixture_conversions_for_verapdf() {
+        let Some(dir) = std::env::var_os("PDFA_EXPORT_DIR") else {
+            return;
+        };
+        let dir = Path::new(&dir);
+        for name in [
+            "pdfa-candidate-embedded.pdf",
+            "pdfa-candidate-unembedded.pdf",
+            "paper-a.pdf",
+            "multipage.pdf",
+            "outline.pdf",
+        ] {
+            let source = fixture(name);
+            let stem = name.trim_end_matches(".pdf");
+            for (unicode, flavour) in [(false, "2b"), (true, "2u")] {
+                match convert(&source, unicode) {
+                    Ok((out, _)) => {
+                        std::fs::write(dir.join(format!("{stem}-{flavour}.pdf")), out).unwrap()
+                    }
+                    Err(e) => eprintln!("skipped {stem} {flavour}: {e}"),
+                }
+            }
+        }
+    }
 }
