@@ -43,6 +43,7 @@ enum Msg {
         rev: u32,
         name: String,
         bytes: Arc<[u8]>,
+        password: Option<String>,
         reply: Reply<DocInfo>,
     },
     Render {
@@ -129,9 +130,18 @@ impl PdfiumEngine {
                             rev,
                             name,
                             bytes,
+                            password,
                             reply,
                         } => {
-                            let _ = reply.send(open(&pdfium, &mut docs, id, rev, &name, bytes));
+                            let _ = reply.send(open(
+                                &pdfium,
+                                &mut docs,
+                                id,
+                                rev,
+                                &name,
+                                bytes,
+                                password.as_deref(),
+                            ));
                         }
                         Msg::Render {
                             id,
@@ -228,9 +238,10 @@ fn open<'a>(
     rev: u32,
     name: &str,
     bytes: Arc<[u8]>,
+    password: Option<&str>,
 ) -> Result<DocInfo> {
     let doc = pdfium
-        .load_pdf_from_byte_vec(bytes.to_vec(), None)
+        .load_pdf_from_byte_vec(bytes.to_vec(), password)
         .map_err(|e| match e {
             PdfiumError::PdfiumLibraryInternalError(PdfiumInternalError::PasswordError) => {
                 DomainError::PasswordRequired
@@ -640,12 +651,20 @@ fn render(
 }
 
 impl PdfEngine for PdfiumEngine {
-    fn open(&self, id: DocId, rev: u32, name: &str, bytes: Arc<[u8]>) -> Result<DocInfo> {
+    fn open_with_password(
+        &self,
+        id: DocId,
+        rev: u32,
+        name: &str,
+        bytes: Arc<[u8]>,
+        password: Option<&str>,
+    ) -> Result<DocInfo> {
         self.call(|reply| Msg::Open {
             id,
             rev,
             name: name.to_string(),
             bytes,
+            password: password.map(str::to_owned),
             reply,
         })
     }
@@ -827,6 +846,45 @@ mod tests {
     }
 
     /// REQ-VIW-250
+    /// REQ-VIW-70: an encrypted document opens only with its user password.
+    #[test]
+    fn encrypted_document_opens_with_the_user_password() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let engine = PdfiumEngine::new(&root.join("vendor/pdfium/current")).unwrap();
+        let bytes: Arc<[u8]> = std::fs::read(root.join("fixtures/encrypted.pdf"))
+            .unwrap()
+            .into();
+        assert!(matches!(
+            engine.open(DocId(60), 0, "encrypted.pdf", bytes.clone()),
+            Err(DomainError::PasswordRequired)
+        ));
+        assert!(matches!(
+            engine.open_with_password(DocId(61), 0, "encrypted.pdf", bytes.clone(), Some("wrong")),
+            Err(DomainError::PasswordRequired)
+        ));
+        let info = engine
+            .open_with_password(DocId(62), 0, "encrypted.pdf", bytes, Some("annowltate"))
+            .unwrap();
+        assert!(!info.pages.is_empty());
+        assert!(engine.render(DocId(62), 0, 1.0).is_ok());
+    }
+
+    /// REQ-VIW-80: an unreadable file is an error, and the other open documents keep working.
+    #[test]
+    fn unreadable_file_leaves_other_documents_open() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let engine = PdfiumEngine::new(&root.join("vendor/pdfium/current")).unwrap();
+        let good = std::fs::read(root.join("fixtures/multipage.pdf")).unwrap();
+        engine
+            .open(DocId(70), 0, "multipage.pdf", good.into())
+            .unwrap();
+        assert!(matches!(
+            engine.open(DocId(71), 0, "broken.pdf", b"not a pdf".to_vec().into()),
+            Err(DomainError::PdfInvalid(_))
+        ));
+        assert!(engine.render(DocId(70), 0, 1.0).is_ok());
+    }
+
     #[test]
     fn extracts_internal_link() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");

@@ -9,7 +9,7 @@ import { translate, type Key } from "../model/i18n";
 import { defaultSettings, exportProfile, parseSettings, type Profile, type Settings } from "../model/profiles";
 import { DocInfo, type AnnotationItem } from "../model/doc";
 import { dropSlot, emptyPick, pick, splitGroups, target, type Pick } from "../model/pages";
-import { appQuit, appPrintAsk, docRedo, docSave, docSaveAs, onCloseRequested, onConflict, onDirty, appPrint, docAnnotate, docAnnotationRemove, docAnnotationMove, docAnnotationResize, docAnnotationStyle, docSigned, docOcr, ocrCancel, onOcrProgress, sigList, sigAdd, sigRemove, docPlaceSignature, docMetadata, docSetMetadata, docRedact, docFormFields, docFormSet, docFormReset, docFormFlatten, type AnnotationSpec, docPageEdit, docPagesDelete, docPagesMove, docPagesInsertBlank, docPagesInsertFiles, docPagesExtract, docPagesSplit, docText, docUndo, docMarkup, tabReopen, recentList, recentOpen, appReady, docSetView, docView, docClose, docLinks, docOutline, docSearch, openUri, docOpen, fetchTile, onDoc, onReloadFailed } from "../platform/ipc";
+import { appQuit, appPrintAsk, docRedo, docSave, docSaveAs, onCloseRequested, onConflict, onDirty, appPrint, docAnnotate, docAnnotationRemove, docAnnotationMove, docAnnotationResize, docAnnotationStyle, docSigned, docOcr, ocrCancel, onOcrProgress, sigList, sigAdd, sigRemove, docPlaceSignature, docMetadata, docSetMetadata, docRedact, docFormFields, docFormSet, docFormReset, docFormFlatten, type AnnotationSpec, docPageEdit, docPagesDelete, docPagesMove, docPagesInsertBlank, docPagesInsertFiles, docPagesExtract, docPagesSplit, docText, docUndo, docMarkup, tabReopen, recentList, recentOpen, appReady, docSetView, docView, docClose, docLinks, docOutline, docSearch, openUri, docOpen, docUnlock, fetchTile, onDoc, onReloadFailed, onPasswordRequired, onOpenFailed } from "../platform/ipc";
 import { docPdfaCheck, docPdfaConvert, type PdfaBlocker } from "../platform/ipc";
 import { docAnnotations, docAnnotationDelete, docAnnotationContents } from "../platform/ipc";
 import { settingsExport, onSynctexTarget, onSynctexError, synctexInverse, synctexEditorGet, synctexEditorSet, type SyncTarget } from "../platform/ipc";
@@ -22,6 +22,8 @@ type Store = TabsState & {
   conflict: Record<number, true>;
   synctex: SyncTarget | null;
   synctexNotice: { code: string; detail: string } | null;
+  openError: { name: string; code: string } | null;
+  unlock: { doc: number; name: string; wrong: boolean } | null;
   markStale: (id: number) => void;
   locale: string;
   zoom: number;
@@ -100,6 +102,8 @@ export const useStore = create<Store>((set, get) => ({
   synctex: null,
   synctexNotice: null,
   groupEdit: null,
+  openError: null,
+  unlock: null,
   markStale: (id) => set((s) => ({ stale: { ...s.stale, [id]: true } })),
   locale: navigator.language,
   zoom: 1,
@@ -278,6 +282,16 @@ export const printNow = appPrint;
 export const loadRecent = recentList;
 export const openRecent = recentOpen;
 
+export async function unlockDoc(doc: number, password: string) {
+  try {
+    await docUnlock(doc, password);
+    useStore.setState({ unlock: null });
+  } catch (e) {
+    const wrong = errorCode(e) === "pdf.password_required";
+    useStore.setState((s) => (wrong && s.unlock ? { unlock: { ...s.unlock, wrong } } : { unlock: null }));
+  }
+}
+
 let findSeq = 0;
 export async function runSearch(query: string) {
   const s = useStore.getState();
@@ -338,6 +352,8 @@ export function subscribeDocs(): () => void {
     setTimeout(() => useStore.setState((st) => (st.synctex === t ? { synctex: null } : {})), 2000);
   }));
   subs.push(onSynctexError((e) => useStore.setState({ synctexNotice: e })));
+  subs.push(onPasswordRequired((d) => useStore.setState({ unlock: { doc: d.doc, name: d.name, wrong: false } })));
+  subs.push(onOpenFailed((e) => useStore.setState({ openError: e })));
   subs.push(onOcrProgress((p) => useStore.setState({ ocr: { done: p.done, total: p.total } })));
   void sigList().then((signatures) => useStore.setState({ signatures }));
   void Promise.all(subs).then(appReady);

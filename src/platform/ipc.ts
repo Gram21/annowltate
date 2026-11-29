@@ -4,6 +4,7 @@ import { z } from "zod";
 import { AnnotationItem, DocInfo, Link, OutlineItem, SearchHit, ReloadFailed } from "../model/doc";
 
 export const docOpen = () => invoke<void>("doc_open");
+export const docUnlock = (doc: number, password: string) => invoke<void>("doc_unlock", { doc, password });
 export const appReady = () => invoke<void>("app_ready");
 export const docLinks = async (doc: number, page: number) => z.array(Link).parse(await invoke("doc_links", { doc, page }));
 export const docOutline = async (doc: number) => z.array(OutlineItem).parse(await invoke("doc_outline", { doc }));
@@ -86,6 +87,12 @@ export function onDoc(event: "doc:opened" | "doc:reloaded", cb: (d: DocInfo) => 
 export function onReloadFailed(cb: (d: ReloadFailed) => void) {
   return listen<unknown>("doc:reload_failed", (e) => cb(ReloadFailed.parse(e.payload)));
 }
+
+const PasswordRequired = z.object({ doc: z.number(), name: z.string() });
+export const onPasswordRequired = (cb: (d: z.infer<typeof PasswordRequired>) => void) =>
+  listen<unknown>("doc:password_required", (e) => cb(PasswordRequired.parse(e.payload)));
+const OpenFailed = z.object({ name: z.string(), code: z.string() });
+export const onOpenFailed = (cb: (d: z.infer<typeof OpenFailed>) => void) => listen<unknown>("doc:open_failed", (e) => cb(OpenFailed.parse(e.payload)));
 
 const tileBase = navigator.userAgent.includes("Windows") ? "http://owl.localhost" : "owl://localhost";
 

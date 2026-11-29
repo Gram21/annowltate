@@ -54,14 +54,14 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Description:** When the user opens a document that requires a user password, the application shall ask for the password and open the document after a correct entry.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** MUST
-- **Status:** Planned
+- **Status:** Implemented
 - **Verification:** Integration. `encrypted.pdf`.
 
 ### REQ-VIW-80: Unreadable documents
 - **Description:** If the application cannot parse a file, then the application shall show an error with the file name and the reason and keep other windows open.
 - **Type:** Non-functional (ISO 25010: Reliability)
 - **Priority:** MUST
-- **Status:** Planned
+- **Status:** Implemented
 - **Verification:** Integration. `broken-xref.pdf`.
 
 ### REQ-VIW-90: Render fidelity
