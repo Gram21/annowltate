@@ -218,14 +218,24 @@ fn resource<'a>(
 
 fn page_frame(doc: &Document, page: ObjectId) -> Option<[f32; 4]> {
     let dict = doc.get_dictionary(page).ok()?;
-    let rotate = inherited(doc, dict, b"Rotate")
-        .and_then(|o| o.as_i64().ok())
-        .unwrap_or(0);
-    if rotate.rem_euclid(360) != 0 {
+    let rotate = inherited(doc, dict, b"Rotate").map_or(Some(0.0), num)?;
+    if rotate.rem_euclid(360.0) != 0.0 {
         return None;
     }
-    let boxed = inherited(doc, dict, b"CropBox").or_else(|| inherited(doc, dict, b"MediaBox"))?;
-    Some(normalized(nums::<4>(boxed.as_array().ok()?)?))
+    let rect = |key: &[u8]| {
+        Some(normalized(nums::<4>(
+            inherited(doc, dict, key)?.as_array().ok()?,
+        )?))
+    };
+    let media = rect(b"MediaBox")?;
+    let crop = rect(b"CropBox").unwrap_or(media);
+    let frame = [
+        media[0].max(crop[0]),
+        media[1].max(crop[1]),
+        media[2].min(crop[2]),
+        media[3].min(crop[3]),
+    ];
+    (frame[0] < frame[2] && frame[1] < frame[3]).then_some(frame)
 }
 
 fn annot_rect(d: &Dictionary) -> Option<[f32; 4]> {
@@ -1186,6 +1196,65 @@ mod tests {
         });
         let out = assert_redacted(&src, MARK, MARK_TLBR);
         assert!(text(&out, KEEP_TLBR).contains("keep me"));
+    }
+
+    fn boxed(content: &str, key: &str, rect: [i64; 4]) -> Vec<u8> {
+        edited(content, |doc, page| {
+            doc.get_dictionary_mut(page)
+                .unwrap()
+                .set(key, rect.map(Object::from).to_vec());
+        })
+    }
+
+    /// REQ-PGE-250: marks map through a MediaBox whose origin is not zero.
+    #[test]
+    fn exact_removal_follows_shifted_media_box() {
+        let src = boxed(
+            &format!("BT /F1 24 Tf -30 160 Td ({SECRET}) Tj 0 -40 Td (keep me) Tj ET"),
+            "MediaBox",
+            [-50, 100, 150, 200],
+        );
+        let out = assert_redacted(&src, MARK, MARK_TLBR);
+        let all = text(&out, [-1e4, -1e4, 2e4, 2e4]);
+        assert!(all.contains("keep me") && !all.contains("SEC"), "{all}");
+    }
+
+    /// REQ-PGE-250: marks map through the CropBox clipped to the MediaBox, as pdfium displays the page.
+    #[test]
+    fn exact_removal_follows_crop_box_clipped_to_media_box() {
+        let inside = boxed(
+            &format!("BT /F1 24 Tf 70 110 Td ({SECRET}) Tj ET"),
+            "MediaBox",
+            [0, 0, 300, 200],
+        );
+        let mut doc = Document::load_mem(&inside).unwrap();
+        let page = doc.get_pages()[&1];
+        doc.get_dictionary_mut(page)
+            .unwrap()
+            .set("CropBox", [50, 50, 250, 150].map(Object::from).to_vec());
+        let mut cropped = Vec::new();
+        doc.save_to(&mut cropped).unwrap();
+        assert_redacted(&cropped, MARK, MARK_TLBR);
+        let overhang = boxed(
+            &format!("BT /F1 24 Tf 20 60 Td ({SECRET}) Tj ET"),
+            "CropBox",
+            [0, 0, 200, 150],
+        );
+        assert_redacted(&overhang, MARK, MARK_TLBR);
+    }
+
+    /// REQ-PGE-310: a rotated page falls back to raster, also when /Rotate is a real number.
+    #[test]
+    fn rotated_page_falls_back_to_raster() {
+        let src = edited(
+            &format!("BT /F1 24 Tf 20 60 Td ({SECRET}) Tj ET"),
+            |doc, page| {
+                doc.get_dictionary_mut(page)
+                    .unwrap()
+                    .set("Rotate", Object::Real(90.5));
+            },
+        );
+        assert!(remove_under_marks(&src, 0, &[MARK]).unwrap().is_none());
     }
 
     fn append_revision(base: &[u8], id: u32, body: &[u8]) -> Vec<u8> {
