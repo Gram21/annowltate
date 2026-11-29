@@ -15,7 +15,7 @@ Test levels, fixtures, and benchmarks. Requirement `Verification` fields name a 
 | E2E smoke (macOS) | Probe build like SaiLoR: the app runs a scripted session and writes a report | `e2e/probe/` | `e2e-macos` job |
 | Benchmark | `criterion` (license MIT OR Apache-2.0, UNVERIFIED) for Rust. Timed probe runs for app start and first page. | `crates/*/benches/`, `e2e/probe/` | Manual on the reference machine. CI runs them without thresholds to catch crashes. |
 | External | veraPDF (optional, local) | `scripts/verapdf-check.sh` | Not in CI. Planned: qpdf and an `outputs` job. |
-| External (conformance) | pdfium, MuPDF `mutool`, pdf.js, poppler `pdftoppm` as separate processes | `scripts/conformance/` | `conformance` job, Linux x64 |
+| External (conformance) | pdfium, MuPDF `mutool`, pdf.js, poppler `pdftoppm` as separate processes | `scripts/conformance/` (not yet present) | Planned `conformance` job, Linux x64. Not in `ci.yml`. |
 | Inspection | Review checklist in the pull request template | `.github/pull_request_template.md` | Review |
 | Manual | Scripted steps in `docs/release-checklist.md` | | Before each release |
 
@@ -65,7 +65,7 @@ Planned. No `outputs` job and no `target/test-outputs/` exist. For now, `scripts
 
 ## Annotation conformance
 
-The `conformance` CI job checks REQ-ANN-200--270, REQ-FRM-50, REQ-FRM-190, and REQ-NFR-240.
+The planned `conformance` CI job checks REQ-ANN-200--270, REQ-FRM-50, REQ-FRM-190, and REQ-NFR-240. No `conformance` job exists in `ci.yml` yet.
 Reference tools run as separate processes in CI only. The app never links or ships them ([technology-choices.md](technology-choices.md#build-and-release-tools)).
 
 Round-trip matrix. Each row is one test. The writer creates the file, and the reader checks it.

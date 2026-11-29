@@ -108,7 +108,7 @@ Details:
 pdfium renders page content and annotations that the app cannot edit.
 The UI draws editable annotations as SVG from the domain model.
 The SVG overlay is UI only. The saved file contains standard ISO 32000 annotations with `/AP` streams and no overlay state (REQ-ANN-200--270).
-Any viewer, and pdfium without the overlay, shows the saved file the same way. The conformance tests check this ([testing.md](testing.md#annotation-conformance)).
+Any viewer, and pdfium without the overlay, shows the saved file the same way. The planned conformance tests check this ([testing.md](testing.md#annotation-conformance)).
 
 1. On load, the core sets the `Hidden` flag on editable annotations in the pdfium in-memory copy only. Editable subtypes: `Highlight`, `Underline`, `StrikeOut`, `Text`, `FreeText`, `Square`, `Circle`, `Ink`, `Stamp` (signature images), `Redact`.
 2. Unsaved edits never reach pdfium. Page operations change the page list only, so tiles still come from the source page (rotation via CSS transform).
