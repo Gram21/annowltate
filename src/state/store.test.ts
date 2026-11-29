@@ -239,3 +239,28 @@ test("REQ-TAB-170 closing a placeholder tab removes it", async () => {
   expect(s.tabs.map((t) => t.id)).toEqual([1, 2]);
   expect(s.placeholders[3]).toBeUndefined();
 });
+
+const reloadTo = (pages: number) =>
+  store.useStore.getState().upsert({ id: 1, rev: 1, title: "d1", pages: Array.from({ length: pages }, () => ({ width: 600, height: 800 })) }, false);
+
+test("REQ-LIV-60 reload with fewer pages shows the last page and keeps the zoom", () => {
+  open(1, 10);
+  store.useStore.setState({ current: 8, zoom: 2 });
+  reloadTo(4);
+  expect(store.useStore.getState()).toMatchObject({ current: 3, zoom: 2 });
+});
+
+test("REQ-LIV-60 reload with enough pages keeps the current page", () => {
+  open(1, 10);
+  store.useStore.setState({ current: 8 });
+  reloadTo(12);
+  expect(store.useStore.getState().current).toBe(8);
+});
+
+test("REQ-CFG-30 view.invertPages toggles the dark page rendering", () => {
+  store.useStore.setState({ invertPages: false });
+  store.run("view.invertPages");
+  expect(store.useStore.getState().invertPages).toBe(true);
+  store.run("view.invertPages");
+  expect(store.useStore.getState().invertPages).toBe(false);
+});

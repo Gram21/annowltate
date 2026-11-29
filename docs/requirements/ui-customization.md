@@ -17,15 +17,15 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Description:** While the theme setting is `system`, the application shall use the theme of the operating system and follow its changes at run time.
 - **Type:** Functional (ISO 25010: Usability)
 - **Priority:** MUST
-- **Status:** Planned
-- **Verification:** Unit. No fixture.
+- **Status:** Implemented
+- **Verification:** Unit. No fixture. Test of the CSS media query and of the theme attribute.
 
 ### REQ-CFG-30: Dark page rendering
 - **Description:** Where the user turns on `view.invertPages`, the application shall show pages with inverted lightness and keep image hues.
 - **Type:** Functional (ISO 25010: Usability)
 - **Priority:** SHOULD
-- **Status:** Planned
-- **Verification:** Golden. `multipage.pdf`.
+- **Status:** Implemented
+- **Verification:** Golden. `multipage.pdf`. Tests cover the command, the root attribute and the CSS filter rule. No golden image exists yet.
 
 ## Language
 
@@ -33,29 +33,29 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Description:** The application shall show all user interface text in English or German.
 - **Type:** Functional (ISO 25010: Usability)
 - **Priority:** MUST
-- **Status:** Planned
-- **Verification:** Unit (locale key parity). No fixture.
+- **Status:** Implemented
+- **Verification:** Unit (locale key parity). No fixture. Locale parity test.
 
 ### REQ-CFG-50: Default language
 - **Description:** When no language is stored, the application shall use the language of the operating system if it is supported and English otherwise.
 - **Type:** Functional (ISO 25010: Usability)
 - **Priority:** SHOULD
-- **Status:** Planned
-- **Verification:** Unit. No fixture.
+- **Status:** Implemented
+- **Verification:** Unit. No fixture. Unit test of the locale fallback. The application has no stored language setting yet.
 
 ### REQ-CFG-60: Native menu language
 - **Description:** When the user changes the language, the application shall rebuild the native menu in that language without a restart.
 - **Type:** Functional (ISO 25010: Usability)
 - **Priority:** MUST
 - **Status:** Planned
-- **Verification:** E2E. No fixture.
+- **Verification:** E2E. No fixture. Gap: the application has no native menu. `MenuBar.tsx` renders an in-window menu. No language setting exists.
 
 ### REQ-CFG-70: Add a language
 - **Description:** The application shall support a new language after a developer adds one locale file and one entry in the language list.
 - **Type:** Non-functional (ISO 25010: Maintainability)
 - **Priority:** MUST
 - **Status:** Planned
-- **Verification:** Inspection of `docs/translations.md` steps. Unit test with a stub locale.
+- **Verification:** Inspection of `docs/translations.md` steps. Unit test with a stub locale. Gap: `docs/translations.md` does not exist. Catalogs are listed in `src/model/i18n.ts`.
 
 ### REQ-CFG-80: Complete locales
 - **Description:** If a locale file lacks a key, has an extra key, has an empty value, or has different placeholders than English, then the build shall fail.
@@ -69,7 +69,7 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Type:** Functional (ISO 25010: Usability)
 - **Priority:** SHOULD
 - **Status:** Planned
-- **Verification:** Unit. No fixture.
+- **Verification:** Unit. No fixture. Gap: no code formats numbers or dates with the locale.
 
 ## Toolbar, menu and shortcuts
 

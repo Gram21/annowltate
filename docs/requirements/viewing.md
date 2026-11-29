@@ -13,35 +13,35 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** MUST
 - **Status:** Planned
-- **Verification:** E2E. `multipage.pdf`.
+- **Verification:** E2E. `multipage.pdf`. Gap: the `doc_open` dialog command is wired in `src-tauri`. No automated check exists. Manual check: run `file.open`, confirm the PDF filter, open `multipage.pdf`.
 
 ### REQ-VIW-20: Open via drag and drop
 - **Description:** When the user drops a PDF file on a window, the application shall open that file.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** SHOULD
 - **Status:** Planned
-- **Verification:** Manual. `multipage.pdf`.
+- **Verification:** Manual. `multipage.pdf`. Gap: the `DragDrop` handler is wired in `src-tauri`. Manual check: drop `multipage.pdf` on the window.
 
 ### REQ-VIW-30: Open via command-line argument
 - **Description:** When the application starts with a PDF path as argument, the application shall open that file.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** MUST
 - **Status:** Planned
-- **Verification:** E2E. `multipage.pdf`.
+- **Verification:** E2E. `multipage.pdf`. Gap: no E2E suite. Manual check: start the application with the path of `multipage.pdf` and confirm that it opens.
 
 ### REQ-VIW-40: Register as PDF handler
 - **Description:** Where the user enables the option during installation, the application shall register itself as a handler for the `.pdf` file type.
 - **Type:** Functional (ISO 25010: Compatibility)
 - **Priority:** SHOULD
 - **Status:** Planned
-- **Verification:** Manual. `multipage.pdf`.
+- **Verification:** Manual. `multipage.pdf`. Gap: `tauri.conf.json` has no `fileAssociations` and no installer option. Not implemented.
 
 ### REQ-VIW-50: Forward files to the running instance
 - **Description:** When a second instance starts with a PDF path, the application shall open the file in the running instance and end the second instance.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** SHOULD
 - **Status:** Planned
-- **Verification:** E2E. `multipage.pdf`.
+- **Verification:** E2E. `multipage.pdf`. Gap: the single-instance plugin forwards the path. Manual check: start a second instance with a path and confirm that the first window opens the file and the second process ends.
 
 ### REQ-VIW-60: One window per document
 - **Description:** The application shall show each open document in its own window.
@@ -69,7 +69,7 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** MUST
 - **Status:** Planned
-- **Verification:** Golden. `multipage.pdf`, `mixed-pages.pdf`, `annotated-foreign.pdf`.
+- **Verification:** Golden. `multipage.pdf`, `mixed-pages.pdf`, `annotated-foreign.pdf`. Gap: no golden image harness and no reference images exist.
 
 ### REQ-VIW-100: Page sizes and page rotation
 - **Description:** The application shall show each page in its own size and with its `/Rotate` value applied.
@@ -98,8 +98,8 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Description:** When the user zooms with Ctrl or Cmd plus mouse wheel or with a pinch gesture, the application shall keep the document point under the pointer at the same screen position.
 - **Type:** Functional (ISO 25010: Usability)
 - **Priority:** SHOULD
-- **Status:** Planned
-- **Verification:** Unit. No fixture.
+- **Status:** Implemented
+- **Verification:** Unit. No fixture. Component test of the wheel handler, unit test of the scroll anchor. Pinch gesture on macOS WebView is not verified.
 
 ### REQ-VIW-140: Sharp text at every zoom
 - **Description:** When the zoom changes, the application shall re-render visible pages at the device pixel ratio of the new zoom.
@@ -214,8 +214,8 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Description:** While the pointer rests on a link, the application shall show the link target.
 - **Type:** Functional (ISO 25010: Usability)
 - **Priority:** SHOULD
-- **Status:** Planned
-- **Verification:** E2E. `multipage.pdf`.
+- **Status:** Implemented
+- **Verification:** E2E. `multipage.pdf`. Component test of the link title (native tooltip).
 
 ### REQ-VIW-290: Back and forward history
 - **Description:** When the user runs `nav.back` or `nav.forward`, the application shall return to the view position before or after the last jump by link, outline, go-to-page, or search.
@@ -238,7 +238,7 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** MUST
 - **Status:** Planned
-- **Verification:** E2E. `multipage.pdf`.
+- **Verification:** E2E. `multipage.pdf`. Gap: the select tool copies the selected text on release. No `edit.copy` command exists. The pdf crate test covers text in a region only.
 
 ### REQ-VIW-320: Search text
 - **Description:** When the user searches for a term, the application shall mark all matches in the document and show the first match after the current position.
@@ -279,14 +279,14 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** MUST
 - **Status:** Planned
-- **Verification:** Manual on macOS, Windows, and Linux. `multipage.pdf`.
+- **Verification:** Manual on macOS, Windows, and Linux. `multipage.pdf`. Gap: the print dialog comes from the WebView print call. Manual check on macOS, Windows, Linux: run `file.print` and confirm printer, page range, copies, scale, duplex.
 
 ### REQ-VIW-370: Print annotations and form values
 - **Description:** When the application prints a document, the application shall print the annotations, form values, and unsaved edits as they appear on screen.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** MUST
 - **Status:** Planned
-- **Verification:** Integration with a `pdftoppm` render of the flattened print file. `acroform.pdf`.
+- **Verification:** Integration with a `pdftoppm` render of the flattened print file. `acroform.pdf`. Gap: no `pdftoppm` print render test. Manual check: print `acroform.pdf` with filled fields and edits to a PDF file and compare with the screen.
 
 ### REQ-VIW-380: Print selected pages
 - **Description:** When the user runs `file.printSelection` with pages selected in the thumbnail panel, the application shall print only the selected pages.
@@ -302,42 +302,42 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Type:** Non-functional (ISO 25010: Compatibility)
 - **Priority:** MUST
 - **Status:** Planned
-- **Verification:** Integration on Windows, macOS, Linux. `latex/` rebuild script.
+- **Verification:** Integration on Windows, macOS, Linux. `latex/` rebuild script. Gap: `std::fs::read` closes the handle. The Windows check is missing.
 
 ### REQ-LIV-20: External writes succeed
 - **Description:** While a document is open, the application shall not prevent another process from writing, truncating, replacing, renaming, or deleting the source file.
 - **Type:** Non-functional (ISO 25010: Compatibility)
 - **Priority:** MUST
 - **Status:** Planned
-- **Verification:** Integration on Windows, macOS, Linux. `latex/` rebuild script.
+- **Verification:** Integration on Windows, macOS, Linux. `latex/` rebuild script. Gap: needs the Windows check with the rebuild script. `latex/` does not exist in the repository.
 
 ### REQ-LIV-30: Reload after change
 - **Description:** When the source file content changes and then stays unchanged for the settle interval, the application shall reload the document within 1 s.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** MUST
-- **Status:** Planned
-- **Verification:** Integration. `latex/` rebuild script.
+- **Status:** Implemented
+- **Verification:** Integration. `latex/` rebuild script. Test covers the watcher latency with the 300 ms settle interval. The reload render step is not timed.
 
 ### REQ-LIV-40: Configurable settle interval
 - **Description:** The application shall let the user set the settle interval between 100 ms and 5000 ms.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** SHOULD
 - **Status:** Planned
-- **Verification:** Unit. No fixture.
+- **Verification:** Unit. No fixture. Gap: the settle interval is fixed at 300 ms in `src-tauri`. No setting and no range check exist.
 
 ### REQ-LIV-50: Keep view state on reload
 - **Description:** When the application reloads a document, the application shall keep the page, zoom, view mode, and scroll offset within the page.
 - **Type:** Functional (ISO 25010: Usability)
 - **Priority:** MUST
 - **Status:** Planned
-- **Verification:** E2E. `latex/` rebuild script.
+- **Verification:** E2E. `latex/` rebuild script. Gap: page, zoom and view mode survive a reload (store test). The scroll offset within the page needs a manual check.
 
 ### REQ-LIV-60: Fewer pages after reload
 - **Description:** If the reloaded document has fewer pages than the current page number, then the application shall show the last page.
 - **Type:** Functional (ISO 25010: Reliability)
 - **Priority:** MUST
-- **Status:** Planned
-- **Verification:** Unit. No fixture.
+- **Status:** Implemented
+- **Verification:** Unit. No fixture. Store test.
 
 ### REQ-LIV-70: Keep the good version during a rebuild
 - **Description:** If the source file is missing, empty, or not parseable at reload time, then the application shall keep the good version on screen, show a status message, and retry on the next change.
@@ -350,29 +350,29 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Description:** When another process replaces the source file by rename, the application shall reload the document the same way as after an in-place write.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** MUST
-- **Status:** Planned
-- **Verification:** Integration. `latex/` rebuild script in rename mode.
+- **Status:** Implemented
+- **Verification:** Integration. `latex/` rebuild script in rename mode. Watcher test.
 
 ### REQ-LIV-90: Ignore unchanged content
 - **Description:** If the source file changes its timestamp but not its content, then the application shall not reload the document.
 - **Type:** Non-functional (ISO 25010: Performance Efficiency)
 - **Priority:** SHOULD
-- **Status:** Planned
-- **Verification:** Integration. `multipage.pdf`.
+- **Status:** Implemented
+- **Verification:** Integration. `multipage.pdf`. Watcher test.
 
 ### REQ-LIV-100: Protect edits from reload
 - **Description:** If the source file changes while the document is dirty, then the application shall not reload and shall ask the user to reload, save as a new file, or keep the edits.
 - **Type:** Non-functional (ISO 25010: Reliability)
 - **Priority:** MUST
 - **Status:** Planned
-- **Verification:** E2E. `latex/` rebuild script.
+- **Verification:** E2E. `latex/` rebuild script. Gap: the application emits `doc:conflict` and shows a banner. The choice reload, save as, keep edits is missing.
 
 ### REQ-LIV-110: Turn live reload off
 - **Description:** When the user turns live reload off for a window, the application shall stop reloading that document until the user turns it on.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** SHOULD
 - **Status:** Planned
-- **Verification:** Unit. No fixture.
+- **Verification:** Unit. No fixture. Gap: no command and no state exist to turn live reload off.
 
 ### REQ-LIV-120: Ignore own saves
 - **Description:** When the application saves a document, the application shall not treat the resulting file change as an external change.
@@ -386,4 +386,4 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Type:** Non-functional (ISO 25010: Reliability)
 - **Priority:** SHOULD
 - **Status:** Planned
-- **Verification:** Integration with the native watcher disabled. `latex/` rebuild script.
+- **Verification:** Integration with the native watcher disabled. `latex/` rebuild script. Gap: no polling fallback exists. `crates/watch` has a bounded read retry only.

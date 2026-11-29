@@ -1,11 +1,18 @@
 import { expect, test } from "vitest";
-import { MAX_ZOOM, MIN_ZOOM, fitPage, fitWidth, tileScale, zoomIn, zoomOut } from "./zoom";
+import { MAX_ZOOM, MIN_ZOOM, fitPage, fitWidth, scrollAfterZoom, tileScale, zoomIn, zoomOut } from "./zoom";
 
 test("REQ-VIW-110 zoom steps are clamped", () => {
   expect(zoomIn(1)).toBe(1.25);
   expect(zoomIn(MAX_ZOOM)).toBe(MAX_ZOOM);
   expect(zoomOut(MIN_ZOOM)).toBe(MIN_ZOOM);
   expect(zoomOut(zoomIn(1))).toBeCloseTo(1);
+});
+test("REQ-VIW-130 the document point under the pointer keeps its screen position", () => {
+  const [scroll, pointer, from, to] = [300, 120, 1, 2];
+  const point = (scroll + pointer) / from;
+  const next = scrollAfterZoom(scroll, pointer, from, to);
+  expect(point * to - next).toBeCloseTo(pointer);
+  expect(scrollAfterZoom(0, 0, 1, 2)).toBe(0);
 });
 test("REQ-VIW-120 fit width and fit page use the limiting side", () => {
   expect(fitWidth(600, 300)).toBe(2);

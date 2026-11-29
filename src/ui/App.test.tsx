@@ -56,3 +56,39 @@ describe("placeholder tab view", () => {
     expect(screen.queryByText(t("tab.missing"))).toBeNull();
   });
 });
+
+describe("wheel zoom", () => {
+  it("REQ-VIW-130 Ctrl or Cmd plus wheel zooms the view and a plain wheel does not", () => {
+    showPlaceholder(false);
+    const view = document.querySelector("main.view")!;
+    act(() => useStore.setState({ zoom: 1 }));
+    fireEvent.wheel(view, { deltaY: -100 });
+    expect(useStore.getState().zoom).toBe(1);
+    fireEvent.wheel(view, { deltaY: -100, ctrlKey: true });
+    expect(useStore.getState().zoom).toBeGreaterThan(1);
+    fireEvent.wheel(view, { deltaY: 100, metaKey: true });
+    expect(useStore.getState().zoom).toBeCloseTo(1);
+  });
+});
+
+describe("theme and page rendering attributes", () => {
+  const root = document.documentElement;
+
+  it("REQ-CFG-20 system theme leaves the OS media query in charge and an explicit theme overrides it", () => {
+    render(<App />);
+    act(() => useStore.setState({ theme: "system" }));
+    expect(root.hasAttribute("data-theme")).toBe(false);
+    act(() => useStore.setState({ theme: "dark" }));
+    expect(root.dataset.theme).toBe("dark");
+    act(() => useStore.setState({ theme: "system" }));
+    expect(root.hasAttribute("data-theme")).toBe(false);
+  });
+
+  it("REQ-CFG-30 view.invertPages toggles inverted page rendering that restores hues", () => {
+    render(<App />);
+    act(() => useStore.setState({ invertPages: true }));
+    expect(root.hasAttribute("data-invert")).toBe(true);
+    act(() => useStore.setState({ invertPages: false }));
+    expect(root.hasAttribute("data-invert")).toBe(false);
+  });
+});

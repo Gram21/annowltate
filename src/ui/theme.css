@@ -54,6 +54,7 @@ button.icon:disabled { color: var(--muted); opacity: 0.45; cursor: default; }
 .sidebar .pageops { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px; }
 .sidebar .thumb.sel { background: var(--hover); color: var(--fg); outline: 2px solid var(--accent); }
 .view { flex: 1; min-width: 0; overflow: auto; display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 16px; }
+:root[data-invert] .page { filter: invert(1) hue-rotate(180deg); }
 .page { overflow: hidden; box-shadow: var(--shadow); background: #fff; flex: none; }
 .row { display: flex; gap: 12px; justify-content: center; }
 .grid { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; }

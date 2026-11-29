@@ -71,6 +71,7 @@ const list: Command[] = [
   { id: "findNext", label: "cmd.findNext", keys: ["mod+g"] },
   { id: "findPrev", label: "cmd.findPrev", keys: ["mod+shift+g"] },
   { id: "theme", label: "cmd.theme", icon: "theme" },
+  { id: "view.invertPages", label: "cmd.invertPages" },
   { id: "sidebar", label: "cmd.sidebar", icon: "sidebar", keys: ["mod+b"] },
   { id: "tab.next", label: "cmd.nextTab" },
   { id: "tab.prev", label: "cmd.prevTab" },
@@ -93,7 +94,7 @@ export const defaultToolbar: string[][] = [
 export const defaultMenu: Record<string, string[]> = {
   file: ["open", "save", "saveAs", "file.print", "file.printSelection"],
   edit: ["undo", "redo", "find", "findNext", "findPrev"],
-  view: ["zoomIn", "zoomOut", "viewMode", "sidebar", "outline", "annotations", "prevPage", "nextPage", "back", "forward", "theme"],
+  view: ["zoomIn", "zoomOut", "viewMode", "sidebar", "outline", "annotations", "prevPage", "nextPage", "back", "forward", "view.invertPages", "theme"],
   tab: ["tab.new", "tab.close", "tab.reopenClosed", "tab.next", "tab.prev", "tab.pin", "tab.detach", "tab.moveToGroup", "group.new", "group.rename", "group.setColor", "group.collapse"],
   tools: ["metadata", "ocr", "redact", "pdfaCheck", "pdfaConvert", "settings", "settings.reset", "synctex.inverseAtCursor", "synctex.setEditor"],
 };
