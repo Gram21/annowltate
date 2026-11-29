@@ -1,11 +1,17 @@
 import { describe, expect, test } from "vitest";
 import { commandFor } from "./shortcuts";
+import { defaultMenu } from "./commands";
 import {
-  activeProfile, addIn, allProfiles, bindingsOf, builtins, copyProfile, defaultSettings, deleteProfile, exportProfile, importProfile, moveIn, parseSettings, removeIn, saveProfile, setActive, shortcutConflicts, shortcutOf, validateProfile, type Profile,
+  activeProfile, addIn, allProfiles, bindingsOf, builtins, copyProfile, defaultSettings, deleteProfile, exportProfile, importProfile, menuOf, moveIn, parseSettings, removeIn, saveProfile, setActive, shortcutConflicts, shortcutOf, validateProfile, type Profile,
 } from "./profiles";
 
 const custom: Profile = { name: "Mine", toolbar: [["open", "@page"]], shortcuts: { open: ["mod+o"] } };
 const withCustom = () => saveProfile(defaultSettings(), custom);
+
+test("REQ-CFG-110 menuOf shows the profile entries per menu and drops empty menus", () => {
+  const p = { ...builtins[0]!, menu: { file: ["save"], edit: [] } };
+  expect(menuOf(p)).toEqual([["file", ["save"]], ["view", defaultMenu.view], ["tab", defaultMenu.tab], ["tools", defaultMenu.tools]]);
+});
 
 test("REQ-CFG-120 shortcut conflicts name every command sharing a key", () => {
   const p = { ...custom, shortcuts: { open: ["mod+s"], save: ["mod+s"], "file.print": ["mod+p"] } };

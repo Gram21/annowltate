@@ -124,6 +124,9 @@ export function setActive(s: Settings, name: string): Settings {
 
 export const exportProfile = (p: Profile) => JSON.stringify(p, null, 2);
 
+export const menuOf = (p: Profile): [string, string[]][] =>
+  Object.keys(defaultMenu).map((m) => [m, (p.menu?.[m] ?? defaultMenu[m]!).filter((id) => Object.hasOwn(commands, id))] as [string, string[]]).filter(([, items]) => items.length > 0);
+
 export function importProfile(s: Settings, json: string): Settings {
   const p = validateProfile(JSON.parse(json));
   if (isBuiltin(p.name)) throw new Error("built-in profile is read-only");

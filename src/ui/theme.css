@@ -97,6 +97,13 @@ button.icon:disabled { color: var(--muted); opacity: 0.45; cursor: default; }
 .tab-menu { position: fixed; z-index: 60; display: flex; flex-direction: column; min-width: 180px; padding: 4px; background: var(--bar); color: var(--fg); border: 1px solid var(--control); border-radius: 8px; box-shadow: var(--shadow); }
 .tab-menu button { all: unset; cursor: pointer; padding: 6px 10px; border-radius: 6px; }
 .tab-menu button:hover, .tab-menu button:focus { background: var(--hover); outline: 2px solid var(--accent); outline-offset: -2px; }
+.menubar { display: flex; gap: 2px; padding: 0 6px; background: var(--bar); color: var(--fg); }
+.menubar > .menu { position: relative; }
+.menubar > .menu > button { all: unset; cursor: pointer; padding: 4px 8px; border-radius: 6px; }
+.menubar > .menu > button:hover, .menubar > .menu > button:focus { background: var(--hover); outline: 2px solid var(--accent); outline-offset: -2px; }
+.menu-items { position: absolute; top: 100%; left: 0; z-index: 60; display: flex; flex-direction: column; min-width: 180px; padding: 4px; background: var(--bar); color: var(--fg); border: 1px solid var(--control); border-radius: 8px; box-shadow: var(--shadow); }
+.menu-items button { all: unset; cursor: pointer; padding: 6px 10px; border-radius: 6px; }
+.menu-items button:hover, .menu-items button:focus { background: var(--hover); outline: 2px solid var(--accent); outline-offset: -2px; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
 }

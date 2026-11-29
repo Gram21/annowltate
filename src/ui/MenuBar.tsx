@@ -1,0 +1,57 @@
+import { useEffect, useRef, useState } from "react";
+import { commands } from "../model/commands";
+import { translate, type Key } from "../model/i18n";
+import { activeProfile, menuOf } from "../model/profiles";
+import { run, useStore } from "../state/store";
+
+export function MenuBar() {
+  const { settings, locale } = useStore();
+  const [open, setOpen] = useState<string | null>(null);
+  const bar = useRef<HTMLElement>(null);
+  const t = (k: Key) => translate(locale, k);
+
+  useEffect(() => {
+    if (open === null) return;
+    const onPointerDown = (e: PointerEvent) => {
+      if (!bar.current?.contains(e.target as Node)) setOpen(null);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(null);
+    };
+    window.addEventListener("pointerdown", onPointerDown);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("pointerdown", onPointerDown);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+
+  return (
+    <nav ref={bar} className="menubar" aria-label={t("settings.menu")}>
+      {menuOf(activeProfile(settings)).map(([m, items]) => (
+        <div key={m} className="menu">
+          <button type="button" aria-haspopup="menu" aria-expanded={open === m} onClick={() => setOpen(open === m ? null : m)}>
+            {t(`menu.${m}` as Key)}
+          </button>
+          {open === m && (
+            <div role="menu" aria-label={t(`menu.${m}` as Key)} className="menu-items">
+              {items.map((id) => (
+                <button
+                  key={id}
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setOpen(null);
+                    run(id);
+                  }}
+                >
+                  {t(commands[id]!.label)}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      ))}
+    </nav>
+  );
+}

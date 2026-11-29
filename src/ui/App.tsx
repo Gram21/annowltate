@@ -18,6 +18,7 @@ import { Print } from "./Print";
 import { Settings } from "./Settings";
 import { Icon } from "./icons";
 import { TabBar } from "./TabBar";
+import { MenuBar } from "./MenuBar";
 
 const pageOps = ["movePageUp", "movePageDown", "insertBlank", "insertPages", "mergeFiles", "extractPages", "splitDoc"];
 
@@ -104,6 +105,7 @@ export function App() {
       <Pdfa />
       <Settings />
       <SignAdd />
+      <MenuBar />
       <header className="toolbar">
         {activeProfile(settings).toolbar.map((group, g) => (
           <div key={g} className="group">
