@@ -1,5 +1,5 @@
 use annowltate_domain::{DomainError, Result};
-use lopdf::{dictionary, Dictionary, Document, Object, Stream};
+use lopdf::{dictionary, Dictionary, Document, Object, ObjectId, Stream};
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Shape {
@@ -385,6 +385,63 @@ fn decode_png(data: &[u8]) -> Result<Image> {
 
 /// Places an image (PNG or JPEG) as a stamp annotation, scaled to fit `rect` and kept at its aspect ratio.
 pub fn add_image(bytes: &[u8], page: u32, rect: [f32; 4], image: &[u8]) -> Result<Vec<u8>> {
+    place_image(bytes, page, rect, image, false)
+}
+
+/// Draws an image into the page content itself. No annotation tool can select or remove it afterwards.
+pub fn embed_image(bytes: &[u8], page: u32, rect: [f32; 4], image: &[u8]) -> Result<Vec<u8>> {
+    place_image(bytes, page, rect, image, true)
+}
+
+fn embed_form(doc: &mut Document, page_id: ObjectId, form: ObjectId, x: f32, y: f32) -> Result<()> {
+    let (own, inherited) = doc.get_page_resources(page_id).map_err(bad)?;
+    let mut resources = match own {
+        Some(d) => d.clone(),
+        None => match inherited.first() {
+            Some(id) => doc.get_dictionary(*id).map_err(bad)?.clone(),
+            None => Dictionary::new(),
+        },
+    };
+    let mut xobjects = match resources.get(b"XObject") {
+        Ok(Object::Dictionary(d)) => d.clone(),
+        Ok(Object::Reference(r)) => doc.get_dictionary(*r).map_err(bad)?.clone(),
+        _ => Dictionary::new(),
+    };
+    let mut n = 0;
+    let name = loop {
+        let candidate = format!("AnnowltateSig{n}");
+        if !xobjects.has(candidate.as_bytes()) {
+            break candidate;
+        }
+        n += 1;
+    };
+    xobjects.set(name.as_bytes().to_vec(), form);
+    resources.set("XObject", xobjects);
+    let open = doc.add_object(Stream::new(Dictionary::new(), b"q\n".to_vec()));
+    let draw = doc.add_object(Stream::new(
+        Dictionary::new(),
+        format!("\nQ q 1 0 0 1 {x} {y} cm /{name} Do Q\n").into_bytes(),
+    ));
+    let page_dict = doc.get_dictionary_mut(page_id).map_err(bad)?;
+    let mut contents: Vec<Object> = vec![open.into()];
+    match page_dict.get(b"Contents") {
+        Ok(Object::Array(a)) => contents.extend(a.iter().cloned()),
+        Ok(o @ Object::Reference(_)) => contents.push(o.clone()),
+        _ => {}
+    }
+    contents.push(draw.into());
+    page_dict.set("Contents", contents);
+    page_dict.set("Resources", resources);
+    Ok(())
+}
+
+fn place_image(
+    bytes: &[u8],
+    page: u32,
+    rect: [f32; 4],
+    image: &[u8],
+    embed: bool,
+) -> Result<Vec<u8>> {
     let img = if image.starts_with(&[0x89, b'P', b'N', b'G']) {
         decode_png(image)?
     } else if image.starts_with(&[0xFF, 0xD8]) {
@@ -438,6 +495,12 @@ pub fn add_image(bytes: &[u8], page: u32, rect: [f32; 4], image: &[u8]) -> Resul
         format!("q {w} 0 0 {h} 0 0 cm /Im0 Do Q").into_bytes(),
     ));
     // ponytail: unrotated pages only; rotated pages need a matrix on the form
+    if embed {
+        embed_form(&mut doc, page_id, ap, x, y - h)?;
+        let mut out = Vec::new();
+        doc.save_to(&mut out).map_err(bad)?;
+        return Ok(out);
+    }
     let annot = doc.add_object(dictionary! {
         "Type" => "Annot", "Subtype" => "Stamp", "F" => 4,
         "Rect" => vec![x.into(), (y - h).into(), (x + w).into(), y.into()],

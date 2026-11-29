@@ -9,7 +9,9 @@ mod forms;
 mod meta;
 mod pages;
 mod redact;
-pub use annots::{add as add_annotation, add_image, remove_at as remove_annotation_at, Shape};
+pub use annots::{
+    add as add_annotation, add_image, embed_image, remove_at as remove_annotation_at, Shape,
+};
 pub use forms::{fields as form_fields, set_field as set_form_field, Field as FormField};
 pub use meta::{metadata, set_metadata};
 pub use pages::{insert, moved_order, page_count, rebuild};
@@ -1113,6 +1115,38 @@ mod tests {
             .is_some());
         assert!(add_image(&multi, 1, [0.0, 0.0, 10.0, 10.0], b"nope").is_err());
         assert!(add_image(&multi, 9, [0.0, 0.0, 10.0, 10.0], &png).is_err());
+    }
+
+    /// REQ-SIG-110
+    #[test]
+    fn embedded_signature_is_page_content_and_not_removable() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let e = PdfiumEngine::new(&root.join("vendor/pdfium/current")).unwrap();
+        let multi = std::fs::read(root.join("fixtures/multipage.pdf")).unwrap();
+        e.open(DocId(52), 1, "m", multi.clone().into()).unwrap();
+        let plain = e.render(DocId(52), 1, 1.0).unwrap();
+        let mut png = Vec::new();
+        {
+            let mut enc = png::Encoder::new(&mut png, 1, 1);
+            enc.set_color(png::ColorType::Rgb);
+            enc.set_depth(png::BitDepth::Eight);
+            enc.write_header()
+                .unwrap()
+                .write_image_data(&[255, 0, 0])
+                .unwrap();
+        }
+        let once = embed_image(&multi, 1, [60.0, 300.0, 120.0, 60.0], &png).unwrap();
+        let twice = embed_image(&once, 1, [200.0, 100.0, 50.0, 50.0], &png).unwrap();
+        e.open(DocId(53), 1, "m", twice.clone().into()).unwrap();
+        assert_ne!(plain.rgba, e.render(DocId(53), 1, 1.0).unwrap().rgba);
+        assert!(remove_annotation_at(&twice, 1, 100.0, 320.0)
+            .unwrap()
+            .is_none());
+        e.open(DocId(54), 0, "m", twice.into()).unwrap();
+        assert_eq!(
+            e.render(DocId(52), 0, 1.0).unwrap().rgba,
+            e.render(DocId(54), 0, 1.0).unwrap().rgba
+        );
     }
 
     /// REQ-MET-10

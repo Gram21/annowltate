@@ -815,7 +815,7 @@ fn doc_place_signature(
         .decode(png)
         .map_err(|e| DomainError::PdfInvalid(e.to_string()))?;
     edit_bytes(&app, doc, |b| {
-        annowltate_pdf::add_image(b, page, rect, &image)
+        annowltate_pdf::embed_image(b, page, rect, &image)
     })
 }
 
