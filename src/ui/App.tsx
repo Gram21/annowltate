@@ -26,7 +26,7 @@ import { GroupDialog } from "./GroupDialog";
 const pageOps = ["movePageUp", "movePageDown", "insertBlank", "insertPages", "mergeFiles", "extractPages", "splitDoc"];
 
 export function App() {
-  const { tool, active, docs, locale, zoom, stale, conflict, theme, settings, mode, current, sidebar, panel, findOpen, signNotice, signed, ocr, synctexNotice, openError, openFromGrid, setCurrent, goPage, jumpTo, picked, pickPage, dropPages, ribbon, flattenAsk } = useStore();
+  const { tool, active, docs, locale, zoom, stale, conflict, theme, settings, mode, current, sidebar, panel, findOpen, signNotice, signed, ocr, synctexNotice, openError, sessionMissing, openFromGrid, setCurrent, goPage, jumpTo, picked, pickPage, dropPages, ribbon, flattenAsk } = useStore();
   const t = (k: Key) => translate(locale, k);
   const ribbonGroups = (id: string) => activeProfile(settings).ribbon?.[id] ?? ribbonTabs.find((r) => r.id === id)?.groups ?? [];
 
@@ -163,6 +163,7 @@ export function App() {
       {doc && signed[doc.id] && <div className="banner" role="alert">{t("sign.signedDoc")}</div>}
       {ocr && <div className="banner" role="status">{t("ocr.running")} {ocr.done}/{ocr.total}<button onClick={cancelOcr}>{t("ocr.cancel")}</button></div>}
       {doc && signNotice && <div className="banner" role="status">{t("sign.notice")}<button aria-label={t("banner.dismiss")} onClick={() => useStore.setState({ signNotice: false })}>×</button></div>}
+      {sessionMissing.length > 0 && <div className="banner" role="status">{t("session.missing")} {sessionMissing.join(", ")}<button aria-label={t("banner.dismiss")} onClick={() => useStore.setState({ sessionMissing: [] })}>×</button></div>}
       {synctexNotice && <div className="banner" role="status">{t(noticeKey(synctexNotice.code))} {synctexNotice.detail}<button onClick={() => useStore.setState({ synctexNotice: null })}>×</button></div>}
       {openError && <div className="banner" role="alert">{t("open.failed").replace("{}", openError.name)} {t(openReasonKey(openError.code))}<button aria-label={t("banner.dismiss")} onClick={() => useStore.setState({ openError: null })}>×</button></div>}
       {doc && conflict[doc.id] && <div className="banner" role="alert">{t("error.conflict")}</div>}

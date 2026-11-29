@@ -5,7 +5,17 @@ import { AnnotationItem, DocInfo, Link, OutlineItem, SearchHit, ReloadFailed } f
 
 export const docOpen = () => invoke<void>("doc_open");
 export const docUnlock = (doc: number, password: string) => invoke<void>("doc_unlock", { doc, password });
-export const appReady = () => invoke<void>("app_ready");
+const TabGroupIn = z.object({ id: z.string(), name: z.string(), color: z.string(), collapsed: z.boolean() });
+const SessionRestored = z.object({
+  tabs: z.array(z.object({ doc: z.number(), group: z.string().nullable(), pinned: z.boolean(), page: z.number(), zoom: z.number() })),
+  groups: z.array(TabGroupIn),
+  active: z.number().nullable(),
+  missing: z.array(z.string()),
+});
+export type SessionRestored = z.infer<typeof SessionRestored>;
+export type SessionSave = { tabs: { doc: number; group: string | null; pinned: boolean; page: number; zoom: number }[]; groups: { id: string; name: string; color: string; collapsed: boolean }[]; active: number | null };
+export const appReady = async () => SessionRestored.nullable().parse(await invoke("app_ready"));
+export const sessionSave = (session: SessionSave) => invoke<void>("session_save", { session });
 export const docLinks = async (doc: number, page: number) => z.array(Link).parse(await invoke("doc_links", { doc, page }));
 export const docOutline = async (doc: number) => z.array(OutlineItem).parse(await invoke("doc_outline", { doc }));
 export const docMarkup = (doc: number, page: number, kind: string, region: number[], rgb: number[]) =>
@@ -66,7 +76,7 @@ export const recentList = async () => z.array(z.string()).parse(await invoke("re
 export const recentOpen = (index: number) => invoke<void>("recent_open", { index });
 export const docView = async (doc: number) => z.tuple([z.number(), z.number()]).nullable().parse(await invoke("doc_view", { doc }));
 export const docSetView = (doc: number, page: number, zoom: number) => invoke<void>("doc_set_view", { doc, page, zoom });
-export const tabReopen = () => invoke<void>("tab_reopen");
+export const tabReopen = () => invoke<number | null>("tab_reopen");
 export const docClose = (doc: number, message: string, labels: string[]) => invoke<boolean>("doc_close", { doc, message, labels });
 export const docSave = (doc: number) => invoke<void>("doc_save", { doc });
 export const docSaveAs = (doc: number) => invoke<boolean>("doc_save_as", { doc });
@@ -78,6 +88,7 @@ const DocFlag = z.object({ doc: z.number() });
 const Dirty = DocFlag.extend({ dirty: z.boolean() });
 export const onDirty = (cb: (d: { doc: number; dirty: boolean }) => void) => listen<unknown>("doc:dirty", (e) => cb(Dirty.parse(e.payload)));
 export const onConflict = (cb: (doc: number) => void) => listen<unknown>("doc:conflict", (e) => cb(DocFlag.parse(e.payload).doc));
+export const onFocusDoc = (cb: (doc: number) => void) => listen<unknown>("doc:focus", (e) => cb(DocFlag.parse(e.payload).doc));
 export const onCloseRequested = (cb: () => void) => listen<unknown>("app:close_requested", () => cb());
 
 export function onDoc(event: "doc:opened" | "doc:reloaded", cb: (d: DocInfo) => void) {

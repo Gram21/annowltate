@@ -9,11 +9,11 @@ import { translate, type Key } from "../model/i18n";
 import { defaultSettings, exportProfile, parseSettings, type Profile, type Settings } from "../model/profiles";
 import { DocInfo, type AnnotationItem } from "../model/doc";
 import { dropSlot, emptyPick, pick, splitGroups, target, type Pick } from "../model/pages";
-import { appQuit, appPrintAsk, docRedo, docSave, docSaveAs, onCloseRequested, onConflict, onDirty, appPrint, docAnnotate, docAnnotationRemove, docAnnotationMove, docAnnotationResize, docAnnotationStyle, docSigned, docOcr, ocrCancel, onOcrProgress, sigList, sigAdd, sigRemove, docPlaceSignature, docMetadata, docSetMetadata, docRedact, docFormFields, docFormSet, docFormReset, docFormFlatten, type AnnotationSpec, docPageEdit, docPagesDelete, docPagesMove, docPagesInsertBlank, docPagesInsertFiles, docPagesExtract, docPagesSplit, docText, docUndo, docMarkup, tabReopen, recentList, recentOpen, appReady, docSetView, docView, docClose, docLinks, docOutline, docSearch, openUri, docOpen, docUnlock, fetchTile, onDoc, onReloadFailed, onPasswordRequired, onOpenFailed } from "../platform/ipc";
+import { appQuit, appPrintAsk, docRedo, docSave, docSaveAs, onCloseRequested, onConflict, onDirty, appPrint, docAnnotate, docAnnotationRemove, docAnnotationMove, docAnnotationResize, docAnnotationStyle, docSigned, docOcr, ocrCancel, onOcrProgress, sigList, sigAdd, sigRemove, docPlaceSignature, docMetadata, docSetMetadata, docRedact, docFormFields, docFormSet, docFormReset, docFormFlatten, type AnnotationSpec, docPageEdit, docPagesDelete, docPagesMove, docPagesInsertBlank, docPagesInsertFiles, docPagesExtract, docPagesSplit, docText, docUndo, docMarkup, tabReopen, recentList, recentOpen, appReady, docSetView, docView, docClose, docLinks, docOutline, docSearch, openUri, docOpen, docUnlock, fetchTile, onDoc, onReloadFailed, onPasswordRequired, onOpenFailed, onFocusDoc, sessionSave, type SessionRestored, type SessionSave } from "../platform/ipc";
 import { docPdfaCheck, docPdfaConvert, type PdfaBlocker } from "../platform/ipc";
 import { docAnnotations, docAnnotationDelete, docAnnotationContents } from "../platform/ipc";
 import { settingsExport, onSynctexTarget, onSynctexError, synctexInverse, synctexEditorGet, synctexEditorSet, type SyncTarget } from "../platform/ipc";
-import { adjacentTab, addTab, closeTab, editGroup, emptyTabs, moveTab, moveToGroup, newGroup, pinTab, toggleGroup, updateTab, type TabsState } from "../model/tabs";
+import { adjacentTab, addTab, closeTab, editGroup, emptyTabs, moveTab, moveToGroup, newGroup, pinTab, placeTabs, reopenTab, toggleGroup, updateTab, type TabsState } from "../model/tabs";
 
 type Store = TabsState & {
   docs: Record<number, DocInfo>;
@@ -25,6 +25,8 @@ type Store = TabsState & {
   openError: { name: string; code: string } | null;
   unlock: { doc: number; name: string; wrong: boolean } | null;
   markStale: (id: number) => void;
+  sessionMissing: string[];
+  reloaded: Record<number, true>;
   locale: string;
   zoom: number;
   theme: Theme;
@@ -75,6 +77,7 @@ type Store = TabsState & {
   setGroup: (id: number, groupId: string | undefined) => void;
   pin: (id: number, pinned: boolean) => void;
   groupTab: (id: number) => void;
+  reopenClosed: () => void;
   ungroupTab: (id: number) => void;
   toggle: (groupId: string) => void;
   rename: (groupId: string, name: string) => void;
@@ -88,7 +91,8 @@ function switchTo(s: Store, active: number | null): Partial<Store> {
   if (active === s.active) return {};
   const views = s.active === null ? s.views : { ...s.views, [s.active]: { page: s.current, zoom: s.zoom } };
   const view = active === null ? undefined : views[active];
-  return { active, views, current: view?.page ?? 0, zoom: view?.zoom ?? s.zoom, annotSel: null };
+  const { [active ?? -1]: _seen, ...reloaded } = s.reloaded;
+  return { active, views, current: view?.page ?? 0, zoom: view?.zoom ?? s.zoom, annotSel: null, reloaded };
 }
 
 const showCurrentLater = () => setTimeout(() => useStore.getState().goPage(useStore.getState().current), 0);
@@ -105,6 +109,8 @@ export const useStore = create<Store>((set, get) => ({
   openError: null,
   unlock: null,
   markStale: (id) => set((s) => ({ stale: { ...s.stale, [id]: true } })),
+  sessionMissing: [],
+  reloaded: {},
   locale: navigator.language,
   zoom: 1,
   mode: "continuous",
@@ -175,6 +181,7 @@ export const useStore = create<Store>((set, get) => ({
       ...(isNew ? { ...addTab(s, { id: info.id, title: info.title }), ...switchTo(s, info.id) } : updateTab(s, info.id, info.title)),
       docs: { ...s.docs, [info.id]: info },
       stale: Object.fromEntries(Object.entries(s.stale).filter(([k]) => Number(k) !== info.id)),
+      reloaded: !isNew && info.id !== s.active ? { ...s.reloaded, [info.id]: true as const } : s.reloaded,
     })),
   close: (id) => {
     const before = get().active;
@@ -198,6 +205,12 @@ export const useStore = create<Store>((set, get) => ({
       const gid = crypto.randomUUID();
       return newGroup(s, [id], { id: gid, name: `Group ${s.groups.length + 1}`, color: COLORS[s.groups.length % COLORS.length]! });
     }),
+  reopenClosed: () => {
+    if (get().closed.length === 0) return;
+    tabReopen()
+      .then((id) => set((s) => (id === null ? { closed: s.closed.slice(0, -1) } : reopenTab(s, id))))
+      .catch(() => set((s) => ({ closed: s.closed.slice(0, -1) })));
+  },
   ungroupTab: (id) => set((s) => moveToGroup(s, id, undefined)),
   toggle: (groupId) => set((s) => toggleGroup(s, groupId)),
   rename: (groupId, name) => set((s) => editGroup(s, groupId, { name })),
@@ -325,6 +338,9 @@ export function stepHit(d: 1 | -1) {
 export async function closeDoc(id: number): Promise<boolean> {
   const l = useStore.getState().locale;
   const t = (k: Key) => translate(l, k);
+  const s = useStore.getState();
+  const view = id === s.active ? { page: s.current, zoom: s.zoom } : s.views[id];
+  if (view) await docSetView(id, view.page, view.zoom).catch(() => undefined);
   const ok = await docClose(id, t("unsaved.message"), [t("unsaved.save"), t("unsaved.discard"), t("unsaved.cancel")]).catch(() => false);
   if (ok) useStore.getState().close(id);
   return ok;
@@ -343,15 +359,18 @@ export function subscribeDocs(): () => void {
   const { upsert } = useStore.getState();
   const restore = async (id: number) => {
     const v = await docView(id).catch(() => null);
-    if (!v) return;
+    if (!v || useStore.getState().active !== id) return;
     useStore.getState().setZoom(v[1]);
-    setTimeout(() => useStore.getState().goPage(v[0]), 150);
+    setTimeout(() => {
+      if (useStore.getState().active === id) useStore.getState().goPage(v[0]);
+    }, 150);
   };
   const subs = [onDoc("doc:opened", (d) => { upsert(d, true); void restore(d.id); void docSigned(d.id).then((on) => on && useStore.setState((st) => ({ signed: { ...st.signed, [d.id]: true } }))).catch(() => undefined); }), onDoc("doc:reloaded", (d) => upsert(d, false))];
   const flag = (key: "dirty" | "conflict", doc: number, on: boolean) =>
     useStore.setState((st) => ({ [key]: on ? { ...st[key], [doc]: true } : Object.fromEntries(Object.entries(st[key]).filter(([k]) => Number(k) !== doc)) }));
   subs.push(onDirty((d) => { flag("dirty", d.doc, d.dirty); if (!d.dirty) flag("conflict", d.doc, false); }));
   subs.push(onConflict((doc) => flag("conflict", doc, true)));
+  subs.push(onFocusDoc((doc) => useStore.getState().activate(doc)));
   subs.push(onCloseRequested(() => void closeAll()));
   subs.push(onReloadFailed((d) => useStore.getState().markStale(d.doc)));
   subs.push(onSynctexTarget((t) => {
@@ -365,17 +384,62 @@ export function subscribeDocs(): () => void {
   subs.push(onOpenFailed((e) => useStore.setState({ openError: e })));
   subs.push(onOcrProgress((p) => useStore.setState({ ocr: { done: p.done, total: p.total } })));
   void sigList().then((signatures) => useStore.setState({ signatures }));
-  void Promise.all(subs).then(appReady);
+  let stopped = false;
+  let unsession = () => {};
+  void Promise.all(subs)
+    .then(appReady)
+    .then((r) => {
+      if (stopped) return;
+      if (r) applySession(r);
+      unsession = subscribeSession();
+    });
+  return () => {
+    stopped = true;
+    unsession();
+    subs.forEach((p) => p.then((off) => off()));
+  };
+}
+
+function applySession(r: SessionRestored) {
+  const saved = Object.fromEntries(r.tabs.map((t) => [t.doc, { page: t.page, zoom: t.zoom }]));
+  const target = r.active ?? r.tabs.at(-1)?.doc ?? null;
+  useStore.setState((s) => {
+    const views: Record<number, { page: number; zoom: number }> = { ...s.views, ...saved };
+    const view = target === null ? undefined : views[target];
+    if (target !== null) delete views[target];
+    return {
+      ...placeTabs(s, r.tabs.map((t) => ({ id: t.doc, groupId: t.group ?? undefined, pinned: t.pinned })), r.groups),
+      active: target ?? s.active,
+      current: view?.page ?? s.current,
+      zoom: view?.zoom ?? s.zoom,
+      views,
+      sessionMissing: r.missing,
+    };
+  });
+  showCurrentLater();
+}
+
+function sessionLayout(s: Store): SessionSave {
+  return {
+    tabs: s.tabs.map((t) => {
+      const view = t.id === s.active ? { page: s.current, zoom: s.zoom } : s.views[t.id];
+      return { doc: t.id, group: t.groupId ?? null, pinned: t.pinned ?? false, page: view?.page ?? 0, zoom: view?.zoom ?? s.zoom };
+    }),
+    groups: s.groups,
+    active: s.active,
+  };
+}
+
+function subscribeSession(): () => void {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const unsave = useStore.subscribe((n, p) => {
-    if (n.active === null || n.active !== p.active || (n.current === p.current && n.zoom === p.zoom)) return;
+    if (n.tabs === p.tabs && n.groups === p.groups && n.active === p.active && n.current === p.current && n.zoom === p.zoom && n.views === p.views) return;
     clearTimeout(timer);
-    timer = setTimeout(() => void docSetView(n.active!, n.current, n.zoom), 500);
+    timer = setTimeout(() => void sessionSave(sessionLayout(useStore.getState())), 500);
   });
   return () => {
     unsave();
     clearTimeout(timer);
-    subs.forEach((p) => p.then((off) => off()));
   };
 }
 
@@ -482,7 +546,7 @@ export function run(id: string) {
     redo: () => s.active !== null && void docRedo(s.active),
     undo: () => s.active !== null && void docUndo(s.active),
     "tab.new": openDialog,
-    "tab.reopenClosed": () => void tabReopen(),
+    "tab.reopenClosed": () => s.reopenClosed(),
     "tab.close": () => {
       const t = s.tabs.find((x) => x.id === s.active);
       if (t && !t.pinned) void closeDoc(t.id);

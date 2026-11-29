@@ -3,6 +3,7 @@
   "cmd.open": "Öffnen",
   "tab.close": "Tab schließen",
   "tab.menu": "Tab-Aktionen",
+  "session.missing": "Diese Dateien der letzten Sitzung existieren nicht mehr:",
   "tab.pin": "Tab anheften",
   "tab.unpin": "Tab lösen",
   "tab.group": "Zu neuer Gruppe hinzufügen",

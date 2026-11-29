@@ -184,10 +184,41 @@ pub struct RecentFile {
     pub zoom: f32,
 }
 
+/// One open tab of the last session. The core sets `path`. The WebView never sends it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SessionTab {
+    pub path: String,
+    pub group: Option<String>,
+    #[serde(default)]
+    pub pinned: bool,
+    pub page: u32,
+    pub zoom: f32,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SessionGroup {
+    pub id: String,
+    pub name: String,
+    pub color: String,
+    #[serde(default)]
+    pub collapsed: bool,
+}
+
+/// Tabs in tab bar order, with groups and the index of the active tab.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Session {
+    pub tabs: Vec<SessionTab>,
+    #[serde(default)]
+    pub groups: Vec<SessionGroup>,
+    pub active: Option<usize>,
+}
+
 /// Persistent user state. Most recent file first.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Settings {
     pub recent: Vec<RecentFile>,
+    #[serde(default)]
+    pub session: Session,
     #[serde(default)]
     pub allowed_domains: Vec<String>,
     #[serde(default)]

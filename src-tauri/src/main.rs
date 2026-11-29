@@ -1,11 +1,12 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use annowltate_domain::{
-    DocId, DomainError, MarkupKind, PageEdit, PdfEngine, Settings, SettingsStore, SourceFiles,
+    DocId, DomainError, MarkupKind, PageEdit, PdfEngine, Session, SessionGroup, SessionTab,
+    Settings, SettingsStore, SourceFiles,
 };
 use annowltate_pdf::PdfiumEngine;
 use annowltate_watch::{FileWatch, FsSource, JsonSettings};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -174,12 +175,35 @@ fn file_name(path: &Path) -> String {
 
 /// Only entry for paths: native dialog, CLI argument, drag and drop. The WebView never sends a path.
 /// A failed open is reported as an event, so no caller has to handle the error.
-fn open_path(app: &AppHandle, path: PathBuf) -> Result<(), IpcError> {
-    let id = DocId(app.state::<App>().next_id.fetch_add(1, Ordering::Relaxed));
-    if let Err(e) = open_doc(app, id, &path, None) {
-        report_open(app, id, path, e);
+fn open_path(app: &AppHandle, path: PathBuf) -> Result<DocId, IpcError> {
+    let path = annowltate_watch::existing_file(&path).unwrap_or(path);
+    let open = doc_for_path(
+        app.state::<App>()
+            .docs
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|(id, e)| (*id, e.path.as_path())),
+        &path,
+    );
+    match open {
+        Some(id) => {
+            let _ = app.emit("doc:focus", serde_json::json!({ "doc": id.0 }));
+            Ok(id)
+        }
+        None => open_new(app, path),
     }
-    Ok(())
+}
+
+fn open_new(app: &AppHandle, path: PathBuf) -> Result<DocId, IpcError> {
+    let id = DocId(app.state::<App>().next_id.fetch_add(1, Ordering::Relaxed));
+    match open_doc(app, id, &path, None) {
+        Ok(()) => Ok(id),
+        Err(e) => {
+            report_open(app, id, path, e.clone());
+            Err(e)
+        }
+    }
 }
 
 fn report_open(app: &AppHandle, id: DocId, path: PathBuf, e: IpcError) {
@@ -262,6 +286,13 @@ fn open_doc(
     Ok(())
 }
 
+fn doc_for_path<'a>(
+    open: impl IntoIterator<Item = (DocId, &'a Path)>,
+    path: &Path,
+) -> Option<DocId> {
+    open.into_iter().find(|(_, p)| *p == path).map(|(id, _)| id)
+}
+
 #[tauri::command]
 fn doc_unlock(app: AppHandle, doc: u64, password: String) -> Result<(), IpcError> {
     let id = DocId(doc);
@@ -327,21 +358,124 @@ async fn doc_open(app: AppHandle) -> Result<(), IpcError> {
         detail: e.to_string(),
     })?;
     match picked.and_then(|p| p.into_path().ok()) {
-        Some(path) => open_path(&app, path),
+        Some(path) => open_path(&app, path).map(|_| ()),
         None => Ok(()),
     }
 }
 
 #[tauri::command]
-fn app_ready(app: AppHandle) {
+fn app_ready(app: AppHandle) -> Option<SessionRestore> {
     let forward = app.state::<App>().synctex_forward.lock().unwrap().take();
+    let forwarded = forward.is_some();
     if let Some(req) = forward {
         synctex::forward_or_notify(&app, req);
     }
     let path = app.state::<App>().startup.lock().unwrap().take();
-    if let Some(p) = path {
-        let _ = open_path(&app, p);
+    match path {
+        Some(p) => {
+            let _ = open_path(&app, p);
+            None
+        }
+        None if forwarded => None,
+        None => restore_session(&app),
     }
+}
+
+#[derive(Serialize)]
+struct RestoredTab {
+    doc: u64,
+    group: Option<String>,
+    pinned: bool,
+    page: u32,
+    zoom: f32,
+}
+
+#[derive(Serialize)]
+struct SessionRestore {
+    tabs: Vec<RestoredTab>,
+    groups: Vec<SessionGroup>,
+    active: Option<u64>,
+    missing: Vec<String>,
+}
+
+fn restore_session(app: &AppHandle) -> Option<SessionRestore> {
+    let session = app.state::<App>().settings.lock().unwrap().session.clone();
+    if session.tabs.is_empty() {
+        return None;
+    }
+    let mut restored = SessionRestore {
+        tabs: Vec::new(),
+        groups: session.groups,
+        active: None,
+        missing: Vec::new(),
+    };
+    for (i, t) in session.tabs.iter().enumerate() {
+        match open_path(app, PathBuf::from(&t.path)) {
+            Ok(id) => {
+                if session.active == Some(i) {
+                    restored.active = Some(id.0);
+                }
+                restored.tabs.push(RestoredTab {
+                    doc: id.0,
+                    group: t.group.clone(),
+                    pinned: t.pinned,
+                    page: t.page,
+                    zoom: t.zoom,
+                });
+            }
+            Err(_) => restored.missing.push(t.path.clone()),
+        }
+    }
+    Some(restored)
+}
+
+#[derive(Deserialize)]
+struct SessionTabIn {
+    doc: u64,
+    group: Option<String>,
+    pinned: bool,
+    page: u32,
+    zoom: f32,
+}
+
+#[derive(Deserialize)]
+struct SessionIn {
+    tabs: Vec<SessionTabIn>,
+    groups: Vec<SessionGroup>,
+    active: Option<u64>,
+}
+
+#[tauri::command]
+fn session_save(app: AppHandle, session: SessionIn) {
+    let state = app.state::<App>();
+    let docs = state.docs.lock().unwrap();
+    let mut settings = state.settings.lock().unwrap();
+    let mut tabs = Vec::new();
+    let mut active = None;
+    for t in session.tabs {
+        let Some(entry) = docs.get(&DocId(t.doc)) else {
+            continue;
+        };
+        let path = entry.path.to_string_lossy().into_owned();
+        let zoom = t.zoom.clamp(0.05, 16.0);
+        settings.set_view(&path, t.page, zoom);
+        if session.active == Some(t.doc) {
+            active = Some(tabs.len());
+        }
+        tabs.push(SessionTab {
+            path,
+            group: t.group,
+            pinned: t.pinned,
+            page: t.page,
+            zoom,
+        });
+    }
+    settings.session = Session {
+        tabs,
+        groups: session.groups,
+        active,
+    };
+    let _ = state.store.save(&settings);
 }
 
 #[tauri::command]
@@ -372,7 +506,7 @@ fn recent_open(app: AppHandle, index: usize) -> Result<(), IpcError> {
         .get(index)
         .map(|r| PathBuf::from(&r.path));
     match path {
-        Some(p) => open_path(&app, p),
+        Some(p) => open_path(&app, p).map(|_| ()),
         None => Ok(()),
     }
 }
@@ -665,7 +799,7 @@ async fn doc_save_as(app: AppHandle, doc: u64) -> Result<bool, IpcError> {
         code: "file_unwritable",
         detail: e.to_string(),
     })?;
-    open_path(&app, path)?;
+    let _ = open_new(&app, path);
     discard_doc(&app, DocId(doc));
     Ok(true)
 }
@@ -853,7 +987,7 @@ async fn doc_pages_extract(app: AppHandle, doc: u64, pages: Vec<u32>) -> Result<
     let bytes = app.state::<App>().engine.save(DocId(doc))?;
     let out = annowltate_pdf::rebuild(&bytes, |_| pages)?;
     write_new(&path, &out)?;
-    open_path(&app, path)?;
+    let _ = open_new(&app, path);
     Ok(true)
 }
 
@@ -1309,7 +1443,7 @@ async fn doc_pdfa_convert(
         });
     }
     write_new(&path, &out)?;
-    open_path(&app, path)?;
+    let _ = open_new(&app, path);
     Ok(Some(removed))
 }
 
@@ -1424,9 +1558,9 @@ fn doc_search(
 }
 
 #[tauri::command]
-fn tab_reopen(app: AppHandle) -> Result<(), IpcError> {
+fn tab_reopen(app: AppHandle) -> Result<Option<u64>, IpcError> {
     let path = app.state::<App>().closed.lock().unwrap().pop();
-    path.map_or(Ok(()), |p| open_path(&app, p))
+    path.map(|p| open_path(&app, p).map(|id| id.0)).transpose()
 }
 
 /// owl://localhost/tile/{doc}/{rev}/{page}/{scale}/{x}/{y}: body is u32 LE width, u32 LE height, then RGBA.
@@ -1549,6 +1683,7 @@ fn main() {
             doc_view,
             doc_set_view,
             doc_search,
+            session_save,
             synctex_inverse,
             synctex::synctex_editor_get,
             synctex::synctex_editor_set,
@@ -1616,7 +1751,18 @@ fn main() {
 
 #[cfg(test)]
 mod tests {
-    use super::{is_web_uri, link_host};
+    use super::{doc_for_path, is_web_uri, link_host};
+    use annowltate_domain::DocId;
+    use std::path::{Path, PathBuf};
+
+    /// REQ-TAB-30
+    #[test]
+    fn open_file_is_found_by_path() {
+        let (a, b) = (PathBuf::from("/a.pdf"), PathBuf::from("/b.pdf"));
+        let open = [(DocId(1), a.as_path()), (DocId(2), b.as_path())];
+        assert_eq!(doc_for_path(open, Path::new("/b.pdf")), Some(DocId(2)));
+        assert_eq!(doc_for_path(open, Path::new("/c.pdf")), None);
+    }
 
     /// REQ-VIW-260
     #[test]

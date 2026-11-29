@@ -5,7 +5,7 @@ import { closeDoc, useStore } from "../state/store";
 import { Icon } from "./icons";
 
 export function TabBar() {
-  const { dirty, tabs, groups, active, locale, activate, pin, groupTab, ungroupTab, toggle, rename, reorder, setGroup } = useStore();
+  const { dirty, reloaded, tabs, groups, active, locale, activate, pin, groupTab, ungroupTab, toggle, rename, reorder, setGroup } = useStore();
   const t = (k: Parameters<typeof translate>[1]) => translate(locale, k);
   const visible = tabs.filter((x) => !groups.find((g) => g.id === x.groupId)?.collapsed || x.id === active);
   const [menu, setMenu] = useState<{ tabId: number; x: number; y: number } | null>(null);
@@ -109,7 +109,7 @@ export function TabBar() {
               }}
             >
               <button type="button" className="tab-select" aria-current={tab.id === active ? "true" : undefined} onClick={(e) => { e.stopPropagation(); activate(tab.id); }}>
-                <span className="title">{tab.pinned ? "📌" : `${dirty[tab.id] ? "● " : ""}${tab.title}`}</span>
+                <span className="title">{tab.pinned ? "📌" : `${dirty[tab.id] ? "● " : ""}${reloaded[tab.id] ? "⟳ " : ""}${tab.title}`}</span>
               </button>
               {!tab.pinned && (
                 <button className="x" aria-label={t("tab.close")} onClick={(e) => { e.stopPropagation(); closeDoc(tab.id); }}><Icon name="close" size={12} /></button>
