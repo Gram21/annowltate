@@ -105,8 +105,91 @@ pub trait PdfEngine: Send + Sync {
     fn close(&self, id: DocId);
 }
 
+pub const RECENT_MAX: usize = 10;
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RecentFile {
+    pub path: String,
+    pub page: u32,
+    pub zoom: f32,
+}
+
+/// Persistent user state. Most recent file first.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Settings {
+    pub recent: Vec<RecentFile>,
+}
+
+impl Settings {
+    /// Move `path` to the front, keeping its stored view. Cap the list at `RECENT_MAX`.
+    pub fn touch(&mut self, path: &str) {
+        let entry = match self.recent.iter().position(|r| r.path == path) {
+            Some(i) => self.recent.remove(i),
+            None => RecentFile {
+                path: path.to_owned(),
+                page: 0,
+                zoom: 1.0,
+            },
+        };
+        self.recent.insert(0, entry);
+        self.recent.truncate(RECENT_MAX);
+    }
+
+    pub fn set_view(&mut self, path: &str, page: u32, zoom: f32) {
+        if let Some(r) = self.recent.iter_mut().find(|r| r.path == path) {
+            r.page = page;
+            r.zoom = zoom;
+        }
+    }
+
+    pub fn view(&self, path: &str) -> Option<(u32, f32)> {
+        self.recent
+            .iter()
+            .find(|r| r.path == path)
+            .map(|r| (r.page, r.zoom))
+    }
+}
+
+/// Port: persist `Settings`. Implemented in `annowltate-watch`.
+pub trait SettingsStore: Send + Sync {
+    /// Missing or unreadable state yields the defaults.
+    fn load(&self) -> Settings;
+    fn save(&self, settings: &Settings) -> Result<()>;
+}
+
 /// Port: access to source files. Implemented in `annowltate-watch`.
 pub trait SourceFiles: Send + Sync {
     /// Read the whole file and close it. No handle stays open.
     fn read_all(&self, path: &std::path::Path) -> Result<Vec<u8>>;
+}
+
+#[cfg(test)]
+mod settings_tests {
+    use super::*;
+
+    /// REQ-VIW-350
+    #[test]
+    fn recent_list_is_capped_and_most_recent_first() {
+        let mut s = Settings::default();
+        for i in 0..12 {
+            s.touch(&format!("/f{i}.pdf"));
+        }
+        assert_eq!(s.recent.len(), RECENT_MAX);
+        assert_eq!(s.recent[0].path, "/f11.pdf");
+        s.touch("/f5.pdf");
+        assert_eq!(s.recent[0].path, "/f5.pdf");
+        assert_eq!(s.recent.len(), RECENT_MAX);
+    }
+
+    /// REQ-VIW-340
+    #[test]
+    fn view_state_survives_reopen() {
+        let mut s = Settings::default();
+        s.touch("/a.pdf");
+        s.set_view("/a.pdf", 7, 1.5);
+        s.touch("/b.pdf");
+        s.touch("/a.pdf");
+        assert_eq!(s.view("/a.pdf"), Some((7, 1.5)));
+        assert_eq!(s.view("/none.pdf"), None);
+    }
 }

@@ -1,6 +1,6 @@
 //! File access and change detection. The only crate that touches `std::fs`.
 //! No handle stays open: files are read fully, then closed (REQ-LIV-10).
-use annowltate_domain::{DomainError, Result, SourceFiles};
+use annowltate_domain::{DomainError, Result, Settings, SettingsStore, SourceFiles};
 use notify::{RecommendedWatcher, RecursiveMode};
 use notify_debouncer_full::{new_debouncer, DebounceEventResult, Debouncer, RecommendedCache};
 use std::io::Write;
@@ -14,6 +14,28 @@ impl SourceFiles for FsSource {
     #[allow(clippy::disallowed_methods)]
     fn read_all(&self, path: &Path) -> Result<Vec<u8>> {
         std::fs::read(path).map_err(|e| DomainError::FileUnreadable(e.to_string()))
+    }
+}
+
+pub struct JsonSettings(pub PathBuf);
+
+impl SettingsStore for JsonSettings {
+    #[allow(clippy::disallowed_methods)]
+    fn load(&self) -> Settings {
+        std::fs::read(&self.0)
+            .ok()
+            .and_then(|b| serde_json::from_slice(&b).ok())
+            .unwrap_or_default()
+    }
+
+    #[allow(clippy::disallowed_methods)]
+    fn save(&self, settings: &Settings) -> Result<()> {
+        if let Some(dir) = self.0.parent() {
+            std::fs::create_dir_all(dir).map_err(|e| DomainError::FileUnreadable(e.to_string()))?;
+        }
+        let bytes = serde_json::to_vec_pretty(settings)
+            .map_err(|e| DomainError::FileUnreadable(e.to_string()))?;
+        atomic_write(&self.0, &bytes).map_err(|e| DomainError::FileUnreadable(e.to_string()))
     }
 }
 
@@ -146,5 +168,25 @@ mod tests {
     fn rejects_truncated_pdf() {
         assert!(!looks_like_pdf(b"%PDF-1.4\npartial"));
         assert!(looks_like_pdf(&pdf("x")));
+    }
+}
+
+#[cfg(test)]
+mod settings_tests {
+    use super::*;
+
+    /// REQ-VIW-340
+    #[test]
+    fn settings_round_trip_and_corrupt_file_gives_defaults() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = JsonSettings(dir.path().join("sub/settings.json"));
+        assert_eq!(store.load(), Settings::default());
+        let mut s = Settings::default();
+        s.touch("/a.pdf");
+        s.set_view("/a.pdf", 3, 2.0);
+        store.save(&s).unwrap();
+        assert_eq!(store.load(), s);
+        atomic_write(&store.0, b"{not json").unwrap();
+        assert_eq!(store.load(), Settings::default());
     }
 }
