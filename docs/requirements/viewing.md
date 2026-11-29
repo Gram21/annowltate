@@ -75,7 +75,7 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Description:** The application shall show each page in its own size and with its `/Rotate` value applied.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** MUST
-- **Status:** Planned
+- **Status:** Implemented
 - **Verification:** Golden. `mixed-pages.pdf`.
 
 ## Zoom
@@ -91,7 +91,7 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Description:** When the user runs `view.fitWidth` or `view.fitPage`, the application shall set the zoom so that the current page fills the window width or the full window.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** MUST
-- **Status:** Planned
+- **Status:** Implemented
 - **Verification:** E2E. `mixed-pages.pdf`.
 
 ### REQ-VIW-130: Zoom at pointer
@@ -105,7 +105,7 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Description:** When the zoom changes, the application shall re-render visible pages at the device pixel ratio of the new zoom.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** MUST
-- **Status:** Planned
+- **Status:** Implemented
 - **Verification:** Golden. `text-multipage.pdf`.
 
 ## View modes
@@ -114,7 +114,7 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Description:** While the view mode is `continuous`, the application shall show all pages in one vertical scroll area.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** MUST
-- **Status:** Planned
+- **Status:** Implemented
 - **Verification:** E2E. `text-multipage.pdf`.
 
 ### REQ-VIW-160: Single page mode
@@ -128,14 +128,14 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Description:** While the view mode is `single`, when the user scrolls down past the bottom edge of the page, the application shall show the top of the next page.
 - **Type:** Functional (ISO 25010: Usability)
 - **Priority:** MUST
-- **Status:** Planned
+- **Status:** Implemented
 - **Verification:** E2E. `text-multipage.pdf`.
 
 ### REQ-VIW-175: Scroll past the page start in single page mode
 - **Description:** While the view mode is `single`, when the user scrolls up past the top edge of the page, the application shall show the bottom of the previous page.
 - **Type:** Functional (ISO 25010: Usability)
 - **Priority:** MUST
-- **Status:** Planned
+- **Status:** Implemented
 - **Verification:** E2E. `text-multipage.pdf`.
 
 ### REQ-VIW-180: Side-by-side mode
@@ -163,7 +163,7 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Description:** When the user activates a thumbnail in grid mode, the application shall switch to the previous view mode and show that page.
 - **Type:** Functional (ISO 25010: Usability)
 - **Priority:** MUST
-- **Status:** Planned
+- **Status:** Implemented
 - **Verification:** E2E. `text-multipage.pdf`.
 
 ## Navigation
@@ -186,21 +186,21 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Description:** When the user runs `nav.next`, `nav.prev`, `nav.first`, or `nav.last`, the application shall show the matching page.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** MUST
-- **Status:** Planned
+- **Status:** Implemented
 - **Verification:** Unit. No fixture.
 
 ### REQ-VIW-250: Internal links
 - **Description:** When the user activates a link to a destination in the same document, the application shall show the destination page and position.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** MUST
-- **Status:** Planned
+- **Status:** Implemented
 - **Verification:** E2E. `text-multipage.pdf`.
 
 ### REQ-VIW-260: Web links
 - **Description:** When the user activates a link with the scheme `http`, `https`, or `mailto`, the application shall open the target with the default handler of the operating system.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** MUST
-- **Status:** Planned
+- **Status:** Implemented
 - **Verification:** Integration. `javascript-launch.pdf`.
 
 ### REQ-VIW-270: Block other link schemes

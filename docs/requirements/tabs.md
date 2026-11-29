@@ -19,7 +19,7 @@ The per-window tab model is in the [architecture](../plan/architecture.md#14-tab
 - **Description:** When the user selects a tab or runs `tab.next` or `tab.prev`, the application shall show the document of that tab with its view state.
 - **Type:** Functional (ISO 25010: Usability)
 - **Priority:** MUST
-- **Status:** Planned
+- **Status:** Implemented
 - **Verification:** E2E. `text-multipage.pdf`, `mixed-pages.pdf`.
 
 ### REQ-TAB-30: Same file once per window
@@ -54,7 +54,7 @@ The per-window tab model is in the [architecture](../plan/architecture.md#14-tab
 - **Description:** When the user runs `tab.reopenClosed`, the application shall open the last closed tab again at its old position, group, and view state.
 - **Type:** Functional (ISO 25010: Usability)
 - **Priority:** SHOULD
-- **Status:** Implemented
+- **Status:** Planned
 - **Verification:** Unit on the tab model. No fixture.
 
 ## Tab groups
@@ -70,7 +70,7 @@ The per-window tab model is in the [architecture](../plan/architecture.md#14-tab
 - **Description:** When the user runs `group.rename` or `group.setColor`, the application shall change the name or the color of the group label and of the group tabs.
 - **Type:** Functional (ISO 25010: Usability)
 - **Priority:** MUST
-- **Status:** Implemented
+- **Status:** Planned
 - **Verification:** E2E. No fixture.
 
 ### REQ-TAB-100: Collapse group
