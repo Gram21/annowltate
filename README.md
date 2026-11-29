@@ -31,7 +31,7 @@ Planned but not built: SyncTeX links to LaTeX editors, move and resize of placed
 | [Requirements](docs/requirements/index.md) | What the app must do |
 | [Plan](docs/plan/architecture.md) | How the app is built |
 | [Assumptions](ASSUMPTIONS.md) | Open decisions and their status |
-| [C4 diagrams](docs/architecture/c4.md) | Generated from code. Do not edit by hand. |
+| [Architecture diagrams](docs/architecture/c4.md) | Generated from code. Do not edit by hand. |
 
 ## Build from source
 

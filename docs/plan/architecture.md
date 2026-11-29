@@ -1,7 +1,7 @@
 # Architecture
 
 Target architecture for annowltate. Fixed inputs: Tauri 2, Rust core, React 19, TypeScript, zustand, zod, Vite, Vitest, pdfium-render, lopdf.
-The generated C4 diagrams live in `docs/architecture/c4.md` ([living-architecture.md](living-architecture.md)).
+The generated Mermaid diagrams live in `docs/architecture/c4.md` ([living-architecture.md](living-architecture.md)).
 This file explains the decisions behind them.
 
 ## 1. Layers and dependency rule
