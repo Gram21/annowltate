@@ -260,7 +260,7 @@ export function annotate(doc: number, page: number, spec: Omit<AnnotationSpec, "
 }
 export function restyleAnnotation(doc: number, page: number, at: number[]) {
   const { style } = useStore.getState();
-  void docAnnotationStyle(doc, page, at, style.rgb, style.width, style.opacity).catch(() => undefined);
+  void docAnnotationStyle(doc, page, at, style.rgb, style.fill, style.width, style.opacity).catch(() => undefined);
 }
 export const printNow = appPrint;
 export const loadRecent = recentList;

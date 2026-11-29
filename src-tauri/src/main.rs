@@ -1234,12 +1234,14 @@ fn doc_annotation_resize(
 }
 
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 fn doc_annotation_style(
     app: AppHandle,
     doc: u64,
     page: u32,
     at: [f32; 2],
     rgb: Option<[u8; 3]>,
+    fill: Option<[u8; 3]>,
     width: f32,
     opacity: f32,
 ) -> Result<(), IpcError> {
@@ -1251,6 +1253,7 @@ fn doc_annotation_style(
         at[0],
         at[1],
         rgb,
+        fill,
         width.clamp(0.5, 40.0),
         opacity.clamp(0.0, 1.0),
     )? {

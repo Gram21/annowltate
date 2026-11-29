@@ -1713,10 +1713,12 @@ mod tests {
                 .collect::<Vec<f32>>()
         };
         let before = rect(&last(&with));
-        assert!(restyle_annotation_at(&with, 1, 5.0, 5.0, None, 4.0, 0.5)
-            .unwrap()
-            .is_none());
-        let out = restyle_annotation_at(&with, 1, 65.0, 305.0, Some([0, 0, 255]), 4.0, 0.5)
+        assert!(
+            restyle_annotation_at(&with, 1, 5.0, 5.0, None, None, 4.0, 0.5)
+                .unwrap()
+                .is_none()
+        );
+        let out = restyle_annotation_at(&with, 1, 65.0, 305.0, Some([0, 0, 255]), None, 4.0, 0.5)
             .unwrap()
             .unwrap();
         let a = last(&out);

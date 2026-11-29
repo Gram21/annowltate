@@ -113,6 +113,8 @@
   "cmd.style": "Apply style to annotation (click it)",
   "style.default": "Default color",
   "style.color": "Color",
+  "style.fill": "Fill color",
+  "style.noFill": "No fill",
   "style.width": "Line width",
   "style.opacity": "Opacity",
   "cmd.deletePage": "Delete page",

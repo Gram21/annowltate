@@ -113,6 +113,8 @@
   "cmd.style": "Stil auf Anmerkung anwenden (anklicken)",
   "style.default": "Standardfarbe",
   "style.color": "Farbe",
+  "style.fill": "Füllfarbe",
+  "style.noFill": "Keine Füllung",
   "style.width": "Linienstärke",
   "style.opacity": "Deckkraft",
   "cmd.deletePage": "Seite löschen",
