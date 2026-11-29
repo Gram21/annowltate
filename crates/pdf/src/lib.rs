@@ -11,6 +11,8 @@ mod ocr;
 mod pages;
 mod pdfa;
 mod redact;
+#[cfg(test)]
+mod robust;
 pub use annots::{
     add as add_annotation, add_image, embed_image, move_at as move_annotation_at,
     remove_at as remove_annotation_at, resize_at as resize_annotation_at, Shape,
