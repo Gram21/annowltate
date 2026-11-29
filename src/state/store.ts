@@ -88,7 +88,7 @@ function switchTo(s: Store, active: number | null): Partial<Store> {
   if (active === s.active) return {};
   const views = s.active === null ? s.views : { ...s.views, [s.active]: { page: s.current, zoom: s.zoom } };
   const view = active === null ? undefined : views[active];
-  return { active, views, current: view?.page ?? 0, zoom: view?.zoom ?? s.zoom };
+  return { active, views, current: view?.page ?? 0, zoom: view?.zoom ?? s.zoom, annotSel: null };
 }
 
 const showCurrentLater = () => setTimeout(() => useStore.getState().goPage(useStore.getState().current), 0);
@@ -121,7 +121,7 @@ export const useStore = create<Store>((set, get) => ({
     void docPagesMove(s.active, moving, dropSlot(moving, before)).catch(() => undefined);
   },
   sidebar: true,
-  setCurrent: (current) => set({ current }),
+  setCurrent: (current) => set((s) => ({ current, annotSel: current === s.current ? s.annotSel : null })),
   setMode: (mode) => set((s) => ({ mode, returnMode: mode === "grid" ? s.returnMode : mode })),
   openFromGrid: (page) => set((s) => ({ mode: s.returnMode, current: page })),
   panel: "thumbs",
@@ -155,7 +155,7 @@ export const useStore = create<Store>((set, get) => ({
     const s = get();
     const count = s.active === null ? 0 : (s.docs[s.active]?.pages.length ?? 0);
     const current = clampPage(page, count);
-    set({ current });
+    set({ current, annotSel: current === s.current ? s.annotSel : null });
     document.getElementById(`page-${current}`)?.scrollIntoView({ block: "start" });
   },
   // ponytail: localStorage until the config crate stores settings; add a Rust-side settings file then
@@ -235,8 +235,14 @@ export function redact(doc: number, page: number, rect: number[]) {
   void docRedact(doc, page, rect, t("redact.confirm"), [t("redact.apply"), t("unsaved.cancel")]).catch(() => undefined);
 }
 export const loadAnnotations = docAnnotations;
-export const deleteAnnotation = (doc: number, page: number, index: number) => void docAnnotationDelete(doc, page, index).catch(() => undefined);
-export const setAnnotationContents = (doc: number, page: number, index: number, contents: string) => void docAnnotationContents(doc, page, index, contents).catch(() => undefined);
+export const deleteAnnotation = (doc: number, page: number, index: number) => {
+  useStore.setState({ annotSel: null });
+  void docAnnotationDelete(doc, page, index).catch(() => undefined);
+};
+export const setAnnotationContents = (doc: number, page: number, index: number, contents: string) => {
+  useStore.setState({ annotSel: null });
+  void docAnnotationContents(doc, page, index, contents).catch(() => undefined);
+};
 export const loadEditorCommand = () => synctexEditorGet();
 export const saveEditorCommand = (editor: string[]) => synctexEditorSet(editor);
 export const exportProfileFile = (p: Profile) => settingsExport(`${p.name}.json`, exportProfile(p));
@@ -249,7 +255,10 @@ export function setCursor(doc: number, page: number, x: number, y: number) {
 export function inverseSearch(doc: number, page: number, x: number, y: number) {
   void synctexInverse(doc, page, x, y).catch((e: { code: string; detail: string }) => useStore.setState({ synctexNotice: e }));
 }
-export const eraseAt =(doc: number, page: number, x: number, y: number) => void docAnnotationRemove(doc, page, x, y).catch(() => undefined);
+export const eraseAt =(doc: number, page: number, x: number, y: number) => {
+  useStore.setState({ annotSel: null });
+  void docAnnotationRemove(doc, page, x, y).catch(() => undefined);
+};
 export const moveAnnotation = (doc: number, page: number, at: number[], by: number[]) => void docAnnotationMove(doc, page, at, by).catch(() => undefined);
 export const resizeAnnotation = (doc: number, page: number, at: number[], by: number[]) => void docAnnotationResize(doc, page, at, by).catch(() => undefined);
 export const cancelOcr = () => void ocrCancel();

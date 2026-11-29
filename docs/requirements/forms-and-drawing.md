@@ -53,14 +53,14 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Description:** When the user runs `form.reset`, the application shall set every field to its default value.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** COULD
-- **Status:** Planned
+- **Status:** Implemented
 - **Verification:** Integration. `acroform.pdf`.
 
 ### REQ-FRM-80: Flatten form
 - **Description:** When the user runs `form.flatten`, the application shall draw each field appearance into the page content and remove the fields.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** COULD
-- **Status:** Planned
+- **Status:** Implemented
 - **Verification:** Golden. `acroform.pdf`.
 
 ## Free text
@@ -106,7 +106,7 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Description:** The application shall let the user set stroke color, fill color or no fill, stroke width, and opacity of a shape.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** MUST
-- **Status:** Planned
+- **Status:** Implemented
 - **Verification:** Golden. `text-multipage.pdf`.
 
 ### REQ-FRM-150: Move, resize, delete

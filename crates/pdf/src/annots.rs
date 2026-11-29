@@ -980,14 +980,36 @@ pub fn resize_at(
             };
             sy = sx;
         }
+        let arrow =
+            d.get(b"Subtype").ok().and_then(|o| o.as_name().ok()) == Some(b"Line") && is_arrow(d);
+        let w = stroke_width(d);
         remap(d, &|x, y| {
             let (p, q) = g.unmap(x, y);
             g.map(x0 + (p - x0) * sx, y0 + (q - y0) * sy)
         });
+        let (l, r) = (dnums(d, b"L"), dnums(d, b"Rect"));
+        if arrow && l.len() == 4 && r.len() == 4 {
+            let m = w.max(1.0) + 6.0 + 3.0 * w;
+            let heads = [
+                l[0].min(l[2]) - m,
+                l[1].min(l[3]) - m,
+                l[0].max(l[2]) + m,
+                l[1].max(l[3]) + m,
+            ];
+            d.set(
+                "Rect",
+                nums(&[
+                    r[0].min(heads[0]),
+                    r[1].min(heads[1]),
+                    r[2].max(heads[2]),
+                    r[3].max(heads[3]),
+                ]),
+            );
+        }
     })
 }
 
-/// Sets color, opacity, and for shapes also stroke width and fill of the topmost annotation under `(u, v)`. `rgb` `None` keeps the color. `fill` `None` removes the fill of a Square or Circle. Returns `None` if no supported annotation is hit.
+/// Sets color, opacity, and for shapes also stroke width and fill of the topmost annotation under `(u, v)`. `rgb` `None` keeps the color. `fill` `None` keeps the fill, `Some(None)` removes the fill of a Square or Circle, `Some(Some(c))` sets it. Returns `None` if no supported annotation is hit.
 #[allow(clippy::too_many_arguments)]
 pub fn restyle_at(
     bytes: &[u8],
@@ -995,7 +1017,7 @@ pub fn restyle_at(
     u: f32,
     v: f32,
     rgb: Option<[u8; 3]>,
-    fill: Option<[u8; 3]>,
+    fill: Option<Option<[u8; 3]>>,
     width: f32,
     opacity: f32,
 ) -> Result<Option<Vec<u8>>> {
@@ -1034,13 +1056,14 @@ pub fn restyle_at(
     }
     if matches!(sub.as_slice(), b"Square" | b"Circle") {
         match fill {
-            Some(f) => d.set(
+            Some(Some(f)) => d.set(
                 "IC",
                 unit(f).iter().map(|&v| Object::Real(v)).collect::<Vec<_>>(),
             ),
-            None => {
+            Some(None) => {
                 d.remove(b"IC");
             }
+            None => {}
         }
     }
     d.set("CA", opacity);
@@ -1378,7 +1401,7 @@ mod tests {
             u,
             v,
             Some([0, 0, 255]),
-            Some([9, 9, 9]),
+            Some(Some([9, 9, 9])),
             4.0,
             0.5,
         )
@@ -1433,16 +1456,31 @@ mod tests {
             1.0,
         )
         .unwrap();
-        let filled = restyle_at(&bytes, 1, 65.0, 305.0, None, Some([255, 255, 0]), 2.0, 1.0)
-            .unwrap()
-            .unwrap();
+        let filled = restyle_at(
+            &bytes,
+            1,
+            65.0,
+            305.0,
+            None,
+            Some(Some([255, 255, 0])),
+            2.0,
+            1.0,
+        )
+        .unwrap()
+        .unwrap();
         let (d, ap) = last_annot(&filled, 1);
         assert_eq!(dnums(&d, b"IC"), vec![1.0, 1.0, 0.0]);
         let ap = ap.unwrap();
         assert!(ap.contains("1 1 0 rg"), "{ap}");
         assert!(ap.contains(" re b\n"), "{ap}");
 
-        let cleared = restyle_at(&filled, 1, 65.0, 305.0, None, None, 2.0, 1.0)
+        let kept = restyle_at(&filled, 1, 65.0, 305.0, Some([0, 0, 255]), None, 2.0, 1.0)
+            .unwrap()
+            .unwrap();
+        let (d, _) = last_annot(&kept, 1);
+        assert_eq!(dnums(&d, b"IC"), vec![1.0, 1.0, 0.0]);
+
+        let cleared = restyle_at(&filled, 1, 65.0, 305.0, None, Some(None), 2.0, 1.0)
             .unwrap()
             .unwrap();
         let (d, ap) = last_annot(&cleared, 1);
@@ -1465,9 +1503,18 @@ mod tests {
             1.0,
         )
         .unwrap();
-        let out = restyle_at(&bytes, 1, 65.0, 305.0, None, Some([0, 0, 255]), 2.0, 1.0)
-            .unwrap()
-            .unwrap();
+        let out = restyle_at(
+            &bytes,
+            1,
+            65.0,
+            305.0,
+            None,
+            Some(Some([0, 0, 255])),
+            2.0,
+            1.0,
+        )
+        .unwrap()
+        .unwrap();
         let (_, ap) = last_annot(&out, 1);
         let ap = ap.unwrap();
         assert!(ap.contains("0 0 1 rg"), "{ap}");
@@ -1487,9 +1534,18 @@ mod tests {
             1.0,
         )
         .unwrap();
-        let out = restyle_at(&bytes, 1, 60.0, 300.0, None, Some([0, 0, 255]), 2.0, 1.0)
-            .unwrap()
-            .unwrap();
+        let out = restyle_at(
+            &bytes,
+            1,
+            60.0,
+            300.0,
+            None,
+            Some(Some([0, 0, 255])),
+            2.0,
+            1.0,
+        )
+        .unwrap()
+        .unwrap();
         let (d, _) = last_annot(&out, 1);
         assert!(d.get(b"IC").is_err());
     }
@@ -1529,5 +1585,34 @@ mod tests {
             old_ap_matrix(&doc, doc.get_dictionary(*id).unwrap()).unwrap(),
             old
         );
+    }
+
+    /// REQ-FRM-150
+    #[test]
+    fn arrow_resize_keeps_both_heads_inside_the_rect() {
+        let bytes = add(
+            &fixture(),
+            1,
+            &Shape::Line([[60.0, 300.0], [200.0, 340.0]], true),
+            [0.0; 4],
+            [200, 0, 0],
+            2.0,
+            1.0,
+        )
+        .unwrap();
+        let shrunk = resize_at(&bytes, 1, 65.0, 305.0, -150.0, -100.0)
+            .unwrap()
+            .unwrap();
+        let (d, _) = last_annot(&shrunk, 1);
+        let [x0, y0, x1, y1]: [f32; 4] = dnums(&d, b"Rect").try_into().unwrap();
+        let reach = 6.0 + 3.0 * 2.0;
+        for p in dnums(&d, b"L").chunks(2) {
+            let (x, y) = (p[0], p[1]);
+            assert!(
+                x - reach >= x0 && x + reach <= x1 && y - reach >= y0 && y + reach <= y1,
+                "end {p:?} outside rect {:?}",
+                [x0, y0, x1, y1]
+            );
+        }
     }
 }

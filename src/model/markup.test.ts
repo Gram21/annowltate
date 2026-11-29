@@ -26,7 +26,11 @@ test("REQ-ANN-30 shape tools are told apart from text markup", () => {
   expect(toPoints([{ x: 20, y: 40 }], 2)).toEqual([[10, 20]]);
 });
 
+test("REQ-FRM-140 the style palette offers process inks, gray, black and white", () => {
+  expect(styleColors).toEqual(expect.arrayContaining([[0, 174, 239], [236, 0, 140], [128, 128, 128], [20, 20, 20], [255, 255, 255]]));
+});
+
 test("REQ-ANN-40 the style palette has six colors and new annotations keep per-kind colors by default", () => {
   expect(styleColors.length).toBeGreaterThanOrEqual(6);
-  expect(defaultStyle).toEqual({ rgb: null, fill: null, width: 2, opacity: 1 });
+  expect(defaultStyle).toEqual({ rgb: null, width: 2, opacity: 1 });
 });
