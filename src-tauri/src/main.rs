@@ -1,7 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use annowltate_domain::{
-    DocId, DomainError, MarkupKind, PageEdit, PdfEngine, Session, SessionGroup, SessionTab,
+    Bitmap, DocId, DomainError, MarkupKind, PageEdit, PdfEngine, Session, SessionGroup, SessionTab,
     Settings, SettingsStore, SourceFiles,
 };
 use annowltate_pdf::PdfiumEngine;
@@ -1325,6 +1325,24 @@ struct RedactReport {
     raster_page: Option<u32>,
 }
 
+fn redact_page(
+    before: &[u8],
+    page: u32,
+    rect: [f32; 4],
+    exact: Result<Option<Vec<u8>>, DomainError>,
+    render: impl FnOnce(f32) -> Result<Bitmap, DomainError>,
+) -> Result<(Vec<u8>, Option<u32>), DomainError> {
+    if let Ok(Some(bytes)) = exact {
+        return Ok((bytes, None));
+    }
+    const SCALE: f32 = 2.0;
+    let mut bmp = render(SCALE)?;
+    annowltate_pdf::burn(&mut bmp.rgba, bmp.width, bmp.height, SCALE, &[rect]);
+    let bytes =
+        annowltate_pdf::flatten_page(before, page, &bmp.rgba, bmp.width, bmp.height, SCALE)?;
+    Ok((bytes, Some(page)))
+}
+
 #[tauri::command]
 fn doc_redact(
     app: AppHandle,
@@ -1342,18 +1360,10 @@ fn doc_redact(
             detail: String::new(),
         });
     }
-    let (bytes, raster_page) = match annowltate_pdf::remove_under_marks(&before, page, &[rect])? {
-        Some(bytes) => (bytes, None),
-        None => {
-            const SCALE: f32 = 2.0;
-            let mut bmp = app.state::<App>().engine.render(id, page, SCALE)?;
-            annowltate_pdf::burn(&mut bmp.rgba, bmp.width, bmp.height, SCALE, &[rect]);
-            let bytes = annowltate_pdf::flatten_page(
-                &before, page, &bmp.rgba, bmp.width, bmp.height, SCALE,
-            )?;
-            (bytes, Some(page))
-        }
-    };
+    let exact = annowltate_pdf::remove_under_marks(&before, page, &[rect]);
+    let (bytes, raster_page) = redact_page(&before, page, rect, exact, |scale| {
+        app.state::<App>().engine.render(id, page, scale)
+    })?;
     let bytes = if sanitize {
         annowltate_pdf::sanitize(&bytes)?
     } else {
@@ -1775,9 +1785,40 @@ fn main() {
 
 #[cfg(test)]
 mod tests {
-    use super::{doc_for_path, is_web_uri, link_host};
-    use annowltate_domain::DocId;
+    use super::{doc_for_path, is_web_uri, link_host, redact_page};
+    use annowltate_domain::{Bitmap, DocId, DomainError};
     use std::path::{Path, PathBuf};
+
+    fn white(scale: f32) -> Result<Bitmap, DomainError> {
+        let (width, height) = ((612.0 * scale) as u32, (792.0 * scale) as u32);
+        Ok(Bitmap {
+            width,
+            height,
+            rgba: vec![255; (width * height * 4) as usize],
+        })
+    }
+
+    /// REQ-PGE-310: a failed exact removal falls back to raster instead of aborting the redaction.
+    #[test]
+    fn failed_exact_removal_falls_back_to_raster() {
+        let src = include_bytes!("../../fixtures/multipage.pdf");
+        let failed = Err(DomainError::PdfInvalid("walker".into()));
+        let (bytes, raster) = redact_page(src, 0, [10.0, 10.0, 50.0, 50.0], failed, white).unwrap();
+        assert_eq!(raster, Some(0));
+        assert_eq!(
+            annowltate_pdf::page_count(&bytes).unwrap(),
+            annowltate_pdf::page_count(src).unwrap()
+        );
+        let exact = redact_page(src, 0, [0.0; 4], Ok(Some(b"x".to_vec())), white).unwrap();
+        assert_eq!(exact, (b"x".to_vec(), None));
+    }
+
+    /// REQ-PGE-310: an unreadable document aborts the redaction and writes nothing.
+    #[test]
+    fn unreadable_document_aborts_redaction() {
+        let failed = Err(DomainError::PdfInvalid("load".into()));
+        assert!(redact_page(b"not a pdf", 0, [0.0; 4], failed, white).is_err());
+    }
 
     /// REQ-TAB-30
     #[test]
