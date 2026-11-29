@@ -58,7 +58,7 @@ mod tests {
         vec![n]
     }
 
-    /// REQ-ANN-190, REQ-PGE-140
+    /// REQ-ANN-190, REQ-PGE-140, REQ-FRM-180
     #[test]
     fn undo_and_redo_walk_the_states() {
         let mut e = Edits::default();

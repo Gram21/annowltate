@@ -2272,6 +2272,22 @@ mod tests {
         out
     }
 
+    /// REQ-FRM-50
+    #[test]
+    fn changed_text_field_gets_value_and_normal_appearance() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let bytes = form_fixture(&std::fs::read(root.join("fixtures/multipage.pdf")).unwrap());
+        let f = form_fields(&bytes, 0).unwrap();
+        let filled = set_form_field(&bytes, f[0].id, "Zoe").unwrap();
+        let doc = lopdf::Document::load_mem(&filled).unwrap();
+        let w = doc.get_dictionary((f[0].id, 0)).unwrap();
+        assert_eq!(w.get(b"V").unwrap().as_str().unwrap(), b"Zoe");
+        let n = w.get(b"AP").unwrap().as_dict().unwrap().get(b"N").unwrap();
+        let ap = doc.dereference(n).unwrap().1.as_stream().unwrap();
+        let content = String::from_utf8(ap.decompressed_content().unwrap()).unwrap();
+        assert!(content.contains("(Zoe) Tj"));
+    }
+
     /// REQ-FRM-10, REQ-FRM-20
     #[test]
     fn lists_and_fills_text_and_checkbox_fields() {

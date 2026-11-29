@@ -2478,4 +2478,74 @@ mod tests {
         );
         assert!(reply(&link, 1, 0, "x", "").is_err());
     }
+
+    /// REQ-FRM-170, REQ-FRM-120, REQ-FRM-130, REQ-FRM-160
+    #[test]
+    fn shapes_and_free_text_are_saved_as_standard_annotations_with_appearances() {
+        let cases = [
+            (Shape::Rect, "Square"),
+            (Shape::Ellipse, "Circle"),
+            (Shape::FreeText("hi".into()), "FreeText"),
+            (Shape::Ink(vec![[60.0, 300.0], [120.0, 340.0]]), "Ink"),
+        ];
+        for (shape, sub) in cases {
+            let bytes = add(
+                &fixture(),
+                1,
+                &shape,
+                [60.0, 300.0, 140.0, 60.0],
+                [200, 0, 0],
+                2.0,
+                1.0,
+                "",
+            )
+            .unwrap();
+            let (d, ap) = last_annot(&bytes, 1);
+            assert_eq!(
+                d.get(b"Subtype").unwrap().as_name().unwrap(),
+                sub.as_bytes()
+            );
+            assert!(ap.is_some_and(|a| !a.is_empty()), "{sub}");
+        }
+    }
+
+    /// REQ-FRM-110
+    #[test]
+    fn free_text_keeps_german_characters_in_contents_and_appearance() {
+        let text = "Grüße Äpfel Öl Übung ß";
+        let bytes = add(
+            &fixture(),
+            1,
+            &Shape::FreeText(text.into()),
+            [60.0, 300.0, 140.0, 60.0],
+            [20, 20, 20],
+            1.0,
+            1.0,
+            "",
+        )
+        .unwrap();
+        assert_eq!(list(&bytes).unwrap().last().unwrap().contents, text);
+        let doc = Document::load_mem(&bytes).unwrap();
+        let (id, _) = doc
+            .objects
+            .iter()
+            .find(|(_, o)| {
+                o.as_stream().is_ok_and(|s| {
+                    s.dict
+                        .get(b"Subtype")
+                        .and_then(Object::as_name)
+                        .is_ok_and(|n| n == b"Form")
+                })
+            })
+            .unwrap();
+        let content = doc
+            .get_object(*id)
+            .unwrap()
+            .as_stream()
+            .unwrap()
+            .content
+            .clone();
+        let has = |needle: &[u8]| content.windows(needle.len()).any(|w| w == needle);
+        assert!(has(b"Gr\xfc\xdfe \xc4pfel \xd6l \xdcbung \xdf"));
+    }
 }
