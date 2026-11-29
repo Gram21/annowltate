@@ -22,6 +22,9 @@ export const sigRemove = (index: number) => invoke<string[]>("sig_remove", { ind
 export const docPlaceSignature = (doc: number, page: number, rect: number[], index: number) => invoke<void>("doc_place_signature", { doc, page, rect, index });
 export const docMetadata = (doc: number) => invoke<string[]>("doc_metadata", { doc });
 export const docSetMetadata = (doc: number, values: string[]) => invoke<void>("doc_set_metadata", { doc, values });
+export type PdfaBlocker = { page: number | null; code: string; detail: string; removable: boolean };
+export const docPdfaCheck = (doc: number) => invoke<{ blockers: PdfaBlocker[]; ghostscript: boolean }>("doc_pdfa_check", { doc });
+export const docPdfaConvert = (doc: number, ghostscript: boolean) => invoke<string[] | null>("doc_pdfa_convert", { doc, ghostscript });
 export type FormField = { id: number; kind: "text" | "checkbox"; name: string; value: string; checked: boolean; rect: [number, number, number, number] };
 export const docFormFields = (doc: number, page: number) => invoke<FormField[]>("doc_form_fields", { doc, page });
 export const docFormSet = (doc: number, id: number, value: string) => invoke<void>("doc_form_set", { doc, id, value });

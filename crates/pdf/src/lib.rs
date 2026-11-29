@@ -9,6 +9,7 @@ mod forms;
 mod meta;
 mod ocr;
 mod pages;
+mod pdfa;
 mod redact;
 pub use annots::{
     add as add_annotation, add_image, embed_image, remove_at as remove_annotation_at, Shape,
@@ -17,6 +18,7 @@ pub use forms::{fields as form_fields, set_field as set_form_field, Field as For
 pub use meta::{metadata, set_metadata};
 pub use ocr::add_text_layer;
 pub use pages::{insert, moved_order, page_count, rebuild};
+pub use pdfa::{check as pdfa_check, claims_pdfa, convert as pdfa_convert, srgb_icc};
 pub use redact::{burn, flatten_page};
 use std::collections::HashMap;
 use std::path::Path;

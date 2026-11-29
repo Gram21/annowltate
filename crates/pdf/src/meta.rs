@@ -30,7 +30,7 @@ pub(crate) fn encode(text: &str) -> Vec<u8> {
     out
 }
 
-fn info_id(doc: &Document) -> Option<lopdf::ObjectId> {
+pub(crate) fn info_id(doc: &Document) -> Option<lopdf::ObjectId> {
     doc.trailer.get(b"Info").ok()?.as_reference().ok()
 }
 

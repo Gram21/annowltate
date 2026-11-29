@@ -1,0 +1,70 @@
+import { translate, type Key } from "../model/i18n";
+import { convertPdfa, useStore } from "../state/store";
+
+export function Pdfa() {
+  const pdfa = useStore((s) => s.pdfa);
+  const locale = useStore((s) => s.locale);
+  if (!pdfa) return null;
+  const t = (k: Key) => translate(locale, k);
+  const label = (code: string) => translate(locale, `pdfa.${code}` as Key) ?? code;
+  const close = () => useStore.setState({ pdfa: null });
+  const hard = pdfa.blockers.filter((b) => !b.removable);
+  const fixes = pdfa.blockers.filter((b) => b.removable);
+  const list = (items: typeof pdfa.blockers) => (
+    <ul>
+      {items.map((b, i) => (
+        <li key={i}>
+          {label(b.code)}
+          {b.detail && ` (${b.detail})`}
+          {b.page !== null && `, ${t("pdfa.page").replace("{}", String(b.page + 1))}`}
+        </li>
+      ))}
+    </ul>
+  );
+  return (
+    <div className="metabox" role="dialog" aria-label={t("cmd.pdfaCheck")}>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          void convertPdfa(hard.length > 0);
+        }}
+        onKeyDown={(e) => e.key === "Escape" && close()}
+      >
+        {pdfa.removed ? (
+          <>
+            <p>{t("pdfa.done")}</p>
+            {pdfa.removed.length > 0 && (
+              <>
+                <p>{t("pdfa.removed")}</p>
+                <ul>{pdfa.removed.map((c) => <li key={c}>{label(c)}</li>)}</ul>
+              </>
+            )}
+          </>
+        ) : hard.length > 0 ? (
+          <>
+            <p>{t("pdfa.blockers")}</p>
+            {list(hard)}
+            {!pdfa.ghostscript && <p>{t("pdfa.noGs")}</p>}
+          </>
+        ) : (
+          <>
+            <p>{t("pdfa.ready")}</p>
+            {fixes.length > 0 && (
+              <>
+                <p>{t("pdfa.fixes")}</p>
+                {list(fixes)}
+              </>
+            )}
+          </>
+        )}
+        {pdfa.error && <p role="alert">{translate(locale, pdfa.error as Key) ?? `${t("pdfa.failed")} (${pdfa.error})`}</p>}
+        <div className="actions">
+          <button type="button" autoFocus onClick={close}>{pdfa.removed ? t("pdfa.close") : t("meta.cancel")}</button>
+          {!pdfa.removed && (hard.length === 0 || pdfa.ghostscript) && (
+            <button type="submit">{hard.length > 0 ? t("pdfa.convertGs") : t("pdfa.convert")}</button>
+          )}
+        </div>
+      </form>
+    </div>
+  );
+}
