@@ -25,7 +25,7 @@ struct DocEntry {
     name: String,
     path: PathBuf,
     password: Option<String>,
-    _watch: FileWatch,
+    watch: Arc<FileWatch>,
 }
 
 struct App {
@@ -254,7 +254,7 @@ fn open_doc(
     let watch = FileWatch::start(
         path.to_path_buf(),
         &bytes,
-        Duration::from_millis(300),
+        Duration::from_millis(state.settings.lock().unwrap().settle()),
         move |new_bytes| {
             let state = handle.state::<App>();
             if state.own_writes.lock().unwrap().get(&id) == Some(&fingerprint(&new_bytes)) {
@@ -285,7 +285,7 @@ fn open_doc(
             name,
             path: path_key.into(),
             password: password.map(str::to_owned),
-            _watch: watch,
+            watch: Arc::new(watch),
         },
     );
     let _ = app.emit("doc:opened", info);
@@ -320,6 +320,57 @@ fn doc_unlock(app: AppHandle, doc: u64, password: String) -> Result<(), IpcError
         }
         Ok(()) => Ok(()),
     }
+}
+
+#[tauri::command]
+fn doc_live_set(app: AppHandle, doc: u64, on: bool) -> Result<(), IpcError> {
+    let watch = app
+        .state::<App>()
+        .docs
+        .lock()
+        .unwrap()
+        .get(&DocId(doc))
+        .map(|e| e.watch.clone())
+        .ok_or(DomainError::UnknownDoc)?;
+    watch.set_live(on);
+    Ok(())
+}
+
+#[tauri::command]
+fn doc_reload_disk(app: AppHandle, doc: u64) -> Result<(), IpcError> {
+    let id = DocId(doc);
+    let state = app.state::<App>();
+    let path = state
+        .docs
+        .lock()
+        .unwrap()
+        .get(&id)
+        .map(|e| e.path.clone())
+        .ok_or(DomainError::UnknownDoc)?;
+    let bytes = FsSource.read_all(&path)?;
+    if !annowltate_watch::looks_like_pdf(&bytes) {
+        return Err(DomainError::FileUnreadable("not a complete PDF".into()).into());
+    }
+    if let Some(e) = state.docs.lock().unwrap().get(&id) {
+        e.watch.mark_own_write(&bytes);
+    }
+    state.edits.lock().unwrap().remove(&id);
+    reload(&app, id, bytes);
+    emit_dirty(&app, id);
+    Ok(())
+}
+
+#[tauri::command]
+fn settle_get(app: AppHandle) -> u64 {
+    app.state::<App>().settings.lock().unwrap().settle()
+}
+
+#[tauri::command]
+fn settle_set(app: AppHandle, ms: u64) -> Result<(), IpcError> {
+    let state = app.state::<App>();
+    let mut settings = state.settings.lock().unwrap();
+    settings.set_settle(ms);
+    Ok(state.store.save(&settings)?)
 }
 
 fn reload(app: &AppHandle, id: DocId, bytes: Vec<u8>) {
@@ -1899,6 +1950,10 @@ fn main() {
             session_save,
             session_restore_get,
             session_restore_set,
+            settle_get,
+            settle_set,
+            doc_live_set,
+            doc_reload_disk,
             synctex_inverse,
             synctex::synctex_editor_get,
             synctex::synctex_editor_set,

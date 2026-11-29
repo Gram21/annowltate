@@ -9,7 +9,7 @@ import { translate, type Key } from "../model/i18n";
 import { defaultSettings, exportProfile, parseSettings, type Profile, type Settings } from "../model/profiles";
 import { DocInfo, type AnnotationItem } from "../model/doc";
 import { dropSlot, emptyPick, moveSlot, pick, splitEvery, splitGroups, target, type Pick } from "../model/pages";
-import { appQuit, appPrintAsk, docRedo, docSave, docSaveAs, onCloseRequested, onConflict, onDirty, appPrint, docAnnotate, docAnnotationRemove, docAnnotationMove, docAnnotationResize, docAnnotationStyle, docSigned, docOcr, ocrLanguages, ocrCancel, onOcrProgress, sigList, sigAdd, sigRemove, docPlaceSignature, docMetadata, docSetMetadata, docRedact, docFormFields, docFormSet, docFormReset, docFormFlatten, type AnnotationSpec, docPageEdit, docPagesDelete, docPagesMove, docPagesInsertBlank, docPagesInsertFiles, docPagesExtract, docPagesSplit, filesMerge, docText, docUndo, docMarkup, tabReopen, recentList, recentOpen, appReady, docSetView, docView, docClose, docLinks, docOutline, docSearch, openUri, docOpen, docUnlock, tabLoad, tabRelocate, fetchTile, onDoc, onReloadFailed, onPasswordRequired, onOpenFailed, onFocusDoc, sessionSave, sessionRestoreGet, sessionRestoreSet, type SessionRestored, type SessionSave } from "../platform/ipc";
+import { docLiveSet, docReloadDisk, settleGet, settleSet, appQuit, appPrintAsk, docRedo, docSave, docSaveAs, onCloseRequested, onConflict, onDirty, appPrint, docAnnotate, docAnnotationRemove, docAnnotationMove, docAnnotationResize, docAnnotationStyle, docSigned, docOcr, ocrLanguages, ocrCancel, onOcrProgress, sigList, sigAdd, sigRemove, docPlaceSignature, docMetadata, docSetMetadata, docRedact, docFormFields, docFormSet, docFormReset, docFormFlatten, type AnnotationSpec, docPageEdit, docPagesDelete, docPagesMove, docPagesInsertBlank, docPagesInsertFiles, docPagesExtract, docPagesSplit, filesMerge, docText, docUndo, docMarkup, tabReopen, recentList, recentOpen, appReady, docSetView, docView, docClose, docLinks, docOutline, docSearch, openUri, docOpen, docUnlock, tabLoad, tabRelocate, fetchTile, onDoc, onReloadFailed, onPasswordRequired, onOpenFailed, onFocusDoc, sessionSave, sessionRestoreGet, sessionRestoreSet, type SessionRestored, type SessionSave } from "../platform/ipc";
 import { docPdfaCheck, docPdfaConvert, type PdfaBlocker } from "../platform/ipc";
 import { docAnnotations, docAnnotationDelete, docAnnotationContents } from "../platform/ipc";
 import { settingsExport, onSynctexTarget, onSynctexError, synctexInverse, synctexEditorGet, synctexEditorSet, type SyncTarget } from "../platform/ipc";
@@ -22,6 +22,8 @@ type Store = TabsState & {
   stale: Record<number, true>;
   dirty: Record<number, true>;
   conflict: Record<number, true>;
+  liveOff: Record<number, true>;
+  selectedText: string;
   synctex: SyncTarget | null;
   synctexNotice: { code: string; detail: string } | null;
   openError: { name: string; code: string } | null;
@@ -117,6 +119,8 @@ export const useStore = create<Store>((set, get) => ({
   stale: {},
   dirty: {},
   conflict: {},
+  liveOff: {},
+  selectedText: "",
   synctex: null,
   synctexNotice: null,
   groupEdit: null,
@@ -262,7 +266,11 @@ export function openLink(uri: string) {
 export const loadOutline = docOutline;
 export function applyMarkup(doc: number, page: number, region: [number, number, number, number]) {
   const kind = useStore.getState().tool;
-  if (kind === "select") void docText(doc, page, region).then((t) => (t ? navigator.clipboard.writeText(t) : undefined)).catch(() => undefined);
+  if (kind === "select") void docText(doc, page, region).then((t) => {
+    if (!t) return;
+    useStore.setState({ selectedText: t });
+    return navigator.clipboard.writeText(t);
+  }).catch(() => undefined);
   else if (kind && kind !== "eraser" && kind !== "move" && kind !== "resize" && kind !== "style" && kind !== "sign" && kind !== "redact" && !isShape(kind)) void docMarkup(doc, page, kind, region, useStore.getState().style.rgb ?? markupColor[kind]).catch(() => undefined);
 }
 export const saveMeta = (values: string[]) => {
@@ -322,6 +330,11 @@ export const setAnnotationContents = (doc: number, page: number, index: number, 
 export const loadEditorCommand = () => synctexEditorGet();
 export const saveEditorCommand = (editor: string[]) => synctexEditorSet(editor);
 export const loadRestoreSession = () => sessionRestoreGet();
+export const loadSettle = () => settleGet();
+export const saveSettle = (ms: number) => settleSet(ms);
+const clearConflict = (doc: number) => useStore.setState((st) => ({ conflict: Object.fromEntries(Object.entries(st.conflict).filter(([k]) => Number(k) !== doc)) }));
+export const reloadFromDisk = (doc: number) => docReloadDisk(doc).then(() => clearConflict(doc), () => undefined);
+export const keepEdits = clearConflict;
 export const saveRestoreSession = (enabled: boolean) => sessionRestoreSet(enabled);
 export const exportProfileFile = (p: Profile) => settingsExport(`${p.name}.json`, exportProfile(p));
 
@@ -614,6 +627,13 @@ export function run(id: string) {
     splitDoc: () => s.active !== null && void docPagesSplit(s.active, splitGroups(s.docs[s.active]?.pages.length ?? 0, s.picked.pages)).catch(() => undefined),
     "file.print": () => printWith(s.picked.pages.length > 1 ? s.picked.pages : null),
     "file.printSelection": () => printWith(target(s.picked.pages, s.current)),
+    copy: () => s.selectedText && void navigator.clipboard.writeText(s.selectedText).catch(() => undefined),
+    liveReload: () => {
+      const id = s.active;
+      if (id === null) return;
+      const off = !s.liveOff[id];
+      void docLiveSet(id, !off).then(() => useStore.setState((st) => ({ liveOff: off ? { ...st.liveOff, [id]: true } : Object.fromEntries(Object.entries(st.liveOff).filter(([k]) => Number(k) !== id)) }))).catch(() => undefined);
+    },
     save: () => s.active !== null && void docSave(s.active),
     saveAs: () => s.active !== null && void docSaveAs(s.active).then((ok) => ok && closeDoc(s.active!)),
     redo: () => s.active !== null && void docRedo(s.active),

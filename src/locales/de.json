@@ -277,5 +277,13 @@
   "synctex.source_missing": "Die Quelldatei in SyncTeX existiert nicht.",
   "synctex.editor_unset": "Kein Editorbefehl gesetzt. synctex_editor in den Einstellungen setzen.",
   "synctex.editor_failed": "Der Editorbefehl konnte nicht starten.",
-  "synctex.other": "SyncTeX-Suche fehlgeschlagen."
+  "synctex.other": "SyncTeX-Suche fehlgeschlagen.",
+  "conflict.reload": "Von Festplatte neu laden",
+  "conflict.saveAs": "Speichern unter",
+  "conflict.keep": "Meine Änderungen behalten",
+  "live.off": "Automatisches Neuladen ist für dieses Dokument aus.",
+  "live.turnOn": "Einschalten",
+  "cmd.liveReload": "Automatisches Neuladen ein oder aus",
+  "cmd.copy": "Ausgewählten Text kopieren",
+  "settings.settle": "Wartezeit vor dem Neuladen nach einer Dateiänderung in ms (100 bis 5000, gilt für später geöffnete Dokumente)"
 }

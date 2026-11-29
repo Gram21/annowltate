@@ -6,12 +6,14 @@ import { useStore } from "../state/store";
 import { App } from "./App";
 
 const closeDoc = vi.hoisted(() => vi.fn(async () => undefined));
+const conflictActions = vi.hoisted(() => ({ reloadFromDisk: vi.fn(async () => undefined), keepEdits: vi.fn(), run: vi.fn() }));
 
 vi.mock("../state/store", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../state/store")>()),
   subscribeDocs: () => undefined,
   loadRecent: vi.fn(async () => []),
   closeDoc,
+  ...conflictActions,
 }));
 
 const t = (key: Parameters<typeof translate>[1]) => translate("en", key);
@@ -54,6 +56,27 @@ describe("placeholder tab view", () => {
     expect(screen.getByText(t("tab.loading"))).toBeTruthy();
     expect(screen.queryByRole("button", { name: t("tab.relocate") })).toBeNull();
     expect(screen.queryByText(t("tab.missing"))).toBeNull();
+  });
+});
+
+describe("conflict banner", () => {
+  it("REQ-LIV-100 offers reload, save as and keep my edits when the file changed under unsaved edits", () => {
+    act(() => useStore.setState({ tabs: [{ id: 7, title: "a.pdf" }], active: 7, docs: { 7: { id: 7, rev: 0, title: "a.pdf", pages: [] } }, conflict: { 7: true } }));
+    render(<App />);
+    const banner = within(screen.getByText(t("error.conflict")).closest(".banner") as HTMLElement);
+    fireEvent.click(banner.getByRole("button", { name: t("conflict.reload") }));
+    expect(conflictActions.reloadFromDisk).toHaveBeenCalledWith(7);
+    fireEvent.click(banner.getByRole("button", { name: t("conflict.saveAs") }));
+    expect(conflictActions.run).toHaveBeenCalledWith("saveAs");
+    fireEvent.click(banner.getByRole("button", { name: t("conflict.keep") }));
+    expect(conflictActions.keepEdits).toHaveBeenCalledWith(7);
+  });
+
+  it("REQ-LIV-110 shows a notice with a switch while live reload is off", () => {
+    act(() => useStore.setState({ tabs: [{ id: 7, title: "a.pdf" }], active: 7, docs: { 7: { id: 7, rev: 0, title: "a.pdf", pages: [] } }, liveOff: { 7: true } }));
+    render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: t("live.turnOn") }));
+    expect(conflictActions.run).toHaveBeenCalledWith("liveReload");
   });
 });
 

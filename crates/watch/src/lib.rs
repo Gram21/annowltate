@@ -5,6 +5,7 @@ use notify::{RecommendedWatcher, RecursiveMode};
 use notify_debouncer_full::{new_debouncer, DebounceEventResult, Debouncer, RecommendedCache};
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -121,10 +122,16 @@ pub fn looks_like_pdf(bytes: &[u8]) -> bool {
     bytes.starts_with(b"%PDF-") && tail.windows(5).any(|w| w == b"%%EOF")
 }
 
+const POLL_EVERY: Duration = Duration::from_secs(1);
+
 /// Watches one file. Calls `on_change` with new bytes when content differs from the last seen hash.
+/// If the operating system cannot watch the folder, the file is checked every second (REQ-LIV-130).
 pub struct FileWatch {
-    _debouncer: Debouncer<RecommendedWatcher, RecommendedCache>,
+    _debouncer: Option<Debouncer<RecommendedWatcher, RecommendedCache>>,
     last: Arc<Mutex<blake3::Hash>>,
+    live: Arc<AtomicBool>,
+    stop: Arc<AtomicBool>,
+    check: Arc<dyn Fn() + Send + Sync>,
 }
 
 impl FileWatch {
@@ -132,46 +139,97 @@ impl FileWatch {
         path: PathBuf,
         initial: &[u8],
         settle: Duration,
-        on_change: impl Fn(Vec<u8>) + Send + 'static,
+        on_change: impl Fn(Vec<u8>) + Send + Sync + 'static,
+    ) -> notify::Result<Self> {
+        Self::start_with(path, initial, settle, on_change, false)
+    }
+
+    fn start_with(
+        path: PathBuf,
+        initial: &[u8],
+        settle: Duration,
+        on_change: impl Fn(Vec<u8>) + Send + Sync + 'static,
+        force_poll: bool,
     ) -> notify::Result<Self> {
         let last = Arc::new(Mutex::new(blake3::hash(initial)));
+        let live = Arc::new(AtomicBool::new(true));
+        let stop = Arc::new(AtomicBool::new(false));
         let dir = path.parent().unwrap_or(Path::new(".")).to_path_buf();
-        let (p, l) = (path, last.clone());
-        let mut debouncer = new_debouncer(settle, None, move |res: DebounceEventResult| {
-            let Ok(events) = res else { return };
-            if !events
-                .iter()
-                .any(|e| e.paths.iter().any(|x| x.file_name() == p.file_name()))
-            {
-                return;
-            }
-            // ponytail: bounded retry covers writers that finish late; no poll fallback yet (REQ-LIV-130)
-            for _ in 0..10 {
-                if let Ok(bytes) = FsSource.read_all(&p) {
-                    if looks_like_pdf(&bytes) {
-                        let h = blake3::hash(&bytes);
-                        let mut last = l.lock().unwrap();
-                        if *last != h {
-                            *last = h;
-                            drop(last);
-                            on_change(bytes);
-                        }
-                        return;
-                    }
+        let check: Arc<dyn Fn() + Send + Sync> = {
+            let (p, l, live) = (path.clone(), last.clone(), live.clone());
+            Arc::new(move || {
+                if !live.load(Ordering::SeqCst) {
+                    return;
                 }
-                std::thread::sleep(Duration::from_millis(200));
-            }
-        })?;
-        debouncer.watch(&dir, RecursiveMode::NonRecursive)?;
+                // ponytail: bounded retry covers writers that finish late
+                for _ in 0..10 {
+                    if let Ok(bytes) = FsSource.read_all(&p) {
+                        if looks_like_pdf(&bytes) {
+                            let h = blake3::hash(&bytes);
+                            let mut last = l.lock().unwrap();
+                            if *last != h {
+                                *last = h;
+                                drop(last);
+                                on_change(bytes);
+                            }
+                            return;
+                        }
+                    }
+                    std::thread::sleep(Duration::from_millis(200));
+                }
+            })
+        };
+        let native = if force_poll {
+            None
+        } else {
+            let (c, name) = (check.clone(), path.file_name().map(|n| n.to_owned()));
+            new_debouncer(settle, None, move |res: DebounceEventResult| {
+                let Ok(events) = res else { return };
+                if events
+                    .iter()
+                    .any(|e| e.paths.iter().any(|x| x.file_name() == name.as_deref()))
+                {
+                    c();
+                }
+            })
+            .and_then(|mut d| d.watch(&dir, RecursiveMode::NonRecursive).map(|()| d))
+            .ok()
+        };
+        if native.is_none() {
+            let (c, stop) = (check.clone(), stop.clone());
+            std::thread::spawn(move || {
+                while !stop.load(Ordering::SeqCst) {
+                    std::thread::sleep(POLL_EVERY);
+                    c();
+                }
+            });
+        }
         Ok(Self {
-            _debouncer: debouncer,
+            _debouncer: native,
             last,
+            live,
+            stop,
+            check,
         })
+    }
+
+    /// Turn reloading for this file off or on. Turning it on picks up a change made meanwhile (REQ-LIV-110).
+    pub fn set_live(&self, on: bool) {
+        self.live.store(on, Ordering::SeqCst);
+        if on {
+            (self.check)();
+        }
     }
 
     /// Record bytes the app wrote itself so the watcher ignores them (REQ-LIV-120).
     pub fn mark_own_write(&self, bytes: &[u8]) {
         *self.last.lock().unwrap() = blake3::hash(bytes);
+    }
+}
+
+impl Drop for FileWatch {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::SeqCst);
     }
 }
 
@@ -344,6 +402,39 @@ mod tests {
         assert!(rx.recv_timeout(Duration::from_millis(800)).is_err());
     }
 
+    /// REQ-LIV-130: with the native watcher off, the file is polled and a change arrives.
+    #[test]
+    fn polling_fallback_delivers_a_change() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("a.pdf");
+        atomic_write(&path, &pdf("v1")).unwrap();
+        let (tx, rx) = channel();
+        let _w = FileWatch::start_with(
+            path.clone(),
+            &pdf("v1"),
+            Duration::from_millis(100),
+            move |b| tx.send(b).unwrap(),
+            true,
+        )
+        .unwrap();
+        std::fs::write(&path, pdf("v2")).unwrap();
+        assert_eq!(rx.recv_timeout(Duration::from_secs(3)).unwrap(), pdf("v2"));
+    }
+
+    /// REQ-LIV-110: no reload while off; turning it on delivers the pending change.
+    #[test]
+    fn live_reload_off_holds_changes_until_turned_on() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("a.pdf");
+        atomic_write(&path, &pdf("v1")).unwrap();
+        let (w, rx) = watch(&path, 100);
+        w.set_live(false);
+        std::fs::write(&path, pdf("v2")).unwrap();
+        assert!(rx.recv_timeout(Duration::from_millis(800)).is_err());
+        w.set_live(true);
+        assert_eq!(rx.recv_timeout(Duration::from_secs(5)).unwrap(), pdf("v2"));
+    }
+
     #[test]
     fn rejects_truncated_pdf() {
         assert!(!looks_like_pdf(b"%PDF-1.4\npartial"));
@@ -369,6 +460,24 @@ mod settings_tests {
         assert_eq!(store.load(), s);
         atomic_write(&store.0, b"{not json").unwrap();
         assert_eq!(store.load(), Settings::default());
+    }
+
+    /// REQ-LIV-40
+    #[test]
+    fn settle_interval_defaults_to_300_and_stays_in_range() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = JsonSettings(dir.path().join("settings.json"));
+        let mut s = store.load();
+        assert_eq!(s.settle(), 300);
+        s.set_settle(50);
+        assert_eq!(s.settle(), 100);
+        s.set_settle(90_000);
+        assert_eq!(s.settle(), 5000);
+        s.set_settle(750);
+        store.save(&s).unwrap();
+        assert_eq!(store.load().settle(), 750);
+        atomic_write(&store.0, br#"{"recent":[],"settle_ms":1}"#).unwrap();
+        assert_eq!(store.load().settle(), 100);
     }
 
     /// REQ-SIG-60, REQ-SIG-70

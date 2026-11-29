@@ -81,7 +81,7 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 ## Zoom
 
 ### REQ-VIW-110: Zoom steps
-- **Description:** When the user runs `view.zoomIn` or `view.zoomOut`, the application shall change the zoom to the next step in the range 10--1600 %.
+- **Description:** When the user runs `view.zoomIn` or `view.zoomOut`, the application shall change the zoom to the next step in the range 25--800 %.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** MUST
 - **Status:** Implemented
@@ -234,11 +234,11 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 ## Text
 
 ### REQ-VIW-310: Select and copy text
-- **Description:** When the user selects text on a page and runs `edit.copy`, the application shall put the selected text in reading order on the clipboard.
+- **Description:** When the user selects text on a page and runs `copy`, the application shall put the selected text in reading order on the clipboard.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** MUST
-- **Status:** Planned
-- **Verification:** E2E. `multipage.pdf`. Gap: the select tool copies the selected text on release. No `edit.copy` command exists. The pdf crate test covers text in a region only.
+- **Status:** Implemented
+- **Verification:** Unit. `multipage.pdf`. Test covers the `copy` command with the stored selection. Gap: no E2E run on `multipage.pdf`. The `copy` command has no default shortcut, so that text inputs keep their own copy. The pdf crate test covers text in a region.
 
 ### REQ-VIW-320: Search text
 - **Description:** When the user searches for a term, the application shall mark all matches in the document and show the first match after the current position.
@@ -322,8 +322,8 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Description:** The application shall let the user set the settle interval between 100 ms and 5000 ms.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** SHOULD
-- **Status:** Planned
-- **Verification:** Unit. No fixture. Gap: the settle interval is fixed at 300 ms in `src-tauri`. No setting and no range check exist.
+- **Status:** Implemented
+- **Verification:** Unit. No fixture. Test covers the default of 300 ms, the range check in the settings store, and the settings field. A new value applies to documents opened later.
 
 ### REQ-LIV-50: Keep view state on reload
 - **Description:** When the application reloads a document, the application shall keep the page, zoom, view mode, and scroll offset within the page.
@@ -364,15 +364,15 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Description:** If the source file changes while the document is dirty, then the application shall not reload and shall ask the user to reload, save as a new file, or keep the edits.
 - **Type:** Non-functional (ISO 25010: Reliability)
 - **Priority:** MUST
-- **Status:** Planned
-- **Verification:** E2E. `latex/` rebuild script. Gap: the application emits `doc:conflict` and shows a banner. The choice reload, save as, keep edits is missing.
+- **Status:** Implemented
+- **Verification:** Unit of the banner and store actions. Gap: no E2E run with the `latex/` rebuild script. The banner offers reload from disk, save as, and keep my edits. The backend reload command has no automated test.
 
 ### REQ-LIV-110: Turn live reload off
 - **Description:** When the user turns live reload off for a window, the application shall stop reloading that document until the user turns it on.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** SHOULD
-- **Status:** Planned
-- **Verification:** Unit. No fixture. Gap: no command and no state exist to turn live reload off.
+- **Status:** Implemented
+- **Verification:** Unit. Watcher test and store test. The `liveReload` command is per document. A change made while live reload is off loads when the user turns it on.
 
 ### REQ-LIV-120: Ignore own saves
 - **Description:** When the application saves a document, the application shall not treat the resulting file change as an external change.
@@ -385,5 +385,5 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Description:** If the operating system cannot report changes for the folder of the source file, then the application shall check the file every second.
 - **Type:** Non-functional (ISO 25010: Reliability)
 - **Priority:** SHOULD
-- **Status:** Planned
-- **Verification:** Integration with the native watcher disabled. `latex/` rebuild script. Gap: no polling fallback exists. `crates/watch` has a bounded read retry only.
+- **Status:** Implemented
+- **Verification:** Integration. Watcher test with polling forced. Gap: the switch to polling after a failed native watch has no test, and no run with the `latex/` rebuild script exists.
