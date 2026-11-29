@@ -1,6 +1,6 @@
 # Living Architecture
 
-The C4 diagrams come from code plus one small hand-written model. CI fails if the committed diagrams are stale (REQ-NFR-180) or if code breaks an allowed edge (REQ-NFR-170).
+The Mermaid flowchart diagrams come from code plus one small hand-written model. CI fails if the committed diagrams are stale (REQ-NFR-180) or if code breaks an allowed edge (REQ-NFR-170).
 
 ## Inputs
 
@@ -114,5 +114,5 @@ The generator emits `flowchart` diagrams with `subgraph` boundaries. It does not
 |---|---|
 | Structurizr DSL and CLI | Structurizr CLI is archived. Extra Java tool. |
 | Hand-drawn diagrams | Drift from code |
-| `cargo-modules` graph | Module level is too fine for C4. Crate level covers the core. |
+| `cargo-modules` graph | Module level is too fine for these diagrams. Crate level covers the core. |
 | PlantUML C4 | Needs a server or Java to render. Mermaid renders in GitHub. |

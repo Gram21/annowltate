@@ -26,7 +26,7 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Type:** Non-functional (ISO 25010: Portability)
 - **Priority:** MUST
 - **Status:** Planned
-- **Verification:** Integration on `ubuntu-22.04` and `ubuntu-22.04-arm`. E2E on `ubuntu-24.04`. `multipage.pdf`.
+- **Verification:** Integration on `ubuntu-22.04` and `ubuntu-24.04-arm`. E2E on `ubuntu-24.04`. `multipage.pdf`.
 
 ### REQ-PLT-40: Installers
 - **Description:** Each release shall provide a DMG for macOS, an NSIS installer for Windows, and AppImage, deb, and rpm packages for Linux.

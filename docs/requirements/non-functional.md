@@ -133,8 +133,8 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Status:** Implemented
 - **Verification:** Unit on a seeded violation in `scripts/arch/c4.test.mjs`. The `arch` CI job runs `scripts/ci/arch.sh`.
 
-### REQ-NFR-180: Current C4 diagram
-- **Description:** If the committed C4 diagram differs from the diagram generated from the code, then CI shall fail.
+### REQ-NFR-180: Current architecture diagram
+- **Description:** If the committed architecture diagram differs from the diagram generated from the code, then CI shall fail.
 - **Type:** Non-functional (ISO 25010: Maintainability)
 - **Priority:** MUST
 - **Status:** Implemented

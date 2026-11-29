@@ -1,7 +1,7 @@
 # Architecture
 
 Target architecture for annowltate. Fixed inputs: Tauri 2, Rust core, React 19, TypeScript, zustand, zod, Vite, Vitest, pdfium-render, lopdf.
-The generated C4 diagrams live in `docs/architecture/c4.md` ([living-architecture.md](living-architecture.md)).
+The generated Mermaid diagrams live in `docs/architecture/c4.md` ([living-architecture.md](living-architecture.md)).
 This file explains the decisions behind them.
 
 ## 1. Layers and dependency rule
@@ -57,32 +57,32 @@ Command names use `snake_case` like SaiLoR. The frontend never sends a file path
 | IPC command or event | Use case | Requirements |
 |---|---|---|
 | `doc_open` (no argument: the core shows the dialog), `doc_unlock { doc, password }`. The core returns the existing `DocId` if the file is open. Then it emits `doc:opened` and `doc:focus`. | `OpenDocument` | VIW-10--80, LIV-10, TAB-10, TAB-30, TAB-210 |
-| `doc_close { doc }` (asks to save if dirty, then unloads the document), `tab_reopen`, `recent_list`, `recent_open` | `CloseDocument`, `OpenDocument` | PLT-120, TAB-40, TAB-120 |
+| `doc_close { doc }` (asks to save if dirty, then unloads the document), `tab_reopen`, `recent_list`, `recent_open`, `tab_load { doc }` (loads a deferred tab), `tab_relocate { doc }` (picks a new file for a deferred tab) | `CloseDocument`, `OpenDocument` | PLT-120, TAB-40, TAB-120 |
 | `session_save { session }`, `session_restore_get`, `session_restore_set`, `app_ready` (returns the session to restore) | `ManageSession` | TAB-160--180 |
 | `doc_view`, `doc_set_view` (page and zoom of a document) | `ManageSession` | TAB-160--180 |
-| `doc_outline`, `doc_links`, `doc_metadata`, `doc_signed` | `DescribeDocument` | VIW-100, VIW-220--300, MET-10--30 |
+| `doc_outline`, `doc_links`, `doc_metadata`, `doc_properties`, `doc_signed` | `DescribeDocument` | VIW-100, VIW-220--300, MET-10--30 |
 | `owl://localhost/tile/{doc}/{rev}/{page}/{scale}/{x}/{y}` | `RenderTile` | VIW-90, VIW-140, NFR-30 |
 | `doc_text { doc, page, region }`: text in a region. `doc_text_rects { doc, page, region }`: one rectangle per text line in a region | `ExtractText` | VIW-310, ANN-10--30, PGE-210 |
 | `doc_search { doc, query }` | `SearchText` | VIW-320, PGE-220 |
 | `open_uri` (the core checks the scheme) | `OpenLink` | VIW-250--270 |
-| `doc_markup`, `doc_annotate`, `doc_annotations`, `doc_annotation_move`, `doc_annotation_resize`, `doc_annotation_style`, `doc_annotation_contents`, `doc_annotation_delete`, `doc_annotation_remove`, `doc_place_signature` | `ApplyEdit` | ANN, SIG-90--110, MET-40 |
+| `doc_markup`, `doc_annotate`, `doc_annotations`, `doc_annotation_move`, `doc_annotation_resize`, `doc_annotation_style`, `doc_annotation_contents`, `doc_annotation_reply`, `doc_annotation_delete`, `doc_annotation_remove`, `doc_place_signature` | `ApplyEdit` | ANN, SIG-90--110, MET-40 |
 | `doc_form_fields`, `doc_form_set`, `doc_form_reset`, `doc_form_flatten` | `ApplyEdit` | FRM |
 | `doc_set_metadata` | `ApplyEdit` | MET-40 |
-| `doc_page_edit`, `doc_pages_delete`, `doc_pages_move`, `doc_pages_insert_blank`, `doc_pages_insert_files` | `ApplyEdit` | PGE-10--140 |
+| `doc_page_edit`, `doc_pages_delete`, `doc_pages_move`, `doc_pages_insert_blank`, `doc_pages_insert_files`, `files_merge` (the core shows a file dialog and opens the merged PDF) | `ApplyEdit` | PGE-10--140 |
 | `app_print_ask`, `app_print` | `PrintDocument` | VIW-360--380 |
 | `synctex_inverse { doc, page, x, y }`, `synctex_editor_get`, `synctex_editor_set` | `InverseSearch` | SYN-50--80, SYN-100--130 |
 | CLI `--synctex-forward` and second-instance argv, event `synctex:target { doc, page, rects }` | `ForwardSearch` | SYN-10--40, SYN-90--130 |
 | `doc_undo`, `doc_redo` | `Undo`, `Redo` | ANN-190, FRM-180, PGE-140 |
 | `doc_save`, `doc_save_as` | `SaveDocument` | PLT-70--100, SIG-130, MET-50--60 |
-| `doc_redact { doc, page, rects, sanitize, confirmed }`: one call per page with marks. Returns `{ applied, raster_page }`. | `ApplyRedaction` | PGE-240--310 |
+| `doc_redact { doc, page, rects, sanitize, confirmed }`: one call per page with marks. Marks live in the UI store, not in core state (ANN-270). Returns `{ applied, raster_page }`. | `ApplyRedaction` | PGE-240--310 |
 | `doc_pages_extract`, `doc_pages_split` | `ExtractPages`, `SplitFile` | PGE-70--100 |
-| `doc_ocr`, `ocr_cancel` | `RunOcr` | OCR-10--100 |
+| `doc_ocr`, `ocr_cancel`, `ocr_languages` | `RunOcr` | OCR-10--100 |
 | `sig_list`, `sig_add`, `sig_remove` | `ManageSignatures` | SIG-10--80 |
 | `doc_pdfa_check`, `doc_pdfa_convert` | `CheckPdfA`, `ConvertPdfA` | PDA-10--70 |
-| `settings_export`, `app_quit` | `ManageSettings` | CFG-100--180 |
-| events `doc:reloaded`, `doc:conflict`, `synctex:error`, `app:close_requested` | `WatchSource` | LIV-30--100, TAB-200 |
+| `settings_export`, `app_quit`, `author_get`, `author_set`, `settle_get`, `settle_set` | `ManageSettings` | CFG-100--180 |
+| `doc_live_set { doc, on }`, `doc_reload_disk { doc }`, events `doc:reloaded`, `doc:reload_failed`, `doc:conflict`, `synctex:error`, `app:close_requested` | `WatchSource` | LIV-30--100, TAB-200 |
 
-Planned, not in `main.rs`: `window_open`, `tab_transfer`, `doc_info`, `live_set`, `update_check`, `update_download`, `update_install`, `settings_get`, `settings_set`, `profile_*`, `pages_merge`, and the events `tab:received`, `search:hit`, `ocr:progress`, `doc:changed`, `doc:reload_failed`.
+Planned, not in `main.rs`: `window_open`, `tab_transfer`, `doc_info`, `update_check`, `update_download`, `update_install`, `settings_get`, `settings_set`, `profile_*`, `pages_merge`, and the events `tab:received`, `search:hit`, `doc:changed`.
 
 ## 3. Rendering
 
@@ -120,7 +120,7 @@ UNVERIFIED: a public pdfium-render API to set annotation flags. Fallback: set `/
 
 ```text
 Document { id: DocId, rev: u32, source: SourceRef, pages: Vec<PageRef>, annots: Map<AnnotId, Annotation>,
-           fields: Map<FieldName, FieldValue>, meta: Metadata, marks: Vec<RedactionMark>, log: EditLog }
+           fields: Map<FieldName, FieldValue>, meta: Metadata, log: EditLog }
 PageRef  { origin: DocId, index: u32, rotation: Quarter, blank: Option<Size> }
 Annotation { id: AnnotId (PDF /NM, UUID if missing), page: PageKey, kind: Kind, color: Rgb (/C), opacity: f32 (/CA),
              author: String (/T), contents: String (/Contents), created, modified (/M), flags: u32 (/F),
@@ -181,7 +181,7 @@ Caution: rename replaces the inode. Hard links, macOS Finder tags, and Windows A
 | Hash | `blake3` of the bytes. Equal to the current or own-write hash: update stamp, stop (REQ-LIV-90, 120). |
 | Check | Header `%PDF-`, `%%EOF` in the last 1024 bytes, pdfium load succeeds |
 | Swap | New `rev`. Emit `doc:reloaded`. The frontend keeps view state (REQ-LIV-50, 60). |
-| Fail | Keep the good version. Emit `doc:reload_failed`. Retry on the next event and after 2 × settle interval, up to 30 s. |
+| Fail | Keep the good version. Emit `doc:reload_failed`. The check retries up to 10 times at 200 ms intervals. Then it waits for the next event. |
 | Dirty | Do not swap. Emit `doc:conflict` (REQ-LIV-100). |
 | Fallback | If the watcher fails to start, poll `stat` every 1 s (REQ-LIV-130). |
 
