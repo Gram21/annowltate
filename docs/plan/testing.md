@@ -126,7 +126,7 @@ Someone made them once with `pdflatex -synctex=1`. No script exists. CI does not
 ## Tab tests
 
 `model/tabs.ts` has unit tests for open, close, reorder, pin, groups, collapse, move, and reopen (REQ-TAB-30--120).
-E2E covers drag, detach, and session restore on Linux and Windows.
+E2E covers drag and session restore on Linux and Windows.
 The tile cache test fills 256 MB with a background tab and checks that its tiles drop first (REQ-TAB-190).
 
 ## Fuzzing

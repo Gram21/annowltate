@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: setup graph help install pdfium tesseract dev build test lint ci arch fixtures-check
+.PHONY: setup graph help install pdfium tesseract dev build test lint ci arch fixtures-check notices
 
 help: ## Show this help
 	@awk 'BEGIN{FS=":.*## "} /^[a-zA-Z_-]+:.*## /{printf "  %-12s %s\n",$$1,$$2}' $(MAKEFILE_LIST)
@@ -31,6 +31,9 @@ arch: ## Regenerate the architecture diagrams
 
 fixtures-check: ## Verify fixture hashes against fixtures/SHA256SUMS
 	cd fixtures && shasum -a 256 -c SHA256SUMS
+
+notices: ## Regenerate the third-party notices from Cargo.lock and package-lock.json
+	node scripts/notices/generate.mjs
 
 ci: ## Run the frontend, lint and test checks
 	scripts/ci/web.sh

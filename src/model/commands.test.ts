@@ -32,7 +32,7 @@ test("REQ-VIW-360 print has a toolbar button and mod+p", () => {
 
 test("REQ-CFG-125 tab, group, print and synctex commands are registered", () => {
   const ids = [
-    "tab.new", "tab.close", "tab.reopenClosed", "tab.next", "tab.prev", "tab.pin", "tab.detach", "tab.moveToGroup",
+    "tab.new", "tab.close", "tab.reopenClosed", "tab.next", "tab.prev", "tab.pin", "tab.moveToGroup",
     "group.new", "group.rename", "group.setColor", "group.collapse", "file.print", "file.printSelection",
     "synctex.inverseAtCursor", "synctex.setEditor",
   ];

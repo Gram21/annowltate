@@ -95,7 +95,7 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Verification:** Unit. No fixture.
 
 ### REQ-CFG-125: Tab and print commands
-- **Description:** The application shall register the commands `tab.new`, `tab.close`, `tab.reopenClosed`, `tab.next`, `tab.prev`, `tab.pin`, `tab.detach`, `tab.moveToGroup`, `group.new`, `group.rename`, `group.setColor`, `group.collapse`, `file.print`, `file.printSelection`, `synctex.inverseAtCursor`, and `synctex.setEditor` in the command registry, so that the user can place them in the toolbar, menu, and shortcuts.
+- **Description:** The application shall register the commands `tab.new`, `tab.close`, `tab.reopenClosed`, `tab.next`, `tab.prev`, `tab.pin`, `tab.moveToGroup`, `group.new`, `group.rename`, `group.setColor`, `group.collapse`, `file.print`, `file.printSelection`, `synctex.inverseAtCursor`, and `synctex.setEditor` in the command registry, so that the user can place them in the toolbar, menu, and shortcuts.
 - **Type:** Functional (ISO 25010: Usability)
 - **Priority:** MUST
 - **Status:** Implemented

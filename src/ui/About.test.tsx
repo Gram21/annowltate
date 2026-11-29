@@ -26,13 +26,14 @@ describe("About", () => {
     expect(screen.getByText(/GPL-3\.0-only/)).toBeTruthy();
   });
 
-  it("REQ-PLT-130 shows the logo, opens the source repository and lists bundled notices", () => {
+  it("REQ-PLT-130 shows the logo, opens the source repository and lists bundled notices", async () => {
     act(() => run("help.about"));
     expect(screen.getByRole("dialog").querySelector("img")?.getAttribute("src")).toBe("/logo-mark.svg");
     fireEvent.click(screen.getByRole("button", { name: pkg.repository }));
     expect(ipc.openUri).toHaveBeenCalledWith(pkg.repository, expect.any(String), expect.any(Array));
     expect(screen.getByText("Third-party notices")).toBeTruthy();
-    expect(screen.getByText(/Tesseract OCR 5\.5\.5 · Apache-2\.0/)).toBeTruthy();
+    expect(await screen.findByText(/Tesseract OCR 5\.5\.5 · Apache-2\.0/)).toBeTruthy();
     expect(screen.getByText(/PDFium chromium\/8179 · BSD-3-Clause/)).toBeTruthy();
+    expect(screen.getByText(/^react 19\.3\.1 · MIT$/)).toBeTruthy();
   });
 });

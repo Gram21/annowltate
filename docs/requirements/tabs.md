@@ -101,7 +101,7 @@ The per-window tab model is in the [architecture](../plan/architecture.md#14-tab
 - **Type:** Functional (ISO 25010: Usability)
 - **Priority:** MUST
 - **Status:** Planned
-- **Gap:** `tab.detach` has a registered command but no handler. The application has one window only.
+- **Gap:** The application has one window and no window model. Dragging a tab out of the tab bar is not implemented. The `tab.detach` command was removed because it had no handler.
 - **Verification:** E2E. `annotated-foreign.pdf`.
 
 ### REQ-TAB-140: Move tab to another window
@@ -156,14 +156,13 @@ The per-window tab model is in the [architecture](../plan/architecture.md#14-tab
 - **Description:** While a tab is in the background, the application shall keep live reload for its document and render the new version when the user selects the tab.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** MUST
-- **Status:** Planned
-- **Gap:** The frontend marks a background reload. No test shows that the watcher of a background document reloads it.
-- **Verification:** Integration. `latex/` rebuild script.
+- **Status:** Implemented
+- **Verification:** Integration: `background_document_reloads_while_another_document_is_active` in `crates/watch`. Two real files, no fixture. No test covers the render on tab selection.
 
 ### REQ-TAB-210: One watcher per document
 - **Description:** If two tabs in any windows show the same file, then the application shall use one file watcher and one loaded document for both tabs.
 - **Type:** Non-functional (ISO 25010: Performance Efficiency)
 - **Priority:** SHOULD
 - **Status:** Planned
-- **Gap:** `doc_for_path` finds an open document for one window. No test covers two windows.
-- **Verification:** Unit on the document map `App.docs` in `src-tauri`. No fixture.
+- **Gap:** The application has one window. `doc_for_path` has a test with two documents, not two windows. The shared-path check runs in `open_path`, which needs a Tauri `AppHandle`, so no test reaches it.
+- **Verification:** Unit on `doc_for_path` in `src-tauri/src/main.rs` (`open_file_is_found_by_path`). No fixture.

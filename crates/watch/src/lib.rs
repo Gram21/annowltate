@@ -435,6 +435,38 @@ mod tests {
         assert_eq!(rx.recv_timeout(Duration::from_secs(5)).unwrap(), pdf("v2"));
     }
 
+    /// REQ-TAB-200: the watcher of a background document reloads it while another document is active.
+    #[test]
+    fn background_document_reloads_while_another_document_is_active() {
+        let dir = tempfile::tempdir().unwrap();
+        let (active, background) = (dir.path().join("a.pdf"), dir.path().join("b.pdf"));
+        atomic_write(&active, &pdf("a1")).unwrap();
+        atomic_write(&background, &pdf("b1")).unwrap();
+        let (tx_a, rx_a) = channel();
+        let _active = FileWatch::start(
+            active.clone(),
+            &pdf("a1"),
+            Duration::from_millis(100),
+            move |b| tx_a.send(b).unwrap(),
+        )
+        .unwrap();
+        let (tx_b, rx_b) = channel();
+        let _background = FileWatch::start(
+            background.clone(),
+            &pdf("b1"),
+            Duration::from_millis(100),
+            move |b| tx_b.send(b).unwrap(),
+        )
+        .unwrap();
+
+        std::fs::write(&background, pdf("b2")).unwrap();
+        assert_eq!(
+            rx_b.recv_timeout(Duration::from_secs(5)).unwrap(),
+            pdf("b2")
+        );
+        assert!(rx_a.recv_timeout(Duration::from_millis(800)).is_err());
+    }
+
     #[test]
     fn rejects_truncated_pdf() {
         assert!(!looks_like_pdf(b"%PDF-1.4\npartial"));

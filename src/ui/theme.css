@@ -137,6 +137,7 @@ button.icon:disabled { color: var(--muted); opacity: 0.45; cursor: default; }
 .sigpreview { min-height: 80px; max-width: 420px; display: grid; place-items: center; background: repeating-conic-gradient(#ddd 0 25%, #fff 0 50%) 0 0/12px 12px; }
 .sigpreview canvas { max-width: 100%; max-height: 200px; }
 .metabox .check { display: flex; gap: 6px; align-items: center; }
+.metabox .notices { max-height: 40vh; overflow: auto; }
 .dragbox { position: absolute; border: 1px solid #1e78ff; background: rgba(30,120,255,.15); }
 
 .printroot { display: none; }

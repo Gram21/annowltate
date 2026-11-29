@@ -100,8 +100,8 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** MUST
 - **Status:** Implemented
-- **Verification:** E2E. No fixture.
-- **Gap:** Unit tests cover the dialog. The E2E run did not run. The notices list covers bundled tools only, not Cargo or npm dependencies.
+- **Verification:** Unit: `src/ui/About.test.tsx` and `scripts/notices/notices.test.mjs`. No fixture.
+- **Gap:** The E2E run did not run.
 
 ### REQ-PLT-140: Window state
 - **Description:** When the user opens a window, the application shall restore the size and position of the last window.
