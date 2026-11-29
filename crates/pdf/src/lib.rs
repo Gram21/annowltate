@@ -1137,6 +1137,39 @@ mod tests {
             .is_err());
     }
 
+    /// REQ-ANN-270: every shape the application saves renders in a fresh pdfium without any overlay state.
+    #[test]
+    fn saved_shapes_render_without_the_overlay() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let e = PdfiumEngine::new(&root.join("vendor/pdfium/current")).unwrap();
+        let bytes = std::fs::read(root.join("fixtures/multipage.pdf")).unwrap();
+        e.open(DocId(60), 1, "m", bytes.clone().into()).unwrap();
+        let before = e.render(DocId(60), 1, 1.0).unwrap();
+        let shapes = [
+            Shape::Rect,
+            Shape::Ellipse,
+            Shape::Line([[50.0, 50.0], [200.0, 120.0]], true),
+            Shape::Ink(vec![[50.0, 50.0], [120.0, 90.0], [200.0, 60.0]]),
+            Shape::Note("n".into()),
+            Shape::FreeText("free".into()),
+        ];
+        for (i, shape) in shapes.iter().enumerate() {
+            let saved = annots::add(
+                &bytes,
+                1,
+                shape,
+                [50.0, 50.0, 150.0, 70.0],
+                [220, 40, 40],
+                3.0,
+                1.0,
+            )
+            .unwrap();
+            e.open(DocId(61 + i as u64), 1, "m", saved.into()).unwrap();
+            let after = e.render(DocId(61 + i as u64), 1, 1.0).unwrap();
+            assert_ne!(before.rgba, after.rgba, "{shape:?}");
+        }
+    }
+
     /// REQ-LIV-70: a failed reload keeps the previous version.
     #[test]
     fn failed_reopen_keeps_good_version() {

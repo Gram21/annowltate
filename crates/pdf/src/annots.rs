@@ -1957,6 +1957,83 @@ mod tests {
         assert!((after[1] - before[1] + 20.0).abs() < 1e-3);
     }
 
+    /// REQ-ANN-70: a comment on a markup annotation is stored as its `Contents`.
+    #[test]
+    fn markup_comment_is_stored_and_listed() {
+        let bytes = with_raw_annot(
+            &fixture(),
+            1,
+            markup(b"Highlight", [100.0, 500.0, 200.0, 520.0]),
+        );
+        let index = list(&bytes).unwrap().last().unwrap().index;
+        let out = set_contents(&bytes, 1, index, "check this").unwrap();
+        let item = list(&out).unwrap().pop().unwrap();
+        assert_eq!(item.kind, "Highlight");
+        assert_eq!(item.contents, "check this");
+        let out = set_contents(&out, 1, index, "edited").unwrap();
+        assert_eq!(list(&out).unwrap().pop().unwrap().contents, "edited");
+    }
+
+    /// REQ-ANN-80: a sticky note is a `Text` annotation at the clicked point with its comment.
+    #[test]
+    fn sticky_note_is_created_at_the_click_point() {
+        let bytes = add(
+            &fixture(),
+            1,
+            &Shape::Note("remember".into()),
+            [60.0, 300.0, 24.0, 24.0],
+            [255, 190, 0],
+            2.0,
+            1.0,
+        )
+        .unwrap();
+        let (d, ap) = last_annot(&bytes, 1);
+        assert_eq!(d.get(b"Subtype").unwrap().as_name().unwrap(), b"Text");
+        assert_eq!(text(&d, b"Contents"), "remember");
+        assert!(ap.is_some());
+        let item = list(&bytes).unwrap().pop().unwrap();
+        assert!((item.rect[0] - 60.0).abs() < 0.5 && (item.rect[1] - 300.0).abs() < 0.5);
+    }
+
+    /// REQ-ANN-160: annotations of subtypes the application cannot edit are still listed.
+    #[test]
+    fn foreign_annotations_of_unknown_subtypes_are_listed() {
+        let mut bytes = fixture();
+        for sub in [&b"Polygon"[..], b"Caret", b"FileAttachment"] {
+            let d = dictionary! {
+                "Type" => "Annot",
+                "Subtype" => Object::Name(sub.to_vec()),
+                "Rect" => nums(&[100.0, 500.0, 160.0, 540.0]),
+                "Contents" => Object::string_literal("foreign"),
+            };
+            bytes = with_raw_annot(&bytes, 1, d);
+        }
+        let items = list(&bytes).unwrap();
+        for sub in ["Polygon", "Caret", "FileAttachment"] {
+            let item = items.iter().find(|a| a.kind == sub).unwrap();
+            assert!(!item.editable);
+            assert_eq!(item.contents, "foreign");
+        }
+    }
+
+    /// REQ-ANN-30, REQ-ANN-210: a markup over several lines writes one quadrilateral per line.
+    #[test]
+    fn markup_over_two_lines_writes_two_quads() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let e = crate::PdfiumEngine::new(&root.join("vendor/pdfium/current")).unwrap();
+        use annowltate_domain::{DocId, MarkupKind, PdfEngine};
+        e.open(DocId(41), 1, "m", fixture().into()).unwrap();
+        let lines = [[50.0, 50.0, 200.0, 12.0], [50.0, 70.0, 120.0, 12.0]];
+        e.add_markup(DocId(41), 1, MarkupKind::Highlight, &lines, [255, 235, 0])
+            .unwrap();
+        let saved = e.save(DocId(41)).unwrap();
+        let (d, _) = last_annot(&saved, 1);
+        let quads = markup_quads(&d);
+        assert_eq!(quads.len(), 2);
+        assert!(quads[0][0] < quads[0][2]);
+        assert!(quads[0][1] > quads[1][1]);
+    }
+
     /// REQ-FRM-150
     #[test]
     fn arrow_resize_keeps_both_heads_inside_the_rect() {
