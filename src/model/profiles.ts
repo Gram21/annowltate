@@ -8,7 +8,7 @@ export type Profile = {
   ribbon?: Record<string, string[][]>;
   menu?: Record<string, string[]>;
 };
-export type Settings = { active: string; custom: Profile[] };
+export type Settings = { active: string; custom: Profile[]; coverPage: boolean };
 export type Bindings = Record<string, string>;
 
 const widgets = ["@page", "@zoom"];
@@ -87,7 +87,7 @@ export const builtins: Profile[] = [
   { name: "Edit", toolbar: editToolbar, shortcuts: defaultShortcuts },
 ];
 
-export const defaultSettings = (): Settings => ({ active: "Reader", custom: [] });
+export const defaultSettings = (): Settings => ({ active: "Reader", custom: [], coverPage: false });
 
 export const isBuiltin = (name: string) => builtins.some((p) => p.name === name);
 
@@ -114,7 +114,7 @@ export function copyProfile(s: Settings, from: string, name: string): Settings {
 
 export function deleteProfile(s: Settings, name: string): Settings {
   if (isBuiltin(name)) throw new Error("built-in profile is read-only");
-  return { active: s.active === name ? "Reader" : s.active, custom: s.custom.filter((c) => c.name !== name) };
+  return { ...s, active: s.active === name ? "Reader" : s.active, custom: s.custom.filter((c) => c.name !== name) };
 }
 
 export function setActive(s: Settings, name: string): Settings {
@@ -149,7 +149,7 @@ function migrate(c: unknown): unknown {
 export function parseSettings(raw: string | null): Settings {
   if (raw === null) return defaultSettings();
   try {
-    const data = z.object({ active: z.string(), custom: z.array(z.unknown()) }).parse(JSON.parse(raw));
+    const data = z.object({ active: z.string(), custom: z.array(z.unknown()), coverPage: z.boolean().default(false) }).parse(JSON.parse(raw));
     const custom = data.custom.flatMap((c) => {
       try {
         const p = validateProfile(migrate(c));
@@ -158,7 +158,7 @@ export function parseSettings(raw: string | null): Settings {
         return [];
       }
     });
-    const s = { active: data.active, custom };
+    const s = { active: data.active, custom, coverPage: data.coverPage };
     return allProfiles(s).some((p) => p.name === s.active) ? s : { ...s, active: "Reader" };
   } catch {
     return defaultSettings();

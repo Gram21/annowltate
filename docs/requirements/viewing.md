@@ -149,7 +149,7 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Description:** Where the option `spread.coverPage` is on, the application shall show the first page alone and pair the following pages as even-odd.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** SHOULD
-- **Status:** Planned
+- **Status:** Implemented
 - **Verification:** Unit. No fixture.
 
 ### REQ-VIW-200: Grid mode
@@ -172,14 +172,14 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Description:** The application shall show the current page number and the total page count.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** MUST
-- **Status:** Planned
+- **Status:** Implemented
 - **Verification:** E2E. `text-multipage.pdf`.
 
 ### REQ-VIW-230: Go to page
 - **Description:** When the user enters a page number or a page label, the application shall show that page.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** MUST
-- **Status:** Planned
+- **Status:** Implemented
 - **Verification:** E2E. `text-multipage.pdf`.
 
 ### REQ-VIW-240: Next, previous, first, last page
@@ -292,7 +292,7 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Description:** When the user runs `file.printSelection` with pages selected in the thumbnail panel, the application shall print only the selected pages.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** MUST
-- **Status:** Planned
+- **Status:** Implemented
 - **Verification:** Unit of the print page list. `mixed-pages.pdf`.
 
 ## Live reload

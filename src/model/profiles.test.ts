@@ -28,7 +28,15 @@ test("REQ-CFG-120 shortcutOf records the same key format that commandFor reads",
   expect(shortcutOf({ ...e, ctrlKey: false, metaKey: true }, true)).toBe("mod+shift+s");
 });
 
-test("REQ-CFG-125 stored profiles with renamed command ids keep their entries", () => {
+test("REQ-VIW-190 spread.coverPage defaults off, persists and survives profile deletion", () => {
+  expect(defaultSettings().coverPage).toBe(false);
+  const on = { ...withCustom(), coverPage: true };
+  expect(parseSettings(JSON.stringify(on)).coverPage).toBe(true);
+  expect(parseSettings(JSON.stringify({ active: "Reader", custom: [] })).coverPage).toBe(false);
+  expect(deleteProfile(on, "Mine").coverPage).toBe(true);
+});
+
+test("REQ-CFG-125stored profiles with renamed command ids keep their entries", () => {
   const legacy = { name: "Old", toolbar: [["print", "closeTab"]], shortcuts: { reopenTab: ["mod+shift+t"] } };
   const s = parseSettings(JSON.stringify({ active: "Old", custom: [legacy] }));
   expect(s.custom).toEqual([{ name: "Old", toolbar: [["file.print", "tab.close"]], shortcuts: { "tab.reopenClosed": ["mod+shift+t"] } }]);

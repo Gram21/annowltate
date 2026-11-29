@@ -17,6 +17,7 @@ const initial = useStore.getState();
 
 const customProfile = (shortcuts: Record<string, string[]>) => ({
   active: "Mine",
+  coverPage: false,
   custom: [{ name: "Mine", toolbar: [["zoomIn", "zoomOut"]], shortcuts }],
 });
 

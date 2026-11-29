@@ -52,6 +52,8 @@ pub struct DocInfo {
     pub rev: u32,
     pub title: String,
     pub pages: Vec<PageSize>,
+    /// `/PageLabels` text per page. Empty string where the page has no label.
+    pub labels: Vec<String>,
 }
 
 /// An item that stops PDF/A-2b. `page` is 0-based. `removable` items are fixed by conversion.
