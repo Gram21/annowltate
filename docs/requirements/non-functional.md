@@ -122,7 +122,7 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Type:** Non-functional (ISO 25010: Security)
 - **Priority:** MUST
 - **Status:** Planned
-- **Verification:** Inspection by the `checksums` release job. Gap: `scripts/ci/nfr.test.mjs` checks checksums, SBOMs, and attestation in `release.yml`. The Tauri updater and its signatures are not configured.
+- **Verification:** Inspection by the `checksums` release job. Checksums, SBOMs, and attestation exist in `release.yml` and are checked by `scripts/ci/nfr.test.mjs`. Gap: updater signatures. The Tauri updater is not configured. See `docs/plan/ci-cd.md`.
 
 ## Maintainability
 
