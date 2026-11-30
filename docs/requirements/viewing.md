@@ -166,6 +166,64 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Status:** Implemented
 - **Verification:** E2E. `multipage.pdf`.
 
+## Presentation
+
+### REQ-VIW-212: Enter and leave presentation mode
+- **Description:** When the user runs the presentation command, the application shall show the active document in the native full screen of the current display. When the user presses Escape, the application shall leave presentation mode and restore the previous window state and view mode.
+- **Type:** Functional (ISO 25010: Usability)
+- **Priority:** MUST
+- **Status:** Planned
+- **Verification:** E2E. `multipage.pdf`.
+
+### REQ-VIW-213: Hide the interface in presentation mode
+- **Description:** While presentation mode is active, the application shall show only the current page on a plain dark background and hide the menu bar, toolbar, ribbon, tab bar, sidebar and banners.
+- **Type:** Functional (ISO 25010: Usability)
+- **Priority:** MUST
+- **Status:** Planned
+- **Verification:** E2E. `multipage.pdf`.
+
+### REQ-VIW-214: Fit one page in presentation mode
+- **Description:** While presentation mode is active, the application shall show one page at a time, fitted and centered in the display, and shall announce each page change to assistive technology.
+- **Type:** Functional (ISO 25010: Usability)
+- **Priority:** MUST
+- **Status:** Planned
+- **Verification:** E2E. `multipage.pdf`.
+
+### REQ-VIW-215: Navigate in presentation mode
+- **Description:** While presentation mode is active, when the user presses an arrow key, Space, Page Up, Page Down, Home or End, clicks, or turns the mouse wheel, the application shall show the matching page.
+- **Type:** Functional (ISO 25010: Usability)
+- **Priority:** MUST
+- **Status:** Planned
+- **Verification:** E2E. `multipage.pdf`.
+
+### REQ-VIW-216: Go to a page by number in presentation mode
+- **Description:** While presentation mode is active, when the user types a page number and presses Enter, the application shall show that page.
+- **Type:** Functional (ISO 25010: Usability)
+- **Priority:** SHOULD
+- **Status:** Planned
+- **Verification:** Unit. No fixture.
+
+### REQ-VIW-217: Hide the pointer when idle
+- **Description:** While presentation mode is active, when the pointer does not move for three seconds, the application shall hide the pointer.
+- **Type:** Functional (ISO 25010: Usability)
+- **Priority:** SHOULD
+- **Status:** Planned
+- **Verification:** Unit. No fixture.
+
+### REQ-VIW-218: Black and white screen
+- **Description:** While presentation mode is active, when the user presses B or W, the application shall show a black or white screen until the user presses a key or clicks.
+- **Type:** Functional (ISO 25010: Usability)
+- **Priority:** COULD
+- **Status:** Planned
+- **Verification:** Unit. No fixture.
+
+### REQ-VIW-219: Keep the display awake
+- **Description:** While presentation mode is active, the application shall prevent the operating system from turning the display off.
+- **Type:** Functional (ISO 25010: Usability)
+- **Priority:** SHOULD
+- **Status:** Planned
+- **Verification:** Manual. Needs a display with a sleep timer; the platform call has no test seam.
+
 ## Navigation
 
 ### REQ-VIW-220: Page indicator
