@@ -44,7 +44,7 @@ struct App {
     ocr_cancel: AtomicBool,
 }
 
-#[derive(Serialize, Clone)]
+#[derive(Serialize, Clone, Debug)]
 struct IpcError {
     code: &'static str,
     detail: String,
@@ -1005,8 +1005,8 @@ fn doc_redo(app: AppHandle, doc: u64) -> Result<(), IpcError> {
     step(&app, doc, false)
 }
 
-fn saved_bytes(app: &AppHandle, id: DocId, source: &Path) -> Result<Vec<u8>, IpcError> {
-    let edited = app.state::<App>().engine.save(id)?;
+fn saved_bytes(engine: &PdfiumEngine, id: DocId, source: &Path) -> Result<Vec<u8>, IpcError> {
+    let edited = engine.save(id)?;
     let base = FsSource.read_all(source)?;
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -1024,7 +1024,7 @@ fn save_doc(app: &AppHandle, id: DocId) -> Result<(), IpcError> {
         .get(&id)
         .map(|e| e.path.clone())
         .ok_or(DomainError::UnknownDoc)?;
-    let bytes = saved_bytes(app, id, &path)?;
+    let bytes = saved_bytes(&state.engine, id, &path)?;
     write_file(app, id, &path, &bytes)?;
     state
         .edits
@@ -1077,7 +1077,7 @@ async fn doc_save_as(app: AppHandle, doc: u64, suffix: Option<String>) -> Result
         .get(&DocId(doc))
         .map(|e| e.path.clone())
         .ok_or(DomainError::UnknownDoc)?;
-    let bytes = saved_bytes(&app, DocId(doc), &source)?;
+    let bytes = saved_bytes(&app.state::<App>().engine, DocId(doc), &source)?;
     annowltate_watch::atomic_write(&path, &bytes).map_err(|e| IpcError {
         code: "file_unwritable",
         detail: e.to_string(),
@@ -2229,9 +2229,11 @@ fn restore_window(window: &tauri::WebviewWindow, saved: Option<[i32; 4]>) {
 mod tests {
     use super::{
         dedup_session_tabs, doc_for_path, is_pdf, is_web_uri, link_host, redact_page, redact_pages,
-        restore_status, startup_path, RedactPage, RestoreStatus,
+        restore_status, saved_bytes, startup_path, RedactPage, RestoreStatus,
     };
-    use annowltate_domain::{Bitmap, DocId, DomainError};
+    use annowltate_domain::{Bitmap, DocId, DomainError, PageEdit, PdfEngine, SourceFiles};
+    use annowltate_pdf::PdfiumEngine;
+    use annowltate_watch::FsSource;
     use std::path::{Path, PathBuf};
 
     fn white(scale: f32) -> Result<Bitmap, DomainError> {
@@ -2415,5 +2417,31 @@ mod tests {
         assert!(!is_web_uri("file:///etc/passwd"));
         assert!(!is_web_uri("javascript:alert(1)"));
         assert!(!is_web_uri("smb://host/share"));
+    }
+
+    /// REQ-NFR-70: edits and the save bytes leave the source untouched until the explicit write.
+    #[test]
+    fn source_changes_only_on_explicit_save() {
+        let dir = std::env::temp_dir().join(format!("annowltate-nfr70-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let src = dir.join("multipage.pdf");
+        let original = include_bytes!("../../fixtures/multipage.pdf").to_vec();
+        annowltate_watch::atomic_write(&src, &original).unwrap();
+        let engine = PdfiumEngine::new(
+            &Path::new(env!("CARGO_MANIFEST_DIR")).join("../vendor/pdfium/current"),
+        )
+        .unwrap();
+        let id = DocId(1);
+        engine
+            .open_with_password(id, 0, "multipage.pdf", original.clone().into(), None)
+            .unwrap();
+        engine.edit_page(id, 0, PageEdit::RotateCw).unwrap();
+        assert_eq!(FsSource.read_all(&src).unwrap(), original);
+        let saved = saved_bytes(&engine, id, &src).unwrap();
+        assert_eq!(FsSource.read_all(&src).unwrap(), original);
+        annowltate_watch::atomic_write(&src, &saved).unwrap();
+        assert_ne!(FsSource.read_all(&src).unwrap(), original);
+        std::fs::remove_dir_all(dir).unwrap();
     }
 }

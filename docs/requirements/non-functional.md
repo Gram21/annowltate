@@ -56,8 +56,8 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Description:** The application shall not write to a source file unless the user runs a save command.
 - **Type:** Non-functional (ISO 25010: Reliability)
 - **Priority:** MUST
-- **Status:** Planned
-- **Verification:** Integration with a file hash before and after a session. `multipage.pdf`. Gap: no integration test hashes a source file around a session. Source writes go through `annowltate_watch::atomic_write` in `save_doc` (`src-tauri/src/main.rs`), which needs a Tauri `AppHandle`, so no unit-level harness drives a session. No test enforces the write path.
+- **Status:** Implemented
+- **Verification:** Unit: `source_changes_only_on_explicit_save` (`src-tauri/src/main.rs`) compares the source bytes after an edit, after `saved_bytes`, and after the explicit write. `multipage.pdf`.
 
 ### REQ-NFR-80: Malformed input
 - **Description:** If a document is malformed, then the application shall report an error and shall not terminate.
