@@ -5,6 +5,7 @@
 # Usage: scripts/conformance/install-verapdf.sh
 set -euo pipefail
 cd "$(dirname "$0")/../.."
+# shellcheck source=verapdf.env
 . scripts/conformance/verapdf.env
 
 root=$(pwd)

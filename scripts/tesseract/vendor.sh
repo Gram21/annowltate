@@ -41,7 +41,9 @@ case "$(uname -s)" in
     ldd "$exe" | awk '/=> \//{print $3}' | grep -Ev '/(libc|libm|libpthread|libdl|librt|libgcc_s|libstdc\+\+)\.so' \
       | xargs -I{} cp -L {} "$out/lib/"
     command -v patchelf >/dev/null || { echo "install patchelf (apt)" >&2; exit 1; }
+    # shellcheck disable=SC2016
     patchelf --set-rpath '$ORIGIN/../lib' "$out/bin/tesseract"
+    # shellcheck disable=SC2016
     for lib in "$out"/lib/*; do patchelf --set-rpath '$ORIGIN' "$lib"; done
     ;;
   *)

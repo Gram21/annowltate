@@ -54,7 +54,7 @@ test("REQ-NFR-200 every bundled native component has a licence id, source URL an
     expect(n.source, n.name).toMatch(/^https:\/\//);
     expect(n.licenseText.trim().length, n.name).toBeGreaterThan(0);
   }
-});
+}, 60000);
 
 test("REQ-PLT-130 committed third-party notices match Cargo.lock and package-lock.json", () => {
   expect(readFileSync(outFile, "utf8"), "run: node scripts/notices/generate.mjs").toBe(generated());

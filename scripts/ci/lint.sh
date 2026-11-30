@@ -3,4 +3,4 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 actionlint
-shellcheck scripts/**/*.sh scripts/*/*.sh
+shellcheck -x scripts/**/*.sh scripts/*/*.sh
