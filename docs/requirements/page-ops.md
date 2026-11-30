@@ -22,63 +22,63 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Verification:** E2E. `multipage.pdf`, `outline.pdf`.
 
 ### REQ-PGE-30: Move by command
-- **Description:** When the user runs `page.moveTo` with a target position, the application shall move the selected pages to that position.
+- **Description:** When the user runs `movePageTo` with a target position, the application shall move the selected pages to that position.
 - **Type:** Functional (ISO 25010: Usability)
 - **Priority:** SHOULD
 - **Status:** Implemented
 - **Verification:** Unit. No fixture.
 
 ### REQ-PGE-40: Delete pages
-- **Description:** When the user runs `page.delete`, the application shall remove the selected pages.
+- **Description:** When the user runs `deletePage`, the application shall remove the selected pages.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** MUST
 - **Status:** Implemented
 - **Verification:** Integration. `multipage.pdf`, `outline.pdf`.
 
 ### REQ-PGE-50: Insert blank page
-- **Description:** When the user runs `page.insertBlank`, the application shall insert an empty page with the size of the adjacent page before or after the current page.
+- **Description:** When the user runs `insertBlank`, the application shall insert an empty page with the size of the adjacent page before or after the current page.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** MUST
 - **Status:** Implemented
 - **Verification:** Integration. `multipage.pdf`, `outline.pdf`.
 
 ### REQ-PGE-60: Insert from another PDF
-- **Description:** When the user runs `page.insertFromFile` and selects a PDF and a page range, the application shall insert those pages at the chosen position.
+- **Description:** When the user runs `insertPages` and selects a PDF and a page range, the application shall insert those pages at the chosen position.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** MUST
 - **Status:** Implemented
 - **Verification:** Integration. `multipage.pdf`, `outline.pdf`.
 
 ### REQ-PGE-70: Merge files
-- **Description:** When the user runs `file.merge` with an ordered list of PDF files, the application shall create a new document with all pages in that order.
+- **Description:** When the user runs `mergeFiles` with an ordered list of PDF files, the application shall create a new document with all pages in that order.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** MUST
 - **Status:** Implemented
 - **Verification:** Integration. `multipage.pdf`, `acroform.pdf`.
 
 ### REQ-PGE-80: Split by ranges
-- **Description:** When the user runs `file.split` with page ranges, the application shall write one file per range.
+- **Description:** When the user runs `splitDoc` with page ranges, the application shall write one file per range.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** MUST
 - **Status:** Implemented
 - **Verification:** Integration. `multipage.pdf`.
 
 ### REQ-PGE-90: Split every N pages
-- **Description:** When the user runs `file.split` with a page count N, the application shall write one file for each block of N pages.
+- **Description:** When the user runs `splitEvery` with a page count N, the application shall write one file for each block of N pages.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** SHOULD
 - **Status:** Implemented
 - **Verification:** Unit. No fixture.
 
 ### REQ-PGE-100: Extract pages
-- **Description:** When the user runs `page.extract`, the application shall write the selected pages to a new file and keep the current document unchanged.
+- **Description:** When the user runs `extractPages`, the application shall write the selected pages to a new file and keep the current document unchanged.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** MUST
 - **Status:** Implemented
 - **Verification:** Integration. `multipage.pdf`.
 
 ### REQ-PGE-110: Rotate pages
-- **Description:** When the user runs `page.rotateLeft` or `page.rotateRight`, the application shall rotate the selected pages by 90 degrees.
+- **Description:** When the user runs `rotateCcw` or `rotateCw`, the application shall rotate the selected pages by 90 degrees.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** MUST
 - **Status:** Implemented
@@ -99,7 +99,7 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Verification:** Integration. `multipage.pdf`, `outline.pdf`.
 
 ### REQ-PGE-140: Undo and redo
-- **Description:** When the user runs `edit.undo` or `edit.redo`, the application shall revert or repeat the last unsaved page operation.
+- **Description:** When the user runs `undo` or `redo`, the application shall revert or repeat the last unsaved page operation.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** MUST
 - **Status:** Implemented

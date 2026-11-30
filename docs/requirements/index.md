@@ -113,7 +113,7 @@ Verification names a file from the fixture corpus in `fixtures/`. [testing.md](.
 | **Apply redaction** | Remove all content under redaction marks and write a new file. |
 | **Incremental save** | Save that appends changed objects to the end of the source bytes. |
 | **Full rewrite** | Save that writes a new file without earlier revisions. |
-| **Command** | A named user action, for example `view.zoomIn`. Toolbar, menu, and shortcuts refer to commands. |
+| **Command** | A named user action, for example `zoomIn`. Toolbar, menu, and shortcuts refer to commands. |
 | **Profile** | A named set of toolbar layout, menu layout, and shortcuts. |
 | **SyncTeX** | Data from the TeX engine that links source lines to PDF positions. Stored in `<name>.synctex.gz`. |
 | **Forward search** | Jump from a source line in the editor to the matching PDF position. |

@@ -10,14 +10,14 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 ## Markup
 
 ### REQ-ANN-10: Highlight selected text
-- **Description:** When the user selects text and runs `annot.highlight`, the application shall create a highlight annotation that covers the selected text.
+- **Description:** When the user selects text and runs `highlight`, the application shall create a highlight annotation that covers the selected text.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** MUST
 - **Status:** Implemented
 - **Verification:** E2E. `multipage.pdf`.
 
 ### REQ-ANN-20: Underline and strikeout
-- **Description:** When the user selects text and runs `annot.underline` or `annot.strikeout`, the application shall create the matching markup annotation.
+- **Description:** When the user selects text and runs `underline` or `strikeout`, the application shall create the matching markup annotation.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** SHOULD
 - **Status:** Implemented
@@ -63,7 +63,7 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Verification:** Integration. `multipage.pdf`.
 
 ### REQ-ANN-80: Create sticky note
-- **Description:** When the user runs `annot.note` and clicks on a page, the application shall create a sticky note at that point and open its comment for editing.
+- **Description:** When the user runs `note` and clicks on a page, the application shall create a sticky note at that point and open its comment for editing.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** MUST
 - **Status:** Implemented
@@ -144,7 +144,7 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Verification:** Unit. `annotated-foreign.pdf`. Tests `unchanged_foreign_annotations_keep_their_dictionaries_on_save` and `foreign_annotations_survive_an_engine_save` compare parsed dictionaries of unchanged annotations. Gap: the test does not compare raw bytes. `annotated-acrobat.pdf` is generated, not written by Acrobat.
 
 ### REQ-ANN-190: Undo and redo
-- **Description:** When the user runs `edit.undo` or `edit.redo`, the application shall revert or repeat the last annotation edit.
+- **Description:** When the user runs `undo` or `redo`, the application shall revert or repeat the last annotation edit.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** MUST
 - **Status:** Implemented

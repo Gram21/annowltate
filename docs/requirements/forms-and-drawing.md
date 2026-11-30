@@ -66,7 +66,7 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 ## Free text
 
 ### REQ-FRM-90: Create free text
-- **Description:** When the user runs `draw.text` and clicks on a page, the application shall create a free text box at that point and start text entry.
+- **Description:** When the user runs `freetext` and clicks on a page, the application shall create a free text box at that point and start text entry.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** MUST
 - **Status:** Implemented
@@ -89,14 +89,14 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 ## Shapes
 
 ### REQ-FRM-120: Rectangle
-- **Description:** When the user runs `draw.rect` and drags on a page, the application shall create a rectangle that spans the drag area.
+- **Description:** When the user runs `rect` and drags on a page, the application shall create a rectangle that spans the drag area.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** MUST
 - **Status:** Implemented
 - **Verification:** Unit on the page component. Tool is `rect`. No fixture.
 
 ### REQ-FRM-130: Ellipse
-- **Description:** When the user runs `draw.ellipse` and drags on a page, the application shall create an ellipse inside the drag area.
+- **Description:** When the user runs `ellipse` and drags on a page, the application shall create an ellipse inside the drag area.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** MUST
 - **Status:** Implemented
@@ -117,7 +117,7 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Verification:** E2E. `annotated-foreign.pdf`.
 
 ### REQ-FRM-160: Freehand ink
-- **Description:** When the user runs `draw.ink` and drags on a page, the application shall create an ink annotation along the pointer path.
+- **Description:** When the user runs `ink` and drags on a page, the application shall create an ink annotation along the pointer path.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** COULD
 - **Status:** Implemented
@@ -131,7 +131,7 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Verification:** Unit on the annotation writer. The test checks Subtype and `/AP`. No `qpdf` check and no pdf.js render.
 
 ### REQ-FRM-180: Undo and redo
-- **Description:** When the user runs `edit.undo` or `edit.redo`, the application shall revert or repeat the last form or drawing edit.
+- **Description:** When the user runs `undo` or `redo`, the application shall revert or repeat the last form or drawing edit.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** MUST
 - **Status:** Implemented
