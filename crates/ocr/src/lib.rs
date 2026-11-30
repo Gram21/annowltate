@@ -1,12 +1,12 @@
 use annowltate_domain::{Bitmap, DomainError, Ocr, OcrWord, Result};
 use std::io::Write;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 /// Runs the Tesseract command line tool. Input is a PNG on stdin, output is TSV on stdout, so no file is touched.
 pub struct TesseractCli {
     pub exe: PathBuf,
-    pub tessdata: Option<PathBuf>,
+    pub tessdata: PathBuf,
 }
 
 fn fail(e: impl std::fmt::Display) -> DomainError {
@@ -71,12 +71,12 @@ pub fn recognize_pages(
     Ok(layers)
 }
 
-pub fn select_languages(requested: &[String], available: &[String]) -> Vec<String> {
-    requested
-        .iter()
-        .filter(|l| available.contains(l))
-        .cloned()
-        .collect()
+pub fn check_languages(requested: &[String], available: &[String]) -> Result<()> {
+    if !requested.is_empty() && requested.iter().all(|l| available.contains(l)) {
+        Ok(())
+    } else {
+        Err(DomainError::OcrLanguageMissing)
+    }
 }
 
 pub fn language_codes(names: impl IntoIterator<Item = String>) -> Vec<String> {
@@ -90,22 +90,18 @@ pub fn language_codes(names: impl IntoIterator<Item = String>) -> Vec<String> {
 }
 
 impl TesseractCli {
+    /// The engine and data under `root`, as laid out by `annowltate_watch::FsComponents`.
+    pub fn installed(root: &Path) -> Result<Self> {
+        let exe = annowltate_watch::existing_file(&annowltate_watch::engine_exe(root))
+            .ok_or(DomainError::OcrNotInstalled)?;
+        Ok(Self {
+            exe,
+            tessdata: annowltate_watch::tessdata_dir(root),
+        })
+    }
+
     pub fn languages(&self) -> Vec<String> {
-        match &self.tessdata {
-            Some(dir) => language_codes(annowltate_watch::file_names(dir)),
-            None => Command::new(&self.exe)
-                .arg("--list-langs")
-                .output()
-                .map(|o| {
-                    language_codes(
-                        String::from_utf8_lossy(&o.stdout)
-                            .lines()
-                            .skip(1)
-                            .map(|l| format!("{}.traineddata", l.trim())),
-                    )
-                })
-                .unwrap_or_default(),
-        }
+        language_codes(annowltate_watch::file_names(&self.tessdata))
     }
 }
 
@@ -133,9 +129,7 @@ impl Ocr for TesseractCli {
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::null());
-        if let Some(dir) = &self.tessdata {
-            cmd.env("TESSDATA_PREFIX", dir);
-        }
+        cmd.env("TESSDATA_PREFIX", &self.tessdata);
         let mut child = cmd.spawn().map_err(fail)?;
         let mut stdin = child.stdin.take().ok_or_else(|| fail("stdin"))?;
         let writer = std::thread::spawn(move || stdin.write_all(&png));
@@ -173,7 +167,7 @@ mod tests {
     fn rejects_bad_language_codes() {
         let t = TesseractCli {
             exe: "tesseract".into(),
-            tessdata: None,
+            tessdata: PathBuf::new(),
         };
         let b = Bitmap {
             width: 1,
@@ -256,7 +250,7 @@ mod tests {
 
     /// REQ-OCR-40
     #[test]
-    fn lists_bundled_languages_and_drops_unknown_ones() {
+    fn lists_installed_languages_and_drops_unknown_ones() {
         let names = [
             "deu.traineddata",
             "eng.traineddata",
@@ -265,8 +259,35 @@ mod tests {
         ];
         let langs = language_codes(names.map(String::from));
         assert_eq!(langs, vec!["deu", "eng"]);
-        let req = ["eng".to_string(), "fra".to_string()];
-        assert_eq!(select_languages(&req, &langs), vec!["eng"]);
+    }
+
+    /// REQ-OCR-150
+    #[test]
+    fn a_requested_language_that_is_not_installed_fails_with_its_code() {
+        let langs = ["deu".to_string(), "eng".to_string()];
+        assert!(check_languages(&langs, &["eng".into(), "deu".into()]).is_ok());
+        assert_eq!(
+            check_languages(&["eng".into(), "fra".into()], &["eng".into()]),
+            Err(DomainError::OcrLanguageMissing)
+        );
+        assert_eq!(
+            check_languages(&[], &langs),
+            Err(DomainError::OcrLanguageMissing)
+        );
+    }
+
+    /// REQ-OCR-150
+    #[test]
+    #[allow(clippy::disallowed_methods)]
+    fn missing_engine_fails_with_its_code() {
+        let dir =
+            std::env::temp_dir().join(format!("annowltate-ocr-missing-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        assert_eq!(
+            TesseractCli::installed(&dir).err(),
+            Some(DomainError::OcrNotInstalled)
+        );
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     /// REQ-OCR-100
@@ -277,7 +298,7 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let cli = TesseractCli {
             exe: PathBuf::from("tesseract"),
-            tessdata: Some(dir.clone()),
+            tessdata: dir.clone(),
         };
         assert!(cli.languages().is_empty());
         std::fs::write(dir.join("fra.traineddata"), b"").unwrap();

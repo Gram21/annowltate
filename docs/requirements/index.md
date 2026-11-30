@@ -39,7 +39,7 @@ The format adds the fields `Priority` and `Verification`.
 | Description | One EARS sentence with `shall` | Patterns below. One behavior per requirement. |
 | Type | `Functional` or `Non-functional`, plus the ISO 25010 characteristic | Same labels as SaiLoR |
 | Priority | `MUST`, `SHOULD`, `COULD` | MoSCoW without `WON'T`. Out-of-scope items go to [ASSUMPTIONS.md](../../ASSUMPTIONS.md). |
-| Status | `Planned`, `Implemented`, `Dropped` | New entries start as `Planned`. Counts: 241 `Implemented`, 33 `Planned`, 1 `Dropped`. |
+| Status | `Planned`, `Implemented`, `Dropped` | New entries start as `Planned`. Counts: 246 `Implemented`, 33 `Planned`, 1 `Dropped`. |
 | Verification | Method plus fixture | Methods below |
 
 EARS patterns:
@@ -133,7 +133,7 @@ Verification names a file from the fixture corpus in `fixtures/`. [testing.md](.
 | Forms and drawing (FRM) | 20 |
 | Signatures (SIG) | 14 |
 | Page operations and redaction (PGE) | 26 |
-| OCR (OCR) | 10 |
+| OCR (OCR) | 15 |
 | Metadata (MET) | 7 |
 | PDF/A (PDA) | 7 |
 | UI customization (CFG) | 19 |

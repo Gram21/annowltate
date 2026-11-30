@@ -31,7 +31,7 @@ flowchart LR
 |---|---|---|---|
 | `annowltate-domain` | Entities, edit commands, undo log, use cases, port traits (including `SignatureProvider` without an implementation in v1), error codes, document registry by `DocId` | `serde`, `thiserror` | Every other crate, `tauri`, any FFI crate |
 | `annowltate-pdf` | Ports `PdfEngine` (pdfium-render) and `PdfWriter` (lopdf). Appearance streams, byte-range-aware incremental save, redaction, PDF/A fix-up, print file | `pdfium-render`, `lopdf` | Other adapters, `tauri` |
-| `annowltate-watch` | Ports `SourceFiles` (read-and-close, change detection) and `SettingsStore` (`JsonSettings`: `settings.json` with recent files, session, allowed domains, signatures, SyncTeX editor). Atomic write. The only crate that opens files. | `notify`, `notify-debouncer-full`, `blake3` | Other adapters, `tauri` |
+| `annowltate-watch` | Ports `SourceFiles` (read-and-close, change detection) and `SettingsStore` (`JsonSettings`: `settings.json` with recent files, session, allowed domains, signatures, SyncTeX editor). Atomic write. `ComponentStore` for the on-demand OCR components (SHA-256 check, safe unpack, staged install). The only crate that opens files. | `notify`, `notify-debouncer-full`, `blake3`, `sha2`, `tar`, `flate2` | Other adapters, `tauri` |
 | `annowltate-ocr` | Port `Ocr`: bitmap in, words with boxes out | Tesseract binding ([technology-choices.md](technology-choices.md#hard-features)) | Other adapters, `tauri` |
 | `annowltate-sign` (planned, no crate yet) | Port `SignatureCleaner`: background removal, crop, recolor | `image`, `imageproc` | Other adapters, `tauri` |
 | `annowltate-synctex` | Port `SourceMap`: SyncTeX bytes in, forward and inverse queries out | SyncTeX parser ([technology-choices.md](technology-choices.md#synctex)), `flate2` | Other adapters, `tauri` |
@@ -77,6 +77,7 @@ Command names use `snake_case` like SaiLoR. The frontend never sends a file path
 | `doc_redact { doc, pages: [{ page, rects }], sanitize, confirmed }`: one call for all marked pages. Marks live in the UI store, not in core state (ANN-270). Returns `{ raster_pages }`. | `ApplyRedaction` | PGE-240--310 |
 | `doc_pages_extract`, `doc_pages_split` | `ExtractPages`, `SplitFile` | PGE-70--100 |
 | `doc_ocr`, `ocr_cancel`, `ocr_languages` | `RunOcr` | OCR-10--100 |
+| `components_status`, `components_install`, `components_remove`, `components_cancel`; event `ocr:component_progress` | `ManageComponents` | OCR-110--150 |
 | `sig_list`, `sig_add`, `sig_remove` | `ManageSignatures` | SIG-10--80 |
 | `doc_pdfa_check`, `doc_pdfa_convert` | `CheckPdfA`, `ConvertPdfA` | PDA-10--70 |
 | `settings_export`, `app_quit`, `author_get`, `author_set`, `settle_get`, `settle_set` | `ManageSettings` | CFG-100--180 |
@@ -237,6 +238,7 @@ No Rust tile cache. pdfium renders one tile in tens of milliseconds (estimate, U
 | Hardening | `freezePrototype: true`, `withGlobalTauri: false`, no remote URLs | NFR-130 |
 | Document code | Non-V8 pdfium build. No form JavaScript. Launch actions ignored. | NFR-100, 110 |
 | Updates | minisign updater key. Release job rejects a placeholder key (SaiLoR pattern). | NFR-160 |
+| OCR downloads | HTTPS only, host allow-list checked again on each redirect, SHA-256 checked before install, size cap, archive paths and links checked, staged install. The pinned manifest is compiled into the app. | REQ-OCR-120 |
 
 ## 11. Error model
 

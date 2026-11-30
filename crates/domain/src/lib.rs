@@ -1,7 +1,9 @@
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
-#[derive(Debug, thiserror::Error)]
+pub mod components;
+
+#[derive(Debug, PartialEq, thiserror::Error)]
 pub enum DomainError {
     #[error("{}", self.code())]
     FileUnreadable(String),
@@ -19,6 +21,24 @@ pub enum DomainError {
     SyncTexInvalid(String),
     #[error("{}", self.code())]
     PathNotAuthorized,
+    #[error("{}", self.code())]
+    OcrNotInstalled,
+    #[error("{}", self.code())]
+    OcrLanguageMissing,
+    #[error("{}", self.code())]
+    ComponentUrlNotAllowed,
+    #[error("{}", self.code())]
+    ComponentUnavailable,
+    #[error("{}", self.code())]
+    ComponentHashMismatch,
+    #[error("{}", self.code())]
+    ComponentUnsafeArchive(String),
+    #[error("{}", self.code())]
+    ComponentTooLarge,
+    #[error("{}", self.code())]
+    ComponentDownload(String),
+    #[error("{}", self.code())]
+    ComponentCancelled,
 }
 
 impl DomainError {
@@ -32,6 +52,15 @@ impl DomainError {
             Self::PdfaBlocked(_) => "pdfa.blocked",
             Self::SyncTexInvalid(_) => "synctex.invalid",
             Self::PathNotAuthorized => "file.not_authorized",
+            Self::OcrNotInstalled => "ocr.not_installed",
+            Self::OcrLanguageMissing => "ocr.language_missing",
+            Self::ComponentUrlNotAllowed => "component.url_not_allowed",
+            Self::ComponentUnavailable => "component.unavailable",
+            Self::ComponentHashMismatch => "component.hash_mismatch",
+            Self::ComponentUnsafeArchive(_) => "component.unsafe_archive",
+            Self::ComponentTooLarge => "component.too_large",
+            Self::ComponentDownload(_) => "component.download_failed",
+            Self::ComponentCancelled => "component.cancelled",
         }
     }
 }
@@ -470,6 +499,15 @@ mod error_code_tests {
             DomainError::PdfaBlocked(String::new()),
             DomainError::SyncTexInvalid(String::new()),
             DomainError::PathNotAuthorized,
+            DomainError::OcrNotInstalled,
+            DomainError::OcrLanguageMissing,
+            DomainError::ComponentUrlNotAllowed,
+            DomainError::ComponentUnavailable,
+            DomainError::ComponentHashMismatch,
+            DomainError::ComponentUnsafeArchive(String::new()),
+            DomainError::ComponentTooLarge,
+            DomainError::ComponentDownload(String::new()),
+            DomainError::ComponentCancelled,
         ];
         for error in &all {
             assert!(pattern.is_match(error.code()), "{}", error.code());

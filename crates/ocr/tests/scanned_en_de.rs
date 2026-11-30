@@ -10,21 +10,17 @@ fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
 
-fn bundled() -> Option<TesseractCli> {
-    let dir = root().join("vendor/tesseract/current");
-    let exe = dir.join("bin/tesseract");
-    let data = dir.join("tessdata");
-    if !exe.exists()
-        || !data.join("eng.traineddata").exists()
-        || !data.join("deu.traineddata").exists()
+fn installed() -> Option<TesseractCli> {
+    let dir = PathBuf::from(std::env::var_os("ANNOWLTATE_OCR_DIR")?);
+    let cli = TesseractCli::installed(&dir).ok()?;
+    if !["eng", "deu"]
+        .iter()
+        .all(|l| cli.languages().iter().any(|x| x == l))
     {
-        eprintln!("bundled tesseract missing, test skipped (run make tesseract)");
+        eprintln!("eng and deu language data missing, test skipped (set ANNOWLTATE_OCR_DIR)");
         return None;
     }
-    Some(TesseractCli {
-        exe,
-        tessdata: Some(data),
-    })
+    Some(cli)
 }
 
 fn pages() -> Vec<Bitmap> {
@@ -91,7 +87,7 @@ fn recall(truth: &[String], found: &[String]) -> f32 {
 /// REQ-OCR-40, REQ-OCR-50
 #[test]
 fn recognizes_at_least_95_percent_of_the_ground_truth_words() {
-    let Some(cli) = bundled() else { return };
+    let Some(cli) = installed() else { return };
     let truth = ground_truth();
     assert!(!truth.is_empty());
     let r = recall(&truth, &recognize_all(&cli));
@@ -106,7 +102,7 @@ fn recognizes_with_the_network_denied() {
     use std::os::unix::fs::PermissionsExt;
     use std::process::Command;
 
-    let Some(bundled) = bundled() else { return };
+    let Some(bundled) = installed() else { return };
     let profile = "(version 1)(allow default)(deny network*)";
     let dir = std::env::temp_dir().join(format!("annowltate-offline-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();

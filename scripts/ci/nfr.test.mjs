@@ -11,11 +11,12 @@ test("REQ-NFR-140 REQ-NFR-150 web sources contain no network or telemetry call",
   for (const f of files) expect(read(f), f).not.toMatch(/\bfetch\((?!`\$\{tileBase\}\/)|XMLHttpRequest|WebSocket|EventSource|sendBeacon/);
 });
 
-test("REQ-NFR-140 REQ-NFR-150 Rust manifests declare no http client or telemetry crate", () => {
+test("REQ-NFR-140 REQ-NFR-150 Rust manifests declare no telemetry crate and no http client outside the app crate", () => {
   const manifests = tracked("Cargo.toml", "crates", "src-tauri").filter((f) => f.endsWith("Cargo.toml"));
   expect(manifests.length).toBeGreaterThan(3);
   for (const f of manifests) {
-    expect(read(f), f).not.toMatch(/^\s*(reqwest|hyper|ureq|isahc|surf|attohttpc|curl|sentry[\w-]*|posthog[\w-]*|tauri-plugin-(http|log))\s*=/m);
+    expect(read(f), f).not.toMatch(/^\s*(sentry[\w-]*|posthog[\w-]*|tauri-plugin-(http|log))\s*=/m);
+    if (f !== "src-tauri/Cargo.toml") expect(read(f), f).not.toMatch(/^\s*(reqwest|hyper|ureq|isahc|surf|attohttpc|curl)\s*=/m);
   }
 });
 

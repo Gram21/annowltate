@@ -44,11 +44,11 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Verification:** Benchmark. `large-1000p.pdf` (generated). Test `perf_memory_1000_pages` (Unix only) renders 20 scroll jumps, then reads the process peak RSS with `getrusage`. Limit 400 MB. Measured on Apple M3 Pro, macOS 26.7.3: 43 MB in the full `perf_` run on a quiet host (high-water mark). 52 MB and 57 MB in earlier runs under load. Gap: only the core process is measured. The WebView process is not, so this does not cover the whole application. Windows is not measured.
 
 ### REQ-NFR-60: Installer size
-- **Description:** Each installer shall be smaller than 45 MB including English and German OCR data.
+- **Description:** Each installer shall be smaller than 45 MB. The installer does not include the OCR engine or language data. The user downloads them on demand (REQ-OCR-110).
 - **Type:** Non-functional (ISO 25010: Performance Efficiency)
 - **Priority:** SHOULD
 - **Status:** Planned
-- **Verification:** Inspection by the `tauri-build` CI job. Gap: needs a built installer with OCR data. The `tauri-build` CI job has no size check. Measured on Apple M3 Pro, macOS 26.7.3, uncompressed: release binary `target/release/annowltate` 10.3 MB (`cargo build --release -p annowltate` with an empty `dist/`, so no frontend assets). Vendored pdfium 7.2 MB and Tesseract 14 MB, of which `tessdata` is 5.4 MB. The installer is not built, so its compressed size is unknown.
+- **Verification:** Inspection by the `tauri-build` CI job. Gap: needs a built installer. The `tauri-build` CI job has no size check. The figures below were measured before the OCR engine moved out of the installer. Measured on Apple M3 Pro, macOS 26.7.3, uncompressed: release binary `target/release/annowltate` 10.3 MB (`cargo build --release -p annowltate` with an empty `dist/`, so no frontend assets). Vendored pdfium 7.2 MB and Tesseract 14 MB, of which `tessdata` is 5.4 MB. The installer is not built, so its compressed size is unknown.
 
 ## Reliability
 
@@ -104,11 +104,11 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Verification:** Unit on `tauri.conf.json`. E2E probe that a blocked request fails. Gap: the unit test on `tauri.conf.json` exists in `scripts/ci/security.test.mjs`. The E2E probe that a blocked request fails is missing.
 
 ### REQ-NFR-140: Network use
-- **Description:** The application shall make network requests only for the update check and for links that the user activates.
+- **Description:** The application shall make network requests only for the update check, for links that the user activates, and for OCR components that the user asks to install (REQ-OCR-110).
 - **Type:** Non-functional (ISO 25010: Security)
 - **Priority:** MUST
 - **Status:** Implemented
-- **Verification:** Unit: `scripts/ci/security.test.mjs` (CSP `connect-src`, capabilities) and `scripts/ci/nfr.test.mjs` (no network call in web sources, no HTTP client crate). The update check runs in Rust through `tauri-plugin-updater`. The webview CSP does not change ([REQ-PLT-50](platform.md)).
+- **Verification:** Unit: `scripts/ci/security.test.mjs` (CSP `connect-src`, capabilities) and `scripts/ci/nfr.test.mjs` (no network call in web sources, no HTTP client crate outside `src-tauri`). The update check runs in Rust through `tauri-plugin-updater`. The OCR component download runs in Rust through `reqwest` in `src-tauri` and is limited to the allow-listed hosts (REQ-OCR-120). The webview CSP does not change ([REQ-PLT-50](platform.md)).
 
 ### REQ-NFR-150: No telemetry
 - **Description:** The application shall not collect or send usage data.

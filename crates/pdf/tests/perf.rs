@@ -210,18 +210,12 @@ fn perf_memory_1000_pages() {
 #[ignore = "benchmark, see docs/plan/testing.md#benchmarks"]
 fn perf_viewing_during_ocr() {
     let _lock = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
-    let exe = root().join("vendor/tesseract/current/bin/tesseract");
-    let data = root().join("vendor/tesseract/current/tessdata");
-    assert!(
-        exe.exists()
-            && data.join("eng.traineddata").exists()
-            && data.join("deu.traineddata").exists(),
-        "bundled Tesseract missing, run make tesseract"
+    let dir = PathBuf::from(
+        std::env::var_os("ANNOWLTATE_OCR_DIR")
+            .expect("set ANNOWLTATE_OCR_DIR (see make tesseract)"),
     );
-    let ocr = TesseractCli {
-        exe,
-        tessdata: Some(data),
-    };
+    let ocr =
+        TesseractCli::installed(&dir).expect("OCR engine not installed in ANNOWLTATE_OCR_DIR");
     let langs = vec!["eng".to_string(), "deu".to_string()];
     let e = engine();
     let view_id = DocId(1);

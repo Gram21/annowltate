@@ -40,6 +40,7 @@ const list: Command[] = [
   { id: "metadata", label: "cmd.metadata", icon: "info" },
   { id: "doc.showXmp", label: "cmd.showXmp", icon: "info" },
   { id: "ocr", label: "cmd.ocr", icon: "ocr" },
+  { id: "ocr.components", label: "cmd.ocrComponents" },
   { id: "redact", label: "cmd.redact", icon: "redact" },
   { id: "redact.markText", label: "cmd.redactText", icon: "redactText" },
   { id: "redact.markMatches", label: "cmd.redactMatches", icon: "search" },
@@ -107,7 +108,7 @@ export const defaultMenu: Record<string, string[]> = {
   edit: ["undo", "redo", "copy", "find", "findNext", "findPrev"],
   view: ["zoomIn", "zoomOut", "viewMode", "liveReload", "sidebar", "outline", "annotations", "prevPage", "nextPage", "back", "forward", "view.invertPages", "theme"],
   tab: ["tab.new", "tab.close", "tab.reopenClosed", "tab.next", "tab.prev", "tab.pin", "tab.detach", "tab.moveToGroup", "group.new", "group.rename", "group.setColor", "group.collapse"],
-  tools: ["metadata", "doc.showXmp", "ocr", "redact", "redact.markText", "redact.markMatches", "redact.apply", "pdfaCheck", "pdfaConvert", "settings", "settings.reset", "synctex.inverseAtCursor", "synctex.setEditor"],
+  tools: ["metadata", "doc.showXmp", "ocr", "ocr.components", "redact", "redact.markText", "redact.markMatches", "redact.apply", "pdfaCheck", "pdfaConvert", "settings", "settings.reset", "synctex.inverseAtCursor", "synctex.setEditor"],
   help: ["help.about", "help.checkUpdates"],
 };
 

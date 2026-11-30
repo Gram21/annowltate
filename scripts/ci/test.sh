@@ -3,5 +3,5 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 scripts/pdfium/fetch.sh
-mkdir -p dist vendor/pdfium/current vendor/tesseract/current
+mkdir -p dist vendor/pdfium/current
 cargo test --workspace

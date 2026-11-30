@@ -18,6 +18,7 @@ use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogResult};
 
 mod edits;
 use edits::Edits;
+mod ocr_components;
 mod synctex;
 
 struct DocEntry {
@@ -72,32 +73,8 @@ fn pdfium_dir<R: Runtime>(app: &AppHandle<R>) -> PathBuf {
     }
 }
 
-fn tesseract(app: &AppHandle) -> annowltate_ocr::TesseractCli {
-    let dir = std::env::var("ANNOWLTATE_TESSERACT_DIR")
-        .map(PathBuf::from)
-        .ok()
-        .or_else(|| app.path().resource_dir().ok().map(|d| d.join("tesseract")))
-        .filter(|d| d.exists())
-        .unwrap_or_else(|| {
-            Path::new(env!("CARGO_MANIFEST_DIR")).join("../vendor/tesseract/current")
-        });
-    let exe = if cfg!(windows) {
-        "tesseract.exe"
-    } else {
-        "tesseract"
-    };
-    let bundled = dir.join("bin").join(exe);
-    if bundled.exists() {
-        annowltate_ocr::TesseractCli {
-            exe: bundled,
-            tessdata: Some(dir.join("tessdata")),
-        }
-    } else {
-        annowltate_ocr::TesseractCli {
-            exe: exe.into(),
-            tessdata: None,
-        }
-    }
+fn tesseract(app: &AppHandle) -> Result<annowltate_ocr::TesseractCli, DomainError> {
+    annowltate_ocr::TesseractCli::installed(&ocr_components::root(app)?)
 }
 
 const OCR_SCALE: f32 = 300.0 / 72.0;
@@ -116,7 +93,7 @@ fn ocr_cancel(app: AppHandle) {
 
 #[tauri::command]
 fn ocr_languages(app: AppHandle) -> Vec<String> {
-    tesseract(&app).languages()
+    tesseract(&app).map(|t| t.languages()).unwrap_or_default()
 }
 
 #[tauri::command]
@@ -134,11 +111,8 @@ async fn doc_ocr(
     let layers = tauri::async_runtime::spawn_blocking(move || -> Result<Vec<_>, DomainError> {
         use annowltate_domain::Ocr;
         let state = worker.state::<App>();
-        let ocr = tesseract(&worker);
-        let langs = annowltate_ocr::select_languages(&langs, &ocr.languages());
-        if langs.is_empty() {
-            return Err(DomainError::PdfInvalid("ocr: no language".into()));
-        }
+        let ocr = tesseract(&worker)?;
+        annowltate_ocr::check_languages(&langs, &ocr.languages())?;
         annowltate_ocr::recognize_pages(
             &pages,
             force,
@@ -2246,6 +2220,10 @@ fn main() {
             doc_ocr,
             ocr_cancel,
             ocr_languages,
+            ocr_components::components_status,
+            ocr_components::components_install,
+            ocr_components::components_remove,
+            ocr_components::components_cancel,
             sig_list,
             sig_add,
             sig_remove,

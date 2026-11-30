@@ -10,13 +10,13 @@ install: ## Install Node dependencies
 pdfium: ## Download the pinned pdfium build
 	scripts/pdfium/fetch.sh
 
-tesseract: ## Bundle Tesseract and language data into vendor/
+tesseract: ## Build the Tesseract engine archive into vendor/tesseract/
 	scripts/tesseract/vendor.sh
 
 dev: pdfium ## Start the desktop app with hot reload
 	npx tauri dev
 
-build: pdfium tesseract ## Build the release installer for this OS
+build: pdfium ## Build the release installer for this OS
 	npx tauri build
 
 test: pdfium ## Run Rust and frontend unit tests

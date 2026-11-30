@@ -3,6 +3,7 @@ import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { z } from "zod";
 import { AnnotationItem, DocInfo, Link, OutlineItem, SearchHit, ReloadFailed } from "../model/doc";
+import { OcrStatus } from "../model/ocrComponents";
 
 export const docOpen = () => invoke<void>("doc_open");
 export const docUnlock = (doc: number, password: string) => invoke<void>("doc_unlock", { doc, password });
@@ -37,6 +38,12 @@ export const docSigned = (doc: number) => invoke<boolean>("doc_signed", { doc })
 export const docOcr = (doc: number, pages: number[], langs: string[], force: boolean) => invoke<number>("doc_ocr", { doc, pages, langs, force });
 export const ocrLanguages = () => invoke<string[]>("ocr_languages");
 export const ocrCancel = () => invoke<void>("ocr_cancel");
+export const componentsStatus = async () => OcrStatus.parse(await invoke("components_status"));
+export const componentsInstall = (ids: string[]) => invoke<void>("components_install", { ids });
+export const componentsRemove = (ids: string[]) => invoke<void>("components_remove", { ids });
+export const componentsCancel = () => invoke<void>("components_cancel");
+export const onComponentProgress = (cb: (p: { id: string; done: number; total: number }) => void) =>
+  listen<{ id: string; done: number; total: number }>("ocr:component_progress", (e) => cb(e.payload));
 export const onOcrProgress = (cb: (p: { doc: number; done: number; total: number }) => void) =>
   listen<{ doc: number; done: number; total: number }>("ocr:progress", (e) => cb(e.payload));
 export const sigList = () => invoke<string[]>("sig_list");

@@ -1,0 +1,360 @@
+//! On-demand OCR components under one root: `engine/` (the Tesseract tree) and `tessdata/` (language files).
+use crate::{atomic_write, existing_file, file_names};
+use annowltate_domain::components::{ComponentKind, ComponentStore, ENGINE_ID};
+use annowltate_domain::{DomainError, Result};
+use flate2::read::GzDecoder;
+use sha2::{Digest, Sha256};
+use std::io::Read;
+use std::path::{Component, Path, PathBuf};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+#[cfg(not(test))]
+const MAX_EXTRACTED: u64 = 256 << 20;
+#[cfg(test)]
+const MAX_EXTRACTED: u64 = 64 << 10;
+
+#[cfg(windows)]
+const EXE: &str = "tesseract.exe";
+#[cfg(not(windows))]
+const EXE: &str = "tesseract";
+
+pub fn engine_exe(root: &Path) -> PathBuf {
+    root.join("engine").join("bin").join(EXE)
+}
+
+pub fn tessdata_dir(root: &Path) -> PathBuf {
+    root.join("tessdata")
+}
+
+pub struct FsComponents(pub PathBuf);
+
+fn io(e: impl std::fmt::Display) -> DomainError {
+    DomainError::FileUnreadable(e.to_string())
+}
+
+fn valid_id(id: &str) -> Result<()> {
+    if !id.is_empty() && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
+        Ok(())
+    } else {
+        Err(DomainError::ComponentUnavailable)
+    }
+}
+
+impl ComponentStore for FsComponents {
+    fn installed(&self) -> Vec<String> {
+        let mut ids = Vec::new();
+        if existing_file(&engine_exe(&self.0)).is_some() {
+            ids.push(ENGINE_ID.to_string());
+        }
+        ids.extend(
+            file_names(&tessdata_dir(&self.0))
+                .into_iter()
+                .filter_map(|n| n.strip_suffix(".traineddata").map(str::to_owned)),
+        );
+        ids
+    }
+
+    fn install(&self, kind: ComponentKind, id: &str, bytes: &[u8], sha256: &str) -> Result<()> {
+        valid_id(id)?;
+        if format!("{:x}", Sha256::digest(bytes)) != sha256 {
+            return Err(DomainError::ComponentHashMismatch);
+        }
+        match kind {
+            ComponentKind::Language => {
+                let dir = tessdata_dir(&self.0);
+                create_dir_all(&dir)?;
+                atomic_write(&dir.join(format!("{id}.traineddata")), bytes).map_err(io)
+            }
+            ComponentKind::Engine => install_engine(&self.0, bytes),
+        }
+    }
+
+    fn remove(&self, kind: ComponentKind, id: &str) -> Result<()> {
+        valid_id(id)?;
+        match kind {
+            ComponentKind::Engine => remove_dir_all(&self.0.join("engine")),
+            ComponentKind::Language => {
+                let file = tessdata_dir(&self.0).join(format!("{id}.traineddata"));
+                match remove_file(&file) {
+                    Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(io(e)),
+                    _ => Ok(()),
+                }
+            }
+        }
+    }
+}
+
+/// Unpacks into a staging folder next to `engine/`, then renames it into place. A failed check leaves no partial tree.
+fn install_engine(root: &Path, bytes: &[u8]) -> Result<()> {
+    create_dir_all(root)?;
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_nanos();
+    let staging = root.join(format!(".engine-{}-{nanos}.tmp", std::process::id()));
+    let result = unpack(bytes, &staging).and_then(|()| {
+        if existing_file(&staging.join("bin").join(EXE)).is_none() {
+            return Err(DomainError::ComponentUnsafeArchive(
+                "no bin/tesseract".into(),
+            ));
+        }
+        let engine = root.join("engine");
+        remove_dir_all(&engine)?;
+        rename(&staging, &engine)
+    });
+    if result.is_err() {
+        let _ = remove_dir_all(&staging);
+    }
+    result
+}
+
+struct Capped<R> {
+    inner: R,
+    left: u64,
+    exceeded: bool,
+}
+
+impl<R: Read> Read for Capped<R> {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        let n = self.inner.read(buf)?;
+        if n as u64 > self.left {
+            self.exceeded = true;
+            return Err(std::io::Error::other("extracted size limit"));
+        }
+        self.left -= n as u64;
+        Ok(n)
+    }
+}
+
+fn unpack(bytes: &[u8], dest: &Path) -> Result<()> {
+    create_dir_all(dest)?;
+    let mut stream = Capped {
+        inner: GzDecoder::new(bytes),
+        left: MAX_EXTRACTED,
+        exceeded: false,
+    };
+    let outcome = extract(&mut stream, dest);
+    if stream.exceeded {
+        return Err(DomainError::ComponentTooLarge);
+    }
+    outcome
+}
+
+fn extract(stream: &mut Capped<GzDecoder<&[u8]>>, dest: &Path) -> Result<()> {
+    let unsafe_archive = |why: &str| DomainError::ComponentUnsafeArchive(why.into());
+    let mut archive = tar::Archive::new(stream);
+    archive.set_preserve_permissions(cfg!(unix));
+    let entries = archive
+        .entries()
+        .map_err(|_| unsafe_archive("unreadable"))?;
+    for entry in entries {
+        let mut entry = entry.map_err(|_| unsafe_archive("unreadable"))?;
+        let kind = entry.header().entry_type();
+        if !(kind.is_file() || kind.is_dir()) {
+            return Err(unsafe_archive("link or special entry"));
+        }
+        let path = entry
+            .path()
+            .map_err(|_| unsafe_archive("path"))?
+            .into_owned();
+        if !path
+            .components()
+            .all(|c| matches!(c, Component::Normal(_) | Component::CurDir))
+        {
+            return Err(unsafe_archive("path"));
+        }
+        if !entry
+            .unpack_in(dest)
+            .map_err(|_| unsafe_archive("unreadable"))?
+        {
+            return Err(unsafe_archive("path"));
+        }
+    }
+    Ok(())
+}
+
+#[allow(clippy::disallowed_methods)]
+fn create_dir_all(path: &Path) -> Result<()> {
+    std::fs::create_dir_all(path).map_err(io)
+}
+
+#[allow(clippy::disallowed_methods)]
+fn remove_dir_all(path: &Path) -> Result<()> {
+    match std::fs::remove_dir_all(path) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(io(e)),
+        _ => Ok(()),
+    }
+}
+
+#[allow(clippy::disallowed_methods)]
+fn remove_file(path: &Path) -> std::io::Result<()> {
+    std::fs::remove_file(path)
+}
+
+#[allow(clippy::disallowed_methods)]
+fn rename(from: &Path, to: &Path) -> Result<()> {
+    std::fs::rename(from, to).map_err(io)
+}
+
+#[cfg(test)]
+#[allow(clippy::disallowed_methods)]
+mod tests {
+    use super::*;
+
+    fn gz_tar(entries: &[(&str, tar::EntryType, &[u8], &str)]) -> Vec<u8> {
+        let mut builder = tar::Builder::new(Vec::new());
+        for (name, kind, data, link) in entries {
+            let mut h = tar::Header::new_ustar();
+            h.as_old_mut().name[..name.len()].copy_from_slice(name.as_bytes());
+            h.set_entry_type(*kind);
+            h.set_mode(0o755);
+            h.set_size(data.len() as u64);
+            if *kind == tar::EntryType::Symlink {
+                h.as_old_mut().linkname[..link.len()].copy_from_slice(link.as_bytes());
+            }
+            h.set_cksum();
+            builder.append(&h, *data).unwrap();
+        }
+        let tar = builder.into_inner().unwrap();
+        let mut gz = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+        std::io::Write::write_all(&mut gz, &tar).unwrap();
+        gz.finish().unwrap()
+    }
+
+    fn engine_archive() -> Vec<u8> {
+        gz_tar(&[
+            ("bin/", tar::EntryType::Directory, b"", ""),
+            ("bin/tesseract", tar::EntryType::Regular, b"#!exe", ""),
+            ("lib/", tar::EntryType::Directory, b"", ""),
+        ])
+    }
+
+    fn sha(bytes: &[u8]) -> String {
+        format!("{:x}", Sha256::digest(bytes))
+    }
+
+    fn fixture() -> (tempfile::TempDir, FsComponents) {
+        let dir = tempfile::tempdir().unwrap();
+        let store = FsComponents(dir.path().join("ocr"));
+        (dir, store)
+    }
+
+    /// REQ-OCR-120
+    #[test]
+    fn language_is_written_only_when_its_hash_matches() {
+        let (_dir, store) = fixture();
+        let data = b"lang data";
+        let wrong = store.install(ComponentKind::Language, "deu", data, &"0".repeat(64));
+        assert_eq!(wrong, Err(DomainError::ComponentHashMismatch));
+        assert!(store.installed().is_empty());
+        store
+            .install(ComponentKind::Language, "deu", data, &sha(data))
+            .unwrap();
+        assert_eq!(store.installed(), vec!["deu".to_string()]);
+    }
+
+    /// REQ-OCR-120
+    #[test]
+    fn engine_archive_is_unpacked_and_checked_before_it_is_visible() {
+        let (_dir, store) = fixture();
+        let archive = engine_archive();
+        let bad = store.install(ComponentKind::Engine, ENGINE_ID, &archive, &"f".repeat(64));
+        assert_eq!(bad, Err(DomainError::ComponentHashMismatch));
+        assert!(store.installed().is_empty());
+        store
+            .install(ComponentKind::Engine, ENGINE_ID, &archive, &sha(&archive))
+            .unwrap();
+        assert_eq!(store.installed(), vec![ENGINE_ID.to_string()]);
+        assert!(engine_exe(&store.0).is_file());
+    }
+
+    /// REQ-OCR-120
+    #[test]
+    fn archive_with_a_parent_path_is_refused_and_leaves_nothing() {
+        let (_dir, store) = fixture();
+        let archive = gz_tar(&[
+            ("bin/tesseract", tar::EntryType::Regular, b"x", ""),
+            ("../escape.txt", tar::EntryType::Regular, b"x", ""),
+        ]);
+        let err = store.install(ComponentKind::Engine, ENGINE_ID, &archive, &sha(&archive));
+        assert!(
+            matches!(err, Err(DomainError::ComponentUnsafeArchive(_))),
+            "{err:?}"
+        );
+        assert!(!store.0.join("escape.txt").exists());
+        assert!(!store.0.parent().unwrap().join("escape.txt").exists());
+        assert!(store.installed().is_empty());
+        assert_eq!(std::fs::read_dir(&store.0).unwrap().count(), 0);
+    }
+
+    /// REQ-OCR-120
+    #[test]
+    fn archive_with_a_symlink_is_refused() {
+        let (_dir, store) = fixture();
+        let archive = gz_tar(&[
+            ("bin/tesseract", tar::EntryType::Regular, b"x", ""),
+            ("bin/link", tar::EntryType::Symlink, b"", "/etc/passwd"),
+        ]);
+        let err = store.install(ComponentKind::Engine, ENGINE_ID, &archive, &sha(&archive));
+        assert!(
+            matches!(err, Err(DomainError::ComponentUnsafeArchive(_))),
+            "{err:?}"
+        );
+        assert!(store.installed().is_empty());
+    }
+
+    /// REQ-OCR-120
+    #[test]
+    fn archive_without_the_engine_binary_is_refused() {
+        let (_dir, store) = fixture();
+        let archive = gz_tar(&[("lib/x.so", tar::EntryType::Regular, b"x", "")]);
+        let err = store.install(ComponentKind::Engine, ENGINE_ID, &archive, &sha(&archive));
+        assert!(
+            matches!(err, Err(DomainError::ComponentUnsafeArchive(_))),
+            "{err:?}"
+        );
+    }
+
+    /// REQ-OCR-120
+    #[test]
+    fn archive_that_expands_past_the_limit_is_refused() {
+        let (_dir, store) = fixture();
+        let big = vec![0u8; MAX_EXTRACTED as usize + 1];
+        let archive = gz_tar(&[("bin/tesseract", tar::EntryType::Regular, &big, "")]);
+        let err = store.install(ComponentKind::Engine, ENGINE_ID, &archive, &sha(&archive));
+        assert_eq!(err, Err(DomainError::ComponentTooLarge));
+        assert!(store.installed().is_empty());
+    }
+
+    /// REQ-OCR-130
+    #[test]
+    fn remove_deletes_the_engine_and_one_language_and_ignores_missing_files() {
+        let (_dir, store) = fixture();
+        let archive = engine_archive();
+        store
+            .install(ComponentKind::Engine, ENGINE_ID, &archive, &sha(&archive))
+            .unwrap();
+        store
+            .install(ComponentKind::Language, "eng", b"e", &sha(b"e"))
+            .unwrap();
+        store.remove(ComponentKind::Language, "eng").unwrap();
+        store.remove(ComponentKind::Language, "eng").unwrap();
+        assert_eq!(store.installed(), vec![ENGINE_ID.to_string()]);
+        store.remove(ComponentKind::Engine, ENGINE_ID).unwrap();
+        assert!(store.installed().is_empty());
+    }
+
+    /// REQ-OCR-120
+    #[test]
+    fn ids_that_are_not_plain_names_are_refused() {
+        let (_dir, store) = fixture();
+        assert_eq!(
+            store.install(ComponentKind::Language, "../x", b"", &sha(b"")),
+            Err(DomainError::ComponentUnavailable)
+        );
+        assert_eq!(
+            store.remove(ComponentKind::Language, "a/b"),
+            Err(DomainError::ComponentUnavailable)
+        );
+    }
+}
