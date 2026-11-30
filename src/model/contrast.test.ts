@@ -110,6 +110,12 @@ test("REQ-NFR-280 forced colors keep pressed, selected and current states and co
   expect(forced).toMatch(/\.sidebar \.thumb\[aria-current\][^{]*\{ outline: 2px solid/);
 });
 
+test("REQ-NFR-380 reduced motion removes animation and transition durations", () => {
+  expect(css).toContain("@media (prefers-reduced-motion: reduce) {");
+  expect(css).toContain("animation-duration: 0.01ms !important");
+  expect(css).toContain("transition-duration: 0.01ms !important");
+});
+
 test.each([".tab .x", ".annot-delete", ".textmenu button", ".ribbon-tabs button", ".menubar > .menu > button", ".menu-items button", ".tab-menu button", ".recent button"])(
   "REQ-NFR-290 pointer target %s is at least 24 by 24 CSS pixels",
   (selector) => {
