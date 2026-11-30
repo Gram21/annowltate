@@ -15,8 +15,14 @@ test("REQ-NFR-140 REQ-NFR-150 Rust manifests declare no http client or telemetry
   const manifests = tracked("Cargo.toml", "crates", "src-tauri").filter((f) => f.endsWith("Cargo.toml"));
   expect(manifests.length).toBeGreaterThan(3);
   for (const f of manifests) {
-    expect(read(f), f).not.toMatch(/^\s*(reqwest|hyper|ureq|isahc|surf|attohttpc|curl|sentry[\w-]*|posthog[\w-]*|tauri-plugin-(http|updater|log))\s*=/m);
+    expect(read(f), f).not.toMatch(/^\s*(reqwest|hyper|ureq|isahc|surf|attohttpc|curl|sentry[\w-]*|posthog[\w-]*|tauri-plugin-(http|log))\s*=/m);
   }
+});
+
+test("REQ-PLT-50 the updater plugin is declared only by the app crate", () => {
+  const manifests = tracked("Cargo.toml", "crates", "src-tauri").filter((f) => f.endsWith("Cargo.toml"));
+  const declaring = manifests.filter((f) => /^\s*tauri-plugin-updater\s*=/m.test(read(f)));
+  expect(declaring).toEqual(["src-tauri/Cargo.toml"]);
 });
 
 test("REQ-NFR-100 REQ-NFR-110 the pinned pdfium build is not the V8 build", () => {

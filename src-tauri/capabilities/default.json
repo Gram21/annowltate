@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Main and detached document windows: app commands, events and dialogs only. No fs, shell or opener.",
+  "description": "Main and detached document windows: app commands, events, dialogs and the self-update flow. No fs, shell or opener.",
   "windows": ["main", "doc-*"],
-  "permissions": ["core:event:default", "core:window:default", "core:app:default", "core:window:allow-set-title", "core:window:allow-close"]
+  "permissions": ["core:event:default", "core:window:default", "core:app:default", "core:window:allow-set-title", "core:window:allow-close", "updater:default", "process:allow-restart"]
 }
