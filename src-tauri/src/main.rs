@@ -439,7 +439,7 @@ async fn doc_open(app: AppHandle) -> Result<(), IpcError> {
     })
     .await
     .map_err(|e| IpcError {
-        code: "internal",
+        code: "dialog.failed",
         detail: e.to_string(),
     })?;
     match picked.and_then(|p| p.into_path().ok()) {
@@ -624,7 +624,7 @@ async fn tab_relocate(app: AppHandle, doc: u64) -> Result<bool, IpcError> {
     })
     .await
     .map_err(|e| IpcError {
-        code: "internal",
+        code: "dialog.failed",
         detail: e.to_string(),
     })?;
     let Some(path) = picked.and_then(|p| p.into_path().ok()) else {
@@ -1188,10 +1188,7 @@ async fn doc_save_as(app: AppHandle, doc: u64, suffix: Option<String>) -> Result
         .ok_or(DomainError::UnknownDoc)?;
     let bytes = saved_bytes(&app.state::<App>().engine, DocId(doc), &source)?;
     authorize(&app, &path);
-    annowltate_watch::atomic_write(&path, &bytes).map_err(|e| IpcError {
-        code: "file.unwritable",
-        detail: e.to_string(),
-    })?;
+    write_new(&app, &path, &bytes)?;
     let _ = open_new(&app, path);
     discard_doc(&app, DocId(doc));
     Ok(true)
@@ -1220,7 +1217,8 @@ async fn settings_export(
     let Some(path) = picked.and_then(|p| p.into_path().ok()) else {
         return Ok(false);
     };
-    write_new(&path, json.as_bytes())?;
+    authorize(&app, &path);
+    write_new(&app, &path, json.as_bytes())?;
     Ok(true)
 }
 
@@ -1372,6 +1370,7 @@ async fn doc_pages_insert_files(app: AppHandle, doc: u64, at: u32) -> Result<boo
     if paths.is_empty() {
         return Ok(false);
     }
+    paths.iter().for_each(|p| authorize(&app, p));
     let files = paths
         .iter()
         .map(|p| FsSource.read_all(p))
@@ -1406,6 +1405,7 @@ async fn files_merge(app: AppHandle) -> Result<bool, IpcError> {
     else {
         return Ok(false);
     };
+    paths.iter().for_each(|p| authorize(&app, p));
     let files = paths
         .iter()
         .map(|p| FsSource.read_all(p))
@@ -1413,7 +1413,7 @@ async fn files_merge(app: AppHandle) -> Result<bool, IpcError> {
     let refs: Vec<&[u8]> = files.iter().map(Vec::as_slice).collect();
     let out = annowltate_pdf::merge(&refs)?;
     authorize(&app, &target);
-    write_new(&target, &out)?;
+    write_new(&app, &target, &out)?;
     let _ = open_new(&app, target);
     Ok(true)
 }
@@ -1427,7 +1427,7 @@ async fn doc_pages_extract(app: AppHandle, doc: u64, pages: Vec<u32>) -> Result<
     let bytes = app.state::<App>().engine.save(DocId(doc))?;
     let out = annowltate_pdf::rebuild(&bytes, |_| pages)?;
     authorize(&app, &path);
-    write_new(&path, &out)?;
+    write_new(&app, &path, &out)?;
     let _ = open_new(&app, path);
     Ok(true)
 }
@@ -1466,12 +1466,14 @@ async fn doc_pages_split(
         });
     }
     for (path, out) in parts {
-        write_new(&path, &out)?;
+        authorize(&app, &path);
+        write_new(&app, &path, &out)?;
     }
     Ok(true)
 }
 
-fn write_new(path: &Path, bytes: &[u8]) -> Result<(), IpcError> {
+fn write_new<R: Runtime>(app: &AppHandle<R>, path: &Path, bytes: &[u8]) -> Result<(), IpcError> {
+    require_authorized(app, path)?;
     annowltate_watch::atomic_write(path, bytes).map_err(|e| IpcError {
         code: "file.unwritable",
         detail: e.to_string(),
@@ -2005,7 +2007,7 @@ async fn doc_pdfa_convert(
         });
     }
     authorize(&app, &path);
-    write_new(&path, &out)?;
+    write_new(&app, &path, &out)?;
     let _ = open_new(&app, path);
     Ok(Some(removed))
 }
@@ -2433,7 +2435,8 @@ fn fit_window(saved: [i32; 4], monitors: &[[i32; 4]]) -> Option<[i32; 4]> {
 #[cfg(test)]
 mod tests {
     use super::{
-        adopt, detach_window, detached_doc, detached_label, open_path, pdfium_dir, App, Edits,
+        adopt, authorize, detach_window, detached_doc, detached_label, open_path, pdfium_dir,
+        write_new, App, Edits,
     };
     use super::{
         dedup_session_tabs, doc_for_path, is_authorized, is_pdf, is_web_uri, link_host, pdf_filter,
@@ -2816,6 +2819,66 @@ mod tests {
             Path::new("/etc/passwd")
         ));
         assert_eq!(DomainError::PathNotAuthorized.code(), "file.not_authorized");
+    }
+
+    /// REQ-NFR-120: a new file is written only after its path is granted.
+    #[test]
+    fn new_file_writes_need_a_grant() {
+        let scratch = tempfile::tempdir().unwrap();
+        let app = mock_app_with_state(scratch.path());
+        let handle = app.handle();
+        let path = scratch.path().join("out.pdf");
+        assert_eq!(
+            write_new(handle, &path, b"x").unwrap_err().code,
+            "file.not_authorized"
+        );
+        assert!(!annowltate_watch::path_exists(&path));
+        authorize(handle, &path);
+        write_new(handle, &path, b"x").unwrap();
+        assert_eq!(FsSource.read_all(&path).unwrap(), b"x");
+    }
+
+    /// REQ-NFR-120: a SyncTeX companion is read only for an authorized PDF.
+    #[test]
+    fn synctex_companion_needs_its_pdf_grant() {
+        let scratch = tempfile::tempdir().unwrap();
+        let app = mock_app_with_state(scratch.path());
+        let handle = app.handle();
+        let pdf = scratch.path().join("main.pdf");
+        annowltate_watch::atomic_write(&pdf, b"%PDF-1.4").unwrap();
+        annowltate_watch::atomic_write(&scratch.path().join("main.synctex"), b"data").unwrap();
+        assert_eq!(
+            crate::synctex::read_synctex(handle, &pdf).unwrap_err().code,
+            "file.not_authorized"
+        );
+        authorize(handle, &pdf);
+        assert_eq!(crate::synctex::read_synctex(handle, &pdf).unwrap(), b"data");
+    }
+
+    fn is_namespace_dot_snake(code: &str) -> bool {
+        let Some((namespace, rest)) = code.split_once('.') else {
+            return false;
+        };
+        let lower = |w: &str| !w.is_empty() && w.bytes().all(|b| b.is_ascii_lowercase());
+        lower(namespace) && rest.split('_').all(lower)
+    }
+
+    /// REQ-NFR-120: every IpcError code literal in the production code follows the error code rule.
+    #[test]
+    fn ipc_error_literals_are_namespace_dot_snake_case() {
+        let mut checked = 0;
+        for source in [include_str!("main.rs"), include_str!("synctex.rs")] {
+            let production = source.split("#[cfg(test)]").next().unwrap();
+            for code in production
+                .split("code: \"")
+                .skip(1)
+                .filter_map(|s| s.split('"').next())
+            {
+                assert!(is_namespace_dot_snake(code), "{code}");
+                checked += 1;
+            }
+        }
+        assert!(checked >= 10, "{checked}");
     }
 
     /// REQ-PLT-140
