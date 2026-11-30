@@ -7,3 +7,6 @@ license.workspace = true
 [dependencies]
 annowltate-domain = { path = "../domain" }
 png = { version = "0.18", default-features = false }
+
+[dev-dependencies]
+lopdf = { version = "0.46", default-features = false }
