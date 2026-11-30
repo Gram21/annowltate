@@ -7,6 +7,7 @@ name: CI
 #   rust   - rustfmt and clippy (scripts/ci/rust.sh)
 #   test   - Rust tests (scripts/ci/test.sh)
 #   arch   - architecture diagrams are current (scripts/ci/arch.sh)
+#   conformance - qpdf, mutool, pdftoppm and veraPDF on the saved outputs (scripts/conformance/run.sh)
 #   lint   - actionlint and shellcheck (scripts/ci/lint.sh)
 #   audit  - npm and cargo advisories, licences, SBOM (scripts/ci/audit.sh, scripts/ci/sbom.sh)
 
@@ -91,6 +92,20 @@ jobs:
         with:
           toolchain: stable
       - run: scripts/ci/arch.sh
+
+  conformance:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+      - run: sudo apt-get update && sudo apt-get install -y qpdf mupdf-tools poppler-utils
+      - run: scripts/conformance/run.sh
+        env:
+          CI: true
 
   lint:
     runs-on: ubuntu-latest
