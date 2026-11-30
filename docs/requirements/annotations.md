@@ -120,7 +120,7 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Type:** Non-functional (ISO 25010: Compatibility)
 - **Priority:** MUST
 - **Status:** Planned
-- **Verification:** Integration with `qpdf --check` and a pdf.js render. `multipage.pdf`. Gap: qpdf is not installed and pdf.js did not run. Engine highlights now have `/AP /N` (see REQ-ANN-220). No automated qpdf or render check exists.
+- **Verification:** Integration with `qpdf --check` and a pdf.js render. `multipage.pdf`. Unit tests `written_shapes_have_standard_keys_and_appearance` and `written_markups_have_standard_keys_quads_and_appearance` parse each written kind with lopdf and check that `/AP /N` is a stream with `/BBox`. Gap: qpdf is not installed and pdf.js did not run. No automated qpdf or render check exists.
 
 ### REQ-ANN-160: Show foreign annotations
 - **Description:** The application shall show annotations that other tools created, including subtypes that the application cannot edit.
@@ -161,7 +161,7 @@ The test plan is in [testing](../plan/testing.md#annotation-conformance).
 - **Type:** Non-functional (ISO 25010: Compatibility)
 - **Priority:** MUST
 - **Status:** Planned
-- **Verification:** External with `qpdf --check` and veraPDF, plus a unit test of the written dictionary. `multipage.pdf`. Unit tests `highlight_written_by_the_engine_has_contents_and_appearance` and `highlight_without_author_is_titled_anonymous` check these keys on an engine highlight. Gap: the external checks did not run. The `/T` value is `Anonymous` when the author setting is empty.
+- **Verification:** External with `qpdf --check` and veraPDF, plus a unit test of the written dictionary. `multipage.pdf`. Unit tests `written_shapes_have_standard_keys_and_appearance` and `written_markups_have_standard_keys_quads_and_appearance` check these keys on every written kind. Tests `highlight_written_by_the_engine_has_contents_and_appearance` and `highlight_without_author_is_titled_anonymous` check them on an engine highlight. Gap: the external checks did not run. The `/T` value is `Anonymous` when the author setting is empty.
 
 ### REQ-ANN-210: QuadPoints for text markup
 - **Description:** When the application writes a `Highlight`, `Underline`, `StrikeOut`, or `Squiggly` annotation, the application shall write `/QuadPoints` with one quadrilateral per covered line in the order that ISO 32000 specifies.
@@ -195,8 +195,8 @@ The test plan is in [testing](../plan/testing.md#annotation-conformance).
 - **Description:** The application shall store all annotations inside the PDF file and shall not need a sidecar file or a private database to show them.
 - **Type:** Non-functional (ISO 25010: Compatibility)
 - **Priority:** MUST
-- **Status:** Planned
-- **Verification:** External render with `pdftoppm` of the saved file alone in an empty folder. `multipage.pdf`. Gap: no automated test exists, so no source or test file cites REQ-ANN-250. `docs/plan/testing.md` (rule 2) describes a test that the code does not have. Manual runs rendered a saved square and a saved two-line highlight.
+- **Status:** Implemented
+- **Verification:** Unit. Test `saved_annotations_live_inside_the_pdf_alone` saves into an empty folder, asserts that the folder holds only the saved PDF, and lists every annotation of a copy reopened elsewhere. Manual `pdftoppm` runs rendered a saved square and a saved two-line highlight. Gap: the write path with `atomic_write` (temp file and rename) is not part of that test. Its cleanup is tested in `annowltate-watch` (REQ-PLT-90).
 
 ### REQ-ANN-260: Read annotations from other tools
 - **Description:** The application shall show and list the annotations that Adobe Acrobat, Apple Preview, Okular, Foxit, and Zotero write, including replies and popups.
