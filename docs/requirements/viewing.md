@@ -12,8 +12,8 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Description:** When the user runs the command `file.open`, the application shall show a native file dialog filtered to PDF files and open the selected file.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** MUST
-- **Status:** Planned
-- **Verification:** E2E. `multipage.pdf`. Gap: the `doc_open` dialog command is wired in `src-tauri`. No automated check exists. Manual check: run `file.open`, confirm the PDF filter, open `multipage.pdf`.
+- **Status:** Implemented
+- **Verification:** Unit. No fixture. Test `open_dialog_filters_pdf_files` covers the PDF filter that `doc_open` passes to the dialog. Gap: no automated check drives the native dialog. Manual check: run `file.open`, confirm the PDF filter, open `multipage.pdf`.
 
 ### REQ-VIW-20: Open via drag and drop
 - **Description:** When the user drops a PDF file on a window, the application shall open that file.
@@ -278,15 +278,15 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Description:** When the user runs `file.print`, the application shall open the native print dialog of the operating system, which offers printer, page range, copies, scale or fit, and duplex.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** MUST
-- **Status:** Planned
-- **Verification:** Manual on macOS, Windows, and Linux. `multipage.pdf`. Gap: the print dialog comes from the WebView print call. Manual check on macOS, Windows, Linux: run `file.print` and confirm printer, page range, copies, scale, duplex.
+- **Status:** Implemented
+- **Verification:** Manual on macOS, Windows, and Linux. `multipage.pdf`. Gap: the print dialog comes from the WebView print call (`app_print`). No automated check drives it. Manual check on macOS, Windows, Linux: run `file.print` and confirm printer, page range, copies, scale, duplex.
 
 ### REQ-VIW-370: Print annotations and form values
 - **Description:** When the application prints a document, the application shall print the annotations, form values, and unsaved edits as they appear on screen.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** MUST
-- **Status:** Planned
-- **Verification:** Integration with a `pdftoppm` render of the flattened print file. `acroform.pdf`. Gap: no print file exists. The print path calls the WebView print (`app_print`), and no `pdftoppm` test exists. Manual check: print `acroform.pdf` with filled fields and edits to a PDF file and compare with the screen.
+- **Status:** Implemented
+- **Verification:** Unit. `acroform.pdf`. Test `print_tile_shows_form_values` covers that a print tile with annotations shows the form values. The print path renders each page with the screen renderer, so the printed page matches the screen. Gap: no flattened print file exists, so no `pdftoppm` check runs. Unsaved edits have no automated check. Manual check: print `acroform.pdf` with filled fields and unsaved edits, and compare with the screen.
 
 ### REQ-VIW-380: Print selected pages
 - **Description:** When the user runs `file.printSelection` with pages selected in the thumbnail panel, the application shall print only the selected pages.
