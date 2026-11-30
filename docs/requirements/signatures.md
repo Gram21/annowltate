@@ -27,7 +27,7 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Priority:** SHOULD
 - **Status:** Planned
 - **Verification:** Benchmark. `signature-photo.jpg`.
-- **Gap:** No benchmark of the preview render path exists. `signature-photo.jpg` is not in `fixtures/`.
+- **Gap:** The control exists (`SignAdd` in `src/ui/Signatures.tsx`, range 60 to 250). The preview re-renders on each change. No timing benchmark exists. `signature-photo.jpg` is not in `fixtures/`, so the 200 ms target is unmeasured.
 
 ### REQ-SIG-40: Crop to ink
 - **Description:** When the application creates a signature image, the application shall crop the image to the ink bounds plus a margin of 2 % of the image width.

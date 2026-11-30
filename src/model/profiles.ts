@@ -8,7 +8,7 @@ export type Profile = {
   ribbon?: Record<string, string[][]>;
   menu?: Record<string, string[]>;
 };
-export type Settings = { active: string; custom: Profile[]; coverPage: boolean };
+export type Settings = { active: string; custom: Profile[]; coverPage: boolean; update_check: boolean };
 export type Bindings = Record<string, string>;
 
 const widgets = ["@page", "@zoom"];
@@ -87,7 +87,7 @@ export const builtins: Profile[] = [
   { name: "Edit", toolbar: editToolbar, shortcuts: defaultShortcuts },
 ];
 
-export const defaultSettings = (): Settings => ({ active: "Reader", custom: [], coverPage: false });
+export const defaultSettings = (): Settings => ({ active: "Reader", custom: [], coverPage: false, update_check: true });
 
 export const isBuiltin = (name: string) => builtins.some((p) => p.name === name);
 
@@ -149,7 +149,7 @@ function migrate(c: unknown): unknown {
 export function parseSettings(raw: string | null): Settings {
   if (raw === null) return defaultSettings();
   try {
-    const data = z.object({ active: z.string(), custom: z.array(z.unknown()), coverPage: z.boolean().default(false) }).parse(JSON.parse(raw));
+    const data = z.object({ active: z.string(), custom: z.array(z.unknown()), coverPage: z.boolean().default(false), update_check: z.boolean().default(true) }).parse(JSON.parse(raw));
     const custom = data.custom.flatMap((c) => {
       try {
         const p = validateProfile(migrate(c));
@@ -158,7 +158,7 @@ export function parseSettings(raw: string | null): Settings {
         return [];
       }
     });
-    const s = { active: data.active, custom, coverPage: data.coverPage };
+    const s = { active: data.active, custom, coverPage: data.coverPage, update_check: data.update_check };
     return allProfiles(s).some((p) => p.name === s.active) ? s : { ...s, active: "Reader" };
   } catch {
     return defaultSettings();

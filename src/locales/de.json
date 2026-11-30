@@ -206,6 +206,7 @@
   "settings.close": "Schließen",
   "settings.synctex": "SyncTeX-Editorbefehl",
   "settings.coverPage": "Erste Seite im Doppelseitenmodus allein zeigen",
+  "settings.updateCheck": "Beim Start auf neue Versionen prüfen",
   "settings.synctexPreset": "Editor-Vorlage",
   "settings.synctexCustom": "Benutzerdefiniert",
   "settings.synctexCommand": "Programm und Argumente, eines pro Zeile. %f ist die Datei, %l die Zeile, %c die Spalte.",

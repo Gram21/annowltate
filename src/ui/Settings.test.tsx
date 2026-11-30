@@ -24,6 +24,7 @@ const initial = useStore.getState();
 const customProfile = (shortcuts: Record<string, string[]>) => ({
   active: "Mine",
   coverPage: false,
+  update_check: true,
   custom: [{ name: "Mine", toolbar: [["zoomIn", "zoomOut"]], shortcuts }],
 });
 
@@ -43,6 +44,17 @@ describe("Settings dialog", () => {
 
     fireEvent.click(box);
     expect(saveRestoreSession).toHaveBeenCalledWith(false);
+  });
+
+  it("REQ-PLT-60 shows the update check on and stores an opt-out", () => {
+    render(<Settings />);
+    openSettings();
+    const box = screen.getByRole("checkbox", { name: t("settings.updateCheck") }) as HTMLInputElement;
+    expect(box.checked).toBe(true);
+
+    fireEvent.click(box);
+    expect(useStore.getState().settings.update_check).toBe(false);
+    expect(JSON.parse(localStorage.getItem("settings")!).update_check).toBe(false);
   });
 
   it("REQ-LIV-40 shows the settle interval and saves a value inside 100 to 5000 ms", async () => {
