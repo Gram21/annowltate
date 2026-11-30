@@ -97,7 +97,7 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Verification:** Unit: `only_picked_or_recent_paths_are_authorized` (`src-tauri/src/main.rs`). No fixture. Open (`open_doc`) and save (`write_file`) check the set. Saved session tabs also count as authorized, which the description does not list. Gap: SyncTeX companion files and app-owned files (settings, session, pdfium, OCR data) are read without a check. Writes of new files (merge, extract, split, PDF/A) are not checked. Capabilities grant no `fs` permission (tested in `scripts/ci/security.test.mjs`).
 
 ### REQ-NFR-130: Content security policy
-- **Description:** The user interface shall run under a content security policy that blocks inline scripts, `eval`, and remote origins.
+- **Description:** The user interface shall run under a content security policy that blocks inline scripts, `eval`, and remote origins. Inline styles are allowed (`style-src 'unsafe-inline'`).
 - **Type:** Non-functional (ISO 25010: Security)
 - **Priority:** MUST
 - **Status:** Implemented
