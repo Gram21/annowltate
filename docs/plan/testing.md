@@ -15,7 +15,7 @@ Test levels, fixtures, and benchmarks. Requirement `Verification` fields name a 
 | E2E smoke (macOS) | Probe build like SaiLoR: the app runs a scripted session and writes a report | `e2e/probe/` (planned) | Planned `e2e-macos` job |
 | Benchmark | `criterion` (license MIT OR Apache-2.0, UNVERIFIED) for Rust. Timed probe runs for app start and first page. | `crates/*/benches/`, `e2e/probe/` | Manual on the reference machine. CI runs them without thresholds to catch crashes. |
 | External | veraPDF (optional, local) | `scripts/verapdf-check.sh` | Not in CI. Planned: qpdf and an `outputs` job. |
-| External (conformance) | pdfium, MuPDF `mutool`, pdf.js, poppler `pdftoppm` as separate processes | `scripts/conformance/` (planned, not present) | Planned `conformance` job, Linux x64. No job in `ci.yml`. |
+| External (conformance) | qpdf, MuPDF `mutool`, poppler `pdftoppm`, veraPDF as separate processes. pdfium and pdf.js are planned. | `scripts/conformance/run.sh` | `conformance` job in `ci.yml`, Linux x64. Not yet run in CI. Missing tools skip locally and fail when `CI=true`. |
 | Inspection | Review checklist in the pull request template | `.github/pull_request_template.md` | Review |
 | Manual | Scripted steps in `docs/release-checklist.md` | | Before each release |
 
@@ -54,18 +54,18 @@ The tests run on all 5 targets. Windows is the critical target.
 
 ## Output checks
 
-Planned. No `outputs` job and no `target/test-outputs/` exist. For now, `scripts/verapdf-check.sh` runs veraPDF locally on the fixture conversions. The planned `outputs` job runs:
+The `conformance` job runs `scripts/conformance/run.sh`. The script writes the save-path outputs to `target/conformance/` with `crates/pdf/tests/conformance_outputs.rs`. It covers annotate, form fill, redact, page ops, and metadata. PDF/A output is `pdfa-candidate-2b.pdf` only. Signing is not covered because the pdf crate has no cryptographic signing. The script runs:
 
-1. `qpdf --check` on every file (REQ-NFR-90).
+1. `qpdf --check` on every file (REQ-NFR-90). `mutool info` and `pdftoppm` render on every file (REQ-NFR-240).
 2. veraPDF on every file whose name starts with `pdfa-` (REQ-PDA-20, REQ-PDA-40).
-3. The redaction check on every file whose name starts with `redacted-` (REQ-PGE-250--290):
+3. Planned. The redaction check on every file whose name starts with `redacted-` (REQ-PGE-250--290):
    1. Extract text with pdfium and with `qpdf --qdf` plus a raw byte search.
    2. Search for each secret string from `redact-secrets.pdf` in plain, hex, and UTF-16BE forms.
    3. Fail on any match.
 
 ## Annotation conformance
 
-The planned `conformance` CI job checks REQ-ANN-200--270, REQ-FRM-50, REQ-FRM-190, and REQ-NFR-240. No `conformance` job exists in `ci.yml` yet.
+The `conformance` CI job in `ci.yml` runs the output checks above. The round-trip matrix below is planned and not present. REQ-ANN-200--270, REQ-FRM-50, REQ-FRM-190, and REQ-NFR-240 stay Planned until the matrix runs.
 Reference tools run as separate processes in CI only. The app never links or ships them ([technology-choices.md](technology-choices.md#build-and-release-tools)).
 
 Round-trip matrix. Each row is one test. The writer creates the file, and the reader checks it.
@@ -77,7 +77,7 @@ Round-trip matrix. Each row is one test. The writer creates the file, and the re
 | annowltate | pdf.js | Render compare and annotation list compare (`getAnnotations`) |
 | annowltate | poppler `pdftoppm` | Render compare. A pixel diff above the golden threshold fails. |
 | annowltate | `mutool show`, `qpdf --json` | Keys `/Subtype`, `/QuadPoints`, `/C`, `/CA`, `/Contents`, `/T`, `/NM`, `/M`, `/F`, `/AP`, `/Popup`, `/IRT` present and typed per ISO 32000 |
-| annowltate | `qpdf --check`, veraPDF (PDF/A files only). Planned. CI runs neither tool. | No error |
+| annowltate | `qpdf --check`, veraPDF (PDF/A files only). Run by the `conformance` job. Not yet run in CI. | No error |
 | foreign fixtures | annowltate | Annotation list matches `qpdf --json`. Render matches the golden image. |
 | foreign fixtures | annowltate, then save without edits | Unchanged annotation objects are byte equal (REQ-ANN-180) |
 | foreign fixtures | annowltate edit, then pdf.js and `mutool` | Edited annotation shows the new color and comment. Other annotations stay unchanged. |
@@ -90,9 +90,11 @@ Rules:
 
 ### Acrobat checklist
 
-Run this checklist before each release with the free Adobe Acrobat Reader on macOS or Windows. Record the result in `docs/release-checklist.md`.
+This is the manual test for REQ-NFR-250. Run this checklist before each release with the free Adobe Acrobat Reader on macOS or Windows.
+Record the result in `docs/release-checklist.md`. That file does not exist yet. Create it at the first release.
+Status stays Planned until a release run records a pass.
 
-1. Open the conformance output files of the release build.
+1. Run `scripts/conformance/run.sh` on the release build. Open the files in `target/conformance/` in Acrobat. Also open `multipage.pdf` and `acroform.pdf` after an edit and save.
 2. Check that each highlight, underline, strikeout, note, free text, and shape shows with the right color and opacity.
 3. Open each comment. Check the author, date, and text.
 4. Check that replies show under their parent comment.

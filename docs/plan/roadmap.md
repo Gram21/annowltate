@@ -69,7 +69,7 @@ Requirement IDs refer to [docs/requirements](../requirements/index.md). A range 
 |---|---|
 | Annotation model, overlay, tools | ANN-10--130 |
 | Appearance streams, foreign annotations | ANN-150--180 |
-| ISO 32000 conformance and planned `conformance` CI job ([testing.md](testing.md#annotation-conformance)) | ANN-200--270, NFR-240, NFR-250 |
+| ISO 32000 conformance and `conformance` CI job ([testing.md](testing.md#annotation-conformance)) | ANN-200--270, NFR-240, NFR-250 |
 | Undo and redo | ANN-190 |
 | Incremental save, atomic write, close guard | PLT-70--120, NFR-90, SIG-130 |
 | Byte-range-aware incremental save, `SignatureField`, port `SignatureProvider` without implementation ([architecture.md](architecture.md#17-signature-extension-point)) | Unit test: earlier revision bytes stay unchanged. `signed.pdf` still validates. |
