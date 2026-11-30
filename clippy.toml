@@ -17,4 +17,7 @@ disallowed-methods = [
   { path = "std::fs::File::create", reason = "file access only in annowltate-watch" },
   { path = "std::fs::File::options", reason = "file access only in annowltate-watch" },
   { path = "std::fs::OpenOptions::open", reason = "file access only in annowltate-watch" },
+  { path = "std::path::Path::exists", reason = "file access only in annowltate-watch" },
+  { path = "std::path::Path::is_file", reason = "file access only in annowltate-watch" },
+  { path = "std::path::Path::is_dir", reason = "file access only in annowltate-watch" },
 ]

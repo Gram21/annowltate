@@ -145,7 +145,7 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Type:** Non-functional (ISO 25010: Maintainability)
 - **Priority:** MUST
 - **Status:** Planned
-- **Verification:** Unit test `REQ-NFR-190` in `scripts/ci/nfr.test.mjs`, run by `npm test` in the `web` job and by `make ci`. It checks that each Implemented MUST requirement is cited in source or tests. Gap: the test checks any citation, not impl and test separately. `node scripts/ci/req-trace.mjs` reports the split: 226 Implemented requirements, 149 of 153 MUST requirements without an impl citation, and no Implemented requirement without a test citation. Enforcing the impl split fails CI. No OpenFastTrace `trace` job exists in `ci.yml`.
+- **Verification:** Unit test `REQ-NFR-190` in `scripts/ci/nfr.test.mjs`, run by `npm test` in the `web` job and by `make ci`. It checks that each Implemented MUST requirement is cited in source or tests. Gap: the test checks any citation, not impl and test separately. `node scripts/ci/req-trace.mjs` reports the split between impl and test citations. Enforcing the impl split fails CI. No OpenFastTrace `trace` job exists in `ci.yml`.
 
 ### REQ-NFR-200: License compatibility
 - **Description:** If a shipped dependency has a license outside the GPL-3.0-only allow list, then CI shall fail.
@@ -164,7 +164,7 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Verification:** Unit on the command registry: each command has a working shortcut or a menu, toolbar, or ribbon control, and no control has a positive tab index (`src/ui/a11y.test.tsx`). Unit on the keyboard placement geometry (`src/model/keyboard.test.ts`). Key-event tests for rectangle, ellipse, line, arrow, ink, note, sign, eraser, highlight, underline, strikeout, redact area, and style placement, move, resize, and delete (`src/ui/Page.test.tsx`). Key-event tests for the annotation list arrow keys and Delete (`src/ui/Annotations.test.tsx`). Gap: no E2E test of focus order. Unit tests cover ribbon, tab menu, and dialog keys.
 
 ### REQ-NFR-220: Contrast
-- **Description:** The application shall meet WCAG 2.2 level AA contrast for text and controls in both themes.
+- **Description:** The application shall meet WCAG 2.2 level AA contrast for text and controls in the light, dark, and system themes, including their `prefers-contrast: more` variants.
 - **Type:** Non-functional (ISO 25010: Usability)
 - **Priority:** SHOULD
 - **Status:** Implemented

@@ -2293,6 +2293,7 @@ mod tests {
 
     /// REQ-OCR-10, REQ-OCR-20, REQ-OCR-30
     #[test]
+    #[allow(clippy::disallowed_methods)]
     fn ocr_adds_an_invisible_text_layer_to_a_scanned_page() {
         use annowltate_domain::Ocr;
         let exe = [

@@ -7,6 +7,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 const EXE: &str = if cfg!(windows) { "gswin64c.exe" } else { "gs" };
 
 /// Ghostscript on PATH, or in the Homebrew folders that macOS apps do not get on PATH.
+#[allow(clippy::disallowed_methods)]
 pub fn ghostscript() -> Option<PathBuf> {
     let path = std::env::var_os("PATH").unwrap_or_default();
     std::env::split_paths(&path)
