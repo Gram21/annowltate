@@ -45,6 +45,7 @@
   "cmd.splitEvery": "Alle N Seiten teilen ...",
   "pageAsk.apply": "Anwenden",
   "pageAsk.value": "Position oder Seitenzahl",
+  "page.thumb": "Seite {}",
   "cmd.extractPages": "Seiten in neue Datei extrahieren",
   "cmd.splitDoc": "In Dateien teilen (ab jeder gewählten Seite beginnt eine neue Datei)",
   "ribbon.annotate": "Kommentieren",

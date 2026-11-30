@@ -13,6 +13,7 @@ export function FindBar({ placeholder }: { placeholder: string }) {
       <input
         ref={ref}
         defaultValue={find?.query ?? ""}
+        aria-label={placeholder}
         placeholder={placeholder}
         onChange={(e) => void runSearch(e.target.value)}
         onKeyDown={(e) => {

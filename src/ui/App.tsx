@@ -300,7 +300,7 @@ export function App() {
                   const p = doc.pages[i]!;
                   const page = <Page key={`${doc.id}-${i}`} doc={doc.id} rev={doc.rev} page={i} width={p.width} height={p.height} zoom={mode === "grid" ? 0.25 : undefined} />;
                   return mode === "grid" ? (
-                    <button key={i} className="thumb" onClick={() => openFromGrid(i)}>{page}</button>
+                    <button key={i} className="thumb" aria-label={t("page.thumb").replace("{}", String(i + 1))} onClick={() => openFromGrid(i)}>{page}</button>
                   ) : (
                     page
                   );
