@@ -334,5 +334,16 @@
   "settings.languageSystem": "System default",
   "settings.languageSaveFailed": "The language could not be saved.",
   "language.en": "English",
-  "language.de": "German"
+  "language.de": "German",
+  "kb.cursor": "Cursor at {x}, {y}.",
+  "kb.started": "{tool} started at {x}, {y}. Use the arrow keys, then Enter to finish or Escape to cancel.",
+  "kb.added": "{tool} added.",
+  "kb.cancelled": "Placement cancelled.",
+  "kb.moved": "Annotation moved to {x}, {y}.",
+  "kb.resized": "Annotation resized to {w} by {h}.",
+  "kb.deleted": "Annotation deleted.",
+  "kb.erased": "Erased at {x}, {y}.",
+  "kb.noteText": "Type the text. Enter saves, Escape cancels.",
+  "kb.deselected": "Selection cleared.",
+  "kb.signed": "Signature placed at {x}, {y}."
 }
