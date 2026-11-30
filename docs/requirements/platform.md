@@ -46,8 +46,8 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Description:** Where the user turns off `update.check`, the application shall make no update request.
 - **Type:** Non-functional (ISO 25010: Security)
 - **Priority:** MUST
-- **Status:** Planned
-- **Verification:** Unit. No fixture.
+- **Status:** Implemented
+- **Verification:** Unit: `src/model/profiles.test.ts` (default on, persisted off) and `src/ui/Settings.test.tsx` (checkbox writes `update_check`). No fixture. No update request exists yet, so the opt-out holds trivially until [REQ-PLT-50](platform.md) adds one.
 
 ## Saving
 

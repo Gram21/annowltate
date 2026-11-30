@@ -36,6 +36,14 @@ test("REQ-VIW-190 spread.coverPage defaults off, persists and survives profile d
   expect(deleteProfile(on, "Mine").coverPage).toBe(true);
 });
 
+test("REQ-PLT-60 update_check defaults on and persists when the user turns it off", () => {
+  expect(defaultSettings().update_check).toBe(true);
+  expect(parseSettings(JSON.stringify({ active: "Reader", custom: [] })).update_check).toBe(true);
+  const off = { ...withCustom(), update_check: false };
+  expect(parseSettings(JSON.stringify(off)).update_check).toBe(false);
+  expect(deleteProfile(off, "Mine").update_check).toBe(false);
+});
+
 test("REQ-CFG-125stored profiles with renamed command ids keep their entries", () => {
   const legacy = { name: "Old", toolbar: [["print", "closeTab"]], shortcuts: { reopenTab: ["mod+shift+t"] } };
   const s = parseSettings(JSON.stringify({ active: "Old", custom: [legacy] }));

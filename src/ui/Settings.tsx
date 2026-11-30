@@ -244,6 +244,10 @@ export function Settings() {
           {t("settings.coverPage")}
         </label>
         <label>
+          <input type="checkbox" checked={settings.update_check} onChange={(e) => commitSettings((s) => ({ ...s, update_check: e.target.checked }))} />
+          {t("settings.updateCheck")}
+        </label>
+        <label>
           {t("settings.language")}
           <select
             value={language}
