@@ -141,7 +141,7 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Type:** Non-functional (ISO 25010: Reliability)
 - **Priority:** MUST
 - **Status:** Implemented
-- **Verification:** Unit. `annotated-foreign.pdf`. Tests `unchanged_foreign_annotations_keep_their_dictionaries_on_save` and `foreign_annotations_survive_an_engine_save` compare parsed dictionaries of unchanged annotations. Gap: the test does not compare raw bytes. `annotated-acrobat.pdf` is not in `fixtures/`.
+- **Verification:** Unit. `annotated-foreign.pdf`. Tests `unchanged_foreign_annotations_keep_their_dictionaries_on_save` and `foreign_annotations_survive_an_engine_save` compare parsed dictionaries of unchanged annotations. Gap: the test does not compare raw bytes. `annotated-acrobat.pdf` is generated, not written by Acrobat.
 
 ### REQ-ANN-190: Undo and redo
 - **Description:** When the user runs `edit.undo` or `edit.redo`, the application shall revert or repeat the last annotation edit.
@@ -168,7 +168,7 @@ The test plan is in [testing](../plan/testing.md#annotation-conformance).
 - **Type:** Non-functional (ISO 25010: Compatibility)
 - **Priority:** MUST
 - **Status:** Implemented
-- **Verification:** Unit. `multipage.pdf` (test `markup_over_two_lines_writes_two_quads` checks the ISO point order). Gap: `mixed-pages.pdf` is not in `fixtures/`.
+- **Verification:** Unit. `multipage.pdf` (test `markup_over_two_lines_writes_two_quads` checks the ISO point order). `mixed-pages.pdf` (test `markup_on_mixed_pages_stays_inside_each_page` checks each page box, including `/Rotate 90`).
 
 ### REQ-ANN-220: Appearance stream for every annotation
 - **Description:** When the application writes or changes an annotation, the application shall write a normal appearance stream `/AP /N` that shows the annotation without the annotation dictionary.
@@ -189,7 +189,7 @@ The test plan is in [testing](../plan/testing.md#annotation-conformance).
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** MUST
 - **Status:** Implemented
-- **Verification:** Unit. `multipage.pdf` (test `reply_points_at_its_parent_with_reply_type`). Gap: unit tests, a store test, and a reply form test exist. The round trip through pdf.js did not run. `annotated-acrobat.pdf` is not in `fixtures/`.
+- **Verification:** Unit. `multipage.pdf` (test `reply_points_at_its_parent_with_reply_type`). Gap: unit tests, a store test, and a reply form test exist. The round trip through pdf.js did not run. `annotated-acrobat.pdf` is generated, not written by Acrobat.
 
 ### REQ-ANN-250: No sidecar storage
 - **Description:** The application shall store all annotations inside the PDF file and shall not need a sidecar file or a private database to show them.
@@ -203,7 +203,7 @@ The test plan is in [testing](../plan/testing.md#annotation-conformance).
 - **Type:** Non-functional (ISO 25010: Compatibility)
 - **Priority:** MUST
 - **Status:** Planned
-- **Verification:** Golden. `annotated-acrobat.pdf`, `annotated-preview.pdf`, `annotated-okular.pdf`, `annotated-foxit.pdf`, `annotated-zotero.pdf`. Gap: none of these files is in `fixtures/`. The golden compare did not run.
+- **Verification:** Golden. `annotated-acrobat.pdf`, `annotated-preview.pdf`, `annotated-okular.pdf`, `annotated-foxit.pdf`, `annotated-zotero.pdf`. Interim unit test `annotations_written_by_other_readers_are_listed` checks the kind and comment of each listed annotation. Gap: the five files imitate each tool's dictionaries. No reader wrote them. The golden compare did not run.
 
 ### REQ-ANN-270: Overlay is UI only
 - **Description:** When the application saves a document, the application shall write the result as standard annotations and shall not write any state that only the editing overlay can read.

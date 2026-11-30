@@ -1,0 +1,56 @@
+%PDF-1.7
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> /Annots [6 0 R 7 0 R 8 0 R 9 0 R 10 0 R 11 0 R] >>
+endobj
+4 0 obj
+<<  /Length 58 >>
+stream
+BT /F1 12 Tf 72 740 Td (Annotated by another reader) Tj ET
+endstream
+endobj
+5 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+6 0 obj
+<< /Type /Annot /Subtype /Highlight /Rect [72 700 220 716] /QuadPoints [72 716 220 716 72 700 220 700] /C [1 1 0] /CA 1 /T (Reviewer A) /Contents (Check this claim) /M (D:20250301100000Z) /NM (acro-hl-1) /Popup 7 0 R /F 4 >>
+endobj
+7 0 obj
+<< /Type /Annot /Subtype /Popup /Parent 6 0 R /Open false /Rect [240 680 400 740] /F 0 >>
+endobj
+8 0 obj
+<< /Type /Annot /Subtype /Text /Rect [402 700 418 716] /Name /Comment /T (Reviewer B) /Contents (Agreed) /IRT 6 0 R /RT /R /M (D:20250301110000Z) /NM (acro-reply-1) /C [1 1 0] /F 4 >>
+endobj
+9 0 obj
+<< /Type /Annot /Subtype /Text /Rect [72 600 90 618] /Name /Note /T (Reviewer A) /Contents (Sticky note) /Open false /F 4 >>
+endobj
+10 0 obj
+<< /Type /Annot /Subtype /Ink /Rect [300 560 400 620] /InkList [[310 570 350 610 390 575]] /C [1 0 0] /BS << /W 2 >> /T (Reviewer A) /Contents (Ink mark) /F 4 >>
+endobj
+11 0 obj
+<< /Type /Annot /Subtype /Stamp /Rect [72 480 220 520] /Name /Approved /T (Reviewer B) /Contents (Approved) /F 4 >>
+endobj
+xref
+0 12
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000115 00000 n 
+0000000289 00000 n 
+0000000398 00000 n 
+0000000468 00000 n 
+0000000708 00000 n 
+0000000813 00000 n 
+0000001012 00000 n 
+0000001152 00000 n 
+0000001330 00000 n 
+trailer
+<< /Size 12 /Root 1 0 R >>
+startxref
+1462
+%%EOF

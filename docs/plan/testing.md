@@ -136,8 +136,8 @@ The seed corpus is `fixtures/*.pdf` plus `broken-xref.pdf`. CI runs 5 minutes pe
 
 ## Fixture corpus
 
-All fixtures live in `fixtures/`. Files in the Planned table do not exist yet. They include `mixed-pages.pdf`, `large-1000p.pdf`, and `latex/`.
-Two scripts in `scripts/fixtures/` write `javascript-launch.pdf` and the two `pdfa-candidate-*.pdf` files. They use the Python standard library only.
+All fixtures live in `fixtures/`. Files in the Planned table do not exist yet. They include `large-1000p.pdf` and `latex/`.
+The scripts in `scripts/fixtures/` write the committed files named in the Source column. They use the Python standard library only. Run a script from the repository root with `python3 scripts/fixtures/<script>.py fixtures`.
 The other committed files have no generator script.
 Committed files are listed in `fixtures/SHA256SUMS`. `make fixtures-check` verifies the hashes. It does not regenerate files.
 
@@ -156,6 +156,12 @@ Committed fixtures:
 | `acroform-needappearances.pdf` | `acroform.pdf` with `/NeedAppearances true` and no `/AP` on text and choice fields | `scripts/fixtures/forms.py` | FRM-190, FRM-200 |
 | `xfa-stub.pdf` | AcroForm with a synthetic `/XFA` entry and one text field | `scripts/fixtures/forms.py` | FRM-60 |
 | `annotated-foreign.pdf` | `Highlight`, `Text`, `FreeText`, `Square`, `Circle`, `Ink`, `Link`, and one `FileAttachment`. Author `Other`. | `scripts/fixtures/forms.py` | ANN-160--180, PLT-70--100 |
+| `annotated-acrobat.pdf` | Highlight with popup, reply with `/IRT`, sticky note, ink, stamp. Imitates Acrobat output. Not written by Acrobat. | `scripts/fixtures/foreign_tools.py` | ANN-260 |
+| `annotated-preview.pdf` | Highlight, underline, note, square with `/IC`, circle. Imitates Preview output. | `scripts/fixtures/foreign_tools.py` | ANN-260 |
+| `annotated-okular.pdf` | Highlight, note, inline note (`FreeTextCallout`), ink. Imitates Okular output. | `scripts/fixtures/foreign_tools.py` | ANN-260 |
+| `annotated-foxit.pdf` | Highlight with reply, typewriter text (`FreeTextTypeWriter`), square, circle, line. Imitates Foxit output. | `scripts/fixtures/foreign_tools.py` | ANN-260 |
+| `annotated-zotero.pdf` | Two highlights and a note with popup. Imitates Zotero output. | `scripts/fixtures/foreign_tools.py` | ANN-260 |
+| `mixed-pages.pdf` | 4 pages: A4 portrait, Letter, A3 landscape, A4 with `/Rotate 90` | `scripts/fixtures/mixed_pages.py` | ANN-210, VIW-100, PGE-110, PGE-120 |
 | `metadata.pdf` | Tagged, claims PDF/A-2B in XMP, Info and XMP differ in title and author | `scripts/fixtures/metadata.py` | MET-20, MET-30 |
 | `synctex/` | `main.tex`, `chapter.tex`, `main.pdf`, `main.synctex.gz` | Made once with `pdflatex -synctex=1` | SYN tests |
 
@@ -163,7 +169,6 @@ Planned fixtures:
 
 | File | Content | Source | Used by |
 |---|---|---|---|
-| `mixed-pages.pdf` | A4 portrait, Letter, A3 landscape, one page with `/Rotate 90` | Generated | VIW-100, PGE-110, PGE-120 |
 | `latex/` | `main.tex`, a prebuilt `main.pdf` in 2 versions, `rebuild.py` with 3 modes | Generated | LIV tests, NFR-40 |
 | `signed.pdf` | One PAdES digital signature | Generated with pyHanko (license UNVERIFIED). If the license fails, use a self-made test certificate and a short Rust test helper. | SIG-130 |
 | `scanned-en-de.pdf` | 2 scanned pages, 300 dpi, English and German text, no text layer | Rendered from `multipage.pdf` page text, printed and scanned once. Committed. | OCR tests |
@@ -174,11 +179,6 @@ Planned fixtures:
 | `broken-xref.pdf` | Valid content with a damaged cross-reference table | `multipage.pdf` with offsets changed by script | VIW-80, NFR-80 |
 | `redact-secrets.pdf` | The secret `SECRET-4711` in page text, a vector path, an image, an annotation, metadata, and an earlier incremental revision | Generated, then incremental update with qpdf | PGE-200--240. The PGE-250--310 tests build their pages in code in `crates/pdf/src/redact.rs` and `crates/pdf/src/lib.rs`. |
 | `incremental-revisions.pdf` | 3 incremental updates | Generated, then qpdf | ANN-180, SIG-130 |
-| `annotated-acrobat.pdf` | Highlight with popup, reply chain with `/IRT`, sticky note, ink, stamp | Made once in Adobe Acrobat by hand. Source note in `fixtures/SOURCES.md`. License UNVERIFIED. | ANN-180, ANN-240, ANN-260 |
-| `annotated-preview.pdf` | Highlight, underline, note, shapes from Apple Preview | Made once in Preview by hand | ANN-260 |
-| `annotated-okular.pdf` | Highlight, note, inline note, ink from Okular | Made once in Okular by hand | ANN-260 |
-| `annotated-foxit.pdf` | Highlight with reply, typewriter text, shapes from Foxit PDF Reader | Made once in Foxit by hand. License UNVERIFIED. | ANN-260 |
-| `annotated-zotero.pdf` | Highlights and notes from the Zotero PDF reader after "Export PDF" | Made once in Zotero by hand | ANN-260 |
 
 External corpora (veraPDF corpus CC BY 4.0, pdf.js test files with per-file licenses UNVERIFIED) are not committed. A weekly CI job may download the veraPDF corpus for extra PDF/A checks. No such job exists.
 
