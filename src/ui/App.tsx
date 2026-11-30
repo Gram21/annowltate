@@ -49,6 +49,9 @@ export function App() {
     if (theme === "system") root.removeAttribute("data-theme");
     else root.dataset.theme = theme;
   }, [theme]);
+  useEffect(() => {
+    document.documentElement.lang = locale;
+  }, [locale]);
   const activeTitle = useStore((s) => s.tabs.find((x) => x.id === s.active)?.title);
   const activeDirty = useStore((s) => s.active !== null && !!s.dirty[s.active]);
   useEffect(() => {
