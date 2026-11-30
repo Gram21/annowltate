@@ -1,3 +1,4 @@
+use crate::props;
 use annowltate_domain::{DomainError, Result};
 use lopdf::xref::XrefEntry;
 use lopdf::{Dictionary, Document, IncrementalDocument, Object, ObjectId};
@@ -187,7 +188,7 @@ pub fn metadata(bytes: &[u8]) -> Result<[String; 4]> {
     }))
 }
 
-/// Sets Title, Author, Subject and Keywords; an empty value removes the entry.
+/// Sets Title, Author, Subject and Keywords in the Info dictionary and the XMP packet; an empty value removes the entry.
 pub fn set_metadata(bytes: &[u8], values: &[String; 4]) -> Result<Vec<u8>> {
     let mut doc = Document::load_mem(bytes).map_err(bad)?;
     if doc.is_encrypted() {
@@ -207,6 +208,21 @@ pub fn set_metadata(bytes: &[u8], values: &[String; 4]) -> Result<Vec<u8>> {
             info.remove(field.as_bytes());
         } else {
             info.set(*field, Object::string_literal(encode(value)));
+        }
+    }
+    if let Some(sid) = props::xmp_stream_id(&doc) {
+        let packet = props::xmp_text(&doc);
+        if !packet.is_empty() {
+            let now = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |d| d.as_secs());
+            let synced = props::sync_xmp(&packet, values, &props::xmp_date(now))?;
+            let stream = doc
+                .get_object_mut(sid)
+                .map_err(bad)?
+                .as_stream_mut()
+                .map_err(bad)?;
+            stream.set_plain_content(synced.into_bytes());
         }
     }
     let mut out = Vec::new();
