@@ -84,6 +84,8 @@ type Store = TabsState & {
   annotSel: { doc: number; page: number; index: number; rect: AnnotationItem["rect"] } | null;
   selectAnnot: (sel: NonNullable<Store["annotSel"]>) => void;
   views: Record<number, { page: number; zoom: number }>;
+  scroll: Record<number, number>;
+  setScroll: (id: number, top: number) => void;
   jumpTo: (page: number) => void;
   cycleTheme: () => void;
   setZoom: (z: number) => void;
@@ -186,6 +188,8 @@ export const useStore = create<Store>((set, get) => ({
   annotSel: null,
   selectAnnot: (annotSel) => set({ annotSel }),
   views: {},
+  scroll: {},
+  setScroll: (id, top) => set((s) => ({ scroll: { ...s.scroll, [id]: top } })),
   jumpTo: (page) => {
     const from = get().current;
     get().goPage(page);
@@ -229,7 +233,7 @@ export const useStore = create<Store>((set, get) => ({
     set((s) => {
       const { [id]: _gone, ...docs } = s.docs;
       const next = closeTab(s, id);
-      return { ...next, ...switchTo(s, next.active), docs, placeholders: withoutKey(s.placeholders, id), redactMarks: withoutKey(s.redactMarks, id) };
+      return { ...next, ...switchTo(s, next.active), docs, placeholders: withoutKey(s.placeholders, id), redactMarks: withoutKey(s.redactMarks, id), scroll: withoutKey(s.scroll, id) };
     });
     if (get().active !== before) showCurrentLater();
   },

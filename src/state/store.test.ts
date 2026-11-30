@@ -257,6 +257,13 @@ test("REQ-LIV-50 reload keeps the page, zoom and view mode", () => {
   expect(store.useStore.getState()).toMatchObject({ current: 4, zoom: 2, mode: "single" });
 });
 
+test("REQ-LIV-50 reload keeps the scroll offset of the document", () => {
+  open(1, 10);
+  store.useStore.getState().setScroll(1, 480);
+  reloadTo(12);
+  expect(store.useStore.getState().scroll[1]).toBe(480);
+});
+
 test("REQ-LIV-60 reload with enough pages keeps the current page", () => {
   open(1, 10);
   store.useStore.setState({ current: 8 });

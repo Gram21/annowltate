@@ -140,3 +140,17 @@ describe("XFA notice", () => {
     expect(screen.queryByText(t("xfa.notice"))).toBeNull();
   });
 });
+
+describe("live reload scroll", () => {
+  it("REQ-LIV-50 reload restores the scroll offset of the document", () => {
+    act(() => useStore.setState({ tabs: [{ id: 7, title: "a.pdf" }], active: 7, docs: { 7: { id: 7, rev: 0, title: "a.pdf", pages: [] } } }));
+    const { container } = render(<App />);
+    const view = container.querySelector<HTMLElement>("main.view")!;
+    act(() => useStore.getState().setScroll(7, 240));
+    expect(view.scrollTop).toBe(0);
+
+    act(() => useStore.getState().upsert({ id: 7, rev: 1, title: "a.pdf", pages: [] }, false));
+
+    expect(view.scrollTop).toBe(240);
+  });
+});

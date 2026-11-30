@@ -99,8 +99,14 @@ export function App() {
     edge.current = null;
   }, [current, mode]);
 
+  useEffect(() => {
+    const top = doc && useStore.getState().scroll[doc.id];
+    if (top !== undefined && view.current) view.current.scrollTop = top;
+  }, [doc?.rev]);
+
   const onScroll = (e: React.UIEvent<HTMLElement>) => {
     if (mode === "grid" || !doc) return;
+    useStore.getState().setScroll(doc.id, e.currentTarget.scrollTop);
     const top = e.currentTarget.getBoundingClientRect().top + 40;
     let best = 0;
     for (let i = 0; i < count; i++) {
