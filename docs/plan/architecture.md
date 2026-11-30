@@ -185,7 +185,7 @@ Caution: rename replaces the inode. Hard links, macOS Finder tags, and Windows A
 | Dirty | Do not swap. Emit `doc:conflict` (REQ-LIV-100). |
 | Fallback | If the watcher fails to start, poll `stat` every 1 s (REQ-LIV-130). |
 
-Documents live in memory as `Arc<[u8]>`. pdfium loads them with `load_pdf_from_byte_vec`. No file handle stays open (REQ-LIV-10).
+Documents live in memory as `Arc<[u8]>`. pdfium loads a `Vec<u8>` with `load_pdf_from_byte_vec`. That `Vec` comes from `to_vec()`, or from `forms::display_appearances` when it returns output. No file handle stays open (REQ-LIV-10).
 Assumption to verify in M1: a directory watch on Windows does not block writes, renames, or deletes of files in that folder.
 
 ## 7. Threading
@@ -202,12 +202,15 @@ If the render actor panics, the core catches it, restarts the actor, and reloads
 
 ## 8. Caching
 
-| Cache | Where | Budget | Key |
-|---|---|---|---|
-| Tile bitmaps | Frontend LRU of `ImageBitmap` | 256 MB per window. Background tabs drop first (REQ-TAB-190). | URL (contains `rev`) |
-| Thumbnails | Frontend LRU | 64 MB | `doc`, `rev`, `page` |
-| Text layers | Rust, per document | Unbounded per `rev`, dropped on reload | `page` |
-| Parsed documents | Render actor | Documents of open tabs. Pdfium handles of the 8 least recently used background documents close. Their bytes stay. | `DocId` |
+The code has no cache yet. The rows marked Planned are not built.
+
+| Cache | Status | Where | Budget | Key |
+|---|---|---|---|---|
+| Open documents | Built | Render actor, `HashMap<DocId, PdfDocument>` | No limit is enforced. | `DocId` |
+| Tile bitmaps | Planned | Frontend LRU of `ImageBitmap` | 256 MB per window. Background tabs drop first (REQ-TAB-190). | URL (contains `rev`) |
+| Thumbnails | Planned | Frontend LRU | 64 MB | `doc`, `rev`, `page` |
+| Text layers | Planned | Rust, per document | Unbounded per `rev`, dropped on reload | `page` |
+| Background document handles | Planned | Render actor | Pdfium handles of the 8 least recently used background documents close. Their bytes stay. | `DocId` |
 
 No Rust tile cache. pdfium renders one tile in tens of milliseconds (estimate, UNVERIFIED). Add a cache only if benchmarks miss REQ-NFR-30.
 
@@ -230,7 +233,7 @@ No Rust tile cache. pdfium renders one tile in tens of milliseconds (estimate, U
 | Capabilities | One capability file. Only app commands, `dialog`, `updater`. No `fs`, no `shell`, no `opener` in the WebView. | NFR-140 |
 | Links | `link_open` checks the scheme in Rust (`http`, `https`, `mailto`) | VIW-270 |
 | Protocol | `owl://` serves tiles by `DocId` only. Rejects scale above 16 and tile size above 1024. | NFR-120 |
-| CSP | In `tauri.conf.json` `app.security.csp` (SaiLoR uses a meta tag): `default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; connect-src ipc: http://ipc.localhost owl: http://owl.localhost; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'` | NFR-130 |
+| CSP | In `tauri.conf.json` `app.security.csp` (SaiLoR uses a meta tag): `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; connect-src ipc: http://ipc.localhost owl: http://owl.localhost; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'` | NFR-130 |
 | Hardening | `freezePrototype: true`, `withGlobalTauri: false`, no remote URLs | NFR-130 |
 | Document code | Non-V8 pdfium build. No form JavaScript. Launch actions ignored. | NFR-100, 110 |
 | Updates | minisign updater key. Release job rejects a placeholder key (SaiLoR pattern). | NFR-160 |
@@ -272,7 +275,7 @@ Every window is one WebView with its own `state`. The core holds documents by `D
 |---|---|---|
 | Tab model | `model/tabs.ts` | Pure functions on `{ tabs, groups, active, closed }`. `Tab { id, title, groupId?, pinned? }`. `TabGroup { id, name, color, collapsed }`. Page and zoom live in the view state, not in `Tab`. Unit tests cover REQ-TAB-30--120. |
 | Tab store | `state/tabs.ts` | zustand store per window. Calls `session_save` on change. |
-| Document registry | `src-tauri` (`App.docs`) | `DocId` to `DocEntry { rev, name, path, password, watch }`. Edit logs live in `App.edits`. There are no reference counts. `doc_open` of an open path returns the existing `DocId` (REQ-TAB-30, REQ-TAB-210). |
+| Document registry | `src-tauri` (`App.docs`) | `DocId` to `DocEntry { rev, name, path, password, watch }`. Edit logs live in `App.edits`. There are no reference counts. `doc_open` of an open path returns the existing `DocId` (REQ-TAB-30, REQ-TAB-210). The check and the open run under the `App.opening` lock, so one path opens once. |
 | Watcher | `annowltate-watch` | One subscription per `DocId`, not per tab. Events go to each window that has a tab of the document. |
 | Detach | `window_open` | The core creates a window and sends `tab:received` with `DocId` and view state. Edits and undo stay in the core, so nothing is copied. |
 | Session | `annowltate-domain` (`Session`), `annowltate-watch` (`JsonSettings`) | The `session` field of `settings.json` holds tabs, groups, the active tab, and paths. It has no window data. The core sets the paths. |
