@@ -8,14 +8,14 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 ## Metadata
 
 ### REQ-MET-10: Show metadata
-- **Description:** When the user runs `doc.properties`, the application shall show title, author, subject, keywords, creator, producer, creation date, and modification date.
+- **Description:** When the user runs `metadata`, the application shall show title, author, subject, keywords, creator, producer, creation date, and modification date.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** MUST
 - **Status:** Implemented
 - **Verification:** Integration. `multipage.pdf`.
 
 ### REQ-MET-20: Show document properties
-- **Description:** When the user runs `doc.properties`, the application shall show PDF version, page count, size of the first page, file size, encryption state, tagged state, and claimed PDF/A level.
+- **Description:** When the user runs `metadata`, the application shall show PDF version, page count, size of the first page, file size, encryption state, tagged state, and claimed PDF/A level.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** MUST
 - **Status:** Implemented
@@ -61,14 +61,14 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 ## PDF/A
 
 ### REQ-PDA-10: Check PDF/A readiness
-- **Description:** When the user runs `pdfa.check`, the application shall list each item that prevents conversion to PDF/A-2b with page number where it applies.
+- **Description:** When the user runs `pdfaCheck`, the application shall list each item that prevents conversion to PDF/A-2b with page number where it applies.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** SHOULD
 - **Status:** Implemented
 - **Verification:** Integration. `pdfa-candidate-unembedded.pdf`.
 
 ### REQ-PDA-20: Convert to PDF/A-2b
-- **Description:** When the user runs `pdfa.convert` on a document whose fonts are all embedded, the application shall write a new file that conforms to PDF/A-2b.
+- **Description:** When the user runs `pdfaConvert` on a document whose fonts are all embedded, the application shall write a new file that conforms to PDF/A-2b.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** MUST
 - **Status:** Implemented

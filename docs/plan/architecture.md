@@ -149,7 +149,7 @@ Rules:
 
 | Edit type | Save mode | Writer |
 |---|---|---|
-| Annotations, form values, metadata, signature stamps, OCR text layer | Incremental save | lopdf `IncrementalDocument` (VERIFIED in lopdf 0.47.0) |
+| Annotations, form values, metadata, signature stamps, OCR text layer | Incremental save | lopdf `IncrementalDocument` (VERIFIED in lopdf 0.46.0) |
 | Page operations, merge, split, extract | Full rewrite | lopdf with `prune_objects` |
 | Redaction | Full rewrite, no earlier revisions | lopdf, then a raw byte check in tests |
 | PDF/A conversion | Full rewrite to a new file | lopdf |

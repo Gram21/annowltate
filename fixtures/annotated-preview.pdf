@@ -1,0 +1,52 @@
+%PDF-1.7
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> /Annots [6 0 R 7 0 R 8 0 R 9 0 R 10 0 R] >>
+endobj
+4 0 obj
+<<  /Length 58 >>
+stream
+BT /F1 12 Tf 72 740 Td (Annotated by another reader) Tj ET
+endstream
+endobj
+5 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+6 0 obj
+<< /Type /Annot /Subtype /Highlight /Rect [72 700 200 716] /QuadPoints [72 716 200 716 72 700 200 700] /C [1 0.9 0] /CA 0.5 /T (Preview Reader) /Contents (Highlighted in Preview) /M (D:20250302100000Z) /F 4 >>
+endobj
+7 0 obj
+<< /Type /Annot /Subtype /Underline /Rect [72 660 200 676] /QuadPoints [72 676 200 676 72 660 200 660] /C [0 0 1] /T (Preview Reader) /Contents (Underlined) /F 4 >>
+endobj
+8 0 obj
+<< /Type /Annot /Subtype /Text /Rect [220 700 238 718] /Name /Note /T (Preview Reader) /Contents (Preview note) /Open false /F 4 >>
+endobj
+9 0 obj
+<< /Type /Annot /Subtype /Square /Rect [72 580 172 620] /C [1 0 0] /IC [1 1 0] /BS << /W 2 >> /T (Preview Reader) /F 4 >>
+endobj
+10 0 obj
+<< /Type /Annot /Subtype /Circle /Rect [200 580 300 620] /C [0 0 1] /BS << /W 2 >> /T (Preview Reader) /Contents (Circle) /F 4 >>
+endobj
+xref
+0 11
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000115 00000 n 
+0000000282 00000 n 
+0000000391 00000 n 
+0000000461 00000 n 
+0000000686 00000 n 
+0000000866 00000 n 
+0000001013 00000 n 
+0000001150 00000 n 
+trailer
+<< /Size 11 /Root 1 0 R >>
+startxref
+1296
+%%EOF

@@ -37,7 +37,6 @@ pub(crate) fn info_id(doc: &Document) -> Option<lopdf::ObjectId> {
     doc.trailer.get(b"Info").ok()?.as_reference().ok()
 }
 
-/// Returns Title, Author, Subject and Keywords; missing entries are empty.
 pub fn has_digital_signature(bytes: &[u8]) -> Result<bool> {
     let doc = Document::load_mem(bytes).map_err(|e| DomainError::PdfInvalid(e.to_string()))?;
     Ok(doc.objects.values().any(|o| {
@@ -177,6 +176,7 @@ fn mark_free(out: &mut Vec<u8>, freed: &[(u32, u16)]) -> Result<()> {
     Ok(())
 }
 
+/// Returns Title, Author, Subject and Keywords; missing entries are empty.
 pub fn metadata(bytes: &[u8]) -> Result<[String; 4]> {
     let doc = Document::load_mem(bytes).map_err(bad)?;
     let info = info_id(&doc).and_then(|id| doc.get_dictionary(id).ok());

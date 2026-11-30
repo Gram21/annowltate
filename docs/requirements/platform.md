@@ -52,14 +52,14 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 ## Saving
 
 ### REQ-PLT-70: Save
-- **Description:** When the user runs `file.save`, the application shall write all edits to the source file.
+- **Description:** When the user runs `save`, the application shall write all edits to the source file.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** MUST
 - **Status:** Implemented
 - **Verification:** Integration. `annotated-foreign.pdf`.
 
 ### REQ-PLT-80: Save as
-- **Description:** When the user runs `file.saveAs`, the application shall write the document with all edits to a new file chosen in a native dialog and show that file.
+- **Description:** When the user runs `saveAs`, the application shall write the document with all edits to a new file chosen in a native dialog and show that file.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** MUST
 - **Status:** Implemented

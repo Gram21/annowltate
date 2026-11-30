@@ -1,0 +1,48 @@
+%PDF-1.7
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> /Annots [6 0 R 7 0 R 8 0 R 9 0 R] >>
+endobj
+4 0 obj
+<<  /Length 58 >>
+stream
+BT /F1 12 Tf 72 740 Td (Annotated by another reader) Tj ET
+endstream
+endobj
+5 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+6 0 obj
+<< /Type /Annot /Subtype /Highlight /Rect [72 700 200 716] /QuadPoints [72 716 200 716 72 700 200 700] /C [0 1 0] /T (Okular User) /Contents (Okular highlight) /NM (okular-hl-1) /M (D:20250303100000Z) /F 4 >>
+endobj
+7 0 obj
+<< /Type /Annot /Subtype /Text /Rect [220 700 238 718] /Name /Note /T (Okular User) /Contents (Okular note) /Open false /F 4 >>
+endobj
+8 0 obj
+<< /Type /Annot /Subtype /FreeText /Rect [72 640 260 670] /IT /FreeTextCallout /DA (/Helv 12 Tf 0 g) /Contents (Inline note) /T (Okular User) /F 4 >>
+endobj
+9 0 obj
+<< /Type /Annot /Subtype /Ink /Rect [320 600 420 660] /InkList [[330 610 360 650 410 620]] /C [0 0.5 0] /BS << /W 3 >> /T (Okular User) /Contents (Okular ink) /F 4 >>
+endobj
+xref
+0 10
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000115 00000 n 
+0000000275 00000 n 
+0000000384 00000 n 
+0000000454 00000 n 
+0000000678 00000 n 
+0000000821 00000 n 
+0000000986 00000 n 
+trailer
+<< /Size 10 /Root 1 0 R >>
+startxref
+1168
+%%EOF

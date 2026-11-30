@@ -6,7 +6,7 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 ---
 
 ### REQ-OCR-10: Run OCR
-- **Description:** When the user runs `ocr.run` for the whole document or for selected pages, the application shall recognize the text on those pages.
+- **Description:** When the user runs `ocr` for the whole document or for selected pages, the application shall recognize the text on those pages.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** MUST
 - **Status:** Implemented

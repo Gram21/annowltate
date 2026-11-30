@@ -99,7 +99,6 @@ SaiLoR (`~/Projects/repos/Rand/slr-helper`) is the reference project. These conf
 
 | # | Documentation says | Code does |
 |---|---|---|
-| S1 | `docs/requirements/index.md` coverage table: 493 requirements | 529 headings. Differences: annotation-ui 93 vs 68, git 67 vs 66, llm 104 vs 103, platform 73 vs 64. |
 | S2 | Module doc comments in `src-tauri/src/` (`authz.rs`, `close.rs`, `feedback.rs`, `llm.rs`, `hardware.rs`, `localruntime.rs`, `ollama.rs`, `net.rs`, `webfetch.rs`) refer to `electron/*.ts` | `electron/` was removed in 2.0.0 |
 | S3 | `Cargo.toml`: the `probe` feature is "never in release" | `capabilities/default.json` lists `allow-probe-auto` and `allow-probe-report` |
 | S4 | `ci.yml` header comment lists the jobs | The jobs `audit` and `cargo-audit` are missing from the list |
@@ -109,9 +108,7 @@ SaiLoR (`~/Projects/repos/Rand/slr-helper`) is the reference project. These conf
 | S8 | `translations.md`: do not use left or right in CSS | `index.css` uses `margin-left` and `text-align: left` at lines 614, 642, 3833, 3837, 3863 |
 | S9 | `tauri-migration.md:416`: updater pubkey is a placeholder | `tauri.conf.json:42` holds a real key |
 | S10 | `tauri-migration.md` section 18.5 and line 430 name `useElectronCloseGuard` | The hook is `useCloseGuard.ts` |
-| S11 | `traceability.md` line citations: REQ-PLT-190 (defined in SaiLoR `platform.md`) cites `adapter.ts:169-175`. Other citations: `version.ts:1-177`, `recents.ts:7-69`, `unsupported.ts:4-28`. | Code is at `adapter.ts:203-208`. `version.ts` has 197 lines, `recents.ts` has 87 lines, the cited code in `unsupported.ts` is at 16-50. |
 | S12 | `adapter.ts:3-5` describes a browser mode with `fsapi` and download | That mode is discontinued. `recents.ts:3` refers to `idb.ts`, which does not exist. |
-| S13 | 22 `eslint-disable-next-line` comments in SaiLoR `src/` | SaiLoR has no ESLint config file and no ESLint dependency in `package.json` |
 | S14 | Atomic write in `paths.rs` | No `fsync` before or after rename. Learning, not a conflict. annowltate syncs file and folder. |
 
 ## Review round 2 (user answers)

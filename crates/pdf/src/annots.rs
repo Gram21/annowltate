@@ -2362,6 +2362,118 @@ mod tests {
         assert_eq!(&after[..before.len()], &before[..]);
     }
 
+    /// REQ-ANN-210: markup on every page of a document with mixed sizes and rotations stays inside its page.
+    #[test]
+    fn markup_on_mixed_pages_stays_inside_each_page() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let source = std::fs::read(root.join("fixtures/mixed-pages.pdf")).unwrap();
+        let e = crate::PdfiumEngine::new(&root.join("vendor/pdfium/current")).unwrap();
+        use annowltate_domain::{DocId, MarkupKind, PdfEngine};
+        e.open(DocId(46), 1, "mixed", source.into()).unwrap();
+        for page in 0..4 {
+            e.add_markup(
+                DocId(46),
+                page,
+                MarkupKind::Highlight,
+                &[[72.0, 100.0, 200.0, 14.0]],
+                [255, 235, 0],
+                "",
+            )
+            .unwrap();
+        }
+        let saved = e.save(DocId(46)).unwrap();
+        let doc = Document::load_mem(&saved).unwrap();
+        for page in 0..4 {
+            let page_id = *doc.get_pages().get(&(page + 1)).unwrap();
+            let g = geometry(&doc, page_id).unwrap();
+            let (d, _) = last_annot(&saved, page);
+            let quads = markup_quads(&d);
+            assert_eq!(quads.len(), 1, "page {page}");
+            let [x0, y0, x1, y1] = quads[0];
+            assert!(
+                x0 >= g.x0 - 0.5
+                    && y0 >= g.y0 - 0.5
+                    && x1 <= g.x0 + g.w + 0.5
+                    && y1 <= g.y0 + g.h + 0.5,
+                "page {page}: {quads:?} outside the page box"
+            );
+            let (long, short) = ((x1 - x0).max(y1 - y0), (x1 - x0).min(y1 - y0));
+            assert!(
+                (long - 200.0).abs() < 0.5 && (short - 14.0).abs() < 0.5,
+                "page {page}: {quads:?}"
+            );
+        }
+    }
+
+    /// REQ-ANN-260: annotations that Acrobat, Preview, Okular, Foxit and Zotero write are listed with kind and comment.
+    #[test]
+    fn annotations_written_by_other_readers_are_listed() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let cases: [(&str, &[(&str, &str)]); 5] = [
+            (
+                "acrobat",
+                &[
+                    ("Highlight", "Check this claim"),
+                    ("Text", "Agreed"),
+                    ("Text", "Sticky note"),
+                    ("Ink", "Ink mark"),
+                    ("Stamp", "Approved"),
+                ],
+            ),
+            (
+                "preview",
+                &[
+                    ("Highlight", "Highlighted in Preview"),
+                    ("Underline", "Underlined"),
+                    ("Text", "Preview note"),
+                    ("Square", ""),
+                    ("Circle", "Circle"),
+                ],
+            ),
+            (
+                "okular",
+                &[
+                    ("Highlight", "Okular highlight"),
+                    ("Text", "Okular note"),
+                    ("FreeText", "Inline note"),
+                    ("Ink", "Okular ink"),
+                ],
+            ),
+            (
+                "foxit",
+                &[
+                    ("Highlight", "Foxit highlight"),
+                    ("Text", "Foxit reply"),
+                    ("FreeText", "Typewriter text"),
+                    ("Square", ""),
+                    ("Circle", ""),
+                    ("Line", ""),
+                ],
+            ),
+            (
+                "zotero",
+                &[
+                    ("Highlight", "Zotero highlight one"),
+                    ("Highlight", "Zotero highlight two"),
+                    ("Text", "Zotero note"),
+                ],
+            ),
+        ];
+        for (tool, expected) in cases {
+            let bytes = std::fs::read(root.join(format!("fixtures/annotated-{tool}.pdf"))).unwrap();
+            let listed: Vec<(String, String)> = list(&bytes)
+                .unwrap()
+                .into_iter()
+                .map(|a| (a.kind, a.contents))
+                .collect();
+            let want: Vec<(String, String)> = expected
+                .iter()
+                .map(|(k, c)| (k.to_string(), c.to_string()))
+                .collect();
+            assert_eq!(listed, want, "{tool}");
+        }
+    }
+
     /// REQ-FRM-150
     #[test]
     fn arrow_resize_keeps_both_heads_inside_the_rect() {

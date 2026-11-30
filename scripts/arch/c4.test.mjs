@@ -1,5 +1,8 @@
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
 import { expect, test } from "vitest";
-import { derive, render, splice } from "./c4.mjs";
+import { derive, render, scanImports, splice } from "./c4.mjs";
 
 const model = {
   system: { name: "s", description: "d" }, people: [{ id: "user", name: "U" }], external: [], containers: [{ id: "core", name: "C", tech: "t" }],
@@ -35,4 +38,20 @@ test("render is stable and splice keeps outside text", () => {
 test("REQ-NFR-180 a changed edge set changes the rendered diagram", () => {
   const doc = splice("head\n", render(model, [["app", "pdf"]]));
   expect(splice(doc, render(model, [["app", "pdf"], ["pdf", "domain"]]))).not.toBe(doc);
+});
+test("REQ-NFR-170 frontend layer imports in nested files and dynamic imports are seen", () => {
+  const root = mkdtempSync(join(tmpdir(), "c4-"));
+  const put = (rel, text) => {
+    mkdirSync(dirname(join(root, rel)), { recursive: true });
+    writeFileSync(join(root, rel), text);
+  };
+  put("src/ui/nested/A.tsx", 'import { x } from "../../platform/ipc";\n');
+  put("src/ui/B.tsx", 'export const load = () => import("../platform/ipc");\n');
+  put("src/ui/C.tsx", 'export const t = () => import("@tauri-apps/api/core");\n');
+  put("src/ui/D.test.tsx", 'import { x } from "../platform/ipc";\n');
+  put("src/platform/ipc.ts", "export const x = 1;\n");
+  const layers = { ...model, components: { webview: [{ id: "ui", source: "src/ui" }, { id: "platform", source: "src/platform" }] }, allowed: [] };
+  const e = derive(layers, [], scanImports(root)).errors.join();
+  expect(e).toMatch(/edge: ui -> platform not allowed/);
+  expect(e).toMatch(/tauri: src\/ui/);
 });

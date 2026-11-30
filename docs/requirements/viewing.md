@@ -9,11 +9,11 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 ## Open and render
 
 ### REQ-VIW-10: Open via native dialog
-- **Description:** When the user runs the command `file.open`, the application shall show a native file dialog filtered to PDF files and open the selected file.
+- **Description:** When the user runs the command `open`, the application shall show a native file dialog filtered to PDF files and open the selected file.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** MUST
 - **Status:** Implemented
-- **Verification:** Unit. No fixture. Test `open_dialog_filters_pdf_files` covers the PDF filter that `doc_open` passes to the dialog. Gap: no automated check drives the native dialog. Manual check: run `file.open`, confirm the PDF filter, open `multipage.pdf`.
+- **Verification:** Unit. No fixture. Test `open_dialog_filters_pdf_files` covers the PDF filter that `doc_open` passes to the dialog. Gap: no automated check drives the native dialog. Manual check: run `open`, confirm the PDF filter, open `multipage.pdf`.
 
 ### REQ-VIW-20: Open via drag and drop
 - **Description:** When the user drops a PDF file on a window, the application shall open that file.
@@ -81,14 +81,14 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 ## Zoom
 
 ### REQ-VIW-110: Zoom steps
-- **Description:** When the user runs `view.zoomIn` or `view.zoomOut`, the application shall change the zoom to the next step in the range 25--800 %.
+- **Description:** When the user runs `zoomIn` or `zoomOut`, the application shall change the zoom to the next step in the range 25--800 %.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** MUST
 - **Status:** Implemented
 - **Verification:** Unit. No fixture.
 
 ### REQ-VIW-120: Fit width and fit page
-- **Description:** When the user runs `view.fitWidth` or `view.fitPage`, the application shall set the zoom so that the current page fills the window width or the full window.
+- **Description:** When the user runs `fitWidth` or `fitPage`, the application shall set the zoom so that the current page fills the window width or the full window.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** MUST
 - **Status:** Implemented
@@ -183,7 +183,7 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Verification:** E2E. `multipage.pdf`.
 
 ### REQ-VIW-240: Next, previous, first, last page
-- **Description:** When the user runs `nav.next`, `nav.prev`, `nav.first`, or `nav.last`, the application shall show the matching page.
+- **Description:** When the user runs `nextPage`, `prevPage`, `firstPage`, or `lastPage`, the application shall show the matching page.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** MUST
 - **Status:** Implemented
@@ -218,7 +218,7 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Verification:** E2E. `multipage.pdf`. Component test of the link title (native tooltip).
 
 ### REQ-VIW-290: Back and forward history
-- **Description:** When the user runs `nav.back` or `nav.forward`, the application shall return to the view position before or after the last jump by link, outline, go-to-page, or search.
+- **Description:** When the user runs `back` or `forward`, the application shall return to the view position before or after the last jump by link, outline, go-to-page, or search.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** MUST
 - **Status:** Implemented
@@ -248,7 +248,7 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Verification:** Integration. `multipage.pdf`.
 
 ### REQ-VIW-330: Next and previous match
-- **Description:** When the user runs `search.next` or `search.prev`, the application shall show the next or previous match and wrap at the document end.
+- **Description:** When the user runs `findNext` or `findPrev`, the application shall show the next or previous match and wrap at the document end.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** MUST
 - **Status:** Implemented

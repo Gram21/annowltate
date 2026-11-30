@@ -2,7 +2,7 @@
 // Usage: node scripts/arch/c4.mjs [--check]
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { dirname, join, relative, resolve, sep } from "node:path";
 import { parse } from "yaml";
 
 const BEGIN = "<!-- c4:begin -->";
@@ -82,8 +82,9 @@ export function scanImports(root) {
   for (const f of folders)
     for (const file of walk(join(src, f)).filter((p) => /\.tsx?$/.test(p) && !/\.test\./.test(p))) {
       const text = readFileSync(file, "utf8");
-      for (const m of text.matchAll(/from\s+["']\.\.\/([a-z]+)\//g)) edges.push([f, m[1]]);
-      if (f !== "platform" && /from\s+["']@tauri-apps\//.test(text)) tauri.push(`src/${f}`);
+      for (const m of text.matchAll(/(?:from\s+|import\(\s*)["'](\.{1,2}\/[^"']*)["']/g))
+        edges.push([f, relative(src, resolve(dirname(file), m[1])).split(sep)[0]]);
+      if (f !== "platform" && /(?:from\s+|import\(\s*)["']@tauri-apps\//.test(text)) tauri.push(`src/${f}`);
     }
   return { folders, edges, tauri };
 }

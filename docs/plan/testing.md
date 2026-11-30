@@ -6,16 +6,16 @@ Test levels, fixtures, and benchmarks. Requirement `Verification` fields name a 
 
 | Method | Tool | Where | Runs in |
 |---|---|---|---|
-| Unit (Rust) | `cargo test` | `#[cfg(test)]` modules, domain use cases with in-memory fakes | `rust` job |
-| Unit (TS) | `vitest` | `src/**/*.test.ts` for `model` and `state` | `build` job |
-| Property | `proptest` (license MIT OR Apache-2.0, UNVERIFIED) | Domain crate | `rust` job |
-| Integration | `cargo test --test '*'` against the real pdfium binary and real files | `crates/*/tests/` | `rust` job on Linux, `integration` job on all 5 targets |
-| Golden | Integration test with image compare | `crates/annowltate-pdf/tests/golden/` | `rust` job, Linux x64 only |
-| E2E | WebdriverIO 10.2.0 plus `tauri-driver` 2.2.0 | `e2e/` | `e2e` job on Linux and Windows |
-| E2E smoke (macOS) | Probe build like SaiLoR: the app runs a scripted session and writes a report | `e2e/probe/` | `e2e-macos` job |
+| Unit (Rust) | `cargo test` | `#[cfg(test)]` modules, domain use cases with in-memory fakes | `test` job |
+| Unit (TS) | `vitest` | `src/**/*.test.ts` for `model` and `state` | `web` job |
+| Property | `proptest` (license MIT OR Apache-2.0, UNVERIFIED) | Domain crate | `test` job |
+| Integration | `cargo test --test '*'` against the real pdfium binary and real files | `crates/*/tests/` | `test` job on Linux. Planned: `integration` job on all 5 targets. |
+| Golden | Integration test with image compare | `crates/pdf/tests/golden/` (planned) | Planned. Linux x64 only. |
+| E2E | WebdriverIO 10.2.0 plus `tauri-driver` 2.2.0 | `e2e/` (planned) | Planned `e2e` job on Linux and Windows |
+| E2E smoke (macOS) | Probe build like SaiLoR: the app runs a scripted session and writes a report | `e2e/probe/` (planned) | Planned `e2e-macos` job |
 | Benchmark | `criterion` (license MIT OR Apache-2.0, UNVERIFIED) for Rust. Timed probe runs for app start and first page. | `crates/*/benches/`, `e2e/probe/` | Manual on the reference machine. CI runs them without thresholds to catch crashes. |
 | External | veraPDF (optional, local) | `scripts/verapdf-check.sh` | Not in CI. Planned: qpdf and an `outputs` job. |
-| External (conformance) | pdfium, MuPDF `mutool`, pdf.js, poppler `pdftoppm` as separate processes | `scripts/conformance/` (not yet present) | Planned `conformance` job, Linux x64. Not in `ci.yml`. |
+| External (conformance) | pdfium, MuPDF `mutool`, pdf.js, poppler `pdftoppm` as separate processes | `scripts/conformance/` (planned, not present) | Planned `conformance` job, Linux x64. No job in `ci.yml`. |
 | Inspection | Review checklist in the pull request template | `.github/pull_request_template.md` | Review |
 | Manual | Scripted steps in `docs/release-checklist.md` | | Before each release |
 
@@ -49,8 +49,8 @@ The tests run on all 5 targets. Windows is the critical target.
 | Render DPI | 96 |
 | Compare | Per-pixel difference in RGB. Fail if more than 0.1 % of pixels differ by more than 16 of 255. |
 | Platform | Linux x64 only, with the pinned pdfium version from `pdfium.lock` |
-| Update | `make golden-update` writes new references. Review the diff images before commit. |
-| Storage | PNG files in `crates/annowltate-pdf/tests/golden/ref/`. Diff images are CI artifacts only. |
+| Update | Planned: `make golden-update` writes new references. No such target exists yet. Review the diff images before commit. |
+| Storage | Planned: PNG files in `crates/pdf/tests/golden/ref/`. Diff images are CI artifacts only. |
 
 ## Output checks
 
@@ -127,18 +127,17 @@ Someone made them once with `pdflatex -synctex=1`. No script exists. CI does not
 
 `model/tabs.ts` has unit tests for open, close, reorder, pin, groups, collapse, move, and reopen (REQ-TAB-30--120).
 E2E covers drag and session restore on Linux and Windows.
-The tile cache test fills 256 MB with a background tab and checks that its tiles drop first (REQ-TAB-190).
+Planned, REQ-TAB-190: the application has no tile cache and no test exists yet. The planned test fills 256 MB with a background tab and checks that its tiles drop first.
 
 ## Fuzzing
 
 `cargo-fuzz` (license UNVERIFIED) targets the load path: bytes in, `DescribeDocument` out.
-The seed corpus is `fixtures/*.pdf` plus `broken-xref.pdf`. CI runs 5 minutes per week. Crashes become regression fixtures in `fixtures/malformed/`.
+Planned: the seed corpus is `fixtures/*.pdf` plus `broken-xref.pdf`. Planned: CI runs 5 minutes per week. No fuzz target or job exists yet. Crashes become regression fixtures in `fixtures/malformed/`.
 
 ## Fixture corpus
 
-All fixtures live in `fixtures/`. Files in the Planned table do not exist yet. They include `mixed-pages.pdf`, `large-1000p.pdf`, and `latex/`.
-Two scripts in `scripts/fixtures/` write `javascript-launch.pdf` and the two `pdfa-candidate-*.pdf` files. They use the Python standard library only.
-`scripts/fixtures/scanned_en_de.py` writes `scanned-en-de.pdf` and `scanned-en-de.txt`. It needs Pillow and a TrueType font.
+All fixtures live in `fixtures/`. Files in the Planned table do not exist yet. They include `large-1000p.pdf` and `latex/`.
+The scripts in `scripts/fixtures/` write the committed files named in the Source column. Most use the Python standard library only. `scanned_en_de.py` needs Pillow and a TrueType font. Run a script from the repository root with `python3 scripts/fixtures/<script>.py fixtures`.
 The other committed files have no generator script.
 Committed files are listed in `fixtures/SHA256SUMS`. `make fixtures-check` verifies the hashes. It does not regenerate files.
 
@@ -158,6 +157,12 @@ Committed fixtures:
 | `acroform-buttons-needappearances.pdf` | Check box, radio group and push button with `/NeedAppearances true` and no `/AP` | `scripts/fixtures/forms.py` | FRM-190, FRM-200 |
 | `xfa-stub.pdf` | AcroForm with a synthetic `/XFA` entry and one text field | `scripts/fixtures/forms.py` | FRM-60 |
 | `annotated-foreign.pdf` | `Highlight`, `Text`, `FreeText`, `Square`, `Circle`, `Ink`, `Link`, and one `FileAttachment`. Author `Other`. | `scripts/fixtures/forms.py` | ANN-160--180, PLT-70--100 |
+| `annotated-acrobat.pdf` | Highlight with popup, reply with `/IRT`, sticky note, ink, stamp. Imitates Acrobat output. Not written by Acrobat. | `scripts/fixtures/foreign_tools.py` | ANN-260 |
+| `annotated-preview.pdf` | Highlight, underline, note, square with `/IC`, circle. Imitates Preview output. | `scripts/fixtures/foreign_tools.py` | ANN-260 |
+| `annotated-okular.pdf` | Highlight, note, inline note (`FreeTextCallout`), ink. Imitates Okular output. | `scripts/fixtures/foreign_tools.py` | ANN-260 |
+| `annotated-foxit.pdf` | Highlight with reply, typewriter text (`FreeTextTypeWriter`), square, circle, line. Imitates Foxit output. | `scripts/fixtures/foreign_tools.py` | ANN-260 |
+| `annotated-zotero.pdf` | Two highlights and a note with popup. Imitates Zotero output. | `scripts/fixtures/foreign_tools.py` | ANN-260 |
+| `mixed-pages.pdf` | 4 pages: A4 portrait, Letter, A3 landscape, A4 with `/Rotate 90` | `scripts/fixtures/mixed_pages.py` | ANN-210, VIW-100, PGE-110, PGE-120 |
 | `metadata.pdf` | Tagged, claims PDF/A-2B in XMP, Info and XMP differ in title and author | `scripts/fixtures/metadata.py` | MET-20, MET-30 |
 | `scanned-en-de.pdf` | 2 Letter pages, 300 dpi gray image per page, English and German text, no text layer. Digital render, not printed and scanned. | `scripts/fixtures/scanned_en_de.py` | OCR-40, OCR-50, OCR-90 (`crates/ocr/tests/scanned_en_de.rs`) |
 | `scanned-en-de.txt` | Ground truth text for `scanned-en-de.pdf`. Same strings as the rendered lines. | `scripts/fixtures/scanned_en_de.py` | OCR-50 |
@@ -167,7 +172,6 @@ Planned fixtures:
 
 | File | Content | Source | Used by |
 |---|---|---|---|
-| `mixed-pages.pdf` | A4 portrait, Letter, A3 landscape, one page with `/Rotate 90` | Generated | VIW-100, PGE-110, PGE-120 |
 | `latex/` | `main.tex`, a prebuilt `main.pdf` in 2 versions, `rebuild.py` with 3 modes | Generated | LIV tests, NFR-40 |
 | `signed.pdf` | One PAdES digital signature | Generated with pyHanko (license UNVERIFIED). If the license fails, use a self-made test certificate and a short Rust test helper. | SIG-130 |
 | `signature-photo.jpg` | Phone photo of a pen signature on paper, uneven light | Own photo of a fake signature. Committed. | SIG-10--50 |
@@ -176,11 +180,6 @@ Planned fixtures:
 | `broken-xref.pdf` | Valid content with a damaged cross-reference table | `multipage.pdf` with offsets changed by script | VIW-80, NFR-80 |
 | `redact-secrets.pdf` | The secret `SECRET-4711` in page text, a vector path, an image, an annotation, metadata, and an earlier incremental revision | Generated, then incremental update with qpdf | PGE-200--240. The PGE-250--310 tests build their pages in code in `crates/pdf/src/redact.rs` and `crates/pdf/src/lib.rs`. |
 | `incremental-revisions.pdf` | 3 incremental updates | Generated, then qpdf | ANN-180, SIG-130 |
-| `annotated-acrobat.pdf` | Highlight with popup, reply chain with `/IRT`, sticky note, ink, stamp | Made once in Adobe Acrobat by hand. Source note in `fixtures/SOURCES.md`. License UNVERIFIED. | ANN-180, ANN-240, ANN-260 |
-| `annotated-preview.pdf` | Highlight, underline, note, shapes from Apple Preview | Made once in Preview by hand | ANN-260 |
-| `annotated-okular.pdf` | Highlight, note, inline note, ink from Okular | Made once in Okular by hand | ANN-260 |
-| `annotated-foxit.pdf` | Highlight with reply, typewriter text, shapes from Foxit PDF Reader | Made once in Foxit by hand. License UNVERIFIED. | ANN-260 |
-| `annotated-zotero.pdf` | Highlights and notes from the Zotero PDF reader after "Export PDF" | Made once in Zotero by hand | ANN-260 |
 
 External corpora (veraPDF corpus CC BY 4.0, pdf.js test files with per-file licenses UNVERIFIED) are not committed. A weekly CI job may download the veraPDF corpus for extra PDF/A checks. No such job exists.
 
