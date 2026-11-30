@@ -73,7 +73,7 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Verification:** Unit on the page component. Tool is `freetext`. The user drags a box. No fixture.
 
 ### REQ-FRM-100: Free text style
-- **Description:** The application shall let the user set font size, text color, and border color of a free text box.
+- **Description:** The application shall let the user set text color when creating a free text box, and set font size and border color of an existing free text box by restyling it.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** MUST
 - **Status:** Implemented
@@ -103,7 +103,7 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Verification:** Unit on the page component. Tool is `ellipse`. No fixture.
 
 ### REQ-FRM-140: Shape style
-- **Description:** The application shall let the user set stroke color, fill color or no fill, stroke width, and opacity of a shape.
+- **Description:** The application shall let the user set stroke color, stroke width, and opacity when creating a shape, and set fill color or no fill of an existing shape by restyling it.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** MUST
 - **Status:** Implemented

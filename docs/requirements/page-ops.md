@@ -108,7 +108,7 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 ## Redaction
 
 ### REQ-PGE-200: Mark area
-- **Description:** When the user runs `redact.markArea` and drags on a page, the application shall create a redaction mark for that area. If a mark with the same page and area exists, the application shall not add a second one.
+- **Description:** When the user runs the `redact` command and drags a box on a page, the application shall create a redaction mark for that area. If a mark with the same page and area exists, the application shall not add a second one.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** MUST
 - **Status:** Implemented

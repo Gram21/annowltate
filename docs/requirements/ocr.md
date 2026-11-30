@@ -41,7 +41,7 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Verification:** Integration. `scanned-en-de.pdf` with `scanned-en-de.txt`. Test `recognizes_at_least_95_percent_of_the_ground_truth_words` runs the bundled Tesseract and skips when it is absent.
 
 ### REQ-OCR-60: Skip pages with text
-- **Description:** If a selected page already has extractable text, then the application shall skip the page unless the user selects `ocr.force`.
+- **Description:** If a selected page already has extractable text, then the application shall skip the page unless the user checks the option "Also recognize pages that have text".
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** SHOULD
 - **Status:** Implemented
