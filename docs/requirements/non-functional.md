@@ -90,11 +90,11 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Verification:** Integration. `javascript-launch.pdf` (`opens_document_with_javascript_and_launch_actions`). The link model has URI and page targets only. No code opens embedded files.
 
 ### REQ-NFR-120: Session-authorized paths
-- **Description:** The application core shall read or write only paths that the user selected in this session by dialog, drop, command-line argument, or recent-files entry.
+- **Description:** The application core shall read or write only paths that the user selected in this session by dialog, drop, or command-line argument. Recent-files entries and saved session tabs also count as selected. A SyncTeX companion file is read only for an authorized PDF. Inverse search opens a source file only when it lies in the folder of an authorized PDF or is authorized itself. App-owned files (settings, session, pdfium, OCR data) are not user paths and are not checked.
 - **Type:** Non-functional (ISO 25010: Security)
 - **Priority:** MUST
-- **Status:** Planned
-- **Verification:** Unit: `only_picked_or_recent_paths_are_authorized` (`src-tauri/src/main.rs`). No fixture. Open (`open_doc`) and save (`write_file`) check the set. Saved session tabs also count as authorized, which the description does not list. Gap: SyncTeX companion files and app-owned files (settings, session, pdfium, OCR data) are read without a check. Writes of new files (merge, extract, split, PDF/A) are not checked. Capabilities grant no `fs` permission (tested in `scripts/ci/security.test.mjs`).
+- **Status:** Implemented
+- **Verification:** Unit: `only_picked_or_recent_paths_are_authorized`, `new_file_writes_need_a_grant`, and `synctex_companion_needs_its_pdf_grant` (`src-tauri/src/main.rs`). No fixture. Open (`open_doc`), save (`write_file`), SyncTeX companion reads (`read_synctex`), and new-file writes (`write_new`) check the set. Merge, extract, split, insert, and PDF/A convert add each picked or chosen path to the set before they write. Capabilities grant no `fs` permission (tested in `scripts/ci/security.test.mjs`).
 
 ### REQ-NFR-130: Content security policy
 - **Description:** The user interface shall run under a content security policy that blocks inline scripts, `eval`, and remote origins. Inline styles are allowed (`style-src 'unsafe-inline'`).

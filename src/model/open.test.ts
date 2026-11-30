@@ -8,5 +8,5 @@ test("REQ-VIW-80 an open error code maps to its reason text", () => {
 });
 
 test("REQ-VIW-80 an unknown open error code falls back to a generic reason", () => {
-  expect(openReasonKey("internal")).toBe("open.other");
+  expect(openReasonKey("dialog.failed")).toBe("open.other");
 });

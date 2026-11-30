@@ -230,7 +230,7 @@ No Rust tile cache. pdfium renders one tile in tens of milliseconds (estimate, U
 
 | Control | Design | Requirement |
 |---|---|---|
-| Path authorization | Not implemented. No authorized-path set and no `Session` type for it exist. The WebView sends a `DocId`, and the core opens paths from dialog, drop, CLI argument, second-instance argv, recent-files entry, and the session file. | NFR-120 |
+| Path authorization | The granted set lives in `App.authorized`. `require_authorized` checks them with recent-files entries and saved session tabs before any read or write of a user path. Each dialog or argument path is granted before it is read or written. `write_new` checks the grant for every new file. The WebView sends a `DocId`. | NFR-120 |
 | Editor command | The core starts the editor with `std::process::Command` and no shell. `%f` is the absolute path of an existing file, so it never starts with `-`. The WebView sends only `DocId` and a point. | SYN-80 |
 | No paths from the WebView | Frontend holds `DocId`, `LinkId`, `SignatureId` tokens | NFR-120 |
 | Capabilities | One capability file. Only app commands, `dialog`, `updater`. No `fs`, no `shell`, no `opener` in the WebView. | NFR-140 |

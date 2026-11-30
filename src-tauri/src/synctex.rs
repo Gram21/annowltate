@@ -1,11 +1,11 @@
-use crate::{open_path, App, IpcError};
+use crate::{open_path, require_authorized, App, IpcError};
 use annowltate_domain::{
     DocId, DomainError, SettingsStore, SourceFiles, SourceLocation, SourceMap,
 };
 use annowltate_synctex::SyncTexParser;
 use annowltate_watch::{existing_file, synctex_file, FsSource};
 use std::path::{Path, PathBuf};
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::{AppHandle, Emitter, Manager, Runtime};
 
 pub struct ForwardRequest {
     pub tex: PathBuf,
@@ -85,7 +85,16 @@ fn run_editor(template: &[String], loc: &SourceLocation) -> Result<(), IpcError>
     Ok(())
 }
 
-fn read_synctex(pdf: &Path) -> Result<Vec<u8>, IpcError> {
+/// REQ-NFR-120: the companion file is read only for an authorized PDF. It is derived from that PDF.
+pub(crate) fn read_synctex<R: Runtime>(
+    app: &AppHandle<R>,
+    pdf: &Path,
+) -> Result<Vec<u8>, IpcError> {
+    require_authorized(app, pdf)?;
+    read_companion(pdf)
+}
+
+fn read_companion(pdf: &Path) -> Result<Vec<u8>, IpcError> {
     let file = synctex_file(pdf).ok_or_else(|| IpcError {
         code: "synctex.missing",
         detail: pdf
@@ -129,7 +138,7 @@ fn ensure_open(app: &AppHandle, pdf: &Path) -> Result<DocId, IpcError> {
 
 pub fn forward(app: &AppHandle, req: ForwardRequest) -> Result<(), IpcError> {
     let id = ensure_open(app, &req.pdf)?;
-    let data = read_synctex(&req.pdf)?;
+    let data = read_synctex(app, &req.pdf)?;
     let tex = std::path::absolute(&req.tex).map_err(|e| IpcError {
         code: DomainError::FileUnreadable(String::new()).code(),
         detail: e.to_string(),
@@ -159,7 +168,7 @@ pub fn forward_or_notify(app: &AppHandle, req: ForwardRequest) {
 
 pub fn inverse(app: &AppHandle, doc: u64, page: u32, x: f32, y: f32) -> Result<(), IpcError> {
     let pdf = doc_path(app, doc)?;
-    let data = read_synctex(&pdf)?;
+    let data = read_synctex(app, &pdf)?;
     let loc = SyncTexParser
         .inverse(&data, pdf_dir(&pdf), page, x, y)?
         .ok_or_else(|| IpcError {
@@ -170,6 +179,11 @@ pub fn inverse(app: &AppHandle, doc: u64, page: u32, x: f32, y: f32) -> Result<(
         code: "synctex.source_missing",
         detail: loc.file.to_string_lossy().into_owned(),
     })?;
+    let beside_pdf =
+        existing_file(&pdf).is_some_and(|p| p.parent().is_some_and(|dir| file.starts_with(dir)));
+    if !beside_pdf {
+        require_authorized(app, &file)?;
+    }
     let editor = app
         .state::<App>()
         .settings
@@ -227,7 +241,7 @@ mod tests {
         let dir = scratch.path();
         let pdf = dir.join("main.pdf");
         annowltate_watch::atomic_write(&pdf, b"%PDF-1.4").unwrap();
-        let err = read_synctex(&pdf).err().unwrap();
+        let err = read_companion(&pdf).err().unwrap();
         assert_eq!(err.code, "synctex.missing");
         assert_eq!(err.detail, dir.join("main.synctex.gz").to_string_lossy());
     }
@@ -241,11 +255,11 @@ mod tests {
         let synctex = dir.join("main.synctex");
         annowltate_watch::atomic_write(&pdf, b"%PDF-1.4").unwrap();
         annowltate_watch::atomic_write(&synctex, b"first").unwrap();
-        assert_eq!(read_synctex(&pdf).ok().unwrap(), b"first");
+        assert_eq!(read_companion(&pdf).ok().unwrap(), b"first");
         annowltate_watch::atomic_write(&synctex, b"second").unwrap();
-        assert_eq!(read_synctex(&pdf).ok().unwrap(), b"second");
+        assert_eq!(read_companion(&pdf).ok().unwrap(), b"second");
         annowltate_watch::remove_file(&synctex).unwrap();
-        assert_eq!(read_synctex(&pdf).err().unwrap().code, "synctex.missing");
+        assert_eq!(read_companion(&pdf).err().unwrap().code, "synctex.missing");
     }
 
     /// REQ-SYN-10, REQ-SYN-40
