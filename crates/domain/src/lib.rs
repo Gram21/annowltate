@@ -105,6 +105,22 @@ pub struct SearchHit {
 
 pub const SEARCH_MAX_HITS: usize = 2000;
 
+/// Text of a character range. Rects are `[x, y, width, height]` in PDF points from the top-left corner, one per line. `count` is the number of characters on the page.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct TextSpan {
+    pub text: String,
+    pub rects: Vec<[f32; 4]>,
+    pub count: u32,
+}
+
+/// Unit that `unit_bounds` expands a character index to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum TextUnit {
+    Word,
+    Line,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct OutlineItem {
     pub title: String,
@@ -176,6 +192,18 @@ pub trait PdfEngine: Send + Sync {
     fn snap_text(&self, id: DocId, page: u32, rect: [f32; 4]) -> Result<Vec<[f32; 4]>>;
     /// Text of the characters whose center is inside `rect`. Lines are joined with `\n`.
     fn text_in(&self, id: DocId, page: u32, rect: [f32; 4]) -> Result<String>;
+    /// Index of the character nearest to `point` (`[x, y]` from the top-left, PDF points). `None` if the page has no character.
+    fn char_at(&self, id: DocId, page: u32, point: [f32; 2]) -> Result<Option<u32>>;
+    /// Text and line rects of the characters `start..=end`. The end is clamped to the page.
+    fn text_span(&self, id: DocId, page: u32, start: u32, end: u32) -> Result<TextSpan>;
+    /// Inclusive character range of the word or line that holds character `index`. `None` if that character has no text.
+    fn unit_bounds(
+        &self,
+        id: DocId,
+        page: u32,
+        index: u32,
+        unit: TextUnit,
+    ) -> Result<Option<[u32; 2]>>;
     /// Rotate or delete one page. The last page cannot be deleted.
     fn edit_page(&self, id: DocId, page: u32, edit: PageEdit) -> Result<()>;
     /// Serialize the document with all edits.

@@ -1,7 +1,7 @@
 //! pdfium adapter. One actor thread owns `Pdfium` and every loaded document.
 use annowltate_domain::{
     Bitmap, DocId, DocInfo, DomainError, Link, LinkTarget, MarkupKind, OutlineItem, PageEdit,
-    PageSize, PdfEngine, Result, SearchHit, SEARCH_MAX_HITS, TILE_SIZE,
+    PageSize, PdfEngine, Result, SearchHit, TextSpan, TextUnit, SEARCH_MAX_HITS, TILE_SIZE,
 };
 use pdfium_render::prelude::*;
 mod annots;
@@ -14,6 +14,7 @@ mod props;
 mod redact;
 #[cfg(test)]
 mod robust;
+mod select;
 pub use annots::{
     add as add_annotation, add_image, embed_image, list as list_annotations,
     move_at as move_annotation_at, remove_at as remove_annotation_at,
@@ -97,6 +98,26 @@ enum Msg {
         page: u32,
         rect: [f32; 4],
         reply: Reply<String>,
+    },
+    CharAt {
+        id: DocId,
+        page: u32,
+        point: [f32; 2],
+        reply: Reply<Option<u32>>,
+    },
+    Span {
+        id: DocId,
+        page: u32,
+        start: u32,
+        end: u32,
+        reply: Reply<TextSpan>,
+    },
+    Unit {
+        id: DocId,
+        page: u32,
+        index: u32,
+        unit: TextUnit,
+        reply: Reply<Option<[u32; 2]>>,
     },
     Save {
         id: DocId,
@@ -206,6 +227,32 @@ impl PdfiumEngine {
                             reply,
                         } => {
                             let _ = reply.send(text_in(&docs, id, page, rect));
+                        }
+                        Msg::CharAt {
+                            id,
+                            page,
+                            point,
+                            reply,
+                        } => {
+                            let _ = reply.send(select::char_at(&docs, id, page, point));
+                        }
+                        Msg::Span {
+                            id,
+                            page,
+                            start,
+                            end,
+                            reply,
+                        } => {
+                            let _ = reply.send(select::text_span(&docs, id, page, start, end));
+                        }
+                        Msg::Unit {
+                            id,
+                            page,
+                            index,
+                            unit,
+                            reply,
+                        } => {
+                            let _ = reply.send(select::unit_bounds(&docs, id, page, index, unit));
                         }
                         Msg::Save { id, reply } => {
                             let _ = reply.send(
@@ -771,6 +818,38 @@ impl PdfEngine for PdfiumEngine {
             id,
             page,
             rect,
+            reply,
+        })
+    }
+    fn char_at(&self, id: DocId, page: u32, point: [f32; 2]) -> Result<Option<u32>> {
+        self.call(|reply| Msg::CharAt {
+            id,
+            page,
+            point,
+            reply,
+        })
+    }
+    fn text_span(&self, id: DocId, page: u32, start: u32, end: u32) -> Result<TextSpan> {
+        self.call(|reply| Msg::Span {
+            id,
+            page,
+            start,
+            end,
+            reply,
+        })
+    }
+    fn unit_bounds(
+        &self,
+        id: DocId,
+        page: u32,
+        index: u32,
+        unit: TextUnit,
+    ) -> Result<Option<[u32; 2]>> {
+        self.call(|reply| Msg::Unit {
+            id,
+            page,
+            index,
+            unit,
             reply,
         })
     }
