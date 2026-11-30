@@ -5,7 +5,7 @@ use annowltate_domain::{
     SessionTab, Settings, SettingsStore, SourceFiles, TextSpan, TextUnit,
 };
 use annowltate_pdf::PdfiumEngine;
-use annowltate_watch::{FileWatch, FsSource, JsonSettings};
+use annowltate_watch::{path_exists, FileWatch, FsSource, JsonSettings};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -67,7 +67,7 @@ fn pdfium_dir<R: Runtime>(app: &AppHandle<R>) -> PathBuf {
     }
     let bundled = app.path().resource_dir().map(|d| d.join("pdfium"));
     match bundled {
-        Ok(d) if d.exists() => d,
+        Ok(d) if path_exists(&d) => d,
         _ => Path::new(env!("CARGO_MANIFEST_DIR")).join("../vendor/pdfium/current"),
     }
 }
@@ -77,7 +77,7 @@ fn tesseract(app: &AppHandle) -> annowltate_ocr::TesseractCli {
         .map(PathBuf::from)
         .ok()
         .or_else(|| app.path().resource_dir().ok().map(|d| d.join("tesseract")))
-        .filter(|d| d.exists())
+        .filter(|d| path_exists(d))
         .unwrap_or_else(|| {
             Path::new(env!("CARGO_MANIFEST_DIR")).join("../vendor/tesseract/current")
         });
@@ -87,7 +87,7 @@ fn tesseract(app: &AppHandle) -> annowltate_ocr::TesseractCli {
         "tesseract"
     };
     let bundled = dir.join("bin").join(exe);
-    if bundled.exists() {
+    if path_exists(&bundled) {
         annowltate_ocr::TesseractCli {
             exe: bundled,
             tessdata: Some(dir.join("tessdata")),
@@ -1485,7 +1485,7 @@ async fn doc_pages_split(
         .enumerate()
         .map(|(i, out)| (dir.join(format!("{stem}-{:0width$}.pdf", i + 1)), out))
         .collect::<Vec<_>>();
-    if parts.iter().any(|(p, _)| p.exists()) {
+    if parts.iter().any(|(p, _)| path_exists(p)) {
         return Err(IpcError {
             code: "file.exists",
             detail: dir.to_string_lossy().into_owned(),

@@ -32,6 +32,11 @@ pub fn synctex_file(pdf: &Path) -> Option<PathBuf> {
         .map(|(_, p)| p)
 }
 
+#[allow(clippy::disallowed_methods)]
+pub fn path_exists(path: &Path) -> bool {
+    path.exists()
+}
+
 /// Canonical path of an existing regular file, or `None`.
 #[allow(clippy::disallowed_methods)]
 pub fn existing_file(path: &Path) -> Option<PathBuf> {
