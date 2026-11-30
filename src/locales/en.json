@@ -75,6 +75,8 @@
   "sign.empty": "No signatures yet. Add one from an image file.",
   "sign.use": "Use this signature, then click on the page",
   "sign.remove": "Remove signature",
+  "sign.place": "Place signature",
+  "tip.shortcut": "Shortcut",
   "sign.width": "Width",
   "sign.removeBg": "Remove background",
   "sign.threshold": "Background threshold",

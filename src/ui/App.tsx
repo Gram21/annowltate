@@ -1,7 +1,7 @@
 import { scrollAfterZoom, zoomIn, zoomOut } from "../model/zoom";
 import { useEffect, useRef, useState } from "react";
 import { commands, defaultToolbar, ribbonStep, ribbonTabs } from "../model/commands";
-import { commandFor } from "../model/shortcuts";
+import { commandFor, isMac, shortcutLabel } from "../model/shortcuts";
 import { activeProfile, bindingsOf } from "../model/profiles";
 import { formatNumber, translate, type Key } from "../model/i18n";
 import { allPages, keepEdits, reloadFromDisk, cancelOcr, applyPageAsk, runOcr, cancelRedact, confirmRedact, closeDoc, flattenForm, initLanguage, setRedactSanitize, loadRecent, openRecent, run, setTitle, subscribeDocs, useStore } from "../state/store";
@@ -28,12 +28,15 @@ import { Icon } from "./icons";
 import { TabBar } from "./TabBar";
 import { MenuBar } from "./MenuBar";
 import { GroupDialog } from "./GroupDialog";
+import { Tip } from "./Tooltip";
 
 const pageOps = ["movePageUp", "movePageDown", "movePageTo", "insertBlank", "insertPages", "mergeFiles", "extractPages", "splitDoc", "splitEvery"];
 
 export function App() {
   const { tool, active, docs, locale, zoom, stale, conflict, liveOff, theme, invertPages, settings, mode, current, sidebar, panel, findOpen, signNotice, signed, ocr, ocrAsk, synctexNotice, openError, placeholders, relocate, openFromGrid, setCurrent, goPage, jumpTo, picked, pickPage, dropPages, ribbon, flattenAsk, pageAsk, redactAsk, redactNotice, redactError } = useStore();
   const t = (k: Key) => translate(locale, k);
+  const mac = isMac();
+  const shortcut = (id: string) => shortcutLabel(activeProfile(settings), id, mac);
   const ribbonGroups = (id: string) => activeProfile(settings).ribbon?.[id] ?? ribbonTabs.find((r) => r.id === id)?.groups ?? [];
 
   useEffect(subscribeDocs, []);
@@ -59,7 +62,6 @@ export function App() {
   }, [invertPages]);
 
   useEffect(() => {
-    const mac = /Mac/i.test(navigator.platform);
     const onKey = (e: KeyboardEvent) => {
       const cmd = commandFor(e, mac, bindingsOf(activeProfile(useStore.getState().settings)));
       if (!cmd) return;
@@ -158,9 +160,11 @@ export function App() {
         {activeProfile(settings).toolbar.map((group, g) => (
           <div key={g} className="group">
             {group.map((id) => (id.startsWith("@") ? widget(id) : (
-                <button key={id} className="icon" aria-pressed={commands[id]!.icon && tool === id ? true : undefined} title={t(commands[id]!.label)} aria-label={t(commands[id]!.label)} disabled={id !== "open" && id !== "theme" && !doc} onClick={() => run(id)}>
-                  <Icon name={commands[id]!.icon ?? "plus"} />
-                </button>
+                <Tip key={id} label={t(commands[id]!.label)} shortcut={shortcut(id)}>
+                  <button className="icon" aria-pressed={commands[id]!.icon && tool === id ? true : undefined} aria-label={t(commands[id]!.label)} disabled={id !== "open" && id !== "theme" && !doc} onClick={() => run(id)}>
+                    <Icon name={commands[id]!.icon ?? "plus"} />
+                  </button>
+                </Tip>
               )))}
           </div>
         ))}
@@ -184,9 +188,11 @@ export function App() {
         {ribbonGroups(ribbon).map((group, g) => (
           <div key={g} className="group">
             {group.map((id) => (
-                <button key={id} className="icon" aria-pressed={commands[id]!.icon && tool === id ? true : undefined} title={t(commands[id]!.label)} aria-label={t(commands[id]!.label)} disabled={id !== "open" && id !== "theme" && !doc} onClick={() => run(id)}>
-                  <Icon name={commands[id]!.icon ?? "plus"} />
-                </button>
+                <Tip key={id} label={t(commands[id]!.label)} shortcut={shortcut(id)}>
+                  <button className="icon" aria-pressed={commands[id]!.icon && tool === id ? true : undefined} aria-label={t(commands[id]!.label)} disabled={id !== "open" && id !== "theme" && !doc} onClick={() => run(id)}>
+                    <Icon name={commands[id]!.icon ?? "plus"} />
+                  </button>
+                </Tip>
               ))}
           </div>
         ))}
@@ -241,11 +247,11 @@ export function App() {
         </div>
       )}
       {ocr && <div className="banner" role="status">{t("ocr.running")} {ocr.done}/{ocr.total}<button onClick={cancelOcr}>{t("ocr.cancel")}</button></div>}
-      {redactNotice !== null && <div className="banner" role="status">{t("redact.raster").replace("{}", redactNotice.map((p) => p + 1).join(", "))}<button aria-label={t("banner.dismiss")} onClick={() => useStore.setState({ redactNotice: null })}>×</button></div>}
-      {redactError && <div className="banner" role="alert">{t(redactError.key)} {redactError.detail}<button aria-label={t("banner.dismiss")} onClick={() => useStore.setState({ redactError: null })}>×</button></div>}
-      {doc && signNotice && <div className="banner" role="status">{t("sign.notice")}<button aria-label={t("banner.dismiss")} onClick={() => useStore.setState({ signNotice: false })}>×</button></div>}
-      {synctexNotice && <div className="banner" role="status">{t(noticeKey(synctexNotice.code))} {synctexNotice.detail}<button onClick={() => useStore.setState({ synctexNotice: null })}>×</button></div>}
-      {openError && <div className="banner" role="alert">{t("open.failed").replace("{}", openError.name)} {t(openReasonKey(openError.code))}<button aria-label={t("banner.dismiss")} onClick={() => useStore.setState({ openError: null })}>×</button></div>}
+      {redactNotice !== null && <div className="banner" role="status">{t("redact.raster").replace("{}", redactNotice.map((p) => p + 1).join(", "))}<Tip label={t("banner.dismiss")}><button aria-label={t("banner.dismiss")} onClick={() => useStore.setState({ redactNotice: null })}>×</button></Tip></div>}
+      {redactError && <div className="banner" role="alert">{t(redactError.key)} {redactError.detail}<Tip label={t("banner.dismiss")}><button aria-label={t("banner.dismiss")} onClick={() => useStore.setState({ redactError: null })}>×</button></Tip></div>}
+      {doc && signNotice && <div className="banner" role="status">{t("sign.notice")}<Tip label={t("banner.dismiss")}><button aria-label={t("banner.dismiss")} onClick={() => useStore.setState({ signNotice: false })}>×</button></Tip></div>}
+      {synctexNotice && <div className="banner" role="status">{t(noticeKey(synctexNotice.code))} {synctexNotice.detail}<Tip label={t("banner.dismiss")}><button onClick={() => useStore.setState({ synctexNotice: null })}>×</button></Tip></div>}
+      {openError && <div className="banner" role="alert">{t("open.failed").replace("{}", openError.name)} {t(openReasonKey(openError.code))}<Tip label={t("banner.dismiss")}><button aria-label={t("banner.dismiss")} onClick={() => useStore.setState({ openError: null })}>×</button></Tip></div>}
       {doc && conflict[doc.id] && (
         <div className="banner" role="alert">
           {t("error.conflict")}
@@ -263,9 +269,11 @@ export function App() {
               <>
                 <div className="pageops">
                   {pageOps.map((id) => (
-                    <button key={id} className="icon" title={t(commands[id]!.label)} aria-label={t(commands[id]!.label)} onClick={() => run(id)}>
-                      <Icon name={commands[id]!.icon ?? "plus"} size={16} />
-                    </button>
+                    <Tip key={id} label={t(commands[id]!.label)} shortcut={shortcut(id)}>
+                      <button className="icon" aria-label={t(commands[id]!.label)} onClick={() => run(id)}>
+                        <Icon name={commands[id]!.icon ?? "plus"} size={16} />
+                      </button>
+                    </Tip>
                   ))}
                 </div>
                 {doc.pages.map((p, i) => (

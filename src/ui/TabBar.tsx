@@ -3,6 +3,7 @@ import { labelInk } from "../model/contrast";
 import { translate } from "../model/i18n";
 import { closeDoc, closeGroup, useStore } from "../state/store";
 import { Icon } from "./icons";
+import { Tip } from "./Tooltip";
 
 export function TabBar() {
   const { dirty, reloaded, tabs, groups, active, locale, activate, pin, groupTab, ungroupTab, toggle, reorder, setGroup } = useStore();
@@ -109,7 +110,7 @@ export function TabBar() {
                 <span className="title">{tab.pinned ? "📌" : `${dirty[tab.id] ? "● " : ""}${reloaded[tab.id] ? "⟳ " : ""}${tab.title}`}</span>
               </button>
               {!tab.pinned && (
-                <button className="x" aria-label={t("tab.close")} onClick={(e) => { e.stopPropagation(); closeDoc(tab.id); }}><Icon name="close" size={12} /></button>
+                <Tip label={t("tab.close")}><button className="x" aria-label={t("tab.close")} onClick={(e) => { e.stopPropagation(); closeDoc(tab.id); }}><Icon name="close" size={12} /></button></Tip>
               )}
             </span>
           </span>
