@@ -240,7 +240,7 @@ No Rust tile cache. pdfium renders one tile in tens of milliseconds (estimate, U
 | Level | Form |
 |---|---|
 | Crates | `thiserror` enum per crate |
-| Domain | `DomainError` with a stable code, for example `pdf.password_required`, `file.locked`, `pdfa.font_not_embedded` |
+| Domain | `DomainError` with a stable code, for example `pdf.password_required`, `file.not_authorized`, `pdfa.font_not_embedded`. Codes match `^[a-z]+\.[a-z]+(_[a-z]+)*$`: a namespace, a dot, then snake_case words. `DomainError::code()` defines the strings |
 | IPC | `{ code, params, detail? }`. `params` fill i18n placeholders. `detail` is technical text for the details view. |
 | Frontend | zod parses the error. The UI shows `t('error.' + code, params)`. The i18n parity test covers all codes. Unknown code: generic text plus detail. |
 | Panics | No panic crosses FFI or IPC. `catch_unwind` in the render actor and OCR workers. |

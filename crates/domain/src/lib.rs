@@ -3,21 +3,21 @@ use std::sync::Arc;
 
 #[derive(Debug, thiserror::Error)]
 pub enum DomainError {
-    #[error("file.unreadable")]
+    #[error("{}", self.code())]
     FileUnreadable(String),
-    #[error("pdf.invalid")]
+    #[error("{}", self.code())]
     PdfInvalid(String),
-    #[error("pdf.password_required")]
+    #[error("{}", self.code())]
     PasswordRequired,
-    #[error("doc.unknown")]
+    #[error("{}", self.code())]
     UnknownDoc,
-    #[error("page.out_of_range")]
+    #[error("{}", self.code())]
     PageOutOfRange,
-    #[error("pdfa.blocked")]
+    #[error("{}", self.code())]
     PdfaBlocked(String),
-    #[error("synctex.invalid")]
+    #[error("{}", self.code())]
     SyncTexInvalid(String),
-    #[error("file.not_authorized")]
+    #[error("{}", self.code())]
     PathNotAuthorized,
 }
 
@@ -423,5 +423,29 @@ mod settings_tests {
         s.touch("/a.pdf");
         assert_eq!(s.view("/a.pdf"), Some((7, 1.5)));
         assert_eq!(s.view("/none.pdf"), None);
+    }
+}
+
+#[cfg(test)]
+mod error_code_tests {
+    use super::*;
+
+    #[test]
+    fn every_error_code_is_namespace_dot_snake_case() {
+        let pattern = regex::Regex::new(r"^[a-z]+\.[a-z]+(_[a-z]+)*$").unwrap();
+        let all = [
+            DomainError::FileUnreadable(String::new()),
+            DomainError::PdfInvalid(String::new()),
+            DomainError::PasswordRequired,
+            DomainError::UnknownDoc,
+            DomainError::PageOutOfRange,
+            DomainError::PdfaBlocked(String::new()),
+            DomainError::SyncTexInvalid(String::new()),
+            DomainError::PathNotAuthorized,
+        ];
+        for error in &all {
+            assert!(pattern.is_match(error.code()), "{}", error.code());
+            assert_eq!(error.to_string(), error.code());
+        }
     }
 }

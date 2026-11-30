@@ -91,6 +91,7 @@ dependencies = [
 name = "annowltate-domain"
 version = "0.0.1"
 dependencies = [
+ "regex",
  "serde",
  "thiserror 2.0.21",
 ]
