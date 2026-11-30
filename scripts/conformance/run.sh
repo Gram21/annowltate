@@ -6,6 +6,7 @@
 #   pdftoppm render of page 1 of every output (REQ-NFR-240)
 #   veraPDF on every pdfa-*.pdf output, flavour from the file name (REQ-NFR-90, REQ-PDA-20)
 # A missing tool is skipped with a message. With CI=true, a missing tool fails the run.
+# veraPDF is the exception: CI has no pinned install yet, so it fails only with VERAPDF_REQUIRED=true.
 # Usage: scripts/conformance/run.sh [output-dir]   (default target/conformance)
 set -euo pipefail
 cd "$(dirname "$0")/../.."
@@ -31,7 +32,7 @@ have() {
   if command -v "$1" >/dev/null 2>&1; then
     return 0
   fi
-  if [ "${CI:-}" = true ]; then
+  if [ "${CI:-}" = true ] && { [ "$1" != verapdf ] || [ "${VERAPDF_REQUIRED:-}" = true ]; }; then
     fail "$1 is not on PATH"
   else
     echo "SKIP: $1 is not on PATH, $2 not run" >&2
