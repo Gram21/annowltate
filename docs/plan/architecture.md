@@ -76,13 +76,13 @@ Command names use `snake_case` like SaiLoR. The frontend never sends a file path
 | CLI `--synctex-forward` and second-instance argv, event `synctex:target { doc, page, rects }` | `ForwardSearch` | SYN-10--40, SYN-90--130 |
 | `doc_undo`, `doc_redo` | `Undo`, `Redo` | ANN-190, FRM-180, PGE-140 |
 | `doc_save`, `doc_save_as` | `SaveDocument` | PLT-70--100, SIG-130, MET-50--60 |
-| `doc_redact { doc, pages: [{ page, rects }], sanitize, confirmed }`: one call for all marked pages. Marks live in the UI store, not in core state (ANN-270). Returns `{ raster_pages }`. | `ApplyRedaction` | PGE-240--310 |
+| `doc_redact { doc, pages: [{ page, rects }], sanitize, confirmed, fill }`, `fill` is RGB 0--255, black by default: one call for all marked pages. Marks live in the UI store, not in core state (ANN-270). Returns `{ raster_pages }`. | `ApplyRedaction` | PGE-240--310 |
 | `doc_pages_extract`, `doc_pages_split` | `ExtractPages`, `SplitFile` | PGE-70--100 |
 | `doc_ocr`, `ocr_cancel`, `ocr_languages` | `RunOcr` | OCR-10--100 |
 | `components_status`, `components_install`, `components_remove`, `components_cancel`; event `ocr:component_progress` | `ManageComponents` | OCR-110--150 |
 | `sig_list`, `sig_add`, `sig_remove` | `ManageSignatures` | SIG-10--80 |
 | `doc_pdfa_check`, `doc_pdfa_convert` | `CheckPdfA`, `ConvertPdfA` | PDA-10--70 |
-| `settings_export`, `app_quit`, `author_get`, `author_set`, `settle_get`, `settle_set` | `ManageSettings` | CFG-100--180 |
+| `settings_export`, `app_quit`, `author_get`, `author_set`, `settle_get`, `settle_set`, `menu_language_set { locale }` (rebuilds the native menu; event `menu:command` carries a command id to the focused window) | `ManageSettings` | CFG-60, CFG-100--180 |
 | `doc_live_set { doc, on }`, `doc_reload_disk { doc }`, events `doc:reloaded`, `doc:reload_failed`, `doc:conflict`, `synctex:error`, `app:close_requested` | `WatchSource` | LIV-30--100, TAB-200 |
 
 Planned, not in `main.rs`: `window_open`, `tab_transfer`, `doc_info`, `settings_get`, `settings_set`, `profile_*`, `pages_merge`, and the events `tab:received`, `search:hit`, `doc:changed`.

@@ -14,7 +14,12 @@ fn bad(e: impl ToString) -> DomainError {
 /// `rects` are `[x, y, w, h]` in points from the top left of the crop box, as the page is displayed.
 /// Returns `None` when some content under a mark cannot be removed exactly. The caller then
 /// rasterizes the page with `burn` and `flatten_page`.
-pub fn remove_under_marks(bytes: &[u8], page: u32, rects: &[[f32; 4]]) -> Result<Option<Vec<u8>>> {
+pub fn remove_under_marks(
+    bytes: &[u8],
+    page: u32,
+    rects: &[[f32; 4]],
+    fill: [u8; 3],
+) -> Result<Option<Vec<u8>>> {
     let mut doc = Document::load_mem(bytes).map_err(bad)?;
     if doc.is_encrypted() {
         return Err(bad("encrypted"));
@@ -35,7 +40,7 @@ pub fn remove_under_marks(bytes: &[u8], page: u32, rects: &[[f32; 4]]) -> Result
         return Ok(None);
     };
     let resources = page_resources(&doc, page_id);
-    let walker = Walker::new(&doc, resources, marks.clone(), &budget);
+    let walker = Walker::new(&doc, resources, marks.clone(), fill, &budget);
     let Some((mut ops, images)) = walker.run(&content.operations) else {
         return Ok(None);
     };
@@ -57,7 +62,7 @@ pub fn remove_under_marks(bytes: &[u8], page: u32, rects: &[[f32; 4]]) -> Result
             .map_err(bad)?
             .set("Resources", res);
     }
-    ops.extend(paint(&marks));
+    ops.extend(paint(&marks, fill));
     drop_annots(&mut doc, page_id, |d| {
         d.and_then(annot_rect).is_none_or(|r| hits(r, &marks))
     })?;
@@ -364,10 +369,13 @@ fn drop_annots(
     Ok(())
 }
 
-fn paint(marks: &[[f32; 4]]) -> Vec<Operation> {
+fn paint(marks: &[[f32; 4]], fill: [u8; 3]) -> Vec<Operation> {
     let mut ops = vec![
         Operation::new("q", vec![]),
-        Operation::new("rg", vec![0.into(), 0.into(), 0.into()]),
+        Operation::new(
+            "rg",
+            fill.map(|c| Object::Real(f32::from(c) / 255.0)).to_vec(),
+        ),
     ];
     for [x0, y0, x1, y1] in marks {
         ops.push(Operation::new(
@@ -383,6 +391,24 @@ fn paint(marks: &[[f32; 4]]) -> Vec<Operation> {
     }
     ops.push(Operation::new("Q", vec![]));
     ops
+}
+
+fn fill_pixel(fill: [u8; 3], n: usize) -> Vec<u8> {
+    let [r, g, b] = fill.map(|c| f32::from(c) / 255.0);
+    let to_byte = |v: f32| (v * 255.0).round() as u8;
+    match n {
+        1 => vec![to_byte(0.299 * r + 0.587 * g + 0.114 * b)],
+        4 => {
+            let max = r.max(g).max(b);
+            vec![
+                to_byte(max - r),
+                to_byte(max - g),
+                to_byte(max - b),
+                to_byte(1.0 - max),
+            ]
+        }
+        _ => fill.to_vec(),
+    }
 }
 
 type Shaped = (Font, [f32; 2]);
@@ -542,6 +568,7 @@ struct Walker<'a> {
     budget: &'a Cell<usize>,
     depth: usize,
     marks: Vec<[f32; 4]>,
+    fill: [u8; 3],
     fonts: HashMap<Vec<u8>, Option<Rc<Shaped>>>,
     gs: Gs,
     stack: Vec<Gs>,
@@ -565,6 +592,7 @@ impl<'a> Walker<'a> {
         doc: &'a Document,
         resources: Vec<&'a Dictionary>,
         marks: Vec<[f32; 4]>,
+        fill: [u8; 3],
         budget: &'a Cell<usize>,
     ) -> Self {
         Walker {
@@ -573,6 +601,7 @@ impl<'a> Walker<'a> {
             budget,
             depth: 0,
             marks,
+            fill,
             fonts: HashMap::new(),
             gs: Gs {
                 ctm: IDENTITY,
@@ -982,15 +1011,13 @@ impl<'a> Walker<'a> {
             self.images.insert(name.to_vec(), (dict.clone(), data));
         }
         let data = &mut self.images.get_mut(name)?.1;
+        let pixel = fill_pixel(self.fill, n);
         for m in &self.marks {
             let [u0, v0, u1, v1] = bbox(inv, *m);
             for y in span(1.0 - v1, 1.0 - v0, h) {
                 for x in span(u0, u1, w) {
                     let px = &mut data[(y * w + x) * n..][..n];
-                    px.fill(0);
-                    if n == 4 {
-                        px[3] = 255;
-                    }
+                    px.copy_from_slice(&pixel);
                 }
             }
         }
@@ -1010,7 +1037,7 @@ impl<'a> Walker<'a> {
             .and_then(|o| o.as_dict().ok())
             .map_or_else(|| self.resources.clone(), |d| vec![d]);
         let content = Content::decode_strict(&self.content(stream)?).ok()?;
-        let mut inner = Walker::new(doc, resources, self.marks.clone(), self.budget);
+        let mut inner = Walker::new(doc, resources, self.marks.clone(), self.fill, self.budget);
         inner.gs = Gs {
             ctm: mul(m, self.gs.ctm),
             ..self.gs.clone()
@@ -1087,7 +1114,14 @@ impl<'a> Walker<'a> {
 }
 
 /// Paints black boxes into an RGBA bitmap. Rects are `[x, y, w, h]` in points, scaled by `scale`.
-pub fn burn(rgba: &mut [u8], width: u32, height: u32, scale: f32, rects: &[[f32; 4]]) {
+pub fn burn(
+    rgba: &mut [u8],
+    width: u32,
+    height: u32,
+    scale: f32,
+    rects: &[[f32; 4]],
+    fill: [u8; 3],
+) {
     for r in rects {
         let x0 = ((r[0] * scale).floor().max(0.0) as u32).min(width);
         let y0 = ((r[1] * scale).floor().max(0.0) as u32).min(height);
@@ -1096,7 +1130,7 @@ pub fn burn(rgba: &mut [u8], width: u32, height: u32, scale: f32, rects: &[[f32;
         for y in y0..y1 {
             for x in x0..x1 {
                 let i = ((y * width + x) * 4) as usize;
-                rgba[i..i + 4].copy_from_slice(&[0, 0, 0, 255]);
+                rgba[i..i + 4].copy_from_slice(&[fill[0], fill[1], fill[2], 255]);
             }
         }
     }
@@ -1204,6 +1238,7 @@ mod tests {
     const MARK: [f32; 4] = [10.0, 10.0, 180.0, 40.0];
     const MARK_TLBR: [f32; 4] = [10.0, 10.0, 190.0, 50.0];
     const KEEP_TLBR: [f32; 4] = [0.0, 55.0, 200.0, 100.0];
+    const BLACK: [u8; 3] = [0, 0, 0];
 
     fn engine() -> PdfiumEngine {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
@@ -1283,7 +1318,7 @@ mod tests {
             true,
             false,
         );
-        let out = remove_under_marks(&src, 0, &[MARK])
+        let out = remove_under_marks(&src, 0, &[MARK], BLACK)
             .unwrap()
             .expect("exact removal");
         assert!(leaks(&src), "fixture must contain the secret");
@@ -1306,7 +1341,7 @@ mod tests {
             true,
             false,
         );
-        let out = remove_under_marks(&src, 0, &[MARK])
+        let out = remove_under_marks(&src, 0, &[MARK], BLACK)
             .unwrap()
             .expect("exact removal");
         let content = page_content(&out);
@@ -1326,14 +1361,16 @@ mod tests {
             let src = with_resource(content, "ExtGState", "GS0", |_| {
                 dictionary! { "Type" => "ExtGState", "LW" => 20, "LJ" => 1 }.into()
             });
-            let out = remove_under_marks(&src, 0, &[MARK])
+            let out = remove_under_marks(&src, 0, &[MARK], BLACK)
                 .unwrap()
                 .expect("exact removal");
             let left = page_content(&out);
             assert!(!left.contains(" l"), "{content}: {left}");
         }
         let thin = page_pdf("30 40 m 80 40 l S", true, false);
-        let out = remove_under_marks(&thin, 0, &[MARK]).unwrap().unwrap();
+        let out = remove_under_marks(&thin, 0, &[MARK], BLACK)
+            .unwrap()
+            .unwrap();
         assert!(page_content(&out).contains("80 40 l"));
     }
 
@@ -1346,7 +1383,7 @@ mod tests {
             true,
         );
         assert!(leaks(&src), "fixture must contain the secret");
-        let out = remove_under_marks(&src, 0, &[MARK])
+        let out = remove_under_marks(&src, 0, &[MARK], BLACK)
             .unwrap()
             .expect("exact removal");
         assert!(!leaks(&out));
@@ -1363,7 +1400,7 @@ mod tests {
             false,
             false,
         );
-        assert!(remove_under_marks(&no_widths, 0, &[MARK])
+        assert!(remove_under_marks(&no_widths, 0, &[MARK], BLACK)
             .unwrap()
             .is_none());
         for (key, value) in [
@@ -1378,7 +1415,9 @@ mod tests {
                 doc.add_object(Stream::new(dict, vec![0; 3])).into()
             });
             assert!(
-                remove_under_marks(&image, 0, &[MARK]).unwrap().is_none(),
+                remove_under_marks(&image, 0, &[MARK], BLACK)
+                    .unwrap()
+                    .is_none(),
                 "{key}"
             );
         }
@@ -1389,6 +1428,35 @@ mod tests {
             "Type" => "XObject", "Subtype" => "Image", "Width" => width, "Height" => height,
             "ColorSpace" => "DeviceRGB", "BitsPerComponent" => 8,
         }
+    }
+
+    /// REQ-PGE-280: a mark is painted with the fill color, so a red fill renders red under the mark.
+    #[test]
+    fn exact_removal_paints_marks_with_the_fill_color() {
+        let src = page_pdf(
+            &format!("BT /F1 24 Tf 20 60 Td ({SECRET}) Tj ET"),
+            true,
+            false,
+        );
+        let out = remove_under_marks(&src, 0, &[MARK], [255, 0, 0])
+            .unwrap()
+            .expect("exact removal");
+        let e = engine();
+        e.open(DocId(86), 1, "t", out.into()).unwrap();
+        let page = e.render(DocId(86), 0, 1.0).unwrap();
+        let i = ((30 * page.width + 100) * 4) as usize;
+        assert!(page.rgba[i] > 200 && page.rgba[i + 1] < 32 && page.rgba[i + 2] < 32);
+    }
+
+    /// REQ-PGE-280: the fill color maps to each color space of an image, black stays black.
+    #[test]
+    fn fill_pixel_follows_the_image_color_space() {
+        assert_eq!(fill_pixel(BLACK, 1), [0]);
+        assert_eq!(fill_pixel(BLACK, 3), [0, 0, 0]);
+        assert_eq!(fill_pixel(BLACK, 4), [0, 0, 0, 255]);
+        assert_eq!(fill_pixel([255, 0, 0], 1), [76]);
+        assert_eq!(fill_pixel([255, 0, 0], 3), [255, 0, 0]);
+        assert_eq!(fill_pixel([255, 0, 0], 4), [0, 255, 255, 0]);
     }
 
     /// REQ-PGE-260: image pixels inside a mark are set to the fill color in the saved file, the
@@ -1406,7 +1474,7 @@ mod tests {
                 doc.add_object(stream).into()
             },
         );
-        let out = remove_under_marks(&src, 0, &[MARK])
+        let out = remove_under_marks(&src, 0, &[MARK], BLACK)
             .unwrap()
             .expect("exact removal");
         let doc = Document::load_mem(&out).unwrap();
@@ -1453,12 +1521,16 @@ mod tests {
             let src = with_form(&shown, [0, 0, 5, 5], own);
             assert!(leaks(&src), "fixture must contain the secret");
             assert!(
-                remove_under_marks(&src, 0, &[MARK]).unwrap().is_none(),
+                remove_under_marks(&src, 0, &[MARK], BLACK)
+                    .unwrap()
+                    .is_none(),
                 "{own}"
             );
         }
         let cycle = with_form("/Fm0 Do", [0, 0, 5, 5], false);
-        assert!(remove_under_marks(&cycle, 0, &[MARK]).unwrap().is_none());
+        assert!(remove_under_marks(&cycle, 0, &[MARK], BLACK)
+            .unwrap()
+            .is_none());
     }
 
     /// REQ-PGE-310: content that decompresses beyond the size limit falls back to raster instead of
@@ -1478,9 +1550,13 @@ mod tests {
                 .set("Contents", contents);
         });
         assert!(page.len() < MAX_CONTENT / 100, "{}", page.len());
-        assert!(remove_under_marks(&page, 0, &[MARK]).unwrap().is_none());
+        assert!(remove_under_marks(&page, 0, &[MARK], BLACK)
+            .unwrap()
+            .is_none());
         let form = with_form(&huge, [0, 0, 5, 5], true);
-        assert!(remove_under_marks(&form, 0, &[MARK]).unwrap().is_none());
+        assert!(remove_under_marks(&form, 0, &[MARK], BLACK)
+            .unwrap()
+            .is_none());
     }
 
     /// REQ-PGE-250: a form XObject whose box overlaps a mark but whose content lies outside it is kept.
@@ -1491,7 +1567,7 @@ mod tests {
             [0, 0, 200, 100],
             true,
         );
-        let out = remove_under_marks(&src, 0, &[MARK])
+        let out = remove_under_marks(&src, 0, &[MARK], BLACK)
             .unwrap()
             .expect("exact removal");
         assert!(text(&out, KEEP_TLBR).contains("keep"));
@@ -1536,7 +1612,9 @@ mod tests {
         ] {
             let src = with_resource(content, "Pattern", "P0", pattern);
             assert!(
-                remove_under_marks(&src, 0, &[MARK]).unwrap().is_none(),
+                remove_under_marks(&src, 0, &[MARK], BLACK)
+                    .unwrap()
+                    .is_none(),
                 "{content}"
             );
         }
@@ -1546,7 +1624,9 @@ mod tests {
             "P0",
             pattern,
         );
-        assert!(remove_under_marks(&reset, 0, &[MARK]).unwrap().is_some());
+        assert!(remove_under_marks(&reset, 0, &[MARK], BLACK)
+            .unwrap()
+            .is_some());
     }
 
     /// REQ-PGE-260, REQ-PGE-310: content under a mark painted through a soft mask, or a soft mask
@@ -1580,14 +1660,18 @@ mod tests {
         ] {
             let src = with_resource(content, "ExtGState", "GS0", state(g));
             assert!(
-                remove_under_marks(&src, 0, &[MARK]).unwrap().is_none(),
+                remove_under_marks(&src, 0, &[MARK], BLACK)
+                    .unwrap()
+                    .is_none(),
                 "{content}"
             );
         }
         let none = with_resource("/GS0 gs 30 60 20 20 re f", "ExtGState", "GS0", |_| {
             dictionary! { "Type" => "ExtGState", "SMask" => "None" }.into()
         });
-        assert!(remove_under_marks(&none, 0, &[MARK]).unwrap().is_some());
+        assert!(remove_under_marks(&none, 0, &[MARK], BLACK)
+            .unwrap()
+            .is_some());
     }
 
     /// REQ-PGE-250, REQ-PGE-310: text in a Type 3 font falls back to raster, because its glyphs are content streams.
@@ -1604,7 +1688,9 @@ mod tests {
             f.set("FontBBox", [0, 0, 1000, 1000].map(Object::from).to_vec());
             f.set("CharProcs", dictionary! {});
         });
-        assert!(remove_under_marks(&src, 0, &[MARK]).unwrap().is_none());
+        assert!(remove_under_marks(&src, 0, &[MARK], BLACK)
+            .unwrap()
+            .is_none());
     }
 
     /// REQ-PGE-290: the output holds no bytes of an earlier revision that the redaction replaced.
@@ -1623,7 +1709,7 @@ mod tests {
             b"<< /Length 35 >>\nstream\nBT /F1 24 Tf 20 60 Td (keep) Tj ET\nendstream",
         );
         assert!(raw_leaks(&revised), "earlier revision must hold the secret");
-        let out = remove_under_marks(&revised, 0, &[MARK])
+        let out = remove_under_marks(&revised, 0, &[MARK], BLACK)
             .unwrap()
             .expect("exact removal");
         assert!(!raw_leaks(&out));
@@ -1650,7 +1736,7 @@ mod tests {
 
     fn assert_redacted(src: &[u8], mark: [f32; 4], tlbr: [f32; 4]) -> Vec<u8> {
         assert!(leaks(src), "fixture must contain the secret");
-        let out = remove_under_marks(src, 0, &[mark])
+        let out = remove_under_marks(src, 0, &[mark], BLACK)
             .unwrap()
             .expect("exact removal");
         assert!(!leaks(&out));
@@ -1729,7 +1815,7 @@ mod tests {
             false,
         );
         assert!(text(&src, RIGHT).contains("SECRET-4711"));
-        let out = remove_under_marks(&src, 0, &[RIGHT])
+        let out = remove_under_marks(&src, 0, &[RIGHT], BLACK)
             .unwrap()
             .expect("exact removal");
         let all = text(&out, PAGE_TLBR);
@@ -1813,7 +1899,9 @@ mod tests {
                     .set("Rotate", Object::Real(90.5));
             },
         );
-        assert!(remove_under_marks(&src, 0, &[MARK]).unwrap().is_none());
+        assert!(remove_under_marks(&src, 0, &[MARK], BLACK)
+            .unwrap()
+            .is_none());
     }
 
     /// REQ-PGE-260, REQ-PGE-310: a path under a mark that another operator interrupts before painting falls back to raster.
@@ -1822,12 +1910,16 @@ mod tests {
         for content in ["30 60 m 80 80 l 0 0 1 RG S", "30 60 m 80 80 l"] {
             let src = page_pdf(content, true, false);
             assert!(
-                remove_under_marks(&src, 0, &[MARK]).unwrap().is_none(),
+                remove_under_marks(&src, 0, &[MARK], BLACK)
+                    .unwrap()
+                    .is_none(),
                 "{content}"
             );
         }
         let away = page_pdf("1 1 m 5 5 l 0 0 1 RG S", true, false);
-        assert!(remove_under_marks(&away, 0, &[MARK]).unwrap().is_some());
+        assert!(remove_under_marks(&away, 0, &[MARK], BLACK)
+            .unwrap()
+            .is_some());
     }
 
     /// REQ-PGE-250, REQ-PGE-310: removed glyphs inside marked content with a replacement text fall back to raster,
@@ -1850,7 +1942,9 @@ mod tests {
                 );
             });
             assert!(
-                remove_under_marks(&src, 0, &[MARK]).unwrap().is_none(),
+                remove_under_marks(&src, 0, &[MARK], BLACK)
+                    .unwrap()
+                    .is_none(),
                 "{props}"
             );
         }
@@ -1882,9 +1976,13 @@ mod tests {
     fn glyph_without_width_falls_back_to_raster() {
         let shown = format!("BT /F1 24 Tf 20 60 Td (\\310{SECRET}) Tj ET");
         let outside = page_pdf(&shown, true, false);
-        assert!(remove_under_marks(&outside, 0, &[MARK]).unwrap().is_none());
+        assert!(remove_under_marks(&outside, 0, &[MARK], BLACK)
+            .unwrap()
+            .is_none());
         let short = font_edited(&shown.replace("\\310", ""), |f| f.set("LastChar", 64));
-        assert!(remove_under_marks(&short, 0, &[MARK]).unwrap().is_none());
+        assert!(remove_under_marks(&short, 0, &[MARK], BLACK)
+            .unwrap()
+            .is_none());
         let missing = font_edited(&shown, |f| {
             f.set("LastChar", 64);
             f.set(
@@ -1908,7 +2006,7 @@ mod tests {
             );
         });
         assert!(leaks(&src), "fixture must contain the secret");
-        let out = remove_under_marks(&src, 0, &[MARK])
+        let out = remove_under_marks(&src, 0, &[MARK], BLACK)
             .unwrap()
             .expect("exact removal");
         assert!(!leaks(&out));
@@ -1924,7 +2022,7 @@ mod tests {
             true,
             false,
         );
-        let out = remove_under_marks(&src, 0, &[MARK])
+        let out = remove_under_marks(&src, 0, &[MARK], BLACK)
             .unwrap()
             .expect("exact removal");
         assert!(!leaks(&out));
@@ -1947,7 +2045,9 @@ mod tests {
             true,
             false,
         );
-        assert!(remove_under_marks(&src, 0, &[MARK]).unwrap().is_none());
+        assert!(remove_under_marks(&src, 0, &[MARK], BLACK)
+            .unwrap()
+            .is_none());
     }
 
     fn append_revision(base: &[u8], id: u32, body: &[u8]) -> Vec<u8> {

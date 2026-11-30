@@ -17,6 +17,7 @@ use tauri::{AppHandle, DragDropEvent, Emitter, Manager, Runtime, WindowEvent};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogResult};
 
 mod edits;
+mod menu;
 use edits::Edits;
 mod ocr_components;
 mod synctex;
@@ -805,6 +806,13 @@ fn language_set(app: AppHandle, language: String) -> Result<(), IpcError> {
         .take(35)
         .collect();
     Ok(state.store.save(&settings)?)
+}
+#[tauri::command]
+fn menu_language_set(app: AppHandle, locale: String) -> Result<(), IpcError> {
+    menu::set_language(&app, &locale).map_err(|e| IpcError {
+        code: "menu.failed",
+        detail: e.to_string(),
+    })
 }
 #[tauri::command]
 fn recent_list(app: AppHandle) -> Vec<String> {
@@ -1795,14 +1803,16 @@ struct RedactReport {
 fn redact_pages(
     before: &[u8],
     pages: &[RedactPage],
+    fill: [u8; 3],
     render: impl Fn(u32, f32) -> Result<Bitmap, DomainError>,
 ) -> Result<(Vec<u8>, Vec<u32>), DomainError> {
     let mut bytes = before.to_vec();
     let mut raster_pages = Vec::new();
     for RedactPage { page, rects } in pages {
-        let exact = annowltate_pdf::remove_under_marks(&bytes, *page, rects);
-        let (next, raster) =
-            redact_page(&bytes, *page, rects, exact, |scale| render(*page, scale))?;
+        let exact = annowltate_pdf::remove_under_marks(&bytes, *page, rects, fill);
+        let (next, raster) = redact_page(&bytes, *page, rects, fill, exact, |scale| {
+            render(*page, scale)
+        })?;
         bytes = next;
         raster_pages.extend(raster);
     }
@@ -1813,6 +1823,7 @@ fn redact_page(
     before: &[u8],
     page: u32,
     rects: &[[f32; 4]],
+    fill: [u8; 3],
     exact: Result<Option<Vec<u8>>, DomainError>,
     render: impl FnOnce(f32) -> Result<Bitmap, DomainError>,
 ) -> Result<(Vec<u8>, Option<u32>), DomainError> {
@@ -1821,7 +1832,7 @@ fn redact_page(
     }
     const SCALE: f32 = 2.0;
     let mut bmp = render(SCALE)?;
-    annowltate_pdf::burn(&mut bmp.rgba, bmp.width, bmp.height, SCALE, rects);
+    annowltate_pdf::burn(&mut bmp.rgba, bmp.width, bmp.height, SCALE, rects, fill);
     let bytes =
         annowltate_pdf::flatten_page(before, page, &bmp.rgba, bmp.width, bmp.height, SCALE)?;
     Ok((bytes, Some(page)))
@@ -1834,6 +1845,7 @@ fn doc_redact(
     pages: Vec<RedactPage>,
     sanitize: bool,
     confirmed: bool,
+    fill: [u8; 3],
 ) -> Result<RedactReport, IpcError> {
     let id = DocId(doc);
     let before = app.state::<App>().engine.save(id)?;
@@ -1843,7 +1855,7 @@ fn doc_redact(
             detail: String::new(),
         });
     }
-    let (bytes, raster_pages) = redact_pages(&before, &pages, |page, scale| {
+    let (bytes, raster_pages) = redact_pages(&before, &pages, fill, |page, scale| {
         app.state::<App>().engine.render(id, page, scale)
     })?;
     let bytes = if sanitize {
@@ -2271,6 +2283,7 @@ fn main() {
             author_set,
             language_get,
             language_set,
+            menu_language_set,
             session_restore_get,
             session_restore_set,
             settle_get,
@@ -2316,6 +2329,7 @@ fn main() {
                 }
             }
         })
+        .on_menu_event(menu::on_event)
         .setup(|app| {
             let engine =
                 PdfiumEngine::new(&pdfium_dir(app.handle())).map_err(|e| format!("pdfium: {e}"))?;
@@ -2326,6 +2340,7 @@ fn main() {
                     .join("settings.json"),
             );
             let settings = store.load();
+            menu::set_language(app.handle(), &settings.language)?;
             if let Some(w) = app.get_webview_window("main") {
                 restore_window(&w, settings.window, settings.window_maximized);
             }
@@ -2452,6 +2467,8 @@ mod tests {
     use std::sync::Mutex;
     use tauri::Manager;
 
+    const BLACK: [u8; 3] = [0, 0, 0];
+
     fn white(scale: f32) -> Result<Bitmap, DomainError> {
         let (width, height) = ((612.0 * scale) as u32, (792.0 * scale) as u32);
         Ok(Bitmap {
@@ -2467,13 +2484,14 @@ mod tests {
         let src = include_bytes!("../../fixtures/multipage.pdf");
         let failed = Err(DomainError::PdfInvalid("walker".into()));
         let (bytes, raster) =
-            redact_page(src, 0, &[[10.0, 10.0, 50.0, 50.0]], failed, white).unwrap();
+            redact_page(src, 0, &[[10.0, 10.0, 50.0, 50.0]], BLACK, failed, white).unwrap();
         assert_eq!(raster, Some(0));
         assert_eq!(
             annowltate_pdf::page_count(&bytes).unwrap(),
             annowltate_pdf::page_count(src).unwrap()
         );
-        let exact = redact_page(src, 0, &[[0.0; 4]], Ok(Some(b"x".to_vec())), white).unwrap();
+        let exact =
+            redact_page(src, 0, &[[0.0; 4]], BLACK, Ok(Some(b"x".to_vec())), white).unwrap();
         assert_eq!(exact, (b"x".to_vec(), None));
     }
 
@@ -2481,7 +2499,7 @@ mod tests {
     #[test]
     fn unreadable_document_aborts_redaction() {
         let failed = Err(DomainError::PdfInvalid("load".into()));
-        assert!(redact_page(b"not a pdf", 0, &[[0.0; 4]], failed, white).is_err());
+        assert!(redact_page(b"not a pdf", 0, &[[0.0; 4]], BLACK, failed, white).is_err());
     }
 
     /// REQ-PGE-240: one call redacts every marked page and keeps the page count.
@@ -2498,7 +2516,7 @@ mod tests {
                 rects: vec![[10.0, 10.0, 50.0, 50.0]],
             },
         ];
-        let (bytes, _) = redact_pages(src, &pages, |_, scale| white(scale)).unwrap();
+        let (bytes, _) = redact_pages(src, &pages, BLACK, |_, scale| white(scale)).unwrap();
         assert_ne!(bytes, src.to_vec());
         assert_eq!(
             annowltate_pdf::page_count(&bytes).unwrap(),
@@ -2520,7 +2538,7 @@ mod tests {
                 rects: vec![[10.0, 10.0, 50.0, 50.0]],
             },
         ];
-        assert!(redact_pages(src, &pages, |_, scale| white(scale)).is_err());
+        assert!(redact_pages(src, &pages, BLACK, |_, scale| white(scale)).is_err());
     }
 
     /// REQ-VIW-20: only PDF files are opened when dropped, in any letter case.

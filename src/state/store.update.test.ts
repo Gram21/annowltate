@@ -29,6 +29,13 @@ test("REQ-PLT-60 a startup check makes no update request when the opt-out is set
   expect(useStore.getState().update.phase).toBe("idle");
 });
 
+test("REQ-PLT-60 a manual check still runs when the opt-out is set", async () => {
+  useStore.setState({ settings: { ...defaultSettings(), update_check: false } });
+  await checkForUpdates(true);
+  expect(up.updateCheck).toHaveBeenCalledTimes(1);
+  expect(useStore.getState().update.phase).toBe("upToDate");
+});
+
 test("REQ-PLT-50 a failed startup check stays silent", async () => {
   up.updateCheck.mockRejectedValueOnce(new Error("offline"));
   await checkForUpdates(false);

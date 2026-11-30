@@ -11,6 +11,7 @@ const conflictActions = vi.hoisted(() => ({ reloadFromDisk: vi.fn(async () => un
 vi.mock("../state/store", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../state/store")>()),
   subscribeDocs: () => undefined,
+  subscribeMenu: () => undefined,
   loadRecent: vi.fn(async () => []),
   closeDoc,
   ...conflictActions,

@@ -17,7 +17,8 @@ vi.hoisted(() => {
 });
 vi.mock("../platform/ipc", async (importOriginal) => ({ ...(await importOriginal<typeof import("../platform/ipc")>()), ...ipc }));
 
-import { cancelRedact, clearMarks, closeDoc, confirmRedact, markArea, markText, removeMark, run, setRedactSanitize, useStore } from "./store";
+import { defaultSettings } from "../model/profiles";
+import { cancelRedact, clearMarks, closeDoc, confirmRedact, markArea, markText, removeMark, run, setRedactFill, setRedactSanitize, useStore } from "./store";
 
 const box: [number, number, number, number] = [0, 0, 5, 5];
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -34,6 +35,7 @@ beforeEach(() => {
     redactNotice: null,
     redactError: null,
     signed: {},
+    settings: defaultSettings(),
     find: null,
     findOpen: false,
     tool: null,
@@ -102,7 +104,7 @@ test("REQ-PGE-240 confirmed redact sends all pages in one call and asks for a ta
   run("redact.apply");
   await confirmRedact();
   expect(ipc.docRedact.mock.calls).toEqual([
-    [4, [{ page: 0, rects: [box] }, { page: 2, rects: [[9, 9, 1, 1], [7, 7, 1, 1]] }], false, false],
+    [4, [{ page: 0, rects: [box] }, { page: 2, rects: [[9, 9, 1, 1], [7, 7, 1, 1]] }], false, false, [0, 0, 0]],
   ]);
   expect(ipc.docSaveAs).toHaveBeenCalledWith(4, "-redacted");
   expect(useStore.getState().redactMarks[4]).toBeUndefined();
@@ -132,7 +134,16 @@ test("REQ-PGE-300 sanitize is opt-in and passed on when selected", async () => {
   run("redact.apply");
   setRedactSanitize(true);
   await confirmRedact();
-  expect(ipc.docRedact).toHaveBeenLastCalledWith(4, [{ page: 1, rects: [box] }], true, false);
+  expect(ipc.docRedact).toHaveBeenLastCalledWith(4, [{ page: 1, rects: [box] }], true, false, [0, 0, 0]);
+});
+
+test("REQ-PGE-280 the fill color from settings is kept and sent with the redaction", async () => {
+  setRedactFill("#ff0000");
+  markArea(4, 1, box);
+  run("redact.apply");
+  await confirmRedact();
+  expect(useStore.getState().settings.redactFill).toBe("#ff0000");
+  expect(ipc.docRedact).toHaveBeenLastCalledWith(4, [{ page: 1, rects: [box] }], false, false, [255, 0, 0]);
 });
 
 test("REQ-PGE-310 raster fallback pages show as a notice", async () => {
@@ -148,7 +159,7 @@ test("REQ-SIG-130 confirmation for a signed document is passed on", async () => 
   markArea(4, 1, box);
   run("redact.apply");
   await confirmRedact();
-  expect(ipc.docRedact).toHaveBeenCalledWith(4, [{ page: 1, rects: [box] }], false, true);
+  expect(ipc.docRedact).toHaveBeenCalledWith(4, [{ page: 1, rects: [box] }], false, true, [0, 0, 0]);
 });
 
 test("REQ-PGE-200 repeated area marks on the same rectangle add one mark", () => {

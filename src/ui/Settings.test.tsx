@@ -28,6 +28,7 @@ const customProfile = (shortcuts: Record<string, string[]>) => ({
   active: "Mine",
   coverPage: false,
   update_check: true,
+  redactFill: "#000000",
   custom: [{ name: "Mine", toolbar: [["zoomIn", "zoomOut"]], shortcuts }],
 });
 

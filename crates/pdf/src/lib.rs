@@ -2852,7 +2852,14 @@ mod tests {
         let info = e.render(DocId(70), 0, 2.0).unwrap();
         let (w, h) = (info.width, info.height);
         let mut px = info.rgba.clone();
-        burn(&mut px, w, h, 2.0, &[[0.0, 0.0, 10_000.0, 10_000.0]]);
+        burn(
+            &mut px,
+            w,
+            h,
+            2.0,
+            &[[0.0, 0.0, 10_000.0, 10_000.0]],
+            [0, 0, 0],
+        );
         let out = flatten_page(&multi, 0, &px, w, h, 2.0).unwrap();
         e.open(DocId(71), 2, "m", out.clone().into()).unwrap();
         assert_eq!(page_count(&out).unwrap(), 4);

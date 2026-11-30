@@ -21,6 +21,7 @@ const initial = useStore.getState();
 vi.mock("../state/store", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../state/store")>()),
   subscribeDocs: () => undefined,
+  subscribeMenu: () => undefined,
   loadRecent: vi.fn(async () => []),
 }));
 

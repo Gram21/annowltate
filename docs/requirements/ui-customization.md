@@ -47,8 +47,8 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Description:** When the user changes the language, the application shall rebuild the native menu in that language without a restart.
 - **Type:** Functional (ISO 25010: Usability)
 - **Priority:** MUST
-- **Status:** Planned
-- **Verification:** E2E. No fixture. Gap: the application has no native menu. `MenuBar.tsx` renders an in-window menu. The language setting exists and applies to the in-window menu without a restart.
+- **Status:** Implemented
+- **Verification:** Unit: `src-tauri/src/menu.rs` (labels per locale) and `src/state/store.menu.test.ts` (a language change rebuilds the menu, the system language applies at start, a menu command runs its command). No fixture. Gap: no E2E test of the native menu. The menu holds App, Edit, Window and Help. The in-window `MenuBar.tsx` remains.
 
 ### REQ-CFG-70: Add a language
 - **Description:** The application shall support a new language after a developer adds one locale file and one entry in the language list.
