@@ -39,6 +39,13 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Status:** Implemented
 - **Verification:** Unit. No fixture.
 
+### REQ-ANN-45: Style options per tool
+- **Description:** While a tool is active, the application shall show inline only the style options that the tool applies, and shall offer all of them in a style dialog.
+- **Type:** Functional (ISO 25010: Usability)
+- **Priority:** SHOULD
+- **Status:** Implemented
+- **Verification:** Unit. No fixture.
+
 ### REQ-ANN-50: Change color
 - **Description:** When the user picks a color for a selected annotation, the application shall change the color of that annotation.
 - **Type:** Functional (ISO 25010: Functional Suitability)
@@ -50,6 +57,13 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Description:** The application shall let the user add a color by RGB value to the palette.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** COULD
+- **Status:** Implemented
+- **Verification:** Unit. No fixture.
+
+### REQ-ANN-65: Width and opacity presets
+- **Description:** The application shall offer preset stroke widths and preset opacities inline, and exact values in the style dialog.
+- **Type:** Functional (ISO 25010: Usability)
+- **Priority:** SHOULD
 - **Status:** Implemented
 - **Verification:** Unit. No fixture.
 
