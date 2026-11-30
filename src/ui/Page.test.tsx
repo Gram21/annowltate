@@ -4,7 +4,7 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import { useStore } from "../state/store";
 import { Drag, Page } from "./Page";
 
-const spies = vi.hoisted(() => ({ annotate: vi.fn(), inverseSearch: vi.fn(), move: vi.fn(), resize: vi.fn(), remove: vi.fn(), erase: vi.fn(), sign: vi.fn() }));
+const spies = vi.hoisted(() => ({ annotate: vi.fn(), inverseSearch: vi.fn(), move: vi.fn(), resize: vi.fn(), remove: vi.fn(), erase: vi.fn(), sign: vi.fn(), markup: vi.fn(), redact: vi.fn(), style: vi.fn() }));
 
 vi.mock("../state/store", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../state/store")>()),
@@ -15,6 +15,9 @@ vi.mock("../state/store", async (importOriginal) => ({
   deleteAnnotation: spies.remove,
   eraseAt: spies.erase,
   placeSignature: spies.sign,
+  applyMarkup: spies.markup,
+  markArea: spies.redact,
+  restyleAnnotation: spies.style,
   loadTile: vi.fn(async () => null),
   loadLinks: vi.fn(async () => []),
   loadFields: vi.fn(async () => []),
@@ -84,7 +87,7 @@ describe("Drag", () => {
 describe("REQ-NFR-210 keyboard placement", () => {
   beforeEach(() => {
     Element.prototype.scrollIntoView = () => undefined;
-    for (const m of [spies.move, spies.resize, spies.remove, spies.erase, spies.sign]) m.mockReset();
+    for (const m of [spies.move, spies.resize, spies.remove, spies.erase, spies.sign, spies.markup, spies.redact, spies.style]) m.mockReset();
     useStore.setState({ zoom: 1, active: 1, current: 0, tool: null, keys: null, keyText: null, annotSel: null, announce: "" });
   });
   const page = () => document.querySelector<HTMLElement>(".page")!;
@@ -147,6 +150,73 @@ describe("REQ-NFR-210 keyboard placement", () => {
     fireEvent.keyDown(box, { key: "Enter" });
     expect(spies.annotate).toHaveBeenCalledWith(1, 0, { kind: "note", rect: [100, 50, 24, 24], points: [], text: "Check this" });
     expect(screen.queryByRole("textbox")).toBeNull();
+  });
+
+  it("REQ-NFR-210 draws a line and an arrow from two virtual cursor points", () => {
+    for (const kind of ["line", "arrow"] as const) {
+      spies.annotate.mockReset();
+      useStore.setState({ tool: kind, keys: null });
+      const { unmount } = render(<Page doc={1} rev={0} page={0} width={200} height={100} />);
+      press("Enter");
+      press("ArrowRight", { shiftKey: true });
+      press("ArrowDown", { shiftKey: true });
+      press("Enter");
+      expect(spies.annotate).toHaveBeenCalledWith(1, 0, { kind, rect: [100, 50, 20, 20], points: [[100, 50], [120, 70]], text: "" });
+      unmount();
+    }
+  });
+
+  it("REQ-NFR-210 erases at the virtual cursor", () => {
+    useStore.setState({ tool: "eraser" });
+    render(<Page doc={1} rev={0} page={0} width={200} height={100} />);
+    press("ArrowLeft", { shiftKey: true });
+    press("Enter");
+    expect(spies.erase).toHaveBeenCalledWith(1, 0, 80, 50);
+    expect(screen.getByRole("status").textContent).toBe("Erased at 80, 50.");
+  });
+
+  it("REQ-NFR-210 marks a text region from two virtual cursor points for each markup tool", () => {
+    for (const tool of ["highlight", "underline", "strikeout"] as const) {
+      spies.markup.mockReset();
+      useStore.setState({ tool, keys: null });
+      const { unmount } = render(<Page doc={1} rev={0} page={0} width={200} height={100} />);
+      press("Enter");
+      press("ArrowRight", { shiftKey: true });
+      press("ArrowDown", { shiftKey: true });
+      press("Enter");
+      expect(spies.markup).toHaveBeenCalledWith(1, 0, [100, 50, 20, 20]);
+      unmount();
+    }
+  });
+
+  it("REQ-NFR-210 marks a redaction area from two virtual cursor points like a rectangle", () => {
+    useStore.setState({ tool: "redact" });
+    render(<Page doc={1} rev={0} page={0} width={200} height={100} />);
+    press("Enter");
+    press("ArrowRight", { shiftKey: true });
+    press("ArrowRight", { shiftKey: true });
+    press("ArrowDown", { shiftKey: true });
+    press("Enter");
+    expect(spies.redact).toHaveBeenCalledWith(1, 0, [100, 50, 40, 20]);
+  });
+
+  it("REQ-NFR-210 does not mark a redaction area of two units or less", () => {
+    useStore.setState({ tool: "redact" });
+    render(<Page doc={1} rev={0} page={0} width={200} height={100} />);
+    press("Enter");
+    press("ArrowRight");
+    press("ArrowDown");
+    press("Enter");
+    expect(spies.redact).not.toHaveBeenCalled();
+  });
+
+  it("REQ-NFR-210 applies the style at the virtual cursor", () => {
+    useStore.setState({ tool: "style" });
+    render(<Page doc={1} rev={0} page={0} width={200} height={100} />);
+    press("ArrowUp", { shiftKey: true });
+    press("Enter");
+    expect(spies.style).toHaveBeenCalledWith(1, 0, [100, 30]);
+    expect(screen.getByRole("status").textContent).toBe("Style applied at 100, 30.");
   });
 
   it("REQ-NFR-210 moves the selected annotation with arrows, resizes it with Alt+arrows and deletes it", () => {

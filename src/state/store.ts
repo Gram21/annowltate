@@ -4,7 +4,7 @@ import { nextTheme, parseTheme, type Theme } from "../model/theme";
 import { clampPage, nextMode, type ViewMode } from "../model/views";
 import { emptyHistory, goBack, goForward, jump, type History } from "../model/history";
 import { firstFrom, wrapIndex, type Hit } from "../model/search";
-import { markupColor, shapeKinds, shapeColor, isShape, toggleTool, defaultStyle, type AnnotationStyle, type PageSpan, type Pt, type ShapeKind, type Tool } from "../model/markup";
+import { markupColor, shapeKinds, shapeColor, isShape, toggleTool, defaultStyle, type AnnotationStyle, type PageSpan, type Pt, type Tool } from "../model/markup";
 import { resolveLocale, translate, type Key } from "../model/i18n";
 import { annotationsMarkdown } from "../model/annotations";
 import { defaultSettings, exportProfile, parseSettings, type Profile, type Settings } from "../model/profiles";
@@ -83,7 +83,7 @@ type Store = TabsState & {
   history: History;
   annotSel: { doc: number; page: number; index: number; rect: AnnotationItem["rect"] } | null;
   selectAnnot: (sel: NonNullable<Store["annotSel"]>) => void;
-  keys: { doc: number; page: number; x: number; y: number; draft: { kind: ShapeKind; points: Pt[] } | null } | null;
+  keys: { doc: number; page: number; x: number; y: number; draft: { kind: Tool; points: Pt[] } | null } | null;
   keyText: { doc: number; page: number; kind: "note" | "freetext"; rect: [number, number, number, number] } | null;
   announce: string;
   views: Record<number, { page: number; zoom: number }>;

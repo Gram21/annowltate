@@ -346,5 +346,6 @@
   "kb.erased": "Erased at {x}, {y}.",
   "kb.noteText": "Type the text. Enter saves, Escape cancels.",
   "kb.deselected": "Selection cleared.",
-  "kb.signed": "Signature placed at {x}, {y}."
+  "kb.signed": "Signature placed at {x}, {y}.",
+  "kb.styled": "Style applied at {x}, {y}."
 }
