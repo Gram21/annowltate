@@ -4,7 +4,7 @@ import { commands, defaultToolbar, ribbonStep, ribbonTabs } from "../model/comma
 import { commandFor, isMac, shortcutLabel } from "../model/shortcuts";
 import { activeProfile, bindingsOf } from "../model/profiles";
 import { formatNumber, translate, type Key } from "../model/i18n";
-import { allPages, keepEdits, reloadFromDisk, cancelOcr, applyPageAsk, runOcr, openComponents, cancelRedact, confirmRedact, closeDoc, flattenForm, initLanguage, setRedactSanitize, loadRecent, openRecent, run, setTitle, subscribeDocs, useStore, checkForUpdates } from "../state/store";
+import { allPages, keepEdits, reloadFromDisk, cancelOcr, applyPageAsk, runOcr, openComponents, cancelRedact, confirmRedact, closeDoc, flattenForm, initLanguage, setRedactSanitize, setRedactFill, loadRecent, openRecent, run, setTitle, subscribeDocs, subscribeMenu, useStore, checkForUpdates } from "../state/store";
 import { edgeStep, rows } from "../model/views";
 import { pageText, resolvePage } from "../model/labels";
 import { noticeKey } from "../model/synctex";
@@ -42,6 +42,7 @@ export function App() {
   const ribbonGroups = (id: string) => activeProfile(settings).ribbon?.[id] ?? ribbonTabs.find((r) => r.id === id)?.groups ?? [];
 
   useEffect(subscribeDocs, []);
+  useEffect(subscribeMenu, []);
   useEffect(() => void checkForUpdates(false), []);
   useEffect(() => {
     void initLanguage().catch(() => undefined);
@@ -211,6 +212,7 @@ export function App() {
             <span className="soon">{t("redact.confirm")}</span>
             {signed[redactAsk.doc] && <span className="soon" role="alert">{t("redact.signed")}</span>}
             <label><input type="checkbox" checked={redactAsk.sanitize} onChange={(e) => setRedactSanitize(e.target.checked)} />{t("redact.sanitize")}</label>
+            <label>{t("redact.fill")} <input type="color" value={settings.redactFill} onChange={(e) => setRedactFill(e.target.value)} /></label>
             <button onClick={() => void confirmRedact()}>{t("redact.apply")}</button>
             <button onClick={cancelRedact}>{t("unsaved.cancel")}</button>
           </>

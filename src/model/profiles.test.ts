@@ -2,7 +2,7 @@ import { describe, expect, test } from "vitest";
 import { commandFor } from "./shortcuts";
 import { defaultMenu } from "./commands";
 import {
-  activeProfile, addIn, allProfiles, bindingsOf, builtins, copyProfile, defaultSettings, deleteProfile, exportProfile, importProfile, menuOf, moveIn, parseSettings, removeIn, saveProfile, setActive, shortcutConflicts, shortcutOf, validateProfile, type Profile,
+  activeProfile, addIn, allProfiles, bindingsOf, builtins, copyProfile, defaultSettings, deleteProfile, exportProfile, hexToRgb, importProfile, menuOf, moveIn, parseSettings, removeIn, saveProfile, setActive, shortcutConflicts, shortcutOf, validateProfile, type Profile,
 } from "./profiles";
 
 const custom: Profile = { name: "Mine", toolbar: [["open", "@page"]], shortcuts: { open: ["mod+o"] } };
@@ -34,6 +34,15 @@ test("REQ-VIW-190 spread.coverPage defaults off, persists and survives profile d
   expect(parseSettings(JSON.stringify(on)).coverPage).toBe(true);
   expect(parseSettings(JSON.stringify({ active: "Reader", custom: [] })).coverPage).toBe(false);
   expect(deleteProfile(on, "Mine").coverPage).toBe(true);
+});
+
+test("REQ-PGE-280 the redaction fill color defaults to black, persists and falls back when invalid", () => {
+  expect(defaultSettings().redactFill).toBe("#000000");
+  const red = { ...withCustom(), redactFill: "#ff0000" };
+  expect(parseSettings(JSON.stringify(red)).redactFill).toBe("#ff0000");
+  expect(parseSettings(JSON.stringify({ active: "Reader", custom: [] })).redactFill).toBe("#000000");
+  expect(parseSettings(JSON.stringify({ ...red, redactFill: "red" })).redactFill).toBe("#000000");
+  expect(hexToRgb("#ff8000")).toEqual([255, 128, 0]);
 });
 
 test("REQ-PLT-60 update_check defaults on and persists when the user turns it off", () => {

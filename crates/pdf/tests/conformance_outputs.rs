@@ -67,7 +67,7 @@ fn writes_conformance_outputs() {
     write(&dir, "form-fill.pdf", &filled);
 
     let outline = fixture("outline.pdf");
-    let marked = remove_under_marks(&outline, 0, &[rect])
+    let marked = remove_under_marks(&outline, 0, &[rect], [0, 0, 0])
         .unwrap()
         .expect("outline.pdf allows exact redaction on page 1");
     write(&dir, "redact-marks.pdf", &marked);

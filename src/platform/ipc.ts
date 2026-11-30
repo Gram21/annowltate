@@ -69,7 +69,7 @@ export const docFormSet = (doc: number, id: number, value: string) => invoke<voi
 export const docFormReset = (doc: number) => invoke<void>("doc_form_reset", { doc });
 export const docFormFlatten = (doc: number) => invoke<void>("doc_form_flatten", { doc });
 export type RedactPage = { page: number; rects: [number, number, number, number][] };
-export const docRedact = (doc: number, pages: RedactPage[], sanitize: boolean, confirmed: boolean) => invoke<{ raster_pages: number[] }>("doc_redact", { doc, pages, sanitize, confirmed });
+export const docRedact = (doc: number, pages: RedactPage[], sanitize: boolean, confirmed: boolean, fill: [number, number, number]) => invoke<{ raster_pages: number[] }>("doc_redact", { doc, pages, sanitize, confirmed, fill });
 export type TextSpan = { text: string; rects: [number, number, number, number][]; count: number };
 export const docCharAt = (doc: number, page: number, point: [number, number]) => invoke<number | null>("doc_char_at", { doc, page, point });
 export const docTextSpan = (doc: number, page: number, start: number, end: number) => invoke<TextSpan>("doc_text_span", { doc, page, start, end });
@@ -95,6 +95,8 @@ export const synctexInverse = (doc: number, page: number, x: number, y: number) 
 export const authorGet = () => invoke<string>("author_get");
 export const languageGet = () => invoke<string>("language_get");
 export const languageSet = (language: string) => invoke<void>("language_set", { language });
+export const menuLanguageSet = (locale: string) => invoke<void>("menu_language_set", { locale });
+export const onMenuCommand = (cb: (id: string) => void) => listen<string>("menu:command", (e) => cb(e.payload));
 export const authorSet = (author: string) => invoke<void>("author_set", { author });
 export const synctexEditorGet = () => invoke<string[]>("synctex_editor_get");
 export const synctexEditorSet = (editor: string[]) => invoke<void>("synctex_editor_set", { editor });

@@ -9,6 +9,7 @@ import { placeTip, Tip } from "./Tooltip";
 vi.mock("../state/store", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../state/store")>()),
   subscribeDocs: () => undefined,
+  subscribeMenu: () => undefined,
   loadRecent: vi.fn(async () => []),
 }));
 
@@ -95,7 +96,7 @@ describe("Tip", () => {
 describe("toolbar tooltips", () => {
   it("REQ-CFG-190 reflects a customised shortcut of the active profile", () => {
     const mine = { ...builtins[0]!, name: "Mine", shortcuts: { ...builtins[0]!.shortcuts, open: ["mod+j"] } };
-    useStore.setState({ settings: { active: "Mine", custom: [mine], coverPage: false, update_check: true } });
+    useStore.setState({ settings: { active: "Mine", custom: [mine], coverPage: false, update_check: true, redactFill: "#000000" } });
     render(<App />);
     const toolbar = within(screen.getByRole("banner"));
     act(() => toolbar.getByRole("button", { name: "Open" }).focus());

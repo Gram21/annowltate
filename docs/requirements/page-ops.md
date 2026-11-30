@@ -168,7 +168,7 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** MUST
 - **Status:** Implemented
-- **Verification:** Golden. Pages built in the test.
+- **Verification:** Unit: `crates/pdf/src/redact.rs` (`exact_removal_paints_marks_with_the_fill_color`, `fill_pixel_follows_the_image_color_space`), `src/model/profiles.test.ts` (default, persisted value) and `src/state/store.redact.test.ts` (fill sent with the redaction). Gap: no unit test for the color input in the redaction bar.
 
 ### REQ-PGE-290: No earlier revisions
 - **Description:** When the application applies redaction, the application shall write the result as a full rewrite without earlier revisions and without unreferenced objects.

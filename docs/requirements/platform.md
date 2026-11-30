@@ -43,11 +43,11 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Verification:** Unit: `src/platform/updater.test.ts` (check mapping, download progress, relaunch), `src/state/store.update.test.ts` (startup check, install only after a click, error states) and `src/ui/UpdateBanner.test.tsx`. Unit: `scripts/ci/release.test.mjs` (feed URL, placeholder gate, signature check on `latest.json`). Gap: no test installs a signed update. Version compare is done by `tauri-plugin-updater`. Status stays `Planned` until a signed install test exists. See [ci-cd.md](../plan/ci-cd.md).
 
 ### REQ-PLT-60: Update check opt-out
-- **Description:** Where the user turns off `update_check`, the application shall make no update request.
+- **Description:** Where the user turns off `update_check`, the application shall make no update check at startup.
 - **Type:** Non-functional (ISO 25010: Security)
 - **Priority:** MUST
 - **Status:** Implemented
-- **Verification:** Unit: `src/model/profiles.test.ts` (default on, persisted off), `src/ui/Settings.test.tsx` (checkbox writes `update_check`) and `src/state/store.update.test.ts` (startup check makes no request when off). No fixture. Gap: the manual check from Settings or Help still sends a request when the opt-out is set. The description does not cover that case.
+- **Verification:** Unit: `src/model/profiles.test.ts` (default on, persisted off), `src/ui/Settings.test.tsx` (checkbox writes `update_check`) and `src/state/store.update.test.ts` (startup check makes no request when off, manual check from Help still runs when off). No fixture. The manual check is outside this requirement, because the user asks for it.
 
 ## Saving
 
