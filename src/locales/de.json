@@ -169,6 +169,8 @@
   "style.custom": "Eigene Farbe",
   "style.addColor": "Farbe hinzufügen",
   "style.fontSize": "Schriftgröße",
+  "style.options": "Stiloptionen",
+  "style.more": "Weitere…",
   "cmd.deletePage": "Seite löschen",
   "cmd.print": "Drucken",
   "cmd.save": "Speichern",
