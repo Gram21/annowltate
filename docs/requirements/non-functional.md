@@ -145,7 +145,7 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Type:** Non-functional (ISO 25010: Maintainability)
 - **Priority:** MUST
 - **Status:** Planned
-- **Verification:** Unit test `REQ-NFR-190` in `scripts/ci/nfr.test.mjs`, run by `npm test` in the `web` job and by `make ci`. It checks that each Implemented MUST requirement is cited in source or tests. Gap: the test checks any citation, not impl and test separately. A probe over `src`, `crates`, `src-tauri`, and `scripts` finds 103 Implemented MUST requirements without an impl citation, a test citation, or both (e.g. `REQ-ANN-50` has no test tag, `REQ-NFR-140` has no impl tag). Enforcing the split fails CI. No OpenFastTrace `trace` job exists in `ci.yml`.
+- **Verification:** Unit test `REQ-NFR-190` in `scripts/ci/nfr.test.mjs`, run by `npm test` in the `web` job and by `make ci`. It checks that each Implemented MUST requirement is cited in source or tests. Gap: the test checks any citation, not impl and test separately. `node scripts/ci/req-trace.mjs` reports the split: 226 Implemented requirements, 149 of 153 MUST requirements without an impl citation, and no Implemented requirement without a test citation. Enforcing the impl split fails CI. No OpenFastTrace `trace` job exists in `ci.yml`.
 
 ### REQ-NFR-200: License compatibility
 - **Description:** If a shipped dependency has a license outside the GPL-3.0-only allow list, then CI shall fail.
