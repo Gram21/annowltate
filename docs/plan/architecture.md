@@ -82,7 +82,7 @@ Command names use `snake_case` like SaiLoR. The frontend never sends a file path
 | `settings_export`, `app_quit`, `author_get`, `author_set`, `settle_get`, `settle_set` | `ManageSettings` | CFG-100--180 |
 | `doc_live_set { doc, on }`, `doc_reload_disk { doc }`, events `doc:reloaded`, `doc:reload_failed`, `doc:conflict`, `synctex:error`, `app:close_requested` | `WatchSource` | LIV-30--100, TAB-200 |
 
-Planned, not in `main.rs`: `window_open`, `tab_transfer`, `doc_info`, `update_check`, `update_download`, `update_install`, `settings_get`, `settings_set`, `profile_*`, `pages_merge`, and the events `tab:received`, `search:hit`, `doc:changed`.
+Planned, not in `main.rs`: `window_open`, `tab_transfer`, `doc_info`, `settings_get`, `settings_set`, `profile_*`, `pages_merge`, and the events `tab:received`, `search:hit`, `doc:changed`.
 
 ## 3. Rendering
 

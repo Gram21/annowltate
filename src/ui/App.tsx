@@ -4,7 +4,7 @@ import { commands, defaultToolbar, ribbonStep, ribbonTabs } from "../model/comma
 import { commandFor, isMac, shortcutLabel } from "../model/shortcuts";
 import { activeProfile, bindingsOf } from "../model/profiles";
 import { formatNumber, translate, type Key } from "../model/i18n";
-import { allPages, keepEdits, reloadFromDisk, cancelOcr, applyPageAsk, runOcr, cancelRedact, confirmRedact, closeDoc, flattenForm, initLanguage, setRedactSanitize, loadRecent, openRecent, run, setTitle, subscribeDocs, useStore } from "../state/store";
+import { allPages, keepEdits, reloadFromDisk, cancelOcr, applyPageAsk, runOcr, cancelRedact, confirmRedact, closeDoc, flattenForm, initLanguage, setRedactSanitize, loadRecent, openRecent, run, setTitle, subscribeDocs, useStore, checkForUpdates } from "../state/store";
 import { edgeStep, rows } from "../model/views";
 import { pageText, resolvePage } from "../model/labels";
 import { noticeKey } from "../model/synctex";
@@ -27,6 +27,7 @@ import { Settings } from "./Settings";
 import { Icon } from "./icons";
 import { TabBar } from "./TabBar";
 import { MenuBar } from "./MenuBar";
+import { UpdateBanner } from "./UpdateBanner";
 import { GroupDialog } from "./GroupDialog";
 import { Tip } from "./Tooltip";
 
@@ -40,6 +41,7 @@ export function App() {
   const ribbonGroups = (id: string) => activeProfile(settings).ribbon?.[id] ?? ribbonTabs.find((r) => r.id === id)?.groups ?? [];
 
   useEffect(subscribeDocs, []);
+  useEffect(() => void checkForUpdates(false), []);
   useEffect(() => {
     void initLanguage().catch(() => undefined);
   }, []);
@@ -228,6 +230,7 @@ export function App() {
         )}
       </div>
       <TabBar />
+      <UpdateBanner />
       {doc && findOpen && <FindBar placeholder={t("find.placeholder")} />}
       {doc && <RedactReview doc={doc.id} t={t} />}
       {doc && signed[doc.id] && <div className="banner" role="alert">{t("sign.signedDoc")}</div>}

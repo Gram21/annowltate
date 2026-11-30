@@ -18,6 +18,9 @@ vi.mock("../state/store", async (importOriginal) => ({
   saveAuthor: vi.fn(async () => undefined),
 }));
 
+const updates = vi.hoisted(() => ({ updateCheck: vi.fn(async () => null) }));
+vi.mock("../platform/updater", () => updates);
+
 const t = (key: Parameters<typeof translate>[1]) => translate("en", key);
 const initial = useStore.getState();
 
@@ -55,6 +58,14 @@ describe("Settings dialog", () => {
     fireEvent.click(box);
     expect(useStore.getState().settings.update_check).toBe(false);
     expect(JSON.parse(localStorage.getItem("settings")!).update_check).toBe(false);
+  });
+
+  it("REQ-PLT-50 the check for updates button runs a manual check", async () => {
+    render(<Settings />);
+    openSettings();
+    fireEvent.click(screen.getByRole("button", { name: t("settings.checkUpdates") }));
+    await vi.waitFor(() => expect(updates.updateCheck).toHaveBeenCalledTimes(1));
+    expect(useStore.getState().update.phase).toBe("upToDate");
   });
 
   it("REQ-LIV-40 shows the settle interval and saves a value inside 100 to 5000 ms", async () => {

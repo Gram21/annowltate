@@ -33,7 +33,8 @@ test("REQ-NFR-140 only local schemes may connect", () => {
 });
 
 test("REQ-NFR-120 main window capability grants no fs, shell, opener or http", () => {
-  for (const p of caps.permissions) expect(p).toMatch(/^core:/);
+  const updates = ["updater:default", "process:allow-restart"];
+  for (const p of caps.permissions) expect(p.startsWith("core:") || updates.includes(p), p).toBe(true);
   expect(caps.permissions.join()).not.toMatch(/fs|shell|opener|http/);
 });
 

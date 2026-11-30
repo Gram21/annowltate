@@ -99,24 +99,55 @@ Trigger: tag `v*` or `workflow_dispatch`. Steps follow SaiLoR without the `zenod
 
 | Job | Work |
 |---|---|
-| `release` | Check that the tag equals `v` plus the `package.json` version. Find or create a draft release. Stop if the release is already published. |
-| `build` | 5-target matrix. Install Tesseract, run `scripts/tesseract/vendor.sh` and `scripts/pdfium/fetch.sh`, then `tauri-action`. Upload bundles to the draft release. |
+| `release` | Check that the tag equals `v` plus the `package.json` version. Check the updater public key. Find or create a draft release. Stop if the release is already published. |
+| `build` | 5-target matrix. Install Tesseract, run `scripts/tesseract/vendor.sh` and `scripts/pdfium/fetch.sh`, then `tauri-action` with the release config and the signing secrets. Upload bundles and `latest.json` to the draft release. |
 | `checksums` | Run the `check-release` step: fail if the draft lacks a `.dmg`, `-setup.exe`, `.AppImage`, `.deb`, or `.rpm` asset (REQ-PLT-40). Run `scripts/ci/sbom.sh`. Write `SHA256SUMS.txt`. Upload the SBOMs and `SHA256SUMS.txt`. Run `actions/attest-build-provenance` over `assets/*` (REQ-NFR-160). |
+| `check-updater-json` | Download `latest.json` from the draft. Run `check-updater.mjs feed`. Fail when a platform has no URL or no minisign signature (REQ-NFR-160). |
 
 The draft release stays a draft. A person publishes it.
+
+### Updater
+
+The app checks for updates through `tauri-plugin-updater`. The feed is `https://github.com/Gram21/annowltate/releases/latest/download/latest.json`.
+
+Built:
+
+| Item | Where |
+|---|---|
+| Plugins `tauri-plugin-updater` and `tauri-plugin-process` | `src-tauri/Cargo.toml`, `src-tauri/src/main.rs` |
+| Permissions `updater:default` and `process:allow-restart` | `src-tauri/capabilities/default.json` |
+| Feed URL and public key field | `src-tauri/tauri.conf.json` |
+| Updater artifacts in release builds only | `src-tauri/tauri.release.conf.json` |
+| Public key gate | `release.yml`, job `release`, step `Check updater public key` |
+| Signing secrets and release config | `release.yml`, job `build` |
+| Signature check on `latest.json` | `release.yml`, job `check-updater-json` |
+| Gate logic and tests | `scripts/ci/check-updater.mjs`, `scripts/ci/release.test.mjs` |
+
+The app behaves as follows:
+
+- At start, the app checks for a release only when `update_check` is on. A failed check stays silent.
+- The Help menu and the Settings dialog run a manual check. A failed manual check shows an error.
+- The app downloads and installs an update only after the user selects Install.
+- The Windows entry in `latest.json` uses the NSIS installer (`updaterJsonPreferNsis`).
+
+The maintainer must do these steps before a release can pass:
+
+1. Generate a key pair outside the repository: `npx tauri signer generate -w <path-outside-repo>`.
+2. Set the repository secret `TAURI_SIGNING_PRIVATE_KEY` to the content of the private key file.
+3. If the key has a password, set the repository secret `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`.
+4. Replace `REPLACE_WITH_PUBLIC_KEY` in `src-tauri/tauri.conf.json` with the content of the public key file.
+
+Warning: Do not commit the private key file. Store it outside the repository.
+
+Caution: The `release` job fails while `REPLACE_WITH_PUBLIC_KEY` remains in `tauri.conf.json`. This stops a release without update signatures.
+
+Caution: The `latest` URL serves only published releases. Publish the draft to make the new `latest.json` visible to the app.
+
+Not tested yet: No signed update has been installed by the app. REQ-PLT-50 and REQ-NFR-160 stay `Planned` until one signed release update passes that test.
 
 Planned, not in `release.yml`:
 
 - Check that the tag equals the `Cargo.toml` version.
-- Updater signing and feed (REQ-PLT-50, REQ-NFR-160). The maintainer must supply these items. No agent creates a key or chooses a host.
-  1. Generate a key pair: `npx tauri signer generate -w <path-outside-repo>`.
-  2. Store the private key file content as the repository secret `TAURI_SIGNING_PRIVATE_KEY`. If the key has a password, also store `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`.
-  3. Put the public key text in `tauri.conf.json` under `plugins.updater.pubkey`.
-  4. Put the update feed URL (a `latest.json` on a host you control) in `plugins.updater.endpoints`.
-  5. Add `src-tauri/tauri.release.conf.json` with `bundle.createUpdaterArtifacts: true`. Pass it only in the release build, so local builds stay unsigned.
-  6. Add the `check-updater-json` job. It fails when `latest.json` has no signature for an installer.
-  7. Add `tauri-plugin-updater` to `src-tauri`. Then update the banned-crate list in `scripts/ci/nfr.test.mjs` on purpose. It currently bans `tauri-plugin-updater` in every manifest.
-- Until items 1 to 7 exist, a release has no updater signatures. REQ-PLT-50 and REQ-NFR-160 stay `Planned`.
 - `licenses` job with `cargo about` (needs `about.toml`).
 - Automatic publish of the draft release.
 
