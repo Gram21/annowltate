@@ -4,7 +4,7 @@ import { commands, defaultToolbar, ribbonStep, ribbonTabs } from "../model/comma
 import { commandFor, isMac, shortcutLabel } from "../model/shortcuts";
 import { activeProfile, bindingsOf } from "../model/profiles";
 import { formatNumber, translate, type Key } from "../model/i18n";
-import { allPages, keepEdits, reloadFromDisk, cancelOcr, applyPageAsk, runOcr, cancelRedact, confirmRedact, closeDoc, flattenForm, initLanguage, setRedactSanitize, loadRecent, openRecent, run, setTitle, subscribeDocs, useStore, checkForUpdates } from "../state/store";
+import { allPages, keepEdits, reloadFromDisk, cancelOcr, applyPageAsk, runOcr, openComponents, cancelRedact, confirmRedact, closeDoc, flattenForm, initLanguage, setRedactSanitize, loadRecent, openRecent, run, setTitle, subscribeDocs, useStore, checkForUpdates } from "../state/store";
 import { edgeStep, rows } from "../model/views";
 import { pageText, resolvePage } from "../model/labels";
 import { noticeKey } from "../model/synctex";
@@ -29,6 +29,7 @@ import { TabBar } from "./TabBar";
 import { MenuBar } from "./MenuBar";
 import { UpdateBanner } from "./UpdateBanner";
 import { GroupDialog } from "./GroupDialog";
+import { OcrComponents } from "./OcrComponents";
 import { Tip } from "./Tooltip";
 
 const pageOps = ["movePageUp", "movePageDown", "movePageTo", "insertBlank", "insertPages", "mergeFiles", "extractPages", "splitDoc", "splitEvery"];
@@ -159,6 +160,7 @@ export function App() {
       <Pdfa />
       <Settings />
       <GroupDialog />
+      <OcrComponents />
       <SignAdd />
       <MenuBar />
       <header className="toolbar">
@@ -249,6 +251,7 @@ export function App() {
           </label>
           <button disabled={ocrAsk.langs.length === 0} onClick={() => runOcr(ocrAsk.doc, allPages(doc?.pages.length ?? 0), ocrAsk.langs, ocrAsk.force)}>{t("ocr.all")}</button>
           {picked.pages.length > 0 && <button disabled={ocrAsk.langs.length === 0} onClick={() => runOcr(ocrAsk.doc, [...picked.pages].sort((a, b) => a - b), ocrAsk.langs, ocrAsk.force)}>{t("ocr.selected")}</button>}
+          {ocrAsk.available.length === 0 && <button onClick={() => openComponents()}>{t("ocr.components.open")}</button>}
           <button onClick={() => useStore.setState({ ocrAsk: null })}>{t("unsaved.cancel")}</button>
         </div>
       )}

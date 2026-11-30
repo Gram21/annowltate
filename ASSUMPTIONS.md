@@ -40,7 +40,7 @@ Record spike results here and update the affected entry.
 | A19 | `pdfium-render` exposes form field setters. | Needed for REQ-FRM-10--30 | More lopdf code | Fallback: lopdf writes `/V` and appearance streams |
 | A20 | Editable annotations can be hidden in pdfium without changing the saved file. | Overlay design ([architecture.md](docs/plan/architecture.md#annotations-during-editing)) | Double drawing or a slower overlay | Fallback: set `/F` with lopdf on a copy before pdfium loads it |
 | A21 | `tesseract-rs` 0.4.2 builds on all 5 targets. | It builds Tesseract and Leptonica from source. | No OCR on some targets | Spike in M0. Fallback: `leptess` with static libraries. |
-| A22 | Bundled OCR data (`tessdata_fast` eng and deu, about 5.6 MB) is accurate enough for REQ-OCR-50 (95 % of words). | Fast models trade accuracy for size. | Accuracy target fails | Measure in M6. Fallback: `tessdata_best` (bigger). |
+| A22 | Downloaded OCR data (`tessdata_fast` eng and deu, about 5.6 MB) is accurate enough for REQ-OCR-50 (95 % of words). | Fast models trade accuracy for size. | Accuracy target fails | Measure in M6. Fallback: `tessdata_best` (bigger). |
 | A23 | A lopdf fix-up converts typical candidates to PDF/A-2b. | No GPL-compatible converter library exists. | Few files convert | Convert only candidates that pass the pre-check (REQ-PDA-40). Optional external Ghostscript. |
 | A24 | Raw pdfium object removal plus a full rewrite removes all redacted content. | `remove_object` in `pdfium-render` is not public. | Data leak | Byte search test in CI. Raster fallback (REQ-PGE-310). |
 | A25 | GitHub renders Mermaid `flowchart` diagrams. | Mermaid flowchart support is established. | Diagrams show as code | Keep the Mermaid source readable in the repository |

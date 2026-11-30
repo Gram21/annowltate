@@ -1,0 +1,164 @@
+import { useState } from "react";
+import { translate, type Key } from "../model/i18n";
+import { allComponents, componentErrorKey, defaultSelection, downloadBytes, formatMegabytes, missingIds, type OcrStatus } from "../model/ocrComponents";
+import { cancelComponents, closeComponents, installComponents, removeComponents, useStore } from "../state/store";
+import { useDialog } from "./useDialog";
+
+export function OcrComponents() {
+  const open = useStore((s) => s.componentsOpen);
+  const locale = useStore((s) => s.locale);
+  const root = useDialog(open, closeComponents);
+  if (!open) return null;
+  return (
+    <div ref={root} className="metabox" role="dialog" aria-modal="true" aria-label={translate(locale, "ocr.components.title")}>
+      <div className="ocr-components">
+        <ComponentList />
+      </div>
+    </div>
+  );
+}
+
+function ComponentList() {
+  const { components, componentsJob, componentsError, componentsNotice, locale } = useStore();
+  const [picked, setPicked] = useState<string[] | null>(null);
+  const [confirm, setConfirm] = useState(false);
+  const t = (k: Key) => translate(locale, k);
+  const busy = componentsJob !== null;
+
+  return (
+    <>
+      <h2>{t("ocr.components.title")}</h2>
+      <p>{t("ocr.components.intro")}</p>
+      {componentsNotice && <p role="alert">{t(componentErrorKey(componentsNotice))}</p>}
+      {componentsError && <p role="alert">{t(componentErrorKey(componentsError))}</p>}
+      {!components && <p role="status">{t("ocr.components.loading")}</p>}
+      {components && (
+        <ComponentTable
+          locale={locale}
+          busy={busy}
+          selected={picked ?? defaultSelection(components)}
+          onPick={setPicked}
+          onChanged={() => setConfirm(false)}
+          components={components}
+          t={t}
+        />
+      )}
+      {components && !busy && confirm && (
+        <div role="group" aria-label={t("ocr.components.confirmLabel")}>
+          <p>{t("ocr.components.confirm").replace("{size}", formatMegabytes(locale, downloadBytes(components, picked ?? defaultSelection(components))))}</p>
+          <button
+            type="button"
+            onClick={() => {
+              setConfirm(false);
+              installComponents(missingIds(components, picked ?? defaultSelection(components)));
+            }}
+          >
+            {t("ocr.components.download")}
+          </button>
+          <button type="button" onClick={() => setConfirm(false)}>
+            {t("unsaved.cancel")}
+          </button>
+        </div>
+      )}
+      {componentsJob && (
+        <div role="status">
+          <p>{t("ocr.components.downloading").replace("{id}", componentsJob.id)}</p>
+          <progress
+            aria-label={t("ocr.components.progress")}
+            value={componentsJob.total > 0 ? componentsJob.done : undefined}
+            max={componentsJob.total > 0 ? componentsJob.total : undefined}
+          />
+          <button type="button" onClick={cancelComponents}>
+            {t("ocr.cancel")}
+          </button>
+        </div>
+      )}
+      <div className="actions">
+        {components && !busy && !confirm && (
+          <button
+            type="button"
+            disabled={missingIds(components, picked ?? defaultSelection(components)).length === 0}
+            onClick={() => setConfirm(true)}
+          >
+            {t("ocr.components.install")}
+          </button>
+        )}
+        <button type="button" onClick={closeComponents}>
+          {t("settings.close")}
+        </button>
+      </div>
+    </>
+  );
+}
+
+function ComponentTable({
+  components,
+  locale,
+  busy,
+  selected,
+  onPick,
+  onChanged,
+  t,
+}: {
+  components: OcrStatus;
+  locale: string;
+  busy: boolean;
+  selected: string[];
+  onPick: (ids: string[]) => void;
+  onChanged: () => void;
+  t: (k: Key) => string;
+}) {
+  return (
+    <table>
+      <thead>
+        <tr>
+          <th scope="col">{t("ocr.components.item")}</th>
+          <th scope="col">{t("ocr.components.size")}</th>
+          <th scope="col">{t("ocr.components.licence")}</th>
+          <th scope="col">{t("ocr.components.state")}</th>
+          <th scope="col">
+            <span className="sr-only">{t("ocr.components.actions")}</span>
+          </th>
+        </tr>
+      </thead>
+      <tbody>
+        {allComponents(components).map((c) => {
+          const state = !c.available ? "ocr.components.unavailable" : c.installed ? "ocr.components.installed" : "ocr.components.missing";
+          return (
+            <tr key={c.id}>
+              <td>
+                <label>
+                  <input
+                    type="checkbox"
+                    disabled={busy || !c.available || c.installed}
+                    checked={selected.includes(c.id) && !c.installed}
+                    onChange={(e) => {
+                      onChanged();
+                      onPick(e.target.checked ? [...selected, c.id] : selected.filter((x) => x !== c.id));
+                    }}
+                  />{" "}
+                  {c.id}
+                </label>
+              </td>
+              <td>{formatMegabytes(locale, c.size)}</td>
+              <td>{c.licence}</td>
+              <td>{t(state as Key)}</td>
+              <td>
+                {c.installed && (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    aria-label={t("ocr.components.removeOne").replace("{id}", c.id)}
+                    onClick={() => removeComponents([c.id])}
+                  >
+                    {t("ocr.components.remove")}
+                  </button>
+                )}
+              </td>
+            </tr>
+          );
+        })}
+      </tbody>
+    </table>
+  );
+}

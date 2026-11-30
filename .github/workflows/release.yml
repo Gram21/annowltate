@@ -95,9 +95,17 @@ jobs:
         run: |
           choco install tesseract -y --no-progress
           echo "/c/Program Files/Tesseract-OCR" >> "$GITHUB_PATH"
-      - name: Bundle Tesseract
+      - name: Build Tesseract engine archive
         shell: bash
         run: scripts/tesseract/vendor.sh
+      - name: Upload Tesseract engine archive
+        env:
+          TAG: ${{ needs.release.outputs.tag }}
+        run: gh release upload "$TAG" vendor/tesseract/tesseract-*.tar.gz --clobber
+      - name: Pin Tesseract engine archive in the OCR manifest
+        env:
+          TAG: ${{ needs.release.outputs.tag }}
+        run: node scripts/ocr/make-manifest.mjs --tag "$TAG" --dir vendor/tesseract
       - name: Fetch pinned pdfium for the target
         run: scripts/pdfium/fetch.sh "${{ matrix.pdfium }}"
       - uses: tauri-apps/tauri-action@1deb371b0cd8bd54025b384f1cd735e725c4060f # v1
@@ -152,6 +160,9 @@ jobs:
           names=$(gh release view "$TAG" --json assets --jq '.assets[].name')
           for suffix in .dmg -setup.exe .AppImage .deb .rpm; do
             grep -qF -- "$suffix" <<<"$names" || { echo "::error::No release asset ends with $suffix"; exit 1; }
+          done
+          for key in macos-aarch64 macos-x86_64 windows-x86_64 linux-x86_64 linux-aarch64; do
+            grep -qxF -- "tesseract-$key.tar.gz" <<<"$names" || { echo "::error::No release asset tesseract-$key.tar.gz"; exit 1; }
           done
       - name: Upload SBOMs and SHA256SUMS.txt
         env:

@@ -2296,15 +2296,12 @@ mod tests {
     #[allow(clippy::disallowed_methods)]
     fn ocr_adds_an_invisible_text_layer_to_a_scanned_page() {
         use annowltate_domain::Ocr;
-        let exe = [
-            "/opt/homebrew/bin/tesseract",
-            "/usr/local/bin/tesseract",
-            "/usr/bin/tesseract",
-        ]
-        .iter()
-        .find(|p| Path::new(p).exists());
-        let Some(exe) = exe else {
-            eprintln!("tesseract missing, test skipped");
+        let Some(dir) = std::env::var_os("ANNOWLTATE_OCR_DIR") else {
+            eprintln!("ANNOWLTATE_OCR_DIR not set, test skipped");
+            return;
+        };
+        let Ok(t) = annowltate_ocr::TesseractCli::installed(Path::new(&dir)) else {
+            eprintln!("OCR engine not installed in ANNOWLTATE_OCR_DIR, test skipped");
             return;
         };
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
@@ -2323,10 +2320,6 @@ mod tests {
             .unwrap()
             .trim()
             .is_empty());
-        let t = annowltate_ocr::TesseractCli {
-            exe: exe.into(),
-            tessdata: None,
-        };
         let words = t.recognize(&bmp, &["eng".into()]).unwrap();
         assert!(!words.is_empty());
         let layered = add_text_layer(&scanned, 0, &words, scale).unwrap();

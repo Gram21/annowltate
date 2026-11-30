@@ -16,13 +16,19 @@ test("REQ-PLT-40 bundle targets include DMG, NSIS, deb, rpm and AppImage", () =>
   expect(conf.bundle.targets).toBe("all");
 });
 
-test("REQ-PLT-40 bundle ships pinned pdfium and Tesseract resources", () => {
-  expect(conf.bundle.resources).toEqual({
-    "../vendor/pdfium/current": "pdfium",
-    "../vendor/tesseract/current": "tesseract",
-  });
-  expect(readFileSync("scripts/tesseract/vendor.sh", "utf8")).toMatch(/out=vendor\/tesseract\/current/);
+test("REQ-PLT-40 bundle ships only the pinned pdfium resource, OCR components are downloaded", () => {
+  expect(conf.bundle.resources).toEqual({ "../vendor/pdfium/current": "pdfium" });
+  expect(readFileSync("scripts/tesseract/vendor.sh", "utf8")).toMatch(/tesseract-\$key\.tar\.gz/);
   expect(readFileSync("scripts/pdfium/fetch.sh", "utf8")).toMatch(/vendor\/pdfium\/current/);
+});
+
+test("REQ-OCR-120 release uploads each engine archive and pins its hash before the app build", () => {
+  const upload = yml.indexOf("tesseract-*.tar.gz --clobber");
+  const pin = yml.indexOf("scripts/ocr/make-manifest.mjs");
+  const app = yml.indexOf("tauri-apps/tauri-action");
+  expect(upload).toBeGreaterThan(0);
+  expect(pin).toBeGreaterThan(upload);
+  expect(app).toBeGreaterThan(pin);
 });
 
 test("REQ-PLT-40 build matrix covers macOS, Windows and Linux on x64 and arm64", () => {

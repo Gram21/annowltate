@@ -11,7 +11,8 @@ import { annotationsMarkdown } from "../model/annotations";
 import { defaultSettings, exportProfile, parseSettings, type Profile, type Settings } from "../model/profiles";
 import { DocInfo, type AnnotationItem } from "../model/doc";
 import { dropSlot, emptyPick, moveSlot, pick, splitEvery, splitGroups, target, type Pick } from "../model/pages";
-import { docLiveSet, docReloadDisk, settleGet, settleSet, appQuit, appPrintAsk, docRedo, docSave, docSaveAs, onCloseRequested, onConflict, onDirty, appPrint, docAnnotate, docAnnotationRemove, docAnnotationMove, docAnnotationResize, docAnnotationStyle, docSigned, docOcr, ocrLanguages, ocrCancel, onOcrProgress, sigList, sigAdd, sigRemove, docPlaceSignature, setWindowTitle, docMetadata, docProperties, docXmp, type DocProps, docSetMetadata, docRedact, docTextRects, docFormFields, docFormSet, docFormReset, docFormFlatten, type AnnotationSpec, docPageEdit, docPagesDelete, docPagesMove, docPagesInsertBlank, docPagesInsertFiles, docPagesExtract, docPagesSplit, filesMerge, docCharAt, docTextSpan, docUnitBounds, docMarkupRects, type TextSpan, docUndo, docMarkup, tabReopen, recentList, recentOpen, appReady, docSetView, docView, docClose, docLinks, docOutline, docSearch, openUri, docOpen, docUnlock, tabLoad, tabRelocate, fetchTile, onDoc, onReloadFailed, onPasswordRequired, onOpenFailed, onFocusDoc, sessionSave, sessionRestoreGet, sessionRestoreSet, type SessionRestored, type SessionSave, tabDetach, tabAdopt, windowLabel, windowClose } from "../platform/ipc";
+import { docLiveSet, docReloadDisk, settleGet, settleSet, appQuit, appPrintAsk, docRedo, docSave, docSaveAs, onCloseRequested, onConflict, onDirty, appPrint, docAnnotate, docAnnotationRemove, docAnnotationMove, docAnnotationResize, docAnnotationStyle, docSigned, docOcr, ocrLanguages, ocrCancel, onOcrProgress, sigList, sigAdd, sigRemove, docPlaceSignature, setWindowTitle, docMetadata, docProperties, docXmp, type DocProps, docSetMetadata, docRedact, docTextRects, docFormFields, docFormSet, docFormReset, docFormFlatten, type AnnotationSpec, docPageEdit, docPagesDelete, docPagesMove, docPagesInsertBlank, docPagesInsertFiles, docPagesExtract, docPagesSplit, filesMerge, docCharAt, docTextSpan, docUnitBounds, docMarkupRects, type TextSpan, docUndo, docMarkup, tabReopen, recentList, recentOpen, appReady, docSetView, docView, docClose, docLinks, docOutline, docSearch, openUri, docOpen, docUnlock, tabLoad, tabRelocate, fetchTile, onDoc, onReloadFailed, onPasswordRequired, onOpenFailed, onFocusDoc, sessionSave, sessionRestoreGet, sessionRestoreSet, type SessionRestored, type SessionSave, tabDetach, tabAdopt, windowLabel, windowClose, componentsStatus, componentsInstall, componentsRemove, componentsCancel, onComponentProgress } from "../platform/ipc";
+import type { OcrStatus } from "../model/ocrComponents";
 import { docPdfaCheck, docPdfaConvert, type PdfaBlocker } from "../platform/ipc";
 import { docAnnotations, docAnnotationDelete, docAnnotationContents, docAnnotationReply, authorGet, authorSet, languageGet, languageSet } from "../platform/ipc";
 import { settingsExport, markdownExport, onSynctexTarget, onSynctexError, synctexInverse, synctexEditorGet, synctexEditorSet, type SyncTarget } from "../platform/ipc";
@@ -74,6 +75,11 @@ type Store = TabsState & {
   signNotice: boolean;
   ocr: { done: number; total: number } | null;
   ocrAsk: OcrAsk | null;
+  componentsOpen: boolean;
+  components: OcrStatus | null;
+  componentsJob: { ids: string[]; id: string; done: number; total: number } | null;
+  componentsError: string | null;
+  componentsNotice: string | null;
   signed: Record<number, true>;
   printPages: number[] | null;
   pdfa: Pdfa | null;
@@ -182,6 +188,11 @@ export const useStore = create<Store>((set, get) => ({
   signNotice: false,
   ocr: null,
   ocrAsk: null,
+  componentsOpen: false,
+  components: null,
+  componentsJob: null,
+  componentsError: null,
+  componentsNotice: null,
   signed: {},
   printPages: null,
   pdfa: null,
@@ -508,9 +519,40 @@ export const allPages = (count: number) => Array.from({ length: count }, (_, i) 
 export function runOcr(doc: number, pages: number[], langs: string[], force: boolean) {
   useStore.setState({ ocr: { done: 0, total: pages.length }, ocrAsk: null });
   void docOcr(doc, pages, langs, force)
-    .catch(() => undefined)
+    .catch((e: unknown) => {
+      const code = errorCode(e);
+      if (code === "ocr.not_installed" || code === "ocr.language_missing") openComponents(code);
+    })
     .finally(() => useStore.setState({ ocr: null }));
 }
+export const openComponents = (notice: string | null = null) => {
+  useStore.setState({ componentsOpen: true, componentsNotice: notice, componentsError: null });
+  void refreshComponents();
+};
+export const closeComponents = () => useStore.setState({ componentsOpen: false });
+export const refreshComponents = () =>
+  componentsStatus()
+    .then((components) => useStore.setState({ components }))
+    .catch((e: unknown) => useStore.setState({ componentsError: errorCode(e) }));
+export function installComponents(ids: string[]) {
+  if (ids.length === 0) return;
+  useStore.setState({ componentsJob: { ids, id: ids[0]!, done: 0, total: 0 }, componentsError: null });
+  componentsInstall(ids)
+    .catch((e: unknown) => {
+      const code = errorCode(e);
+      useStore.setState({ componentsError: code === "component.cancelled" ? null : code });
+    })
+    .finally(() => {
+      useStore.setState({ componentsJob: null });
+      void refreshComponents();
+    });
+}
+export function removeComponents(ids: string[]) {
+  componentsRemove(ids)
+    .catch((e: unknown) => useStore.setState({ componentsError: errorCode(e) }))
+    .finally(() => void refreshComponents());
+}
+export const cancelComponents = () => void componentsCancel();
 let signNoticed = false;
 export const placeSignature = (doc: number, page: number, rect: number[], index: number) => {
   useStore.setState((st) => ({ tool: null, signNotice: st.signNotice || !signNoticed }));
@@ -636,6 +678,7 @@ export function subscribeDocs(): () => void {
   subs.push(onPasswordRequired((d) => useStore.setState({ unlock: { doc: d.doc, name: d.name, wrong: false } })));
   subs.push(onOpenFailed((e) => useStore.setState({ openError: e })));
   subs.push(onOcrProgress((p) => useStore.setState({ ocr: { done: p.done, total: p.total } })));
+  subs.push(onComponentProgress((p) => useStore.setState((s) => ({ componentsJob: s.componentsJob && { ...s.componentsJob, id: p.id, done: p.done, total: p.total } }))));
   void sigList().then((signatures) => useStore.setState({ signatures }));
   let stopped = false;
   let unsession = () => {};
@@ -798,6 +841,7 @@ export function run(id: string) {
     select: () => useStore.setState({ tool: toggleTool(s.tool, "select") }),
     ...Object.fromEntries(shapeKinds.map((k) => [k, () => useStore.setState({ tool: toggleTool(s.tool, k) })])),
     ocr: () => s.active !== null && s.ocr === null && openOcrAsk(s.active),
+    "ocr.components": () => openComponents(),
     metadata: () => s.active !== null && void Promise.all([docMetadata(s.active), docProperties(s.active)]).then(([meta, props]) => useStore.setState({ meta, props })).catch(() => undefined),
     "doc.showXmp": () => s.active !== null && void docXmp(s.active).then((xmp) => useStore.setState({ xmp })).catch(() => undefined),
     "help.about": () => useStore.setState({ aboutOpen: true }),

@@ -16,7 +16,7 @@ Status: early development (version 0.0.1). The features below work in the code a
 | Signatures | Keeps a list of signature images, removes their background, and recolors them. Shows a preview at the cursor while you place one. The app embeds an applied signature in the page content, so it is hard to remove. It is not a digital signature. |
 | Redaction | Removes text, vector paths, annotations, and form fields under a selected page area, and fills image pixels. The result is a full rewrite without earlier revisions. If the app cannot remove content exactly, it replaces that page with an image. |
 | Page operations | Rotate, delete, move, insert blank pages, insert pages from another file, merge, extract, and split. |
-| OCR | Recognizes text on scanned pages with Tesseract and adds an invisible text layer. English and German data ship with the app. |
+| OCR | Recognizes text on scanned pages with Tesseract and adds an invisible text layer. The engine and language data download on demand from Tools > OCR components. |
 | PDF/A | Checks a document for PDF/A-2b blockers. Converts to PDF/A-2b, or to PDF/A-2u when every font has a Unicode mapping. Writes a new file and keeps the source. |
 | Metadata | Shows and edits the document information. |
 | Printing | Prints through the system dialog. |
@@ -39,44 +39,36 @@ Requirements: Rust (stable), Node.js 24, and the [Tauri 2 prerequisites](https:/
 
 1. Run `make install` to install the Node packages.
 2. Run `make dev` to start the app. This also downloads the pinned pdfium library.
-3. Run `make tesseract` to bundle Tesseract for OCR. This needs an installed `tesseract`, plus `dylibbundler` on macOS and `patchelf` on Linux.
+3. Optional: run `make tesseract` to build the Tesseract engine archive for this platform. This needs an installed `tesseract`, plus `dylibbundler` on macOS and `patchelf` on Linux.
 4. Run `make test` to run all unit tests.
 5. Run `make ci` before you push. Run `make arch` after you change dependencies.
 6. Run `make help` to list all targets.
 
-If you skip step 3, OCR uses a `tesseract` found on the `PATH`.
+To use OCR, open Tools > OCR components and install the engine and the languages you need.
 
-## Bundled components
+## Bundled and downloaded components
 
-The app bundles two components. Each one comes from a pinned source.
+The app bundles pdfium. Each pdfium build comes from a pinned source.
 
-| Component | Pin | Build command |
+| Component | Pin | Delivery |
 |---|---|---|
-| pdfium | Release tag and SHA-256 per platform in `pdfium.lock` | `make pdfium` |
-| Tesseract program | Linux: `tesseract-ocr=4.1.1-2.1build1` in `.github/workflows/release.yml`. macOS and Windows use the version that Homebrew or Chocolatey installs. | `make tesseract` |
-| Tesseract language data | Commit and SHA-256 per file in `tessdata.lock` | `make tesseract` |
+| pdfium | Release tag and SHA-256 per platform in `pdfium.lock` | Bundled. Run `make pdfium`. |
+| Tesseract program | Version and SHA-256 per platform archive in `src-tauri/ocr-components.json` | Downloaded on demand. Run `make tesseract` to build an archive. |
+| Tesseract language data | Commit and SHA-256 per file in `src-tauri/ocr-components.json` | Downloaded on demand. |
 
-`make tesseract` writes the bundle to `vendor/tesseract/current`. The bundle has three folders: `bin/`, `lib/`, and `tessdata/`.
+`make tesseract` writes `vendor/tesseract/tesseract-<platform>.tar.gz` and a `.version` file. The release workflow uploads each archive as a release asset. It then writes the archive SHA-256 into `src-tauri/ocr-components.json` before the app build. The committed file has no engine hash, so a build from source has no engine download until a release sets it.
 
-The release build copies `vendor/pdfium/current` and `vendor/tesseract/current` into the app resources.
+At run time, the app reads the components from its data folder `ocr/`, in the folders `engine/` and `tessdata/`. To use another folder with the same layout, set `ANNOWLTATE_OCR_DIR`.
 
-At run time, the app uses the bundled Tesseract. If no bundle exists, the app uses `tesseract` from the `PATH`.
-
-To use another Tesseract folder, set `ANNOWLTATE_TESSERACT_DIR`. The folder must have the same layout.
-
-To check the language data without a download, run `scripts/tesseract/vendor.sh --verify`.
-
-To add a language, run `shasum -a 256` on its `.traineddata` file and add the hash to `tessdata.lock`.
-
-Warning: `make tesseract` removes the old bundle before it builds a new one.
+To add a language, run `shasum -a 256` on its `.traineddata` file. Then add an entry with `id`, `url`, `size`, `sha256`, and `licence` to `languages` in `src-tauri/ocr-components.json`.
 
 ## OCR
 
 OCR uses Tesseract to recognize text on scanned pages. It adds an invisible text layer to each page.
 
-The default language data is English (`eng`) and German (`deu`). To change the languages at build time, set `TESSERACT_LANGS`, for example `TESSERACT_LANGS="eng fra" make tesseract`.
+The manifest lists 15 language files. The default selection is English (`eng`) and German (`deu`).
 
-Each language must have a pin in `tessdata.lock`.
+Each language must have a pin in `src-tauri/ocr-components.json`.
 
 ## PDF/A
 
@@ -101,9 +93,9 @@ Nothing in `make ci` or the CI jobs runs `scripts/verapdf-check.sh`. The `confor
 
 ## Architecture in short
 
-The Rust core owns the PDF engine (pdfium), the file access, and the file watcher. Tesseract runs as a bundled command-line tool. The WebView shows tiles and handles input. The WebView never sees a file path.
+The Rust core owns the PDF engine (pdfium), the file access, and the file watcher. Tesseract runs as a command-line tool from the downloaded OCR components. The WebView shows tiles and handles input. The WebView never sees a file path.
 Crates and layers are in [architecture.md](docs/plan/architecture.md). `make arch` checks the crate rules and the frontend layer rules. It fails on any import that the rules do not allow. The `arch` CI job also fails when the committed diagrams differ from the generated ones.
 
 ## Licence
 
-GPL-3.0-only. See [LICENSE](LICENSE). The app bundles pdfium and Tesseract (Apache-2.0). The pdfium binaries come from [pdfium-binaries](https://github.com/bblanchon/pdfium-binaries) and are checked against `pdfium.lock`.
+GPL-3.0-only. See [LICENSE](LICENSE). The app bundles pdfium. It downloads Tesseract (Apache-2.0) and its language data on demand. The pdfium binaries come from [pdfium-binaries](https://github.com/bblanchon/pdfium-binaries) and are checked against `pdfium.lock`.

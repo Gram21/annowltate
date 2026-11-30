@@ -72,7 +72,7 @@ Linux release builds use Ubuntu 22.04 for the glibc 2.35 floor (REQ-PLT-30).
 4. The script runs `gh attestation verify --repo bblanchon/pdfium-binaries` if `gh` is present. CI always has `gh`.
 5. A `make pdfium-update TAG=chromium/NNNN` target that rewrites `pdfium.lock` is planned. Today, edit `pdfium.lock` by hand after a manual review.
 
-The same pattern applies to tessdata files (`tessdata.lock`).
+The same pattern applies to OCR components. Their pins are in `src-tauri/ocr-components.json`.
 
 ## License gate
 
@@ -101,7 +101,7 @@ Trigger: tag `v*` or `workflow_dispatch`. Steps follow SaiLoR without the `zenod
 | Job | Work |
 |---|---|
 | `release` | Check that the tag equals `v` plus the `package.json` version. Check the updater public key. Find or create a draft release. Stop if the release is already published. |
-| `build` | 5-target matrix. Install Tesseract, run `scripts/tesseract/vendor.sh` and `scripts/pdfium/fetch.sh`, then `tauri-action` with the release config and the signing secrets. Upload bundles and `latest.json` to the draft release. |
+| `build` | 5-target matrix. Install Tesseract, run `scripts/tesseract/vendor.sh` and `scripts/pdfium/fetch.sh`. Upload the Tesseract archive, run `scripts/ocr/make-manifest.mjs`, then `tauri-action` with the release config and the signing secrets. Upload bundles and `latest.json` to the draft release. |
 | `checksums` | Run the `check-release` step: fail if the draft lacks a `.dmg`, `-setup.exe`, `.AppImage`, `.deb`, or `.rpm` asset (REQ-PLT-40). Run `scripts/ci/sbom.sh`. Write `SHA256SUMS.txt`. Upload the SBOMs and `SHA256SUMS.txt`. Run `actions/attest-build-provenance` over `assets/*` (REQ-NFR-160). |
 | `check-updater-json` | Download `latest.json` from the draft. Run `check-updater.mjs feed`. Fail when a platform has no URL or no minisign signature (REQ-NFR-160). |
 
@@ -162,9 +162,9 @@ OS code signing (Apple notarization, Windows Authenticode) starts in M8. Until t
 |---|---|
 | `install` | `npm ci` |
 | `pdfium` | `scripts/pdfium/fetch.sh` |
-| `tesseract` | `scripts/tesseract/vendor.sh` (bundle into `vendor/`) |
+| `tesseract` | `scripts/tesseract/vendor.sh` (engine archive into `vendor/tesseract/`) |
 | `dev` | `pdfium`, then `npx tauri dev` |
-| `build` | `pdfium`, `tesseract`, then `npx tauri build` |
+| `build` | `pdfium`, then `npx tauri build` |
 | `test` | `pdfium`, `scripts/ci/test.sh`, `npm test` |
 | `lint` | `scripts/ci/rust.sh` (rustfmt and clippy) |
 | `ci` | `scripts/ci/web.sh`, `scripts/ci/rust.sh`, `scripts/ci/test.sh`. It does not run `lint.sh`, `audit.sh`, or `arch.sh`. |

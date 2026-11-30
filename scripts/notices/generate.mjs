@@ -14,7 +14,7 @@ export const licensesDir = join(root, "scripts/notices/licenses");
 
 export const bundled = [
   { name: "Tesseract OCR", version: "5.5.5", license: "Apache-2.0", source: "https://github.com/tesseract-ocr/tesseract/archive/refs/tags/5.5.5.tar.gz", licenseFile: "tesseract.txt" },
-  { name: "Tesseract language data (eng, deu)", version: "tessdata_fast", license: "Apache-2.0", source: "https://github.com/tesseract-ocr/tessdata_fast/tree/87416418657359cb625c412a48b6e1d6d41c29bd", licenseFile: "tessdata-fast.txt" },
+  { name: "Tesseract language data (tessdata_fast, 15 languages)", version: "tessdata_fast", license: "Apache-2.0", source: "https://github.com/tesseract-ocr/tessdata_fast/tree/87416418657359cb625c412a48b6e1d6d41c29bd", licenseFile: "tessdata-fast.txt" },
   { name: "Leptonica", version: "1.87.0", license: "BSD-2-Clause", source: "https://github.com/DanBloomberg/leptonica/releases/download/1.87.0/leptonica-1.87.0.tar.gz", licenseFile: "leptonica.txt" },
   { name: "PDFium", version: "chromium/8179", license: "BSD-3-Clause", source: "https://pdfium.googlesource.com/pdfium/", licenseFile: "pdfium.txt" },
   { name: "libtiff", version: "4.7.2", license: "libtiff", source: "https://download.osgeo.org/libtiff/tiff-4.7.2.tar.gz", licenseFile: "libtiff.txt" },

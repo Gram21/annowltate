@@ -268,5 +268,5 @@ Each timed test drops one warm-up run and reports the median. Each test asserts 
 
 Warning: other processes on the host change the timings. Check the load average before you record a result.
 Warning: `ru_maxrss` is a process high-water mark. Run `perf_memory_1000_pages` alone for a figure without earlier tests: `-- --ignored perf_memory`.
-The OCR test needs the bundled Tesseract. Run `make tesseract` first.
+The OCR tests need an installed Tesseract. Set `ANNOWLTATE_OCR_DIR` to the OCR folder. Without it, the tests skip.
 The CI workflow does not run these tests yet.
