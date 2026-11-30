@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { commandFor } from "./shortcuts";
+import { commandFor, shortcutLabel, shortcutText } from "./shortcuts";
+import { builtins } from "./profiles";
 
 const ev = (key: string, o: Partial<Record<"ctrlKey" | "metaKey" | "shiftKey" | "altKey", boolean>> = {}) => ({
   key, ctrlKey: false, metaKey: false, shiftKey: false, altKey: false, ...o,
@@ -24,5 +25,32 @@ describe("commandFor", () => {
   });
   it("REQ-TAB-70 mod+shift+t reopens the last closed tab", () => {
     expect(commandFor(ev("T", { metaKey: true, shiftKey: true }), true)).toBe("tab.reopenClosed");
+  });
+});
+
+describe("shortcutText", () => {
+  it("REQ-CFG-190 names mod as Cmd on mac and Ctrl elsewhere", () => {
+    expect(shortcutText("mod+o", true)).toBe("Cmd+O");
+    expect(shortcutText("mod+o", false)).toBe("Ctrl+O");
+  });
+  it("REQ-CFG-190 keeps shift, plus, and arrow names readable", () => {
+    expect(shortcutText("mod+shift+z", false)).toBe("Ctrl+Shift+Z");
+    expect(shortcutText("mod++", false)).toBe("Ctrl++");
+    expect(shortcutText("mod+shift+arrowup", true)).toBe("Cmd+Shift+Up");
+  });
+});
+
+describe("shortcutLabel", () => {
+  const reader = builtins[0]!;
+  it("REQ-CFG-190 reads the first key of the active profile", () => {
+    expect(shortcutLabel(reader, "redo", false)).toBe("Ctrl+Shift+Z");
+  });
+  it("REQ-CFG-190 reflects a customised shortcut", () => {
+    const custom = { ...reader, shortcuts: { ...reader.shortcuts, open: ["mod+j"] } };
+    expect(shortcutLabel(custom, "open", false)).toBe("Ctrl+J");
+  });
+  it("REQ-CFG-190 returns nothing for a command without a shortcut", () => {
+    expect(shortcutLabel(reader, "outline", false)).toBeUndefined();
+    expect(shortcutLabel({ ...reader, shortcuts: { open: [] } }, "open", false)).toBeUndefined();
   });
 });
