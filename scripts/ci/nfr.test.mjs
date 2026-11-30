@@ -60,7 +60,7 @@ test("REQ-NFR-190 every Implemented MUST requirement is cited by a source or tes
       const id = block.match(/^(REQ-[A-Z]+-\d+)/)?.[1];
       if (!id || !/\*\*Priority:\*\* MUST/.test(block) || !/\*\*Status:\*\* Implemented/.test(block)) continue;
       musts++;
-      if (!sources.includes(id)) missing.push(id);
+      if (!new RegExp(`\\b${id}\\b`).test(sources)) missing.push(id);
     }
   }
   expect(musts).toBeGreaterThan(0);
