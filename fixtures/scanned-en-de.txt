@@ -1,0 +1,11 @@
+Annowltate reads scanned documents.
+Optical character recognition adds an invisible text layer.
+Each recognized word keeps its position on the page.
+Tesseract runs on the local computer, not in the cloud.
+Accuracy depends on resolution, contrast and font size.
+
+Annowltate liest eingescannte Dokumente.
+Die Texterkennung ergänzt eine unsichtbare Textebene.
+Jedes erkannte Wort behält seine Position auf der Seite.
+Größe, Übersicht und Prüfung bleiben gut lesbar.
+Die Erkennung läuft ohne Netzwerkzugriff.
