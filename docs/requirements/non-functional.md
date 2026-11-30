@@ -71,7 +71,7 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Type:** Non-functional (ISO 25010: Reliability)
 - **Priority:** MUST
 - **Status:** Planned
-- **Verification:** External with qpdf on every saved test output. `conformance` job runs `scripts/conformance/run.sh`. A local run with qpdf 12.4.2 passed on every output. Warnings on `redact-marks.pdf` and `pdfa-javascript-2b.pdf` pass the script (exit code 3). Gap: the requirement says without errors, and the script accepts warnings. Gap: the job has not been seen green in CI.
+- **Verification:** External with qpdf on every saved test output. `conformance` job runs `scripts/conformance/run.sh`. A local run with qpdf 12.4.2 passed on every output. qpdf exit code 3 (warnings only) passed for `redact-marks.pdf` and `pdfa-javascript-2b.pdf`. The script accepts exit code 3 for every output. Gap: the requirement says without errors, but the script accepts warnings on any output. Gap: the job has not been seen green in CI.
 
 ## Security
 
@@ -145,7 +145,7 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Type:** Non-functional (ISO 25010: Maintainability)
 - **Priority:** MUST
 - **Status:** Planned
-- **Verification:** Unit test `REQ-NFR-190` in `scripts/ci/nfr.test.mjs`, run by `npm test` in the `web` job and by `make ci`. It checks that each Implemented MUST requirement is cited in source or tests. The test checks two things. Each Implemented MUST requirement needs a test citation. The count of Implemented MUST requirements without a source citation must not exceed 154. Gap: 154 MUST requirements have no source citation, and the requirement says CI fails on any such gap. `node scripts/ci/req-trace.mjs` lists both gaps. No OpenFastTrace `trace` job exists in `ci.yml`.
+- **Verification:** Unit test `REQ-NFR-190` in `scripts/ci/nfr.test.mjs`, run by `npm test` in the `web` job and by `make ci`. It checks that each Implemented MUST requirement is cited in source or tests. The test checks two things. Each Implemented MUST requirement needs a test citation. The count of Implemented MUST requirements without a source citation must not exceed 154. Ratchet: the test allows up to 154 MUST requirements without a source citation, so CI passes while the count stays at or below 154. Gap: the requirement says CI fails on any such gap, so the ratchet is weaker than the requirement text. `node scripts/ci/req-trace.mjs` lists both gaps. No OpenFastTrace `trace` job exists in `ci.yml`.
 
 ### REQ-NFR-200: License compatibility
 - **Description:** If a shipped dependency has a license outside the GPL-3.0-only allow list, then CI shall fail.

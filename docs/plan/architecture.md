@@ -32,7 +32,7 @@ flowchart LR
 | `annowltate-domain` | Entities, edit commands, undo log, use cases, port traits (including `SignatureProvider` without an implementation in v1), error codes, document registry by `DocId` | `serde`, `thiserror` | Every other crate, `tauri`, any FFI crate |
 | `annowltate-pdf` | Ports `PdfEngine` (pdfium-render) and `PdfWriter` (lopdf). Appearance streams, byte-range-aware incremental save, redaction, PDF/A fix-up, print file | `pdfium-render`, `lopdf` | Other adapters, `tauri` |
 | `annowltate-watch` | Ports `SourceFiles` (read-and-close, change detection) and `SettingsStore` (`JsonSettings`: `settings.json` with recent files, session, allowed domains, signatures, SyncTeX editor). Atomic write. `ComponentStore` for the on-demand OCR components (SHA-256 check, safe unpack, staged install). The only crate that opens files. | `notify`, `notify-debouncer-full`, `blake3`, `sha2`, `tar`, `flate2` | Other adapters, `tauri` |
-| `annowltate-ocr` | Port `Ocr`: bitmap in, words with boxes out | Tesseract binding ([technology-choices.md](technology-choices.md#hard-features)) | Other adapters, `tauri` |
+| `annowltate-ocr` | Port `Ocr`: bitmap in, words with boxes out | Tesseract CLI, `TesseractCli` ([technology-choices.md](technology-choices.md#hard-features)) | Other adapters, `tauri` |
 | `annowltate-sign` (planned, no crate yet) | Port `SignatureCleaner`: background removal, crop, recolor | `image`, `imageproc` | Other adapters, `tauri` |
 | `annowltate-synctex` | Port `SourceMap`: SyncTeX bytes in, forward and inverse queries out | SyncTeX parser ([technology-choices.md](technology-choices.md#synctex)), `flate2` | Other adapters, `tauri` |
 | `annowltate-print` (planned, no crate yet) | Port `Printer`: show the native print dialog and print a print file. One module per OS behind `cfg(target_os)` | `objc2-pdf-kit` (macOS), `windows` (Windows), `gtk` (Linux) ([technology-choices.md](technology-choices.md#print)) | Other adapters |
@@ -59,12 +59,12 @@ Command names use `snake_case` like SaiLoR. The frontend never sends a file path
 | IPC command or event | Use case | Requirements |
 |---|---|---|
 | `doc_open` (no argument: the core shows the dialog) and `doc_unlock { doc, password }` return no value. If the file is already open, the core reuses its `DocId`. The core then emits `doc:opened` and `doc:focus`. The frontend reads the `DocId` from the event. | `OpenDocument` | VIW-10--80, LIV-10, TAB-10, TAB-30, TAB-210 |
-| `doc_close { doc }` (asks to save if dirty, then unloads the document), `tab_reopen`, `recent_list`, `recent_open`, `tab_load { doc }` (loads a deferred tab), `tab_relocate { doc }` (picks a new file for a deferred tab) | `CloseDocument`, `OpenDocument` | PLT-120, TAB-40, TAB-120 |
+| `doc_close { doc }` (asks to save if dirty, then unloads the document), `tab_reopen`, `recent_list`, `recent_open`, `tab_load { doc }` (loads a deferred tab), `tab_relocate { doc }` (picks a new file for a deferred tab), `tab_detach { doc }` (opens the document in a new window), `tab_adopt { doc }` (reopens the document in the calling window and returns `DocInfo`) | `CloseDocument`, `OpenDocument` | PLT-120, TAB-40, TAB-120, TAB-130 |
 | `session_save { session }`, `session_restore_get`, `session_restore_set`, `app_ready` (returns the session to restore) | `ManageSession` | TAB-160--180 |
 | `doc_view`, `doc_set_view` (page and zoom of a document) | `ManageSession` | TAB-160--180 |
 | `doc_outline`, `doc_links`, `doc_metadata`, `doc_properties`, `doc_xmp`, `doc_signed` | `DescribeDocument` | VIW-100, VIW-220--300, MET-10--30, MET-70 |
 | `owl://localhost/tile/{doc}/{rev}/{page}/{scale}/{x}/{y}` | `RenderTile` | VIW-90, VIW-140, NFR-30 |
-| `doc_text { doc, page, region }`: text in a region. `doc_text_rects { doc, page, region }`: one rectangle per text line in a region | `ExtractText` | VIW-310, ANN-10--30, PGE-210 |
+| `doc_text_rects { doc, page, region }`: one rectangle per text line in a region. `doc_text_span { doc, page, start, end }`, `doc_char_at { doc, page, point }`, `doc_unit_bounds { doc, page, index, unit }`, `doc_markup_rects` | `ExtractText` | VIW-310, ANN-10--30, PGE-210 |
 | `doc_search { doc, query }` | `SearchText` | VIW-320, PGE-220 |
 | `open_uri` (the core checks the scheme) | `OpenLink` | VIW-250--270 |
 | `doc_markup`, `doc_annotate`, `doc_annotations`, `doc_annotation_move`, `doc_annotation_resize`, `doc_annotation_style`, `doc_annotation_contents`, `doc_annotation_reply`, `doc_annotation_delete`, `doc_annotation_remove`, `doc_place_signature` | `ApplyEdit` | ANN, SIG-90--110, MET-40 |
@@ -82,7 +82,7 @@ Command names use `snake_case` like SaiLoR. The frontend never sends a file path
 | `components_status`, `components_install`, `components_remove`, `components_cancel`; event `ocr:component_progress` | `ManageComponents` | OCR-110--150 |
 | `sig_list`, `sig_add`, `sig_remove` | `ManageSignatures` | SIG-10--80 |
 | `doc_pdfa_check`, `doc_pdfa_convert` | `CheckPdfA`, `ConvertPdfA` | PDA-10--70 |
-| `settings_export`, `app_quit`, `author_get`, `author_set`, `settle_get`, `settle_set`, `menu_language_set { locale }` (rebuilds the native menu; event `menu:command` carries a command id to the focused window) | `ManageSettings` | CFG-60, CFG-100--180 |
+| `settings_export`, `app_quit`, `author_get`, `author_set`, `language_get`, `language_set`, `settle_get`, `settle_set`, `menu_language_set { locale }` (rebuilds the native menu; event `menu:command` carries a command id to the focused window) | `ManageSettings` | CFG-60, CFG-100--180 |
 | `doc_live_set { doc, on }`, `doc_reload_disk { doc }`, events `doc:reloaded`, `doc:reload_failed`, `doc:conflict`, `synctex:error`, `app:close_requested` | `WatchSource` | LIV-30--100, TAB-200 |
 
 Planned, not in `main.rs`: `window_open`, `tab_transfer`, `doc_info`, `settings_get`, `settings_set`, `profile_*`, `pages_merge`, and the events `tab:received`, `search:hit`, `doc:changed`.
@@ -199,7 +199,7 @@ Assumption to verify in M1: a directory watch on Windows does not block writes, 
 | Tokio runtime | Async IPC handlers, use case orchestration | Blocking work goes to `spawn_blocking` |
 | Render actor (1 OS thread) | `Pdfium` and all loaded documents | pdfium-render `thread_safe` uses a global mutex. One owner thread avoids lock contention. Priority queue: visible tiles, then prefetch, then thumbnails. Requests carry a viewport generation. Old generations drop. |
 | Watcher | `notify` internal thread | Sends to a tokio channel |
-| OCR pool | `max(1, cores / 2)` workers, one Tesseract instance each | Gets 300 dpi bitmaps from the render actor (REQ-OCR-80) |
+| OCR run | One blocking task per `doc_ocr` call. Pages run in order. Each page starts one `tesseract` process. No worker pool exists. | Gets 300 dpi bitmaps from the render actor (REQ-OCR-80) |
 
 If the render actor panics, the core catches it, restarts the actor, and reloads documents from their in-memory bytes.
 
@@ -281,7 +281,7 @@ Every window is one WebView with its own `state`. The core holds documents by `D
 | Tab store | `state/store.ts` | zustand store per window. Tabs are fields of the store. Calls `session_save` on change, debounced by 500 ms. |
 | Document registry | `src-tauri` (`App.docs`) | `DocId` to `DocEntry { rev, name, path, password, watch }`. Edit logs live in `App.edits`. There are no reference counts. Opening an open path reuses the existing `DocId` (REQ-TAB-30, REQ-TAB-210). The check and the open run under the `App.opening` lock, so one path opens once. |
 | Watcher | `annowltate-watch` | One subscription per `DocId`, not per tab. Events go to each window that has a tab of the document. |
-| Detach | Planned: `window_open` | Not in `main.rs` yet. The core would create a window and send `tab:received` with `DocId` and view state. Edits and undo would stay in the core, so nothing would be copied. |
+| Detach | `tab_detach` in `main.rs` creates a WebView window per `DocId`. Planned: `window_open` and `tab:received`, which would send view state to the new window. Edits and undo stay in the core, so nothing is copied. |
 | Session | `annowltate-domain` (`Session`), `annowltate-watch` (`JsonSettings`) | The `session` field of `settings.json` holds tabs, groups, the active tab, and paths. It has no window data. The core sets the paths. |
 
 Background tabs load lazily on restore (REQ-TAB-180). The render actor serves the active tab of the focused window first.
