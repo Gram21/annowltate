@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { windowTitle, addTab,adjacentTab, closeTab, editGroup, emptyTabs, groupTabIds, moveTab, moveToGroup, newGroup, pinTab, placeTabs, reopenTab, toggleGroup, type TabsState } from "./tabs";
+import { windowTitle, addTab,adjacentTab, closeTab, detachedDoc, editGroup, emptyTabs, groupTabIds, moveTab, moveToGroup, newGroup, pinTab, placeTabs, reopenTab, toggleGroup, type TabsState } from "./tabs";
 
 const three = (): TabsState => [1, 2, 3].reduce((s, id) => addTab(s, { id, title: `t${id}` }), emptyTabs);
 const ids = (s: TabsState) => s.tabs.map((t) => t.id);
@@ -98,4 +98,10 @@ test("REQ-TAB-170 placeTabs adds titled tabs in session order", () => {
   const s = placeTabs(three(), [{ id: 3, pinned: false }, { id: 9, pinned: false, title: "gone.pdf" }, { id: 2, pinned: false }], []);
   expect(ids(s)).toEqual([1, 3, 9, 2]);
   expect(s.tabs.find((t) => t.id === 9)?.title).toBe("gone.pdf");
+});
+
+test("REQ-TAB-130 a detached window label names its document", () => {
+  expect(detachedDoc("doc-7")).toBe(7);
+  expect(detachedDoc("main")).toBeNull();
+  expect(detachedDoc("doc-x")).toBeNull();
 });

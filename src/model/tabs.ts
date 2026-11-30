@@ -8,6 +8,11 @@ export const emptyTabs: TabsState = { tabs: [], groups: [], active: null, closed
 const pinnedFirst = (tabs: Tab[]) => [...tabs.filter((t) => t.pinned), ...tabs.filter((t) => !t.pinned)];
 const patch = (s: TabsState, id: number, p: Partial<Tab>): TabsState => ({ ...s, tabs: s.tabs.map((t) => (t.id === id ? { ...t, ...p } : t)) });
 
+export function detachedDoc(label: string): number | null {
+  const m = /^doc-(\d+)$/.exec(label);
+  return m ? Number(m[1]) : null;
+}
+
 export function addTab(s: TabsState, tab: Tab): TabsState {
   return { ...s, tabs: [...s.tabs, tab], active: tab.id };
 }

@@ -10,11 +10,11 @@ import { annotationsMarkdown } from "../model/annotations";
 import { defaultSettings, exportProfile, parseSettings, type Profile, type Settings } from "../model/profiles";
 import { DocInfo, type AnnotationItem } from "../model/doc";
 import { dropSlot, emptyPick, moveSlot, pick, splitEvery, splitGroups, target, type Pick } from "../model/pages";
-import { docLiveSet, docReloadDisk, settleGet, settleSet, appQuit, appPrintAsk, docRedo, docSave, docSaveAs, onCloseRequested, onConflict, onDirty, appPrint, docAnnotate, docAnnotationRemove, docAnnotationMove, docAnnotationResize, docAnnotationStyle, docSigned, docOcr, ocrLanguages, ocrCancel, onOcrProgress, sigList, sigAdd, sigRemove, docPlaceSignature, setWindowTitle, docMetadata, docProperties, docXmp, type DocProps, docSetMetadata, docRedact, docTextRects, docFormFields, docFormSet, docFormReset, docFormFlatten, type AnnotationSpec, docPageEdit, docPagesDelete, docPagesMove, docPagesInsertBlank, docPagesInsertFiles, docPagesExtract, docPagesSplit, filesMerge, docText, docUndo, docMarkup, tabReopen, recentList, recentOpen, appReady, docSetView, docView, docClose, docLinks, docOutline, docSearch, openUri, docOpen, docUnlock, tabLoad, tabRelocate, fetchTile, onDoc, onReloadFailed, onPasswordRequired, onOpenFailed, onFocusDoc, sessionSave, sessionRestoreGet, sessionRestoreSet, type SessionRestored, type SessionSave } from "../platform/ipc";
+import { docLiveSet, docReloadDisk, settleGet, settleSet, appQuit, appPrintAsk, docRedo, docSave, docSaveAs, onCloseRequested, onConflict, onDirty, appPrint, docAnnotate, docAnnotationRemove, docAnnotationMove, docAnnotationResize, docAnnotationStyle, docSigned, docOcr, ocrLanguages, ocrCancel, onOcrProgress, sigList, sigAdd, sigRemove, docPlaceSignature, setWindowTitle, docMetadata, docProperties, docXmp, type DocProps, docSetMetadata, docRedact, docTextRects, docFormFields, docFormSet, docFormReset, docFormFlatten, type AnnotationSpec, docPageEdit, docPagesDelete, docPagesMove, docPagesInsertBlank, docPagesInsertFiles, docPagesExtract, docPagesSplit, filesMerge, docText, docUndo, docMarkup, tabReopen, recentList, recentOpen, appReady, docSetView, docView, docClose, docLinks, docOutline, docSearch, openUri, docOpen, docUnlock, tabLoad, tabRelocate, fetchTile, onDoc, onReloadFailed, onPasswordRequired, onOpenFailed, onFocusDoc, sessionSave, sessionRestoreGet, sessionRestoreSet, type SessionRestored, type SessionSave, tabDetach, tabAdopt, windowLabel, windowClose } from "../platform/ipc";
 import { docPdfaCheck, docPdfaConvert, type PdfaBlocker } from "../platform/ipc";
 import { docAnnotations, docAnnotationDelete, docAnnotationContents, docAnnotationReply, authorGet, authorSet, languageGet, languageSet } from "../platform/ipc";
 import { settingsExport, markdownExport, onSynctexTarget, onSynctexError, synctexInverse, synctexEditorGet, synctexEditorSet, type SyncTarget } from "../platform/ipc";
-import { adjacentTab, addTab, closeTab, editGroup, emptyTabs, groupTabIds, moveTab, moveToGroup, newGroup, pinTab, placeTabs, reopenTab, toggleGroup, updateTab, type TabsState } from "../model/tabs";
+import { adjacentTab, addTab, closeTab, detachedDoc, editGroup, emptyTabs, groupTabIds, moveTab, moveToGroup, newGroup, pinTab, placeTabs, reopenTab, toggleGroup, updateTab, type TabsState } from "../model/tabs";
 
 export type Placeholder = { path: string; missing: boolean; loading?: boolean };
 
@@ -244,7 +244,7 @@ export const useStore = create<Store>((set, get) => ({
     if (get().active !== before) showCurrentLater();
   },
   activate: (id) => {
-    if (get().active === id) return;
+    if (get().active === id || !get().tabs.some((t) => t.id === id)) return;
     set((s) => switchTo(s, id));
     showCurrentLater();
     const ph = get().placeholders[id];
@@ -519,6 +519,19 @@ export function stepHit(d: 1 | -1) {
   useStore.getState().jumpTo(f.hits[index]!.page);
 }
 
+export async function detachTab(id: number): Promise<boolean> {
+  const s = useStore.getState();
+  const view = id === s.active ? { page: s.current, zoom: s.zoom } : s.views[id];
+  if (view) await docSetView(id, view.page, view.zoom).catch(() => undefined);
+  const ok = await tabDetach(id).then(() => true, () => false);
+  if (ok) useStore.getState().close(id);
+  return ok;
+}
+
+async function closeDetached(id: number) {
+  if (await closeDoc(id)) await windowClose();
+}
+
 export async function closeDoc(id: number): Promise<boolean> {
   const l = useStore.getState().locale;
   const t = (k: Key) => translate(l, k);
@@ -545,6 +558,7 @@ async function closeAll() {
 
 export function subscribeDocs(): () => void {
   const { upsert } = useStore.getState();
+  const detached = detachedDoc(windowLabel());
   const restore = async (id: number) => {
     const v = await docView(id).catch(() => null);
     if (!v || useStore.getState().active !== id) return;
@@ -553,13 +567,18 @@ export function subscribeDocs(): () => void {
       if (useStore.getState().active === id) useStore.getState().goPage(v[0]);
     }, 150);
   };
-  const subs = [onDoc("doc:opened", (d) => { upsert(d, true); void restore(d.id); void docSigned(d.id).then((on) => on && useStore.setState((st) => ({ signed: { ...st.signed, [d.id]: true } }))).catch(() => undefined); }), onDoc("doc:reloaded", (d) => upsert(d, false))];
+  const opened = (d: DocInfo) => {
+    upsert(d, true);
+    void restore(d.id);
+    void docSigned(d.id).then((on) => on && useStore.setState((st) => ({ signed: { ...st.signed, [d.id]: true } }))).catch(() => undefined);
+  };
+  const subs = [onDoc("doc:opened", opened), onDoc("doc:reloaded", (d) => upsert(d, false))];
   const flag = (key: "dirty" | "conflict", doc: number, on: boolean) =>
     useStore.setState((st) => ({ [key]: on ? { ...st[key], [doc]: true } : Object.fromEntries(Object.entries(st[key]).filter(([k]) => Number(k) !== doc)) }));
   subs.push(onDirty((d) => { flag("dirty", d.doc, d.dirty); if (!d.dirty) flag("conflict", d.doc, false); }));
   subs.push(onConflict((doc) => flag("conflict", doc, true)));
   subs.push(onFocusDoc((doc) => useStore.getState().activate(doc)));
-  subs.push(onCloseRequested(() => void closeAll()));
+  subs.push(onCloseRequested(() => void (detached === null ? closeAll() : closeDetached(detached))));
   subs.push(onReloadFailed((d) => useStore.getState().markStale(d.doc)));
   subs.push(onSynctexTarget((t) => {
     useStore.getState().activate(t.doc);
@@ -574,13 +593,18 @@ export function subscribeDocs(): () => void {
   void sigList().then((signatures) => useStore.setState({ signatures }));
   let stopped = false;
   let unsession = () => {};
-  void Promise.all(subs)
-    .then(appReady)
-    .then((r) => {
-      if (stopped) return;
-      if (r) applySession(r);
-      unsession = subscribeSession();
-    });
+  const start = async () => {
+    if (detached !== null) {
+      const info = await tabAdopt(detached);
+      if (!stopped) opened(info);
+      return;
+    }
+    const r = await appReady();
+    if (stopped) return;
+    if (r) applySession(r);
+    unsession = subscribeSession();
+  };
+  void Promise.all(subs).then(start);
   return () => {
     stopped = true;
     unsession();
@@ -754,6 +778,7 @@ export function run(id: string) {
       if (t && !t.pinned) void closeDoc(t.id);
     },
     "tab.pin": () => s.active !== null && s.pin(s.active, !s.tabs.find((x) => x.id === s.active)?.pinned),
+    "tab.detach": () => s.active !== null && void detachTab(s.active),
     "group.new": () => s.active !== null && s.groupTab(s.active),
     "group.collapse": () => activeGroup !== undefined && s.toggle(activeGroup),
     "group.rename": () => activeGroup !== undefined && s.active !== null && useStore.setState({ groupEdit: { mode: "rename", tab: s.active } }),

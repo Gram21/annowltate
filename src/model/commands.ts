@@ -12,6 +12,7 @@ const list: Command[] = [
   { id: "tab.close", label: "cmd.closeTab", keys: ["mod+w"] },
   { id: "tab.reopenClosed", label: "cmd.reopenTab", keys: ["mod+shift+t"] },
   { id: "tab.pin", label: "cmd.tabPin" },
+  { id: "tab.detach", label: "cmd.tabDetach" },
   { id: "tab.moveToGroup", label: "cmd.tabMoveToGroup" },
   { id: "group.new", label: "cmd.groupNew" },
   { id: "group.rename", label: "cmd.groupRename" },
@@ -104,7 +105,7 @@ export const defaultMenu: Record<string, string[]> = {
   file: ["open", "save", "saveAs", "annot.exportMarkdown", "file.print", "file.printSelection"],
   edit: ["undo", "redo", "copy", "find", "findNext", "findPrev"],
   view: ["zoomIn", "zoomOut", "viewMode", "liveReload", "sidebar", "outline", "annotations", "prevPage", "nextPage", "back", "forward", "view.invertPages", "theme"],
-  tab: ["tab.new", "tab.close", "tab.reopenClosed", "tab.next", "tab.prev", "tab.pin", "tab.moveToGroup", "group.new", "group.rename", "group.setColor", "group.collapse"],
+  tab: ["tab.new", "tab.close", "tab.reopenClosed", "tab.next", "tab.prev", "tab.pin", "tab.detach", "tab.moveToGroup", "group.new", "group.rename", "group.setColor", "group.collapse"],
   tools: ["metadata", "doc.showXmp", "ocr", "redact", "redact.markText", "redact.markMatches", "redact.apply", "pdfaCheck", "pdfaConvert", "settings", "settings.reset", "synctex.inverseAtCursor", "synctex.setEditor"],
   help: ["help.about"],
 };
