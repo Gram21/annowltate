@@ -2196,7 +2196,7 @@ fn main() {
             );
             let settings = store.load();
             if let Some(w) = app.get_webview_window("main") {
-                restore_window(&w, settings.window);
+                restore_window(&w, settings.window, settings.window_maximized);
             }
             app.manage(App {
                 settings: Mutex::new(settings),
@@ -2228,12 +2228,17 @@ fn remember_window(window: &tauri::Window, event: &WindowEvent) {
     };
     match event {
         WindowEvent::Moved(_) | WindowEvent::Resized(_) => {
-            if window.is_minimized().unwrap_or(true) || window.is_maximized().unwrap_or(true) {
+            if window.is_minimized().unwrap_or(true) {
+                return;
+            }
+            let maximized = window.is_maximized().unwrap_or(false);
+            let mut settings = state.settings.lock().unwrap();
+            settings.window_maximized = maximized;
+            if maximized {
                 return;
             }
             if let (Ok(p), Ok(s)) = (window.outer_position(), window.outer_size()) {
-                state.settings.lock().unwrap().window =
-                    Some([p.x, p.y, s.width as i32, s.height as i32]);
+                settings.window = Some([p.x, p.y, s.width as i32, s.height as i32]);
             }
         }
         WindowEvent::CloseRequested { .. } | WindowEvent::Destroyed => {
@@ -2244,20 +2249,50 @@ fn remember_window(window: &tauri::Window, event: &WindowEvent) {
     }
 }
 
-fn restore_window(window: &tauri::WebviewWindow, saved: Option<[i32; 4]>) {
-    let Some([x, y, w, h]) = saved else { return };
-    let visible = window
+fn restore_window(window: &tauri::WebviewWindow, saved: Option<[i32; 4]>, maximized: bool) {
+    let monitors: Vec<[i32; 4]> = window
         .available_monitors()
         .unwrap_or_default()
         .iter()
-        .any(|m| {
+        .map(|m| {
             let (p, s) = (m.position(), m.size());
-            x >= p.x && y >= p.y && x < p.x + s.width as i32 && y < p.y + s.height as i32
-        });
-    if visible && w >= 200 && h >= 200 {
+            [p.x, p.y, s.width as i32, s.height as i32]
+        })
+        .collect();
+    if let Some([x, y, w, h]) = saved.and_then(|s| fit_window(s, &monitors)) {
         let _ = window.set_size(tauri::PhysicalSize::new(w as u32, h as u32));
         let _ = window.set_position(tauri::PhysicalPosition::new(x, y));
     }
+    if maximized {
+        let _ = window.maximize();
+    }
+}
+
+fn fit_window(saved: [i32; 4], monitors: &[[i32; 4]]) -> Option<[i32; 4]> {
+    let [x, y, w, h] = saved;
+    if w < 200 || h < 200 {
+        return None;
+    }
+    let overlap = |m: &[i32; 4]| {
+        let ox = (x + w).min(m[0] + m[2]) - x.max(m[0]);
+        let oy = (y + h).min(m[1] + m[3]) - y.max(m[1]);
+        if ox > 0 && oy > 0 {
+            i64::from(ox) * i64::from(oy)
+        } else {
+            0
+        }
+    };
+    let m = monitors.iter().max_by_key(|m| overlap(m))?;
+    if overlap(m) == 0 {
+        return None;
+    }
+    let (w, h) = (w.min(m[2]), h.min(m[3]));
+    Some([
+        x.clamp(m[0], m[0] + m[2] - w),
+        y.clamp(m[1], m[1] + m[3] - h),
+        w,
+        h,
+    ])
 }
 
 #[cfg(test)]
@@ -2528,5 +2563,65 @@ mod tests {
             Path::new("/etc/passwd")
         ));
         assert_eq!(DomainError::PathNotAuthorized.code(), "file.not_authorized");
+    }
+
+    /// REQ-PLT-140
+    #[test]
+    fn fit_window_keeps_saved_geometry_on_a_monitor() {
+        let main = [0, 0, 1920, 1080];
+        assert_eq!(
+            super::fit_window([100, 50, 800, 600], &[main]),
+            Some([100, 50, 800, 600])
+        );
+    }
+
+    /// REQ-PLT-140
+    #[test]
+    fn fit_window_moves_a_partly_off_screen_window_inside() {
+        let main = [0, 0, 1920, 1080];
+        assert_eq!(
+            super::fit_window([1500, 900, 800, 600], &[main]),
+            Some([1120, 480, 800, 600])
+        );
+        assert_eq!(
+            super::fit_window([-300, -40, 800, 600], &[main]),
+            Some([0, 0, 800, 600])
+        );
+    }
+
+    /// REQ-PLT-140
+    #[test]
+    fn fit_window_uses_the_monitor_with_most_overlap() {
+        let left = [0, 0, 1920, 1080];
+        let right = [1920, 0, 2560, 1440];
+        assert_eq!(
+            super::fit_window([2000, 100, 800, 600], &[left, right]),
+            Some([2000, 100, 800, 600])
+        );
+    }
+
+    /// REQ-PLT-140
+    #[test]
+    fn fit_window_shrinks_a_window_larger_than_its_monitor() {
+        let small = [0, 0, 1280, 720];
+        assert_eq!(
+            super::fit_window([0, 0, 2000, 1200], &[small]),
+            Some([0, 0, 1280, 720])
+        );
+    }
+
+    /// REQ-PLT-140
+    #[test]
+    fn fit_window_falls_back_when_the_window_is_off_screen() {
+        let main = [0, 0, 1920, 1080];
+        assert_eq!(super::fit_window([5000, 5000, 800, 600], &[main]), None);
+        assert_eq!(super::fit_window([100, 100, 800, 600], &[]), None);
+    }
+
+    /// REQ-PLT-140
+    #[test]
+    fn fit_window_ignores_implausibly_small_saved_sizes() {
+        let main = [0, 0, 1920, 1080];
+        assert_eq!(super::fit_window([100, 100, 150, 600], &[main]), None);
     }
 }
