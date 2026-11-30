@@ -231,7 +231,7 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Type:** Non-functional (ISO 25010: Usability)
 - **Priority:** SHOULD
 - **Status:** Planned
-- **Verification:** Manual at 200 percent zoom. Gap: all interface font sizes are fixed pixel values, and no interface text size setting exists. Not measured.
+- **Verification:** Unit `REQ-NFR-330` in `src/ui/textsize.test.ts` checks that no stylesheet sets a font size in px. Gap: manual 200 percent zoom not run.
 
 ### REQ-NFR-340: Page thumbnail state
 - **Description:** While page thumbnails are shown, the application shall expose the selected pages and the current page as button states.
@@ -258,8 +258,8 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Description:** The application shall name each landmark, and each heading level shall follow the level above it.
 - **Type:** Non-functional (ISO 25010: Usability)
 - **Priority:** SHOULD
-- **Status:** Planned
-- **Verification:** Unit `REQ-NFR-370` in `src/ui/a11y.test.tsx` checks one level 1 heading in the window and heading levels in the settings dialog. Gap: no test checks the names of the `aside` and `nav` landmarks. The ribbon tab list has no name.
+- **Status:** Implemented
+- **Verification:** Unit `REQ-NFR-370` in `src/ui/a11y.test.tsx` checks one level 1 heading in the window and heading levels in the settings dialog. Unit `REQ-NFR-370` in `src/ui/landmarks.test.tsx` checks that every landmark in the document and empty windows has an accessible name in en and de.
 
 ### REQ-NFR-380: Reduced motion
 - **Description:** While the operating system requests reduced motion, the application shall reduce animation and transition durations to 0.01 ms.
