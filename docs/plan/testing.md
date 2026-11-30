@@ -13,9 +13,9 @@ Test levels, fixtures, and benchmarks. Requirement `Verification` fields name a 
 | Golden | Integration test with image compare | `crates/pdf/tests/golden/` (planned) | Planned. Linux x64 only. |
 | E2E | WebdriverIO 10.2.0 plus `tauri-driver` 2.2.0 | `e2e/` (planned) | Planned `e2e` job on Linux and Windows |
 | E2E smoke (macOS) | Probe build like SaiLoR: the app runs a scripted session and writes a report | `e2e/probe/` (planned) | Planned `e2e-macos` job |
-| Benchmark | `criterion` (license MIT OR Apache-2.0, UNVERIFIED) for Rust. Timed probe runs for app start and first page. | `crates/*/benches/`, `e2e/probe/` | Manual on the reference machine. CI runs them without thresholds to catch crashes. |
+| Benchmark | Ignored tests in `crates/pdf/tests/perf.rs` that report medians. Planned: `criterion` (license MIT OR Apache-2.0, UNVERIFIED) and timed probe runs for app start and first page. | `crates/pdf/tests/perf.rs`, `e2e/probe/` (planned) | Manual on the reference machine. CI does not run them yet. |
 | External | veraPDF (optional, local) | `scripts/verapdf-check.sh` | Not in CI. Planned: qpdf and an `outputs` job. |
-| External (conformance) | qpdf, MuPDF `mutool`, poppler `pdftoppm`, veraPDF as separate processes. pdfium and pdf.js are planned. | `scripts/conformance/run.sh` | `conformance` job in `ci.yml`, Linux x64. Not yet run in CI. Missing tools skip locally and fail when `CI=true`. |
+| External (conformance) | qpdf, MuPDF `mutool`, poppler `pdftoppm`, veraPDF as separate processes. pdfium and pdf.js are planned. | `scripts/conformance/run.sh` | `conformance` job in `ci.yml`, Linux x64. Not yet run in CI. Missing tools skip locally and fail when `CI=true`. veraPDF is the exception: it fails only when `VERAPDF_REQUIRED=true`. |
 | Inspection | Review checklist in the pull request template | `.github/pull_request_template.md` | Review |
 | Manual | Scripted steps in `docs/release-checklist.md` | | Before each release |
 
@@ -65,7 +65,7 @@ The `conformance` job runs `scripts/conformance/run.sh`. The script writes the s
 
 ## Annotation conformance
 
-The `conformance` CI job in `ci.yml` runs the output checks above. The round-trip matrix below is planned and not present. REQ-ANN-200--270, REQ-FRM-50, REQ-FRM-190, and REQ-NFR-240 stay Planned until the matrix runs.
+The `conformance` CI job in `ci.yml` runs the output checks above. The round-trip matrix below is planned and not present. REQ-ANN-200, REQ-ANN-260, and REQ-NFR-240 stay Planned until the matrix runs. The other REQ-ANN-200--270 items, REQ-FRM-50, and REQ-FRM-190 are Implemented.
 Reference tools run as separate processes in CI only. The app never links or ships them ([technology-choices.md](technology-choices.md#build-and-release-tools)).
 
 Round-trip matrix. Each row is one test. The writer creates the file, and the reader checks it.
@@ -129,7 +129,7 @@ Someone made them once with `pdflatex -synctex=1`. No script exists. CI does not
 
 `model/tabs.ts` has unit tests for open, close, reorder, pin, groups, collapse, move, and reopen (REQ-TAB-30--120).
 E2E covers drag and session restore on Linux and Windows.
-Planned, REQ-TAB-190: the application has no tile cache and no test exists yet. The planned test fills 256 MB with a background tab and checks that its tiles drop first.
+Planned, REQ-TAB-190: no tile cache and no cache limit exist. No test exists yet. The planned test fills the tile budget with a background tab and checks that its tiles drop first.
 
 ## Fuzzing
 
@@ -205,12 +205,13 @@ The M1 Air is a low-end Apple silicon device in 2026. A second reference (Window
 | NFR-10 | Process start to first window paint | Probe build writes timestamps |
 | NFR-20 | `doc_open` call to first tile drawn | Probe build, `multipage.pdf`, `large-1000p.pdf` |
 | NFR-30 | Scroll end to all visible tiles at full scale | Probe build scrolls to 20 random pages in `large-1000p.pdf` |
-| NFR-40 | File change event to reloaded tile drawn | `latex/` rebuild, 100-page version |
-| NFR-50 | Peak resident memory | `/usr/bin/time -l` during the NFR-30 run |
+| NFR-40 | File change event to reloaded tile drawn | Planned: `latex/` rebuild, 100-page version. The engine test `perf_reload_100_pages` reopens `large-100p.pdf` as a new revision and renders page 50. |
+| NFR-50 | Peak resident memory | Process peak RSS from `getrusage`, read by `perf_memory_1000_pages` after 20 page jumps |
 | NFR-60 | Installer size | `tauri-build` job reports file sizes |
-| Render core | Tiles per second at zoom 100 % and 400 % | `criterion` in `annowltate-pdf` |
+| Render core | Tiles per second at zoom 100 % and 400 % | Planned: `criterion` in `annowltate-pdf`. No bench exists yet. |
 
-Results go to `docs/benchmarks/<version>.md`. A regression above 20 % against the last release blocks the release.
+The probe build in the rows for NFR-10 to NFR-30 is planned. `e2e/probe/` does not exist yet. The `tauri-build` job for NFR-60 is planned.
+Planned: results go to `docs/benchmarks/<version>.md`. That directory does not exist yet. Planned: a regression above 20 % against the last release blocks the release.
 
 ### Engine performance tests
 
