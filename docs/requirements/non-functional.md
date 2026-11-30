@@ -108,7 +108,7 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Type:** Non-functional (ISO 25010: Security)
 - **Priority:** MUST
 - **Status:** Implemented
-- **Verification:** Unit: `scripts/ci/security.test.mjs` (CSP `connect-src`, capabilities) and `scripts/ci/nfr.test.mjs` (no network call in web sources, no HTTP client crate). No update check exists yet ([REQ-PLT-50](platform.md)).
+- **Verification:** Unit: `scripts/ci/security.test.mjs` (CSP `connect-src`, capabilities) and `scripts/ci/nfr.test.mjs` (no network call in web sources, no HTTP client crate). The update check runs in Rust through `tauri-plugin-updater`. The webview CSP does not change ([REQ-PLT-50](platform.md)).
 
 ### REQ-NFR-150: No telemetry
 - **Description:** The application shall not collect or send usage data.
@@ -122,7 +122,7 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Type:** Non-functional (ISO 25010: Security)
 - **Priority:** MUST
 - **Status:** Planned
-- **Verification:** Inspection by the `checksums` release job. Checksums, SBOMs, and attestation exist in `release.yml` and are checked by `scripts/ci/nfr.test.mjs`. Gap: updater signatures. The Tauri updater is not configured. See `docs/plan/ci-cd.md`.
+- **Verification:** Inspection by the `checksums` release job. Checksums, SBOMs, and attestation exist in `release.yml` and are checked by `scripts/ci/nfr.test.mjs`. Gap: updater signatures. The public key is still `REPLACE_WITH_PUBLIC_KEY` and no signing secret is set. `scripts/ci/release.test.mjs` tests the release gate and the `latest.json` check. See `docs/plan/ci-cd.md`.
 
 ## Maintainability
 
