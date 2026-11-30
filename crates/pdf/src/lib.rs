@@ -2587,6 +2587,24 @@ mod tests {
         );
     }
 
+    /// REQ-VIW-370: a print tile with annotations carries the form values that the screen shows.
+    #[test]
+    fn print_tile_shows_form_values() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let e = PdfiumEngine::new(&root.join("vendor/pdfium/current")).unwrap();
+        let bytes = std::fs::read(root.join("fixtures/acroform.pdf")).unwrap();
+        let f = form_fields(&bytes, 0).unwrap();
+        let filled = set_form_field(&bytes, f[0].id, "Printed value").unwrap();
+        e.open(DocId(90), 1, "empty", bytes.clone().into()).unwrap();
+        e.open(DocId(91), 1, "filled", filled.into()).unwrap();
+        let tile = |id| {
+            e.render_tile_with(DocId(id), 0, 1.0, 0, 0, true)
+                .unwrap()
+                .rgba
+        };
+        assert_ne!(tile(90), tile(91));
+    }
+
     /// REQ-FRM-10, REQ-FRM-40
     #[test]
     fn orders_fields_by_position_and_wraps_multiline_text() {
