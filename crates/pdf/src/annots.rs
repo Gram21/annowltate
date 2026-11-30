@@ -1593,6 +1593,7 @@ fn place_image(
 #[allow(clippy::disallowed_methods)]
 mod tests {
     use super::*;
+    use annowltate_domain::{DocId, MarkupKind, PdfEngine};
     use std::path::Path;
 
     fn fixture() -> Vec<u8> {
@@ -2842,5 +2843,197 @@ mod tests {
             .clone();
         let has = |needle: &[u8]| content.windows(needle.len()).any(|w| w == needle);
         assert!(has(b"Gr\xfc\xdfe \xc4pfel \xd6l \xdcbung \xdf"));
+    }
+
+    fn last_of(doc: &Document, page: u32, sub: &str) -> ObjectId {
+        let page_id = *doc.get_pages().get(&(page + 1)).unwrap();
+        annots_of(doc, page_id)
+            .unwrap()
+            .iter()
+            .rev()
+            .map(|o| o.as_reference().unwrap())
+            .find(|id| {
+                doc.get_dictionary(*id)
+                    .and_then(|d| d.get(b"Subtype"))
+                    .and_then(Object::as_name)
+                    .is_ok_and(|s| s == sub.as_bytes())
+            })
+            .unwrap()
+    }
+
+    /// REQ-ANN-200: keys that every written annotation carries, read from the parsed file.
+    fn assert_standard_keys(doc: &Document, id: ObjectId, sub: &str) {
+        let d = doc.get_dictionary(id).unwrap();
+        assert_eq!(
+            d.get(b"Type").and_then(Object::as_name).unwrap(),
+            b"Annot",
+            "{sub} Type"
+        );
+        assert_eq!(
+            d.get(b"Subtype").and_then(Object::as_name).unwrap(),
+            sub.as_bytes(),
+            "{sub} Subtype"
+        );
+        assert_eq!(dnums(d, b"Rect").len(), 4, "{sub} Rect");
+        assert!(
+            d.get(b"F")
+                .and_then(Object::as_i64)
+                .is_ok_and(|f| f & 4 != 0),
+            "{sub} F must set Print"
+        );
+        assert_eq!(dnums(d, b"C").len(), 3, "{sub} C");
+        assert!(
+            d.get(b"CA")
+                .ok()
+                .and_then(num)
+                .is_some_and(|a| (0.0..=1.0).contains(&a)),
+            "{sub} CA"
+        );
+        for key in ["Contents", "T", "NM", "M"] {
+            assert!(
+                d.get(key.as_bytes()).and_then(Object::as_str).is_ok(),
+                "{sub} lacks {key}"
+            );
+        }
+        let n = d
+            .get(b"AP")
+            .and_then(Object::as_dict)
+            .and_then(|a| a.get(b"N"))
+            .unwrap();
+        let stream = doc.dereference(n).unwrap().1.as_stream().unwrap();
+        assert_eq!(dnums(&stream.dict, b"BBox").len(), 4, "{sub} AP BBox");
+    }
+
+    /// REQ-ANN-210: text markup carries QuadPoints in groups of eight numbers.
+    fn assert_quads(d: &Dictionary, sub: &str, lines: usize) {
+        let q = dnums(d, b"QuadPoints");
+        assert_eq!(q.len(), 8 * lines, "{sub} QuadPoints");
+    }
+
+    /// REQ-ANN-230: a note always has a Popup. Markup has one when it has a comment.
+    fn assert_popup(doc: &Document, id: ObjectId, sub: &str, has_comment: bool) {
+        let d = doc.get_dictionary(id).unwrap();
+        let popup = d.get(b"Popup").and_then(Object::as_reference);
+        if sub == "Text" || has_comment {
+            let p = doc.get_dictionary(popup.expect("popup")).unwrap();
+            assert_eq!(
+                p.get(b"Subtype").and_then(Object::as_name).unwrap(),
+                b"Popup"
+            );
+            assert_eq!(p.get(b"Parent").and_then(Object::as_reference).unwrap(), id);
+        }
+    }
+
+    /// REQ-ANN-200, REQ-ANN-220: every shape the application writes has the standard keys and `/AP /N`.
+    #[test]
+    fn written_shapes_have_standard_keys_and_appearance() {
+        let cases = [
+            (Shape::Rect, "Square"),
+            (Shape::Ellipse, "Circle"),
+            (Shape::Line([[10.0, 10.0], [90.0, 50.0]], false), "Line"),
+            (Shape::Line([[10.0, 10.0], [90.0, 50.0]], true), "Line"),
+            (Shape::Ink(vec![[10.0, 10.0], [50.0, 60.0]]), "Ink"),
+            (Shape::Note("n".into()), "Text"),
+            (Shape::FreeText("f".into()), "FreeText"),
+        ];
+        for (shape, sub) in cases {
+            let doc = Document::load_mem(&sample(&shape, "Ada")).unwrap();
+            let id = last_of(&doc, 1, sub);
+            assert_standard_keys(&doc, id, sub);
+            assert_popup(&doc, id, sub, false);
+        }
+    }
+
+    /// REQ-ANN-200, REQ-ANN-210, REQ-ANN-220: the engine text markups keep the standard keys.
+    #[test]
+    fn written_markups_have_standard_keys_quads_and_appearance() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let engine = crate::PdfiumEngine::new(&root.join("vendor/pdfium/current")).unwrap();
+        let bytes = fixture();
+        let two_lines = [[100.0, 100.0, 200.0, 14.0], [100.0, 120.0, 150.0, 14.0]];
+        for (i, (kind, sub)) in [
+            (MarkupKind::Highlight, "Highlight"),
+            (MarkupKind::Underline, "Underline"),
+            (MarkupKind::Strikeout, "StrikeOut"),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let id = DocId(900 + i as u64);
+            engine.open(id, 0, "m", bytes.clone().into()).unwrap();
+            engine
+                .add_markup(id, 1, kind, &two_lines, [255, 200, 0], "Ada")
+                .unwrap();
+            let saved = engine.save(id).unwrap();
+            engine.close(id);
+            let doc = Document::load_mem(&saved).unwrap();
+            let annot = last_of(&doc, 1, sub);
+            assert_standard_keys(&doc, annot, sub);
+            assert_quads(doc.get_dictionary(annot).unwrap(), sub, 2);
+            assert_popup(&doc, annot, sub, false);
+        }
+    }
+
+    /// REQ-ANN-250: the saved file alone holds the annotations, with no sidecar next to it.
+    #[test]
+    fn saved_annotations_live_inside_the_pdf_alone() {
+        let base = std::env::temp_dir().join(format!("annowltate-ann250-{}", std::process::id()));
+        let (saved_dir, copy_dir) = (base.join("saved"), base.join("elsewhere"));
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(&saved_dir).unwrap();
+        std::fs::create_dir_all(&copy_dir).unwrap();
+
+        let mut bytes = add(
+            &fixture(),
+            1,
+            &Shape::Rect,
+            [60.0, 100.0, 120.0, 40.0],
+            [200, 0, 0],
+            2.0,
+            1.0,
+            "Ada",
+        )
+        .unwrap();
+        bytes = add(
+            &bytes,
+            1,
+            &Shape::Note("n".into()),
+            [60.0, 300.0, 20.0, 20.0],
+            [0, 0, 200],
+            1.0,
+            1.0,
+            "Ada",
+        )
+        .unwrap();
+        bytes = add(
+            &bytes,
+            1,
+            &Shape::FreeText("f".into()),
+            [60.0, 400.0, 140.0, 60.0],
+            [20, 20, 20],
+            1.0,
+            1.0,
+            "Ada",
+        )
+        .unwrap();
+
+        let file = "annotated.pdf";
+        std::fs::write(saved_dir.join(file), &bytes).unwrap();
+        let names: Vec<String> = std::fs::read_dir(&saved_dir)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(names, [file]);
+
+        std::fs::copy(saved_dir.join(file), copy_dir.join(file)).unwrap();
+        let reopened = std::fs::read(copy_dir.join(file)).unwrap();
+        let kinds: Vec<String> = list(&reopened)
+            .unwrap()
+            .into_iter()
+            .map(|a| a.kind)
+            .collect();
+        assert_eq!(kinds, ["Square", "Text", "FreeText"]);
+
+        let _ = std::fs::remove_dir_all(&base);
     }
 }
