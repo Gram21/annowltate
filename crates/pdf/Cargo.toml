@@ -13,3 +13,6 @@ quick-xml = "0.42"
 
 [dev-dependencies]
 annowltate-ocr = { path = "../ocr" }
+
+[target.'cfg(unix)'.dev-dependencies]
+libc = "0.2"
