@@ -67,7 +67,9 @@ annowltate is GPL-3.0-only. Every shipped part must be compatible with GPL-3.0-o
 | pdfium-render, lopdf, notify, notify-debouncer-full, blake3, image, imageproc, tempfile, thiserror, schemars, Tauri and plugins | MIT, Apache-2.0, CC0-1.0, or dual | yes | verified |
 | tesseract-rs | MIT | yes | verified |
 | Tesseract, tessdata | Apache-2.0 | yes with GPLv3 | verified |
-| Leptonica | BSD-style | likely yes | SPDX UNVERIFIED |
+| Leptonica | BSD-2-Clause | yes | verified (upstream text at 1.87.0) |
+| Tesseract dylibs bundled by `scripts/tesseract/vendor.sh` on macOS: libtiff 4.7.2, libjpeg-turbo 3.2.1, libpng 1.6.59, libwebp 1.6.0 (with libsharpyuv, libwebpmux), OpenJPEG 2.5.4, giflib 6.1.3, libarchive 3.8.11, zstd 1.6.0, LZ4 1.11.1, XZ Utils 5.8.4 (liblzma), libb2 0.98.1 | libtiff, libjpeg-turbo: libtiff license, IJG AND Zlib AND BSD-3-Clause; libpng-2.0; BSD-3-Clause; BSD-2-Clause; MIT; BSD-2-Clause; 0BSD; CC0-1.0; zstd: (BSD-3-Clause OR GPL-2.0-only) AND BSD-2-Clause AND MIT | yes | verified from Homebrew keg licence files, versions matched by dylib name. zstd BSD-2-Clause and MIT parts UNVERIFIED (no text in keg) |
+| Tesseract and Leptonica built for Linux (apt 4.1.1) and Windows (choco) | Apache-2.0, BSD-2-Clause, dependencies unknown | likely yes | UNVERIFIED: notices list the macOS build (Tesseract 5.5.5) |
 | React, zustand, zod, Vite | MIT | yes | verified |
 | DejaVu Sans font (FreeText) | Bitstream Vera derived | likely yes | UNVERIFIED |
 | sRGB ICC profile (PDF/A) | depends on source | open | UNVERIFIED |

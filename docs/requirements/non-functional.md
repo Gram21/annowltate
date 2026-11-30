@@ -152,7 +152,7 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Type:** Non-functional (ISO 25010: Maintainability)
 - **Priority:** MUST
 - **Status:** Implemented
-- **Verification:** Unit: `scripts/ci/nfr.test.mjs` checks npm licenses from `package-lock.json`. The `audit` CI job runs `cargo deny check` with `deny.toml`.
+- **Verification:** Unit: `scripts/ci/nfr.test.mjs` checks npm licenses from `package-lock.json`. Unit: `scripts/notices/notices.test.mjs` checks that each bundled native component has a licence id, a source URL and licence text. The `audit` CI job runs `cargo deny check` with `deny.toml`. Gap: PDFium's bundled third-party code (libjpeg-turbo, libopenjpeg, libpng, zlib, freetype, and others) has no separate notice entry.
 
 ## Accessibility
 
