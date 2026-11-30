@@ -133,8 +133,8 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Description:** The application shall save each annotation as an ISO 32000 annotation of the matching subtype with an appearance stream.
 - **Type:** Non-functional (ISO 25010: Compatibility)
 - **Priority:** MUST
-- **Status:** Planned
-- **Verification:** Integration with `qpdf --check` and a pdf.js render. `multipage.pdf`. Unit tests `written_shapes_have_standard_keys_and_appearance` and `written_markups_have_standard_keys_quads_and_appearance` parse each written kind with lopdf and check that `/AP /N` is a stream with `/BBox`. Gap: qpdf is not installed and pdf.js did not run. No automated qpdf or render check exists.
+- **Status:** Implemented
+- **Verification:** Unit tests `written_shapes_have_standard_keys_and_appearance` and `written_markups_have_standard_keys_quads_and_appearance` parse each written kind with lopdf and check that `/AP /N` is a stream with `/BBox`. External: `qpdf --check` passes on the `annotate-*` outputs of `crates/pdf/tests/conformance_outputs.rs`, run by `scripts/conformance/run.sh`. Gap: pdf.js did not render the outputs.
 
 ### REQ-ANN-160: Show foreign annotations
 - **Description:** The application shall show annotations that other tools created, including subtypes that the application cannot edit.
@@ -174,8 +174,8 @@ The test plan is in [testing](../plan/testing.md#annotation-conformance).
 - **Description:** When the application writes an annotation, the application shall write a dictionary that conforms to ISO 32000-1 (PDF 1.7) and ISO 32000-2 (PDF 2.0) with `/Type /Annot`, the matching `/Subtype`, `/Rect`, `/C`, `/CA`, `/Contents`, `/T`, `/NM`, `/M`, and `/F`.
 - **Type:** Non-functional (ISO 25010: Compatibility)
 - **Priority:** MUST
-- **Status:** Planned
-- **Verification:** External with `qpdf --check` and veraPDF, plus a unit test of the written dictionary. `multipage.pdf`. Unit tests `written_shapes_have_standard_keys_and_appearance` and `written_markups_have_standard_keys_quads_and_appearance` check these keys on every written kind. Tests `highlight_written_by_the_engine_has_contents_and_appearance` and `highlight_without_author_is_titled_anonymous` check them on an engine highlight. Gap: the external checks did not run. The `/T` value is `Anonymous` when the author setting is empty.
+- **Status:** Implemented
+- **Verification:** Unit tests `written_shapes_have_standard_keys_and_appearance` and `written_markups_have_standard_keys_quads_and_appearance` check these keys on every written kind. Tests `highlight_written_by_the_engine_has_contents_and_appearance` and `highlight_without_author_is_titled_anonymous` check them on an engine highlight. External: `qpdf --check` passes on the `annotate-*` outputs. veraPDF checks PDF/A files only, so it does not check annotations. The `/T` value is `Anonymous` when the author setting is empty.
 
 ### REQ-ANN-210: QuadPoints for text markup
 - **Description:** When the application writes a `Highlight`, `Underline`, `StrikeOut`, or `Squiggly` annotation, the application shall write `/QuadPoints` with one quadrilateral per covered line in the order that ISO 32000 specifies.
@@ -217,7 +217,7 @@ The test plan is in [testing](../plan/testing.md#annotation-conformance).
 - **Type:** Non-functional (ISO 25010: Compatibility)
 - **Priority:** MUST
 - **Status:** Planned
-- **Verification:** Golden. `annotated-acrobat.pdf`, `annotated-preview.pdf`, `annotated-okular.pdf`, `annotated-foxit.pdf`, `annotated-zotero.pdf`. Interim unit test `annotations_written_by_other_readers_are_listed` checks the kind and comment of each listed annotation. Gap: the five files imitate each tool's dictionaries. No reader wrote them. The golden compare did not run.
+- **Verification:** Golden. `annotated-acrobat.pdf`, `annotated-preview.pdf`, `annotated-okular.pdf`, `annotated-foxit.pdf`, `annotated-zotero.pdf`. Interim unit test `annotations_written_by_other_readers_are_listed` checks the kind and comment of each listed annotation. Gap: the five files imitate each tool's dictionaries. No reader wrote them. The golden compare did not run. Added evidence: `mupdf-annotated.pdf` and `latex-annotated.pdf` (see `fixtures/README.md`), read by `annotations_written_by_mupdf_and_pdftex_are_listed`. Neither file comes from one of the five named tools.
 
 ### REQ-ANN-270: Overlay is UI only
 - **Description:** When the application saves a document, the application shall write the result as standard annotations and shall not write any state that only the editing overlay can read.
