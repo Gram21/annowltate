@@ -96,11 +96,11 @@ Tests in `scripts/arch/c4.test.mjs` (run by `vitest`) seed one violation per che
 
 ## CI
 
-The `arch` job runs:
+The `arch` job runs `scripts/ci/arch.sh`:
 
-1. `node scripts/arch/c4.mjs --check`
-2. `node scripts/arch/c4.mjs`
-3. `git diff --exit-code docs/architecture/c4.md`
+1. `npm ci`
+2. `node scripts/arch/c4.mjs`, which runs all checks and writes the diagrams
+3. `git diff --exit-code -- docs/architecture`
 
 Step 3 fails if a developer changed dependencies but did not run `make arch`.
 

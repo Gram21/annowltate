@@ -9,13 +9,15 @@ Test levels, fixtures, and benchmarks. Requirement `Verification` fields name a 
 | Unit (Rust) | `cargo test` | `#[cfg(test)]` modules, domain use cases with in-memory fakes | `test` job |
 | Unit (TS) | `vitest` | `src/**/*.test.ts` for `model` and `state` | `web` job |
 | Property | `proptest` (license MIT OR Apache-2.0, UNVERIFIED) | Domain crate | `test` job |
-| Integration | `cargo test --test '*'` against the real pdfium binary and real files | `crates/*/tests/` | `test` job on Linux. Planned: `integration` job on all 5 targets. |
+| Integration | `cargo test --test '*'` against the real pdfium binary and real files | `crates/*/tests/` | `test` job on all 4 runners. Planned: `integration` job on all 5 targets. |
 | Golden | Integration test with image compare | `crates/pdf/tests/golden/` (planned) | Planned. Linux x64 only. |
 | E2E | WebdriverIO 10.2.0 plus `tauri-driver` 2.2.0 | `e2e/` (planned) | Planned `e2e` job on Linux and Windows |
 | E2E smoke (macOS) | Probe build like SaiLoR: the app runs a scripted session and writes a report | `e2e/probe/` (planned) | Planned `e2e-macos` job |
 | Benchmark | Ignored tests in `crates/pdf/tests/perf.rs` that report medians. Planned: `criterion` (license MIT OR Apache-2.0, UNVERIFIED) and timed probe runs for app start and first page. | `crates/pdf/tests/perf.rs`, `e2e/probe/` (planned) | Manual on the reference machine. CI does not run them yet. |
 | External | veraPDF, pinned (see [Pinned veraPDF](#pinned-verapdf)) | `scripts/verapdf-check.sh` (manual) | Not in CI. Planned: an `outputs` job. |
-| External (conformance) | qpdf, MuPDF `mutool`, poppler `pdftoppm`, veraPDF as separate processes. pdfium and pdf.js are planned. | `scripts/conformance/run.sh` | `conformance` job in `ci.yml`, Linux x64. Not yet run in CI. Missing qpdf, `mutool`, or `pdftoppm` skip locally and fail when `CI=true`. A failed veraPDF install skips locally and fails when `CI=true`. |
+| External (conformance) | qpdf, MuPDF `mutool`, poppler `pdftoppm`, veraPDF as separate processes. pdfium and pdf.js are planned. | `scripts/conformance/run.sh` | `conformance` job in `ci.yml`, Linux x64. Missing qpdf, `mutool`, or `pdftoppm` skip locally and fail when `CI=true`. A failed veraPDF install skips locally and fails when `CI=true`. |
+| Inspection | Review checklist in the pull request template. Planned: `.github/pull_request_template.md`. The file does not exist yet. | | Review |
+| Manual | Scripted steps in `docs/release-checklist.md` | `docs/release-checklist.md` | Before each release |
 
 ## Pinned veraPDF
 
@@ -45,8 +47,6 @@ To bump veraPDF, complete these steps:
 6. Set `VERAPDF_VERSION`, `VERAPDF_URL`, and `VERAPDF_SHA256` in `scripts/conformance/verapdf.env`.
 7. Run `scripts/conformance/run.sh`. Expect `PASS` lines and `conformance: all run checks passed`.
 8. Commit the changed `verapdf.env` in its own commit.
-| Inspection | Review checklist in the pull request template | `.github/pull_request_template.md` | Review |
-| Manual | Scripted steps in `docs/release-checklist.md` | | Before each release |
 
 ## Property tests
 
@@ -85,7 +85,7 @@ The tests run on all 5 targets. Windows is the critical target.
 
 The `conformance` job runs `scripts/conformance/run.sh`. The script writes the save-path outputs to `target/conformance/` with `crates/pdf/tests/conformance_outputs.rs`. It covers annotate, form fill, redact, page ops, and metadata. PDF/A output is `pdfa-candidate-2b.pdf` only. Signing is not covered because the pdf crate has no cryptographic signing. The script runs:
 
-1. `qpdf --check` on every file (REQ-NFR-90). `mutool info` and `pdftoppm` render on every file (REQ-NFR-240).
+1. `qpdf --check` and `mutool info` on every file (REQ-NFR-90, REQ-NFR-240). `pdftoppm` renders page 1 of every file (REQ-NFR-240).
 2. veraPDF on every file whose name starts with `pdfa-` (REQ-PDA-20, REQ-PDA-40).
 3. Planned. The redaction check on every file whose name starts with `redacted-` (REQ-PGE-250--290):
    1. Extract text with pdfium and with `qpdf --qdf` plus a raw byte search.
@@ -106,8 +106,8 @@ Round-trip matrix. Each row is one test. The writer creates the file, and the re
 | annowltate | pdf.js | Render compare and annotation list compare (`getAnnotations`) |
 | annowltate | poppler `pdftoppm` | Render compare. A pixel diff above the golden threshold fails. |
 | annowltate | `mutool show`, `qpdf --json` | Keys `/Subtype`, `/QuadPoints`, `/C`, `/CA`, `/Contents`, `/T`, `/NM`, `/M`, `/F`, `/AP`, `/Popup`, `/IRT` present and typed per ISO 32000 |
-| annowltate | `qpdf --check`, veraPDF (PDF/A files only). Run by the `conformance` job. Not yet run in CI. | No error |
-| foreign fixtures | annowltate | Annotation list matches `qpdf --json`. Render matches the golden image. |
+| annowltate | `qpdf --check`, veraPDF (PDF/A files only). Run by the `conformance` job. | No error |
+| foreign fixtures | annowltate | Annotation list matches `qpdf --json`. Render matches the golden image (planned: no golden images exist yet). |
 | foreign fixtures | annowltate, then save without edits | Unchanged annotation objects are byte equal (REQ-ANN-180) |
 | foreign fixtures | annowltate edit, then pdf.js and `mutool` | Edited annotation shows the new color and comment. Other annotations stay unchanged. |
 
@@ -120,7 +120,7 @@ Rules:
 ### Acrobat checklist
 
 This is the manual test for REQ-NFR-250. Run this checklist before each release with the free Adobe Acrobat Reader on macOS or Windows.
-Record the result in `docs/release-checklist.md`. That file does not exist yet. Create it at the first release.
+Record the result in `docs/release-checklist.md`.
 Status stays Planned until a release run records a pass.
 
 1. Run `scripts/conformance/run.sh` on the release build. Open the files in `target/conformance/` in Acrobat. Also open `multipage.pdf` and `acroform.pdf` after an edit and save.
@@ -226,6 +226,8 @@ External corpora (veraPDF corpus CC BY 4.0, pdf.js test files with per-file lice
 | Runs | 10 runs. Report the median. The first run is a warm-up and is dropped. |
 
 The M1 Air is a low-end Apple silicon device in 2026. A second reference (Windows x64, 4 cores, 8 GB) is an open item in [ASSUMPTIONS.md](../../ASSUMPTIONS.md).
+
+Warning: The timings measured so far came from a MacBook Pro with an M3 Pro, not from the M1 Air reference device. Do not read them as M1 Air results. Record the measured machine with each result.
 
 ### Measurements
 

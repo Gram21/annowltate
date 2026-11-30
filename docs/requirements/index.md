@@ -67,7 +67,7 @@ Verification methods and their OFT mapping:
 
 ## OFT conversion
 
-Reuse the SaiLoR converter `scripts/oft/convert-requirements.py` with three changes.
+No converter exists in this repository yet. Planned: port the SaiLoR converter (`scripts/oft/convert-requirements.py` in the SaiLoR repository) with three changes.
 
 1. Read `Verification` instead of `Verified by` to derive `Needs` (table above).
 2. Add `Priority` to `Tags`.

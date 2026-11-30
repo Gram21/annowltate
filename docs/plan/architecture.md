@@ -50,13 +50,15 @@ A later PAdES crate (for example `annowltate-pades`) implements `SignatureProvid
 | `state` | zustand stores per window: tabs and groups, document per tab, view per tab, tools, settings | `platform`, `model` |
 | `ui` | React components. No IPC | `state`, `model` |
 
+The HTML file sets `<html lang="en">` as a static default. At runtime, `src/ui/App.tsx` sets `document.documentElement.lang` to the active locale.
+
 ## 2. IPC mapped to use cases
 
 Command names use `snake_case` like SaiLoR. The frontend never sends a file path for reading or writing. It sends a `DocId` (random 128-bit token) or asks the core to show a native dialog.
 
 | IPC command or event | Use case | Requirements |
 |---|---|---|
-| `doc_open` (no argument: the core shows the dialog), `doc_unlock { doc, password }`. The core returns the existing `DocId` if the file is open. Then it emits `doc:opened` and `doc:focus`. | `OpenDocument` | VIW-10--80, LIV-10, TAB-10, TAB-30, TAB-210 |
+| `doc_open` (no argument: the core shows the dialog) and `doc_unlock { doc, password }` return no value. If the file is already open, the core reuses its `DocId`. The core then emits `doc:opened` and `doc:focus`. The frontend reads the `DocId` from the event. | `OpenDocument` | VIW-10--80, LIV-10, TAB-10, TAB-30, TAB-210 |
 | `doc_close { doc }` (asks to save if dirty, then unloads the document), `tab_reopen`, `recent_list`, `recent_open`, `tab_load { doc }` (loads a deferred tab), `tab_relocate { doc }` (picks a new file for a deferred tab) | `CloseDocument`, `OpenDocument` | PLT-120, TAB-40, TAB-120 |
 | `session_save { session }`, `session_restore_get`, `session_restore_set`, `app_ready` (returns the session to restore) | `ManageSession` | TAB-160--180 |
 | `doc_view`, `doc_set_view` (page and zoom of a document) | `ManageSession` | TAB-160--180 |
@@ -245,7 +247,7 @@ No Rust tile cache. pdfium renders one tile in tens of milliseconds (estimate, U
 | Crates | `thiserror` enum per crate |
 | Domain | `DomainError` with a stable code, for example `pdf.password_required`, `file.not_authorized`, `pdfa.font_not_embedded`. Codes match `^[a-z]+\.[a-z]+(_[a-z]+)*$`: a namespace, a dot, then snake_case words. `DomainError::code()` defines the strings |
 | IPC | `{ code, params, detail? }`. `params` fill i18n placeholders. `detail` is technical text for the details view. |
-| Frontend | zod parses the error. The UI shows `t('error.' + code, params)`. The i18n parity test covers all codes. Unknown code: generic text plus detail. |
+| Frontend | zod parses the error. For open errors, `openReasonKey(code)` in `src/model/open.ts` returns `open.<code>` when `en.json` has that key. Otherwise it returns `open.other`. Other codes have no UI mapping yet. `src/locales/locales.test.ts` checks that `de.json` and `en.json` have the same keys and placeholders. It does not check error codes. |
 | Panics | No panic crosses FFI or IPC. `catch_unwind` in the render actor and OCR workers. |
 | Logs | `tauri-plugin-log` to the app log folder. No document content in logs. |
 
@@ -274,10 +276,10 @@ Every window is one WebView with its own `state`. The core holds documents by `D
 | Part | Where | Content |
 |---|---|---|
 | Tab model | `model/tabs.ts` | Pure functions on `{ tabs, groups, active, closed }`. `Tab { id, title, groupId?, pinned? }`. `TabGroup { id, name, color, collapsed }`. Page and zoom live in the view state, not in `Tab`. Unit tests cover REQ-TAB-30--120. |
-| Tab store | `state/tabs.ts` | zustand store per window. Calls `session_save` on change. |
-| Document registry | `src-tauri` (`App.docs`) | `DocId` to `DocEntry { rev, name, path, password, watch }`. Edit logs live in `App.edits`. There are no reference counts. `doc_open` of an open path returns the existing `DocId` (REQ-TAB-30, REQ-TAB-210). The check and the open run under the `App.opening` lock, so one path opens once. |
+| Tab store | `state/store.ts` | zustand store per window. Tabs are fields of the store. Calls `session_save` on change, debounced by 500 ms. |
+| Document registry | `src-tauri` (`App.docs`) | `DocId` to `DocEntry { rev, name, path, password, watch }`. Edit logs live in `App.edits`. There are no reference counts. Opening an open path reuses the existing `DocId` (REQ-TAB-30, REQ-TAB-210). The check and the open run under the `App.opening` lock, so one path opens once. |
 | Watcher | `annowltate-watch` | One subscription per `DocId`, not per tab. Events go to each window that has a tab of the document. |
-| Detach | `window_open` | The core creates a window and sends `tab:received` with `DocId` and view state. Edits and undo stay in the core, so nothing is copied. |
+| Detach | Planned: `window_open` | Not in `main.rs` yet. The core would create a window and send `tab:received` with `DocId` and view state. Edits and undo would stay in the core, so nothing would be copied. |
 | Session | `annowltate-domain` (`Session`), `annowltate-watch` (`JsonSettings`) | The `session` field of `settings.json` holds tabs, groups, the active tab, and paths. It has no window data. The core sets the paths. |
 
 Background tabs load lazily on restore (REQ-TAB-180). The render actor serves the active tab of the focused window first.

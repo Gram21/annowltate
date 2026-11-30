@@ -26,7 +26,7 @@ test: pdfium ## Run Rust and frontend unit tests
 lint: ## Run rustfmt and clippy
 	scripts/ci/rust.sh
 
-arch: ## Regenerate the architecture diagrams
+arch: ## Check crate and frontend layer rules, then regenerate the diagrams
 	node scripts/arch/c4.mjs
 
 fixtures-check: ## Verify fixture hashes against fixtures/SHA256SUMS
@@ -35,7 +35,7 @@ fixtures-check: ## Verify fixture hashes against fixtures/SHA256SUMS
 notices: ## Regenerate the third-party notices from Cargo.lock and package-lock.json
 	node scripts/notices/generate.mjs
 
-ci: ## Run the frontend, lint and test checks
+ci: ## Run frontend, Rust lint and Rust test checks (not arch, lint.sh, audit, conformance)
 	scripts/ci/web.sh
 	scripts/ci/rust.sh
 	scripts/ci/test.sh
