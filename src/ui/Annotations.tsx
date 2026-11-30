@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type KeyboardEvent } from "react";
 import type { AnnotationItem } from "../model/doc";
 import { annotationEntry } from "../model/annotations";
 import type { Key } from "../model/i18n";
@@ -17,8 +17,21 @@ export function Annotations({ doc, rev, t }: { doc: number; rev: number; t: (k: 
   const jumpTo = useStore((s) => s.jumpTo);
   const selectAnnot = useStore((s) => s.selectAnnot);
   if (!items.length) return <p className="muted">{t("annotations.none")}</p>;
+  const onListKey = (e: KeyboardEvent<HTMLUListElement>) => {
+    const jumps = [...e.currentTarget.querySelectorAll<HTMLButtonElement>(".annot-jump")];
+    const i = jumps.indexOf(e.target as HTMLButtonElement);
+    const item = items[i];
+    if (i < 0 || !item) return;
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      jumps[(i + (e.key === "ArrowDown" ? 1 : jumps.length - 1)) % jumps.length]?.focus();
+    } else if (e.key === "Delete") {
+      e.preventDefault();
+      deleteAnnotation(doc, item.page, item.index);
+    }
+  };
   return (
-    <ul className="annots">
+    <ul className="annots" onKeyDown={onListKey}>
       {items.map((a) => {
         const e = annotationEntry(a, t);
         return (
