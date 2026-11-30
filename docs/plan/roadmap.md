@@ -22,7 +22,7 @@ Requirement IDs refer to [docs/requirements](../requirements/index.md). A range 
 
 | Work item | Exit criterion |
 |---|---|
-| Scaffold: Cargo workspace with the crates of [architecture.md](architecture.md#rust-crates), Vite app with the 4 layers, `Makefile` with `help` | `make check` passes on an empty app |
+| Scaffold: Cargo workspace with the crates of [architecture.md](architecture.md#rust-crates), Vite app with the 4 layers, `Makefile` with `help` | `make ci` passes on an empty app |
 | CI skeleton ([ci-cd.md](ci-cd.md)) | All `ci.yml` jobs run. Release dry run builds 5 unsigned bundles. |
 | `pdfium.lock` and `scripts/pdfium/fetch.sh` | Fetch verifies SHA-256 and attestation on all 5 runners. `pdfium-render` feature matches the binary API. |
 | Spike: `tesseract-rs` build on 5 runners | Builds, or the fallback decision is recorded in [ASSUMPTIONS.md](../../ASSUMPTIONS.md) |
