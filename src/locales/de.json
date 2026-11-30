@@ -62,6 +62,8 @@
   "cmd.note": "Haftnotiz",
   "cmd.freetext": "Textfeld",
   "cmd.metadata": "Dokumenteigenschaften",
+  "cmd.showXmp": "XMP-Metadaten anzeigen",
+  "xmp.close": "Schließen",
   "meta.title": "Titel",
   "meta.author": "Autor",
   "meta.subject": "Betreff",

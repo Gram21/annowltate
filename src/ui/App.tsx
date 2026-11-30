@@ -16,6 +16,7 @@ import { Page } from "./Page";
 import { SignPanel, SignAdd } from "./Signatures";
 import { StylePanel } from "./StylePanel";
 import { Meta } from "./Meta";
+import { Xmp } from "./Xmp";
 import { About } from "./About";
 import { windowTitle } from "../model/tabs";
 import { Unlock } from "./Unlock";
@@ -139,6 +140,7 @@ export function App() {
     <div className="app">
       <Print />
       <Meta />
+      <Xmp />
       <About />
       <Unlock />
       <Pdfa />

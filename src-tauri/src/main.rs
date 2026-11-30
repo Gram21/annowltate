@@ -1715,6 +1715,12 @@ fn doc_metadata(app: AppHandle, doc: u64) -> Result<[String; 8], IpcError> {
     Ok(annowltate_pdf::metadata_all(&bytes)?)
 }
 
+#[tauri::command]
+fn doc_xmp(app: AppHandle, doc: u64) -> Result<String, IpcError> {
+    let bytes = app.state::<App>().engine.save(DocId(doc))?;
+    Ok(annowltate_pdf::xmp_packet(&bytes)?)
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct DocProperties {
@@ -2071,6 +2077,7 @@ fn main() {
             doc_place_signature,
             doc_metadata,
             doc_properties,
+            doc_xmp,
             doc_redact,
             doc_form_fields,
             doc_form_set,
