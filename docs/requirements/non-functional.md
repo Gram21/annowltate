@@ -56,8 +56,8 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Description:** The application shall not write to a source file unless the user runs a save command.
 - **Type:** Non-functional (ISO 25010: Reliability)
 - **Priority:** MUST
-- **Status:** Planned
-- **Verification:** Integration with a file hash before and after a session. `multipage.pdf`. Gap: no integration test hashes a source file around a session. Source writes go through `annowltate_watch::atomic_write` in `save_doc` (`src-tauri/src/main.rs`), which needs a Tauri `AppHandle`, so no unit-level harness drives a session. No test enforces the write path.
+- **Status:** Implemented
+- **Verification:** Unit: `source_changes_only_on_explicit_save` (`src-tauri/src/main.rs`) compares the source bytes after an edit, after `saved_bytes`, and after the explicit write. `multipage.pdf`.
 
 ### REQ-NFR-80: Malformed input
 - **Description:** If a document is malformed, then the application shall report an error and shall not terminate.
@@ -94,7 +94,7 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Type:** Non-functional (ISO 25010: Security)
 - **Priority:** MUST
 - **Status:** Planned
-- **Verification:** Unit. No fixture. Gap: capabilities grant no `fs` permission (tested in `scripts/ci/security.test.mjs`). The core has no authorized-path set and no unit test for it.
+- **Verification:** Unit: `only_picked_or_recent_paths_are_authorized` (`src-tauri/src/main.rs`). No fixture. Open (`open_doc`) and save (`write_file`) check the set. Saved session tabs also count as authorized, which the description does not list. Gap: SyncTeX companion files and app-owned files (settings, session, pdfium, OCR data) are read without a check. Writes of new files (merge, extract, split, PDF/A) are not checked. Capabilities grant no `fs` permission (tested in `scripts/ci/security.test.mjs`).
 
 ### REQ-NFR-130: Content security policy
 - **Description:** The user interface shall run under a content security policy that blocks inline scripts, `eval`, and remote origins.

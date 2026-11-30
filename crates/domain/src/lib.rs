@@ -17,6 +17,8 @@ pub enum DomainError {
     PdfaBlocked(String),
     #[error("synctex.invalid")]
     SyncTexInvalid(String),
+    #[error("file.not_authorized")]
+    PathNotAuthorized,
 }
 
 impl DomainError {
@@ -29,6 +31,7 @@ impl DomainError {
             Self::PageOutOfRange => "page.out_of_range",
             Self::PdfaBlocked(_) => "pdfa.blocked",
             Self::SyncTexInvalid(_) => "synctex.invalid",
+            Self::PathNotAuthorized => "file.not_authorized",
         }
     }
 }

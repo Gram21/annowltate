@@ -7,7 +7,7 @@ use annowltate_domain::{
 use annowltate_pdf::PdfiumEngine;
 use annowltate_watch::{FileWatch, FsSource, JsonSettings};
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -38,13 +38,14 @@ struct App {
     synctex_forward: Mutex<Option<synctex::ForwardRequest>>,
     settings: Mutex<Settings>,
     closed: Mutex<Vec<PathBuf>>,
+    authorized: Mutex<HashSet<PathBuf>>,
     edits: Mutex<HashMap<DocId, Edits>>,
     own_writes: Mutex<HashMap<DocId, u64>>,
     store: JsonSettings,
     ocr_cancel: AtomicBool,
 }
 
-#[derive(Serialize, Clone)]
+#[derive(Serialize, Clone, Debug)]
 struct IpcError {
     code: &'static str,
     detail: String,
@@ -186,10 +187,41 @@ fn startup_path(args: &[String]) -> Option<PathBuf> {
         .map(PathBuf::from)
 }
 
+/// REQ-NFR-120: a path is usable when the user picked it this session, or it is a recent-files entry or a saved session tab.
+fn is_authorized(session: &HashSet<PathBuf>, settings: &Settings, path: &Path) -> bool {
+    session.contains(path)
+        || settings.recent.iter().any(|r| Path::new(&r.path) == path)
+        || settings
+            .session
+            .tabs
+            .iter()
+            .any(|t| Path::new(&t.path) == path)
+}
+
+fn authorize(app: &AppHandle, path: &Path) {
+    app.state::<App>()
+        .authorized
+        .lock()
+        .unwrap()
+        .insert(path.to_path_buf());
+}
+
+fn require_authorized(app: &AppHandle, path: &Path) -> Result<(), IpcError> {
+    let state = app.state::<App>();
+    let session = state.authorized.lock().unwrap();
+    let settings = state.settings.lock().unwrap();
+    if is_authorized(&session, &settings, path) {
+        Ok(())
+    } else {
+        Err(DomainError::PathNotAuthorized.into())
+    }
+}
+
 /// Only entry for paths: native dialog, CLI argument, drag and drop. The WebView never sends a path.
 /// A failed open is reported as an event, so no caller has to handle the error.
 fn open_path(app: &AppHandle, path: PathBuf) -> Result<DocId, IpcError> {
     let path = annowltate_watch::existing_file(&path).unwrap_or(path);
+    authorize(app, &path);
     let open = doc_for_path(
         app.state::<App>()
             .docs
@@ -248,6 +280,7 @@ fn open_doc(
     path: &Path,
     password: Option<&str>,
 ) -> Result<(), IpcError> {
+    require_authorized(app, path)?;
     let state = app.state::<App>();
     let bytes = FsSource.read_all(path)?;
     let name = file_name(path);
@@ -609,6 +642,7 @@ async fn tab_relocate(app: AppHandle, doc: u64) -> Result<bool, IpcError> {
         return Ok(false);
     };
     let path = annowltate_watch::existing_file(&path).unwrap_or(path);
+    authorize(&app, &path);
     let open = doc_for_path(
         app.state::<App>()
             .docs
@@ -887,6 +921,7 @@ fn fingerprint(bytes: &[u8]) -> u64 {
 }
 
 fn write_file(app: &AppHandle, id: DocId, path: &Path, bytes: &[u8]) -> Result<(), IpcError> {
+    require_authorized(app, path)?;
     app.state::<App>()
         .own_writes
         .lock()
@@ -995,8 +1030,8 @@ fn doc_redo(app: AppHandle, doc: u64) -> Result<(), IpcError> {
     step(&app, doc, false)
 }
 
-fn saved_bytes(app: &AppHandle, id: DocId, source: &Path) -> Result<Vec<u8>, IpcError> {
-    let edited = app.state::<App>().engine.save(id)?;
+fn saved_bytes(engine: &PdfiumEngine, id: DocId, source: &Path) -> Result<Vec<u8>, IpcError> {
+    let edited = engine.save(id)?;
     let base = FsSource.read_all(source)?;
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -1014,7 +1049,7 @@ fn save_doc(app: &AppHandle, id: DocId) -> Result<(), IpcError> {
         .get(&id)
         .map(|e| e.path.clone())
         .ok_or(DomainError::UnknownDoc)?;
-    let bytes = saved_bytes(app, id, &path)?;
+    let bytes = saved_bytes(&state.engine, id, &path)?;
     write_file(app, id, &path, &bytes)?;
     state
         .edits
@@ -1067,7 +1102,8 @@ async fn doc_save_as(app: AppHandle, doc: u64, suffix: Option<String>) -> Result
         .get(&DocId(doc))
         .map(|e| e.path.clone())
         .ok_or(DomainError::UnknownDoc)?;
-    let bytes = saved_bytes(&app, DocId(doc), &source)?;
+    let bytes = saved_bytes(&app.state::<App>().engine, DocId(doc), &source)?;
+    authorize(&app, &path);
     annowltate_watch::atomic_write(&path, &bytes).map_err(|e| IpcError {
         code: "file_unwritable",
         detail: e.to_string(),
@@ -1292,6 +1328,7 @@ async fn files_merge(app: AppHandle) -> Result<bool, IpcError> {
         .collect::<Result<Vec<_>, _>>()?;
     let refs: Vec<&[u8]> = files.iter().map(Vec::as_slice).collect();
     let out = annowltate_pdf::merge(&refs)?;
+    authorize(&app, &target);
     write_new(&target, &out)?;
     let _ = open_new(&app, target);
     Ok(true)
@@ -1305,6 +1342,7 @@ async fn doc_pages_extract(app: AppHandle, doc: u64, pages: Vec<u32>) -> Result<
     };
     let bytes = app.state::<App>().engine.save(DocId(doc))?;
     let out = annowltate_pdf::rebuild(&bytes, |_| pages)?;
+    authorize(&app, &path);
     write_new(&path, &out)?;
     let _ = open_new(&app, path);
     Ok(true)
@@ -1854,6 +1892,7 @@ async fn doc_pdfa_convert(
             detail: String::new(),
         });
     }
+    authorize(&app, &path);
     write_new(&path, &out)?;
     let _ = open_new(&app, path);
     Ok(Some(removed))
@@ -2162,6 +2201,7 @@ fn main() {
             app.manage(App {
                 settings: Mutex::new(settings),
                 closed: Mutex::new(Vec::new()),
+                authorized: Mutex::new(HashSet::new()),
                 edits: Mutex::new(HashMap::new()),
                 own_writes: Mutex::new(HashMap::new()),
                 store,
@@ -2223,10 +2263,16 @@ fn restore_window(window: &tauri::WebviewWindow, saved: Option<[i32; 4]>) {
 #[cfg(test)]
 mod tests {
     use super::{
-        dedup_session_tabs, doc_for_path, is_pdf, is_web_uri, link_host, pdf_filter, redact_page,
-        redact_pages, restore_status, startup_path, RedactPage, RestoreStatus,
+        dedup_session_tabs, doc_for_path, is_authorized, is_pdf, is_web_uri, link_host, pdf_filter,
+        redact_page, redact_pages, restore_status, saved_bytes, startup_path, RedactPage,
+        RestoreStatus,
     };
-    use annowltate_domain::{Bitmap, DocId, DomainError};
+    use annowltate_domain::{
+        Bitmap, DocId, DomainError, PageEdit, PdfEngine, SessionTab, Settings, SourceFiles,
+    };
+    use annowltate_pdf::PdfiumEngine;
+    use annowltate_watch::FsSource;
+    use std::collections::HashSet;
     use std::path::{Path, PathBuf};
 
     fn white(scale: f32) -> Result<Bitmap, DomainError> {
@@ -2421,5 +2467,66 @@ mod tests {
         assert!(!is_web_uri("file:///etc/passwd"));
         assert!(!is_web_uri("javascript:alert(1)"));
         assert!(!is_web_uri("smb://host/share"));
+    }
+
+    /// REQ-NFR-70: edits and the save bytes leave the source untouched until the explicit write.
+    #[test]
+    fn source_changes_only_on_explicit_save() {
+        let dir = std::env::temp_dir().join(format!("annowltate-nfr70-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let src = dir.join("multipage.pdf");
+        let original = include_bytes!("../../fixtures/multipage.pdf").to_vec();
+        annowltate_watch::atomic_write(&src, &original).unwrap();
+        let engine = PdfiumEngine::new(
+            &Path::new(env!("CARGO_MANIFEST_DIR")).join("../vendor/pdfium/current"),
+        )
+        .unwrap();
+        let id = DocId(1);
+        engine
+            .open_with_password(id, 0, "multipage.pdf", original.clone().into(), None)
+            .unwrap();
+        engine.edit_page(id, 0, PageEdit::RotateCw).unwrap();
+        assert_eq!(FsSource.read_all(&src).unwrap(), original);
+        let saved = saved_bytes(&engine, id, &src).unwrap();
+        assert_eq!(FsSource.read_all(&src).unwrap(), original);
+        annowltate_watch::atomic_write(&src, &saved).unwrap();
+        assert_ne!(FsSource.read_all(&src).unwrap(), original);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// REQ-NFR-120: only paths picked this session or listed as recent are usable.
+    #[test]
+    fn only_picked_or_recent_paths_are_authorized() {
+        let mut session = HashSet::new();
+        let mut settings = Settings::default();
+        settings.touch("/docs/recent.pdf");
+        settings.session.tabs.push(SessionTab {
+            path: "/docs/tab.pdf".into(),
+            group: None,
+            pinned: false,
+            page: 0,
+            zoom: 1.0,
+        });
+        assert!(is_authorized(
+            &session,
+            &settings,
+            Path::new("/docs/tab.pdf")
+        ));
+        let picked = Path::new("/docs/picked.pdf");
+        assert!(!is_authorized(&session, &settings, picked));
+        session.insert(picked.to_path_buf());
+        assert!(is_authorized(&session, &settings, picked));
+        assert!(is_authorized(
+            &session,
+            &settings,
+            Path::new("/docs/recent.pdf")
+        ));
+        assert!(!is_authorized(
+            &session,
+            &settings,
+            Path::new("/etc/passwd")
+        ));
+        assert_eq!(DomainError::PathNotAuthorized.code(), "file.not_authorized");
     }
 }
