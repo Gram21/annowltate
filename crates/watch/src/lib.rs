@@ -22,6 +22,7 @@ impl SourceFiles for FsSource {
 }
 
 /// The SyncTeX file next to `pdf`: `<name>.synctex.gz` or `<name>.synctex`, whichever is newer (REQ-SYN-90).
+#[allow(clippy::disallowed_methods)]
 pub fn synctex_file(pdf: &Path) -> Option<PathBuf> {
     ["synctex.gz", "synctex"]
         .into_iter()
@@ -32,8 +33,25 @@ pub fn synctex_file(pdf: &Path) -> Option<PathBuf> {
 }
 
 /// Canonical path of an existing regular file, or `None`.
+#[allow(clippy::disallowed_methods)]
 pub fn existing_file(path: &Path) -> Option<PathBuf> {
     std::fs::canonicalize(path).ok().filter(|p| p.is_file())
+}
+
+#[allow(clippy::disallowed_methods)]
+pub fn remove_file(path: &Path) -> std::io::Result<()> {
+    std::fs::remove_file(path)
+}
+
+/// Names of the entries in `dir`. Empty when `dir` cannot be read.
+#[allow(clippy::disallowed_methods)]
+pub fn file_names(dir: &Path) -> Vec<String> {
+    std::fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|e| e.file_name().into_string().ok())
+        .collect()
 }
 
 pub struct JsonSettings(pub PathBuf);

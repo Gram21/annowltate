@@ -25,6 +25,7 @@ fn ps_string(path: &Path) -> String {
 }
 
 /// Converts `pdf` to PDF/A-2b with `gs` and the sRGB `icc` profile as output intent.
+#[allow(clippy::disallowed_methods)]
 pub fn ghostscript_pdfa(gs: &Path, pdf: &[u8], icc: &[u8]) -> Result<Vec<u8>> {
     let nanos = SystemTime::now()
         .duration_since(UNIX_EPOCH)

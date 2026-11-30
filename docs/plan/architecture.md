@@ -243,7 +243,7 @@ No Rust tile cache. pdfium renders one tile in tens of milliseconds (estimate, U
 | Level | Form |
 |---|---|
 | Crates | `thiserror` enum per crate |
-| Domain | `DomainError` with a stable code, for example `pdf.password_required`, `file.locked`, `pdfa.font_not_embedded` |
+| Domain | `DomainError` with a stable code, for example `pdf.password_required`, `file.not_authorized`, `pdfa.font_not_embedded`. Codes match `^[a-z]+\.[a-z]+(_[a-z]+)*$`: a namespace, a dot, then snake_case words. `DomainError::code()` defines the strings |
 | IPC | `{ code, params, detail? }`. `params` fill i18n placeholders. `detail` is technical text for the details view. |
 | Frontend | zod parses the error. The UI shows `t('error.' + code, params)`. The i18n parity test covers all codes. Unknown code: generic text plus detail. |
 | Panics | No panic crosses FFI or IPC. `catch_unwind` in the render actor and OCR workers. |
@@ -257,7 +257,7 @@ All checks run in CI and fail the build.
 |---|---|---|
 | Crate edges | `scripts/arch/c4.mjs` with `cargo metadata` | Every workspace edge is in `architecture/model.yaml` `allowed` |
 | Domain purity | same script | `annowltate-domain` external dependencies are a subset of `[serde, thiserror]` |
-| Single file access point | `clippy.toml` `disallowed-methods` for `std::fs::File::open`, `std::fs::read`, `std::fs::write`, `std::fs::OpenOptions::open` | Allowed only in `annowltate-watch` with `#[allow(clippy::disallowed_methods)]` (REQ-LIV-10). No `io` module exists |
+| Single file access point | `clippy.toml` `disallowed-methods` for `std::fs` read, write, copy, rename, remove, create_dir, read_dir, metadata, canonicalize, set_permissions, and `File::open`, `File::create`, `File::options`, `OpenOptions::open` | Allowed only in `annowltate-watch` with `#[allow(clippy::disallowed_methods)]` (REQ-LIV-10). No `io` module exists |
 | Lints | `cargo clippy --workspace -- -D warnings` | as SaiLoR |
 | Licenses, bans, sources, advisories | `cargo-deny` | Allow list in [ci-cd.md](ci-cd.md#license-gate) |
 | Frontend layers | same script | Every import between `src/` folders is in `architecture/model.yaml` `allowed`. The script reads `../<folder>/` imports of non-test files. |

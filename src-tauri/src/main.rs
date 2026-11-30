@@ -2576,10 +2576,8 @@ mod tests {
     /// REQ-NFR-70: edits and the save bytes leave the source untouched until the explicit write.
     #[test]
     fn source_changes_only_on_explicit_save() {
-        let dir = std::env::temp_dir().join(format!("annowltate-nfr70-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        let src = dir.join("multipage.pdf");
+        let dir = tempfile::tempdir().unwrap();
+        let src = dir.path().join("multipage.pdf");
         let original = include_bytes!("../../fixtures/multipage.pdf").to_vec();
         annowltate_watch::atomic_write(&src, &original).unwrap();
         let engine = PdfiumEngine::new(
@@ -2596,7 +2594,6 @@ mod tests {
         assert_eq!(FsSource.read_all(&src).unwrap(), original);
         annowltate_watch::atomic_write(&src, &saved).unwrap();
         assert_ne!(FsSource.read_all(&src).unwrap(), original);
-        std::fs::remove_dir_all(dir).unwrap();
     }
 
     /// REQ-NFR-120: only paths picked this session or listed as recent are usable.

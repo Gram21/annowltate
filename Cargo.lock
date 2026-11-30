@@ -91,6 +91,7 @@ dependencies = [
 name = "annowltate-domain"
 version = "0.0.1"
 dependencies = [
+ "regex",
  "serde",
  "thiserror 2.0.21",
 ]
@@ -100,6 +101,7 @@ name = "annowltate-ocr"
 version = "0.0.1"
 dependencies = [
  "annowltate-domain",
+ "annowltate-watch",
  "lopdf",
  "png",
 ]
