@@ -458,6 +458,15 @@ mod settings_tests {
 mod error_code_tests {
     use super::*;
 
+    /// REQ-VIW-80
+    #[test]
+    fn unreadable_file_code_is_stable_for_the_viewer() {
+        assert_eq!(
+            DomainError::FileUnreadable(String::new()).code(),
+            "file.unreadable"
+        );
+    }
+
     #[test]
     fn every_error_code_is_namespace_dot_snake_case() {
         let pattern = regex::Regex::new(r"^[a-z]+\.[a-z]+(_[a-z]+)*$").unwrap();

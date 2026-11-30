@@ -131,7 +131,7 @@ pub fn forward(app: &AppHandle, req: ForwardRequest) -> Result<(), IpcError> {
     let id = ensure_open(app, &req.pdf)?;
     let data = read_synctex(&req.pdf)?;
     let tex = std::path::absolute(&req.tex).map_err(|e| IpcError {
-        code: "file.unreadable",
+        code: DomainError::FileUnreadable(String::new()).code(),
         detail: e.to_string(),
     })?;
     let target = SyncTexParser

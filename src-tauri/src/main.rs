@@ -1000,7 +1000,7 @@ fn write_file(app: &AppHandle, id: DocId, path: &Path, bytes: &[u8]) -> Result<(
         .unwrap()
         .insert(id, fingerprint(bytes));
     annowltate_watch::atomic_write(path, bytes).map_err(|e| IpcError {
-        code: "file_unwritable",
+        code: "file.unwritable",
         detail: e.to_string(),
     })
 }
@@ -1215,7 +1215,7 @@ async fn doc_save_as(app: AppHandle, doc: u64, suffix: Option<String>) -> Result
     let bytes = saved_bytes(&app.state::<App>().engine, DocId(doc), &source)?;
     authorize(&app, &path);
     annowltate_watch::atomic_write(&path, &bytes).map_err(|e| IpcError {
-        code: "file_unwritable",
+        code: "file.unwritable",
         detail: e.to_string(),
     })?;
     let _ = open_new(&app, path);
@@ -1499,7 +1499,7 @@ async fn doc_pages_split(
 
 fn write_new(path: &Path, bytes: &[u8]) -> Result<(), IpcError> {
     annowltate_watch::atomic_write(path, bytes).map_err(|e| IpcError {
-        code: "file_unwritable",
+        code: "file.unwritable",
         detail: e.to_string(),
     })
 }
