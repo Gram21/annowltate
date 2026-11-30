@@ -5,7 +5,7 @@ import { clampPage, nextMode, type ViewMode } from "../model/views";
 import { emptyHistory, goBack, goForward, jump, type History } from "../model/history";
 import { firstFrom, wrapIndex, type Hit } from "../model/search";
 import { markupColor, shapeKinds, shapeColor, isShape, toggleTool, defaultStyle, type AnnotationStyle, type MarkupKind, type Pt, type Tool } from "../model/markup";
-import { isCollapsed, joinText, pageRanges, selectAll, stepFocus, type CharPos, type TextSel } from "../model/textsel";
+import { joinText, pageRanges, selectAll, stepFocus, type CharPos, type TextSel } from "../model/textsel";
 import { resolveLocale, translate, type Key } from "../model/i18n";
 import { annotationsMarkdown } from "../model/annotations";
 import { defaultSettings, exportProfile, parseSettings, type Profile, type Settings } from "../model/profiles";
@@ -306,8 +306,9 @@ export function announceSelection(sel: TextSel) {
   void textSpans(sel).then((spans) => announceText("text.selected", { n: joinText(spans.map((s) => s.text)).length }), () => undefined);
 }
 export function selectPage(doc: number, page: number) {
-  useStore.setState({ textSel: selectAll(doc, page) });
-  announceSelection(selectAll(doc, page));
+  const sel = selectAll(doc, page);
+  useStore.setState({ textSel: sel });
+  announceSelection(sel);
 }
 export async function copySelection() {
   const sel = useStore.getState().textSel;
