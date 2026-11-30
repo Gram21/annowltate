@@ -413,12 +413,7 @@ fn reload(app: &AppHandle, id: DocId, bytes: Vec<u8>) {
 async fn doc_open(app: AppHandle) -> Result<(), IpcError> {
     let picked = tauri::async_runtime::spawn_blocking({
         let app = app.clone();
-        move || {
-            app.dialog()
-                .file()
-                .add_filter("PDF", &["pdf"])
-                .blocking_pick_file()
-        }
+        move || pdf_dialog(&app).blocking_pick_file()
     })
     .await
     .map_err(|e| IpcError {
@@ -603,12 +598,7 @@ async fn tab_relocate(app: AppHandle, doc: u64) -> Result<bool, IpcError> {
     }
     let picked = tauri::async_runtime::spawn_blocking({
         let app = app.clone();
-        move || {
-            app.dialog()
-                .file()
-                .add_filter("PDF", &["pdf"])
-                .blocking_pick_file()
-        }
+        move || pdf_dialog(&app).blocking_pick_file()
     })
     .await
     .map_err(|e| IpcError {
@@ -1223,8 +1213,13 @@ async fn on_dialog<T: Send + 'static>(
         })
 }
 
+fn pdf_filter() -> (&'static str, &'static [&'static str]) {
+    ("PDF", &["pdf"])
+}
+
 fn pdf_dialog(app: &AppHandle) -> tauri_plugin_dialog::FileDialogBuilder<tauri::Wry> {
-    app.dialog().file().add_filter("PDF", &["pdf"])
+    let (name, extensions) = pdf_filter();
+    app.dialog().file().add_filter(name, extensions)
 }
 
 #[tauri::command]
@@ -2228,8 +2223,8 @@ fn restore_window(window: &tauri::WebviewWindow, saved: Option<[i32; 4]>) {
 #[cfg(test)]
 mod tests {
     use super::{
-        dedup_session_tabs, doc_for_path, is_pdf, is_web_uri, link_host, redact_page, redact_pages,
-        restore_status, startup_path, RedactPage, RestoreStatus,
+        dedup_session_tabs, doc_for_path, is_pdf, is_web_uri, link_host, pdf_filter, redact_page,
+        redact_pages, restore_status, startup_path, RedactPage, RestoreStatus,
     };
     use annowltate_domain::{Bitmap, DocId, DomainError};
     use std::path::{Path, PathBuf};
@@ -2312,6 +2307,17 @@ mod tests {
         assert!(is_pdf(Path::new("/a/multipage.pdf")));
         assert!(!is_pdf(Path::new("/a/notes.txt")));
         assert!(!is_pdf(Path::new("/a/pdf")));
+    }
+
+    /// REQ-VIW-10: the open dialog offers PDF files only, and every extension it lists is a PDF on drop.
+    #[test]
+    fn open_dialog_filters_pdf_files() {
+        let (name, extensions) = pdf_filter();
+        assert_eq!(name, "PDF");
+        assert_eq!(extensions, ["pdf"]);
+        assert!(extensions
+            .iter()
+            .all(|e| is_pdf(Path::new(&format!("a.{e}")))));
     }
 
     /// REQ-VIW-30: the first argument after the program name is the file to open at start.
