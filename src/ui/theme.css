@@ -113,6 +113,11 @@ button.icon:disabled { color: var(--muted); opacity: 0.45; cursor: default; }
 }
 
 .drag { position: absolute; inset: 0; cursor: text; touch-action: none; }
+.textlayer { position: absolute; inset: 0; touch-action: none; }
+.textsel { position: absolute; pointer-events: none; background: color-mix(in srgb, var(--accent) 35%, transparent); }
+.textmenu { position: absolute; z-index: 2; display: flex; gap: 2px; padding: 2px; background: var(--canvas); color: var(--fg); border-radius: 6px; box-shadow: var(--shadow); }
+.textmenu button { font: inherit; font-size: 12px; padding: 2px 8px; border: 0; border-radius: 4px; background: transparent; color: inherit; cursor: pointer; }
+.textmenu button:hover, .textmenu button:focus-visible { background: var(--hover); outline: 2px solid var(--accent); outline-offset: -2px; }
 .trail { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .trail polyline { fill: none; stroke: #1e78ff; stroke-width: 2; }
 .notebox { position: absolute; font: inherit; font-size: 13px; padding: 4px; background: #fffbe6; color: #111; border: 1px solid #c9a400; border-radius: 3px; resize: both; }

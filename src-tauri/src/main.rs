@@ -2,7 +2,7 @@
 
 use annowltate_domain::{
     Bitmap, DocId, DocInfo, DomainError, MarkupKind, PageEdit, PdfEngine, Session, SessionGroup,
-    SessionTab, Settings, SettingsStore, SourceFiles,
+    SessionTab, Settings, SettingsStore, SourceFiles, TextSpan, TextUnit,
 };
 use annowltate_pdf::PdfiumEngine;
 use annowltate_watch::{FileWatch, FsSource, JsonSettings};
@@ -1006,11 +1006,41 @@ fn write_file(app: &AppHandle, id: DocId, path: &Path, bytes: &[u8]) -> Result<(
 }
 
 #[tauri::command]
-fn doc_text(app: AppHandle, doc: u64, page: u32, region: [f32; 4]) -> Result<String, IpcError> {
+fn doc_char_at(
+    app: AppHandle,
+    doc: u64,
+    page: u32,
+    point: [f32; 2],
+) -> Result<Option<u32>, IpcError> {
+    Ok(app.state::<App>().engine.char_at(DocId(doc), page, point)?)
+}
+
+#[tauri::command]
+fn doc_text_span(
+    app: AppHandle,
+    doc: u64,
+    page: u32,
+    start: u32,
+    end: u32,
+) -> Result<TextSpan, IpcError> {
     Ok(app
         .state::<App>()
         .engine
-        .text_in(DocId(doc), page, region)?)
+        .text_span(DocId(doc), page, start, end)?)
+}
+
+#[tauri::command]
+fn doc_unit_bounds(
+    app: AppHandle,
+    doc: u64,
+    page: u32,
+    index: u32,
+    unit: TextUnit,
+) -> Result<Option<[u32; 2]>, IpcError> {
+    Ok(app
+        .state::<App>()
+        .engine
+        .unit_bounds(DocId(doc), page, index, unit)?)
 }
 
 #[tauri::command]
@@ -1483,18 +1513,46 @@ fn doc_markup(
     region: [f32; 4],
     rgb: [u8; 3],
 ) -> Result<(), IpcError> {
-    let state = app.state::<App>();
-    let id = DocId(doc);
-    let before = state.engine.save(id)?;
-    let rects = state.engine.snap_text(id, page, region)?;
+    let rects = app
+        .state::<App>()
+        .engine
+        .snap_text(DocId(doc), page, region)?;
     if rects.is_empty() {
         return Ok(());
     }
+    markup_rects(&app, DocId(doc), page, kind, &rects, rgb)
+}
+
+#[tauri::command]
+fn doc_markup_rects(
+    app: AppHandle,
+    doc: u64,
+    page: u32,
+    kind: MarkupKind,
+    rects: Vec<[f32; 4]>,
+    rgb: [u8; 3],
+) -> Result<(), IpcError> {
+    if rects.is_empty() {
+        return Ok(());
+    }
+    markup_rects(&app, DocId(doc), page, kind, &rects, rgb)
+}
+
+fn markup_rects(
+    app: &AppHandle,
+    id: DocId,
+    page: u32,
+    kind: MarkupKind,
+    rects: &[[f32; 4]],
+    rgb: [u8; 3],
+) -> Result<(), IpcError> {
+    let state = app.state::<App>();
+    let before = state.engine.save(id)?;
     state
         .engine
-        .add_markup(id, page, kind, &rects, rgb, &author_of(&app))?;
+        .add_markup(id, page, kind, rects, rgb, &author_of(app))?;
     let bytes = state.engine.save(id)?;
-    commit(&app, id, before, bytes);
+    commit(app, id, before, bytes);
     Ok(())
 }
 
@@ -2206,7 +2264,10 @@ fn main() {
             doc_save,
             doc_save_as,
             settings_export,
-            doc_text,
+            doc_char_at,
+            doc_text_span,
+            doc_unit_bounds,
+            doc_markup_rects,
             doc_text_rects,
             app_print,
             app_print_ask,

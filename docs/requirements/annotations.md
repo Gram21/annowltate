@@ -10,25 +10,25 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 ## Markup
 
 ### REQ-ANN-10: Highlight selected text
-- **Description:** When the user selects text and runs `highlight`, the application shall create a highlight annotation that covers the selected text.
+- **Description:** When the user selects text with the pointer while the highlight tool is active, or runs `highlight` on a text selection, the application shall create a highlight annotation that covers the selected text.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** MUST
 - **Status:** Implemented
-- **Verification:** E2E. `multipage.pdf`.
+- **Verification:** Unit. `multipage.pdf`. Tests: Page test `REQ-ANN-10 a markup tool applies the selection on release and draws no box`, and store test `REQ-ANN-30 a selection over two pages sends one markup request per page`. Gap: the pointer path ran with mocked IPC, not in the app. The keyboard path (REQ-NFR-210) still marks a box and snaps it to text.
 
 ### REQ-ANN-20: Underline and strikeout
-- **Description:** When the user selects text and runs `underline` or `strikeout`, the application shall create the matching markup annotation.
+- **Description:** When the user selects text with the pointer while the underline or strikeout tool is active, or runs `underline` or `strikeout` on a text selection, the application shall create the matching markup annotation.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** SHOULD
 - **Status:** Implemented
-- **Verification:** Integration. `multipage.pdf`.
+- **Verification:** Unit. `multipage.pdf`. Test: store test `REQ-ANN-20 underline and strikeout selections send their own markup kind`. Gap: no test checks the saved annotation kind on `multipage.pdf`. The keyboard path (REQ-NFR-210) still marks a box and snaps it to text.
 
 ### REQ-ANN-30: Markup across lines and pages
 - **Description:** When a text selection spans several lines, the application shall cover each line with its own area, and when it spans several pages, the application shall create one annotation per page.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** MUST
 - **Status:** Implemented
-- **Verification:** Unit. `multipage.pdf`. Gap: unit tests cover the per-page regions and the sequential requests. The pointer handler in `Page.tsx` and `multipage.pdf` did not run in a test. A selection starts at the drag point and ends at the pointer, with full page width on the pages between.
+- **Verification:** Unit. `multipage.pdf`. Tests: `textsel.test.ts` `REQ-ANN-30 a selection over three pages gives a tail, a full middle and a head range`, store test `REQ-ANN-30 a selection over two pages sends one markup request per page`, and pdf `text_span_gives_lines_and_char_count` for the line rects. Gap: no test checks the saved quads of a multi-line selection on `multipage.pdf`. The pointer handler did not run in a real app.
 
 ## Colors
 

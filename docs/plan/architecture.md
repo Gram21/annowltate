@@ -99,7 +99,7 @@ Details:
 1. Tile size 512 × 512 device pixels. Scale = zoom × devicePixelRatio, capped at 16.
 2. Body: raw RGBA (pdfium-render reverses BGRA during render). The frontend builds `ImageData` and calls `createImageBitmap`.
 3. M1 spike: measure raw RGBA against PNG (fast compression) and lossless WebP. Pick the fastest that meets REQ-NFR-30.
-4. Text layer: `page_text` returns glyph runs with boxes. The UI draws transparent spans for selection and copy.
+4. Text layer: `char_at` returns the character index nearest to a point. `text_span` returns the text and line rectangles of an index range. `unit_bounds` returns the word or line around an index. The UI draws transparent spans for the selection.
 5. Search runs in Rust through the pdfium text API and returns rectangles.
 6. Pages render without JavaScript. Use the non-V8 pdfium build.
 

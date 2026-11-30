@@ -63,7 +63,12 @@ export const docFormReset = (doc: number) => invoke<void>("doc_form_reset", { do
 export const docFormFlatten = (doc: number) => invoke<void>("doc_form_flatten", { doc });
 export type RedactPage = { page: number; rects: [number, number, number, number][] };
 export const docRedact = (doc: number, pages: RedactPage[], sanitize: boolean, confirmed: boolean) => invoke<{ raster_pages: number[] }>("doc_redact", { doc, pages, sanitize, confirmed });
-export const docText = (doc: number, page: number, region: number[]) => invoke<string>("doc_text", { doc, page, region });
+export type TextSpan = { text: string; rects: [number, number, number, number][]; count: number };
+export const docCharAt = (doc: number, page: number, point: [number, number]) => invoke<number | null>("doc_char_at", { doc, page, point });
+export const docTextSpan = (doc: number, page: number, start: number, end: number) => invoke<TextSpan>("doc_text_span", { doc, page, start, end });
+export const docUnitBounds = (doc: number, page: number, index: number, unit: "word" | "line") => invoke<[number, number] | null>("doc_unit_bounds", { doc, page, index, unit });
+export const docMarkupRects = (doc: number, page: number, kind: "highlight" | "underline" | "strikeout", rects: [number, number, number, number][], rgb: number[]) =>
+  invoke<void>("doc_markup_rects", { doc, page, kind, rects, rgb });
 export const docTextRects = (doc: number, page: number, region: number[]) => invoke<[number, number, number, number][]>("doc_text_rects", { doc, page, region });
 export const docPageEdit = (doc: number, pages: number[], edit: "rotateCw" | "rotateCcw") => invoke<void>("doc_page_edit", { doc, pages, edit });
 export const docPagesDelete = (doc: number, pages: number[]) => invoke<void>("doc_pages_delete", { doc, pages });

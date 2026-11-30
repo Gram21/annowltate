@@ -3,11 +3,12 @@ import { translate } from "../model/i18n";
 import { tileGrid, TILE_SIZE } from "../model/tiles";
 import { tileScale } from "../model/zoom";
 import { resizeKeepingAspect, signatureRect } from "../model/signature";
-import { moveAnnotation, resizeAnnotation, restyleAnnotation, annotate, deleteAnnotation, eraseAt, markArea, markText, loadFields, setField, placeSignature, applyMarkup, applyMarkupSpan, loadLinks, openLink, loadTile, inverseSearch, setCursor, useStore } from "../state/store";
+import { moveAnnotation, resizeAnnotation, restyleAnnotation, annotate, deleteAnnotation, eraseAt, markArea, markText, loadFields, setField, placeSignature, applyMarkup, loadLinks, openLink, loadTile, inverseSearch, setCursor, hitText, loadTextRects, selectUnit, announceSelection, selectPage, copySelection, markSelection, moveSelection, useStore } from "../state/store";
+import { isCollapsed, pageRanges, type CharPos } from "../model/textsel";
 import { isInverseClick } from "../model/synctex";
 import type { Link } from "../model/doc";
 import type { FormField } from "../state/store";
-import { isShape, NOTE_SIZE, regionOf, spanRegions, toPoints, type Pt, type ShapeKind, type Tool } from "../model/markup";
+import { isShape, NOTE_SIZE, regionOf, toPoints, type MarkupKind, type Pt, type ShapeKind, type Tool } from "../model/markup";
 import { addPt, arrowDelta, boundsOf, clampPt, movedRect, pngAspect, resizedRect, shapeFromPoints } from "../model/keyboard";
 import type { Key } from "../model/i18n";
 
@@ -42,6 +43,7 @@ export function Page({ doc, rev, page, width, height, zoom: fixed }: Props) {
       {tileGrid(width, height, scale).map(({ x, y }) => (
         <TileCanvas key={`${scale}-${x}-${y}`} {...{ doc, rev, page, scale, x, y, css }} />
       ))}
+      {fixed === undefined && <TextLayer {...{ doc, rev, page, zoom }} />}
       {fixed === undefined && <Links {...{ doc, rev, page, zoom }} />}
       {fixed === undefined && <Fields {...{ doc, rev, page, zoom }} />}
       {fixed === undefined && <Drag {...{ doc, page, zoom }} />}
@@ -80,6 +82,8 @@ function commitShape(doc: number, page: number, kind: ShapeKind, [a, b, ...rest]
 }
 
 const isRegion = (t: Tool | null): t is "highlight" | "underline" | "strikeout" | "redact" => t === "highlight" || t === "underline" || t === "strikeout" || t === "redact";
+const isMarkup = (t: Tool | null): t is MarkupKind => t === "highlight" || t === "underline" || t === "strikeout";
+const textTool = (t: Tool | null) => t === null || t === "select" || isMarkup(t);
 
 function commitRegion(doc: number, page: number, kind: "highlight" | "underline" | "strikeout" | "redact", r: [number, number, number, number]) {
   if (kind === "redact") {
@@ -94,6 +98,7 @@ function commitRegion(doc: number, page: number, kind: "highlight" | "underline"
 
 function keyboardPlacement(e: KeyboardEvent<HTMLDivElement>, doc: number, page: number, size: { width: number; height: number }) {
   if (e.target !== e.currentTarget) return;
+  if (textKeys(e, doc, page)) return;
   const s = useStore.getState();
   const sel = s.annotSel?.doc === doc && s.annotSel.page === page ? s.annotSel : null;
   const at = s.keys?.doc === doc && s.keys.page === page ? s.keys : null;
@@ -179,6 +184,128 @@ function keyboardPlacement(e: KeyboardEvent<HTMLDivElement>, doc: number, page: 
   useStore.setState({ keys: { doc, page, x: cur.x, y: cur.y, draft: null } });
   const added = isShape(draft.kind) ? commitShape(doc, page, draft.kind, pts) : isRegion(draft.kind) && commitRegion(doc, page, draft.kind, shapeFromPoints(pts[0]!, cur));
   if (added) say("kb.added", { tool: label });
+}
+
+function textKeys(e: KeyboardEvent<HTMLDivElement>, doc: number, page: number): boolean {
+  const s = useStore.getState();
+  const mod = e.ctrlKey || e.metaKey;
+  const key = e.key.toLowerCase();
+  const mine = s.textSel?.doc === doc;
+  const dir = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
+  if (mod && !e.altKey && !e.shiftKey && key === "a") return (e.preventDefault(), selectPage(doc, page), true);
+  if (mod && !e.altKey && !e.shiftKey && key === "c" && mine) return (e.preventDefault(), void copySelection(), true);
+  if (e.key === "Escape" && mine) return (e.preventDefault(), useStore.setState({ textSel: null }), true);
+  if (dir && e.shiftKey && !e.altKey && (mine || s.tool === "select")) return (e.preventDefault(), void moveSelection(doc, page, dir, mod), true);
+  return false;
+}
+
+type TextDrag = { anchor: CharPos | null; queue: Promise<void>; seq: number; multi: boolean };
+
+function TextLayer({ doc, rev, page, zoom }: { doc: number; rev: number; page: number; zoom: number }) {
+  const tool = useStore((s) => s.tool);
+  const locale = useStore((s) => s.locale);
+  const sel = useStore((s) => s.textSel);
+  const range = sel && sel.doc === doc ? pageRanges(sel).find((r) => r.page === page) : undefined;
+  const start = range?.start ?? -1;
+  const end = range?.end ?? -1;
+  const [rects, setRects] = useState<[number, number, number, number][]>([]);
+  const [busy, setBusy] = useState(false);
+  const drag = useRef<TextDrag | null>(null);
+  const active = textTool(tool);
+  useEffect(() => {
+    let live = true;
+    if (start < 0) setRects([]);
+    else void loadTextRects(doc, page, start, end).then((r) => live && setRects(r));
+    return () => {
+      live = false;
+    };
+  }, [doc, rev, page, start, end]);
+  const at = (e: React.PointerEvent<HTMLDivElement>) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    return { x: (e.clientX - r.left) / zoom, y: (e.clientY - r.top) / zoom };
+  };
+  const setSel = (anchor: CharPos, focus: CharPos) => useStore.setState({ textSel: { doc, anchor, focus } });
+  const begin = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!active || e.button !== 0) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    const p = at(e);
+    const cur = useStore.getState().textSel;
+    const base = cur?.doc === doc ? cur : null;
+    const d: TextDrag = { anchor: e.shiftKey && base ? base.anchor : null, queue: Promise.resolve(), seq: 0, multi: e.detail > 1 };
+    drag.current = d;
+    setBusy(true);
+    const unit = e.detail > 2 ? "line" : e.detail === 2 ? "word" : null;
+    d.queue = hitText(doc, page, p.x, p.y).then(async (pos) => {
+      if (!pos) return useStore.setState({ textSel: null });
+      if (e.shiftKey && base) return setSel(base.anchor, pos);
+      const picked = unit ? await selectUnit(doc, pos, unit) : { doc, anchor: pos, focus: pos };
+      if (!picked) return;
+      d.anchor = picked.anchor;
+      setSel(picked.anchor, picked.focus);
+    });
+  };
+  const move = (e: React.PointerEvent<HTMLDivElement>) => {
+    const d = drag.current;
+    if (!d) return;
+    const el = document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>('[id^="page-"]');
+    const target = el ? Number(el.id.slice(5)) : page;
+    const r = (el ?? e.currentTarget).getBoundingClientRect();
+    const seq = ++d.seq;
+    const x = (e.clientX - r.left) / zoom;
+    const y = (e.clientY - r.top) / zoom;
+    d.queue = d.queue.then(async () => {
+      if (d.seq !== seq || !d.anchor) return;
+      const focus = await hitText(doc, target, x, y);
+      if (focus && d.anchor) setSel(d.anchor, focus);
+    });
+  };
+  const release = () => {
+    const d = drag.current;
+    drag.current = null;
+    setBusy(false);
+    if (!d) return;
+    void d.queue.then(() => {
+      const s = useStore.getState().textSel;
+      if (!d.anchor || !s) return;
+      if (isCollapsed(s) && !d.multi) return useStore.setState({ textSel: null });
+      const kind = useStore.getState().tool;
+      if (isMarkup(kind)) return markSelection(kind);
+      announceSelection(s);
+    });
+  };
+  const focusRect = sel?.doc === doc && sel.focus.page === page && rects.length ? rects[rects.length - 1] : null;
+  const menu = focusRect && !busy && (tool === null || tool === "select");
+  const t = (k: Key) => translate(locale, k);
+  return (
+    <>
+      <div
+        className="textlayer"
+        style={{ cursor: active ? "text" : undefined }}
+        onPointerDown={begin}
+        onPointerMove={move}
+        onPointerUp={release}
+        onPointerCancel={release}
+      >
+        {rects.map(([x, y, w, h], i) => (
+          <span key={i} className="textsel" style={{ left: x * zoom, top: y * zoom, width: w * zoom, height: h * zoom }} />
+        ))}
+      </div>
+      {menu && focusRect && (
+        <div
+          className="textmenu"
+          role="toolbar"
+          aria-label={t("text.menu")}
+          style={{ left: (focusRect[0] + focusRect[2]) * zoom, top: (focusRect[1] + focusRect[3]) * zoom + 4 }}
+          onPointerDown={(e) => e.stopPropagation()}
+        >
+          <button onClick={() => void copySelection()}>{t("text.copy")}</button>
+          <button onClick={() => void markSelection("highlight")}>{t("cmd.highlight")}</button>
+          <button onClick={() => void markSelection("underline")}>{t("cmd.underline")}</button>
+          <button onClick={() => void markSelection("strikeout")}>{t("cmd.strikeout")}</button>
+        </div>
+      )}
+    </>
+  );
 }
 
 function KeyCursor({ doc, page, zoom }: { doc: number; page: number; zoom: number }) {
@@ -376,7 +503,7 @@ export function Drag({ doc, page, zoom }: { doc: number; page: number; zoom: num
   useEffect(() => {
     done.current = false;
   }, [keyText]);
-  if (!tool || tool === "sign") return null;
+  if (!tool || tool === "sign" || tool === "select" || isMarkup(tool)) return null;
   const at = (e: React.MouseEvent<HTMLDivElement>): Pt => {
     const r = e.currentTarget.getBoundingClientRect();
     return { x: e.clientX - r.left, y: e.clientY - r.top };
@@ -429,16 +556,7 @@ export function Drag({ doc, page, zoom }: { doc: number; page: number; zoom: num
         else if (shape === "freetext") (done.current = false, setPending({ kind: "freetext", rect: [r[0], r[1], Math.max(r[2], 120), Math.max(r[3], 24)] }));
         else if (shape) {
           if (r[2] > 2 && r[3] > 2) annotate(doc, page, { kind: shape, rect: r, points: [], text: "" });
-        } else if (r[2] > 0 || r[3] > 0) {
-          const el = document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>('[id^="page-"]');
-          const last = el ? Number(el.id.slice(5)) : page;
-          if (!el || !drag || tool === "select" || last === page) return applyMarkup(doc, page, r);
-          const pr = el.getBoundingClientRect();
-          void applyMarkupSpan(doc, spanRegions(page, drag.a, last, { x: e.clientX - pr.left, y: e.clientY - pr.top }, useStore.getState().docs[doc]?.pages ?? [], zoom));
         }
-      }}
-      onDoubleClick={(e) => {
-        if (tool === "select") applyMarkup(doc, page, regionOf(at(e), at(e), zoom));
       }}
     >
       {box && !shape?.match(/^(ink|note|line|arrow)$/) && <div className="dragbox" style={{ left: box[0], top: box[1], width: box[2], height: box[3] }} />}

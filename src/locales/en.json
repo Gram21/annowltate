@@ -348,5 +348,9 @@
   "kb.noteText": "Type the text. Enter saves, Escape cancels.",
   "kb.deselected": "Selection cleared.",
   "kb.signed": "Signature placed at {x}, {y}.",
-  "kb.styled": "Style applied at {x}, {y}."
+  "kb.styled": "Style applied at {x}, {y}.",
+  "text.menu": "Text selection actions",
+  "text.copy": "Copy",
+  "text.selected": "Selected {n} characters.",
+  "text.copied": "Copied {n} characters."
 }

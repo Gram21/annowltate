@@ -348,5 +348,9 @@
   "kb.noteText": "Text eingeben. Eingabe speichert, Escape bricht ab.",
   "kb.deselected": "Auswahl aufgehoben.",
   "kb.signed": "Signatur bei {x}, {y} platziert.",
-  "kb.styled": "Stil bei {x}, {y} angewendet."
+  "kb.styled": "Stil bei {x}, {y} angewendet.",
+  "text.menu": "Aktionen für die Textauswahl",
+  "text.copy": "Kopieren",
+  "text.selected": "{n} Zeichen ausgewählt.",
+  "text.copied": "{n} Zeichen kopiert."
 }

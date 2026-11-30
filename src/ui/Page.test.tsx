@@ -4,7 +4,7 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import { useStore } from "../state/store";
 import { Drag, Page } from "./Page";
 
-const spies = vi.hoisted(() => ({ annotate: vi.fn(), inverseSearch: vi.fn(), move: vi.fn(), resize: vi.fn(), remove: vi.fn(), erase: vi.fn(), sign: vi.fn(), markup: vi.fn(), redact: vi.fn(), style: vi.fn() }));
+const spies = vi.hoisted(() => ({ annotate: vi.fn(), inverseSearch: vi.fn(), move: vi.fn(), resize: vi.fn(), remove: vi.fn(), erase: vi.fn(), sign: vi.fn(), markup: vi.fn(), redact: vi.fn(), style: vi.fn(), hit: vi.fn(), unit: vi.fn(), rects: vi.fn(), markSel: vi.fn(), copy: vi.fn(), selectPage: vi.fn(), moveSel: vi.fn() }));
 
 vi.mock("../state/store", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../state/store")>()),
@@ -18,6 +18,14 @@ vi.mock("../state/store", async (importOriginal) => ({
   applyMarkup: spies.markup,
   markArea: spies.redact,
   restyleAnnotation: spies.style,
+  hitText: spies.hit,
+  selectUnit: spies.unit,
+  loadTextRects: spies.rects,
+  markSelection: spies.markSel,
+  copySelection: spies.copy,
+  selectPage: spies.selectPage,
+  moveSelection: spies.moveSel,
+  announceSelection: vi.fn(),
   loadTile: vi.fn(async () => null),
   loadLinks: vi.fn(async () => []),
   loadFields: vi.fn(async () => []),
@@ -28,6 +36,11 @@ beforeEach(() => {
   spies.inverseSearch.mockReset();
   vi.stubGlobal("IntersectionObserver", class { observe() {} disconnect() {} });
   Element.prototype.setPointerCapture = () => undefined;
+  document.elementFromPoint = () => null;
+  spies.hit.mockImplementation(async (_doc: number, page: number, x: number) => ({ page, index: Math.round(x) }));
+  spies.rects.mockImplementation(async () => [[0, 0, 10, 10]]);
+  for (const m of [spies.hit, spies.unit, spies.rects, spies.markSel, spies.copy, spies.selectPage, spies.moveSel]) m.mockClear();
+  useStore.setState({ textSel: null, tool: null });
 });
 
 const drag = (el: Element, from: [number, number], to: [number, number]) => {
@@ -233,3 +246,81 @@ describe("REQ-NFR-210 keyboard placement", () => {
     expect(spies.annotate).not.toHaveBeenCalled();
   });
 });
+
+describe("REQ-VIW-315 text selection", () => {
+  const text = (el: Element, type: string, x: number, y = 5, init: MouseEventInit = {}) => fireEvent[type as "pointerDown"](el, { clientX: x, clientY: y, pointerId: 1, button: 0, ...init });
+  const layer = () => document.querySelector(".textlayer")!;
+
+  it("REQ-VIW-315 a drag over text selects the characters between press and release", async () => {
+    render(<Page doc={1} rev={0} page={0} width={200} height={100} />);
+    text(layer(), "pointerDown", 10);
+    text(layer(), "pointerMove", 30);
+    text(layer(), "pointerUp", 30);
+    await vi.waitFor(() => expect(useStore.getState().textSel).toEqual({ doc: 1, anchor: { page: 0, index: 10 }, focus: { page: 0, index: 30 } }));
+  });
+
+  it("REQ-VIW-317 a double click selects a word and a triple click selects a line", async () => {
+    spies.unit.mockResolvedValue({ doc: 1, anchor: { page: 0, index: 4 }, focus: { page: 0, index: 8 } });
+    render(<Page doc={1} rev={0} page={0} width={200} height={100} />);
+    text(layer(), "pointerDown", 6, 5, { detail: 2 });
+    await vi.waitFor(() => expect(spies.unit).toHaveBeenLastCalledWith(1, { page: 0, index: 6 }, "word"));
+    text(layer(), "pointerDown", 6, 5, { detail: 3 });
+    await vi.waitFor(() => expect(spies.unit).toHaveBeenLastCalledWith(1, { page: 0, index: 6 }, "line"));
+  });
+
+  it("REQ-VIW-315 a click on blank text space clears the selection", async () => {
+    useStore.setState({ textSel: { doc: 1, anchor: { page: 0, index: 1 }, focus: { page: 0, index: 2 } } });
+    spies.hit.mockResolvedValueOnce(null);
+    render(<Page doc={1} rev={0} page={0} width={200} height={100} />);
+    text(layer(), "pointerDown", 90);
+    text(layer(), "pointerUp", 90);
+    await vi.waitFor(() => expect(useStore.getState().textSel).toBeNull());
+  });
+
+  it("REQ-VIW-310 the floating menu near the selection end copies the selected text", async () => {
+    render(<Page doc={1} rev={0} page={0} width={200} height={100} />);
+    text(layer(), "pointerDown", 10);
+    text(layer(), "pointerMove", 30);
+    text(layer(), "pointerUp", 30);
+    const copy = await screen.findByRole("button", { name: "Copy" });
+    fireEvent.click(copy);
+    expect(spies.copy).toHaveBeenCalledTimes(1);
+  });
+
+  it("REQ-ANN-10 a markup tool applies the selection on release and draws no box", async () => {
+    useStore.setState({ tool: "highlight" });
+    render(<Page doc={1} rev={0} page={0} width={200} height={100} />);
+    text(layer(), "pointerDown", 10);
+    text(layer(), "pointerMove", 30);
+    text(layer(), "pointerUp", 30);
+    await vi.waitFor(() => expect(spies.markSel).toHaveBeenCalledWith("highlight"));
+    expect(spies.markup).not.toHaveBeenCalled();
+    expect(document.querySelector(".dragbox")).toBeNull();
+  });
+
+  it("REQ-VIW-318 Mod+A selects the page and Escape clears", () => {
+    render(<Page doc={1} rev={0} page={0} width={200} height={100} />);
+    fireEvent.keyDown(document.querySelector(".page")!, { key: "a", ctrlKey: true });
+    expect(spies.selectPage).toHaveBeenCalledWith(1, 0);
+    useStore.setState({ textSel: { doc: 1, anchor: { page: 0, index: 0 }, focus: { page: 0, index: 3 } } });
+    fireEvent.keyDown(document.querySelector(".page")!, { key: "Escape" });
+    expect(useStore.getState().textSel).toBeNull();
+  });
+
+  it("REQ-VIW-310 Mod+C copies the selection", () => {
+    render(<Page doc={1} rev={0} page={0} width={200} height={100} />);
+    useStore.setState({ textSel: { doc: 1, anchor: { page: 0, index: 0 }, focus: { page: 0, index: 3 } } });
+    fireEvent.keyDown(document.querySelector(".page")!, { key: "c", ctrlKey: true });
+    expect(spies.copy).toHaveBeenCalledTimes(1);
+  });
+
+  it("REQ-VIW-316 Shift+arrows move the selection by character and Mod+Shift+arrows by word", () => {
+    useStore.setState({ textSel: { doc: 1, anchor: { page: 0, index: 0 }, focus: { page: 0, index: 3 } } });
+    render(<Page doc={1} rev={0} page={0} width={200} height={100} />);
+    fireEvent.keyDown(document.querySelector(".page")!, { key: "ArrowRight", shiftKey: true });
+    expect(spies.moveSel).toHaveBeenLastCalledWith(1, 0, 1, false);
+    fireEvent.keyDown(document.querySelector(".page")!, { key: "ArrowLeft", shiftKey: true, ctrlKey: true });
+    expect(spies.moveSel).toHaveBeenLastCalledWith(1, 0, -1, true);
+  });
+});
+

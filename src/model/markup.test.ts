@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { defaultStyle, hexToRgb, isShape, markupColor, regionOf, spanRegions, styleColors, toggleTool, toPoints, wantsText, withColor } from "./markup";
+import { defaultStyle, hexToRgb, isShape, markupColor, regionOf, styleColors, toggleTool, toPoints, wantsText, withColor } from "./markup";
 
 test("REQ-ANN-10 drag in any direction gives a page-point region", () => {
   expect(regionOf({ x: 200, y: 100 }, { x: 100, y: 40 }, 2)).toEqual([50, 20, 50, 30]);
@@ -45,19 +45,4 @@ test("REQ-ANN-60 a custom RGB value parses from hex and joins the palette once",
   expect(hexToRgb("10ff80")).toBeNull();
   expect(withColor(styleColors, [1, 2, 3])).toHaveLength(styleColors.length + 1);
   expect(withColor(styleColors, styleColors[0]!)).toHaveLength(styleColors.length);
-});
-
-test("REQ-ANN-30 a selection over three pages gives one region per page", () => {
-  const sizes = Array.from({ length: 3 }, () => ({ width: 600, height: 800 }));
-  const forward = spanRegions(0, { x: 100, y: 400 }, 2, { x: 50, y: 200 }, sizes, 2);
-  expect(forward).toEqual([
-    { page: 0, region: [0, 200, 600, 600] },
-    { page: 1, region: [0, 0, 600, 800] },
-    { page: 2, region: [0, 0, 600, 100] },
-  ]);
-  expect(spanRegions(2, { x: 50, y: 200 }, 0, { x: 100, y: 400 }, sizes, 2)).toEqual(forward);
-});
-
-test("REQ-ANN-30 a selection inside one page keeps the dragged region", () => {
-  expect(spanRegions(1, { x: 20, y: 20 }, 1, { x: 60, y: 40 }, [], 1)).toEqual([{ page: 1, region: [20, 20, 40, 20] }]);
 });
