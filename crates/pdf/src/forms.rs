@@ -250,6 +250,10 @@ fn text_appearance(text: &str, size: [f32; 2], font_size: f32, multiline: bool) 
         content.extend_from_slice(b") Tj ET Q EMC");
         content
     };
+    form_stream(size, content)
+}
+
+fn form_stream(size: [f32; 2], content: Vec<u8>) -> Stream {
     let font = dictionary! { "Type" => "Font", "Subtype" => "Type1", "BaseFont" => "Helvetica", "Encoding" => "WinAnsiEncoding" };
     Stream::new(
         dictionary! {
@@ -259,6 +263,77 @@ fn text_appearance(text: &str, size: [f32; 2], font_size: f32, multiline: bool) 
         },
         content,
     )
+}
+
+fn frame(size: [f32; 2]) -> String {
+    format!(
+        "0.5 G 1 w 0.5 0.5 {} {} re S ",
+        size[0] - 1.0,
+        size[1] - 1.0
+    )
+}
+
+fn ellipse_path(cx: f32, cy: f32, rx: f32, ry: f32) -> String {
+    const K: f32 = 0.5523;
+    format!(
+        "{} {} m {} {} {} {} {} {} c {} {} {} {} {} {} c {} {} {} {} {} {} c {} {} {} {} {} {} c h",
+        cx + rx,
+        cy,
+        cx + rx,
+        cy + K * ry,
+        cx + K * rx,
+        cy + ry,
+        cx,
+        cy + ry,
+        cx - K * rx,
+        cy + ry,
+        cx - rx,
+        cy + K * ry,
+        cx - rx,
+        cy,
+        cx - rx,
+        cy - K * ry,
+        cx - K * rx,
+        cy - ry,
+        cx,
+        cy - ry,
+        cx + K * rx,
+        cy - ry,
+        cx + rx,
+        cy - K * ry,
+        cx + rx,
+        cy,
+    )
+}
+
+fn button_stream(size: [f32; 2], radio: bool, on: bool) -> Stream {
+    let [w, h] = size;
+    let content = if radio {
+        let mut s = format!(
+            "0.5 G 1 w {} S",
+            ellipse_path(w / 2.0, h / 2.0, w / 2.0 - 0.5, h / 2.0 - 0.5)
+        );
+        if on {
+            s.push_str(&format!(
+                " 0 g {} f",
+                ellipse_path(w / 2.0, h / 2.0, w * 0.25, h * 0.25)
+            ));
+        }
+        s
+    } else {
+        let mut s = frame(size);
+        if on {
+            s.push_str(&format!(
+                "0 g {} {} {} {} re f",
+                w * 0.2,
+                h * 0.2,
+                w * 0.6,
+                h * 0.6
+            ));
+        }
+        s
+    };
+    form_stream(size, content.into_bytes())
 }
 
 fn font_size(doc: &Document, chain: &[ObjectId]) -> f32 {
@@ -306,8 +381,8 @@ pub fn set_field(bytes: &[u8], id: u32, value: &str) -> Result<Vec<u8>> {
         .copied()
         .find(|k| k.0 == id)
         .ok_or_else(|| bad("unknown field"))?;
-    set_value(&mut doc, widget, value)?;
     settle(&mut doc)?;
+    set_value(&mut doc, widget, value)?;
     save(doc)
 }
 
@@ -433,12 +508,99 @@ fn build_text_appearances(doc: &mut Document) -> Result<()> {
     Ok(())
 }
 
+fn is_push(doc: &Document, chain: &[ObjectId]) -> bool {
+    inherited(doc, chain, b"FT").and_then(|o| o.as_name().ok()) == Some(b"Btn")
+        && inherited(doc, chain, b"Ff")
+            .and_then(|o| o.as_i64().ok())
+            .is_some_and(|f| f & FT_BTN_PUSH != 0)
+}
+
+fn kid_index(doc: &Document, holder: ObjectId, widget: ObjectId) -> usize {
+    doc.get_dictionary(holder)
+        .ok()
+        .and_then(|d| d.get(b"Kids").ok()?.as_array().ok())
+        .and_then(|k| k.iter().position(|o| o.as_reference().ok() == Some(widget)))
+        .map_or(1, |i| i + 1)
+}
+
+fn build_button_appearances(doc: &mut Document) -> Result<()> {
+    let pages: Vec<ObjectId> = doc.get_pages().values().copied().collect();
+    let widgets: Vec<ObjectId> = {
+        let d: &Document = doc;
+        pages.iter().flat_map(|p| page_widgets(d, *p)).collect()
+    };
+    for widget in widgets {
+        let chain = ancestors(doc, widget);
+        let kind = match kind_of(doc, &chain) {
+            Some(k @ ("checkbox" | "radio")) => k,
+            _ if is_push(doc, &chain) => "push",
+            _ => continue,
+        };
+        let Some(size) = widget_size(doc, widget) else {
+            continue;
+        };
+        if doc.get_dictionary(widget).map_err(bad)?.has(b"AP") {
+            continue;
+        }
+        if kind == "push" {
+            let caption = doc
+                .get_dictionary(widget)
+                .ok()
+                .and_then(|d| d.get(b"MK").ok())
+                .and_then(|o| doc.dereference(o).ok())
+                .and_then(|(_, o)| o.as_dict().ok())
+                .and_then(|mk| mk.get(b"CA").ok()?.as_str().ok())
+                .map(decode)
+                .unwrap_or_default();
+            let text = text_appearance(&caption, size, font_size(doc, &chain), false);
+            let mut content = frame(size).into_bytes();
+            content.extend(text.content);
+            let ap = doc.add_object(Stream::new(text.dict, content));
+            doc.get_dictionary_mut(widget)
+                .map_err(bad)?
+                .set("AP", dictionary! { "N" => ap });
+            continue;
+        }
+        let radio = kind == "radio";
+        let holder = holder_of(doc, &chain, widget);
+        let on_name = if radio {
+            format!("Opt{}", kid_index(doc, holder, widget)).into_bytes()
+        } else {
+            b"Yes".to_vec()
+        };
+        let checked = doc
+            .get_dictionary(widget)
+            .ok()
+            .and_then(|d| d.get(b"AS").ok()?.as_name().ok())
+            .is_some_and(|n| n != b"Off");
+        let state = if checked {
+            on_name.clone()
+        } else {
+            b"Off".to_vec()
+        };
+        let on = doc.add_object(button_stream(size, radio, true));
+        let off = doc.add_object(button_stream(size, radio, false));
+        let mut states = Dictionary::new();
+        states.set(on_name, on);
+        states.set("Off", off);
+        let w = doc.get_dictionary_mut(widget).map_err(bad)?;
+        w.set("AP", dictionary! { "N" => states });
+        w.set("AS", Object::Name(state));
+    }
+    Ok(())
+}
+
+fn build_appearances(doc: &mut Document) -> Result<()> {
+    build_text_appearances(doc)?;
+    build_button_appearances(doc)
+}
+
 /// Writes appearances for all fields and removes `/NeedAppearances`, when the AcroForm sets it.
 pub(crate) fn settle(doc: &mut Document) -> Result<()> {
     if !need_appearances(doc) {
         return Ok(());
     }
-    build_text_appearances(doc)?;
+    build_appearances(doc)?;
     let root = doc
         .trailer
         .get(b"Root")
@@ -471,7 +633,7 @@ pub fn display_appearances(bytes: &[u8]) -> Option<Vec<u8>> {
     if doc.is_encrypted() || !need_appearances(&doc) {
         return None;
     }
-    build_text_appearances(&mut doc).ok()?;
+    build_appearances(&mut doc).ok()?;
     save(doc).ok()
 }
 
@@ -482,6 +644,7 @@ pub fn has_xfa(bytes: &[u8]) -> bool {
 /// Sets every field to its default value (`DV`), or to empty when the field has no default.
 pub fn reset(bytes: &[u8]) -> Result<Vec<u8>> {
     let mut doc = load_editable(bytes)?;
+    settle(&mut doc)?;
     let widgets: Vec<ObjectId> = doc
         .get_pages()
         .values()
@@ -517,7 +680,6 @@ pub fn reset(bytes: &[u8]) -> Result<Vec<u8>> {
                 .set("AS", Object::Name(state));
         }
     }
-    settle(&mut doc)?;
     save(doc)
 }
 
