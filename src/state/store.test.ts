@@ -1,6 +1,6 @@
 import { beforeAll, beforeEach, expect, test, vi } from "vitest";
 
-const ipc = vi.hoisted(() => ({ docLiveSet: vi.fn(), docReloadDisk: vi.fn(), docSearch: vi.fn(), docClose: vi.fn(), settingsExport: vi.fn(), synctexInverse: vi.fn(), tabReopen: vi.fn(), tabLoad: vi.fn(), tabRelocate: vi.fn() }));
+const ipc = vi.hoisted(() => ({ docLiveSet: vi.fn(), docReloadDisk: vi.fn(), docSearch: vi.fn(), docClose: vi.fn(), docSetView: vi.fn(() => Promise.resolve()), settingsExport: vi.fn(), synctexInverse: vi.fn(), tabReopen: vi.fn(), tabLoad: vi.fn(), tabRelocate: vi.fn(), tabDetach: vi.fn(() => Promise.resolve()) }));
 vi.mock("../platform/ipc", async (orig) => ({ ...(await orig<object>()), ...ipc }));
 
 type Store = typeof import("./store");
@@ -315,4 +315,29 @@ test("REQ-VIW-310 copy puts the selected text on the clipboard", () => {
   store.useStore.setState({ selectedText: "alpha beta" });
   store.run("copy");
   expect(writeText).toHaveBeenCalledWith("alpha beta");
+});
+
+test("REQ-TAB-130 detaching a tab removes it from this window and keeps the document open", async () => {
+  const { useStore, detachTab } = store;
+  open(1);
+  open(2);
+  expect(await detachTab(1)).toBe(true);
+  expect(ipc.tabDetach).toHaveBeenCalledWith(1);
+  expect(useStore.getState().tabs.map((t) => t.id)).toEqual([2]);
+  expect(ipc.docClose).not.toHaveBeenCalled();
+});
+
+test("REQ-TAB-130 a failed detach keeps the tab in this window", async () => {
+  const { useStore, detachTab } = store;
+  open(1);
+  ipc.tabDetach.mockRejectedValueOnce(new Error("window"));
+  expect(await detachTab(1)).toBe(false);
+  expect(useStore.getState().tabs.map((t) => t.id)).toEqual([1]);
+});
+
+test("REQ-TAB-30 activating an id that is not a tab of this window changes nothing", () => {
+  const { useStore } = store;
+  open(1);
+  useStore.getState().activate(9);
+  expect(useStore.getState()).toMatchObject({ active: 1 });
 });

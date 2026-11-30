@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { z } from "zod";
 import { AnnotationItem, DocInfo, Link, OutlineItem, SearchHit, ReloadFailed } from "../model/doc";
 
@@ -47,6 +48,10 @@ export type DocProps = { version: string; pages: number; firstPageSize: [number,
 export const docProperties = (doc: number) => invoke<DocProps>("doc_properties", { doc });
 export const docXmp = (doc: number) => invoke<string>("doc_xmp", { doc });
 export const setWindowTitle = async (title: string) => (await import("@tauri-apps/api/window")).getCurrentWindow().setTitle(title);
+export const windowLabel = () => getCurrentWindow().label;
+export const windowClose = () => getCurrentWindow().close();
+export const tabDetach = (doc: number) => invoke<void>("tab_detach", { doc });
+export const tabAdopt = async (doc: number) => DocInfo.parse(await invoke("tab_adopt", { doc }));
 export const docSetMetadata = (doc: number, values: string[]) => invoke<void>("doc_set_metadata", { doc, values });
 export type PdfaBlocker = { page: number | null; code: string; detail: string; removable: boolean };
 export const docPdfaCheck = (doc: number, unicode: boolean) => invoke<{ blockers: PdfaBlocker[]; ghostscript: boolean }>("doc_pdfa_check", { doc, unicode });

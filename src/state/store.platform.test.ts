@@ -13,6 +13,9 @@ const ipc = vi.hoisted(() => ({
   docPagesSplit: vi.fn(() => Promise.resolve(true)),
   docPagesInsertFiles: vi.fn(() => Promise.resolve(true)),
   filesMerge: vi.fn(() => Promise.resolve(true)),
+  windowLabel: vi.fn(() => "main"),
+  windowClose: vi.fn(() => Promise.resolve()),
+  tabAdopt: vi.fn((_doc: number) => Promise.resolve<unknown>(null)),
 }));
 const handlers = vi.hoisted(() => new Map<string, (e: { payload: unknown }) => void>());
 vi.mock("../platform/ipc", async (orig) => ({ ...(await orig<object>()), ...ipc }));
@@ -139,4 +142,24 @@ test("REQ-TAB-120 cancel on one tab of the group keeps the remaining tabs of the
   ipc.docClose.mockResolvedValueOnce(true).mockResolvedValueOnce(false);
   await store.closeGroup("g");
   expect(store.useStore.getState().tabs.map((t) => t.id)).toEqual([2]);
+});
+
+test("REQ-TAB-130 a detached window adopts its document instead of restoring the session", async () => {
+  ipc.windowLabel.mockReturnValueOnce("doc-5");
+  ipc.tabAdopt.mockResolvedValueOnce({ id: 5, rev: 1, title: "e.pdf", pages: [{ width: 600, height: 800 }] });
+  store.subscribeDocs();
+  await vi.waitFor(() => expect(store.useStore.getState().tabs.map((t) => t.id)).toContain(5));
+  expect(ipc.tabAdopt).toHaveBeenCalledWith(5);
+  expect(ipc.appReady).not.toHaveBeenCalled();
+});
+
+test("REQ-TAB-130 closing a detached window closes its document and window, not the application", async () => {
+  ipc.windowLabel.mockReturnValueOnce("doc-5");
+  ipc.tabAdopt.mockResolvedValueOnce({ id: 5, rev: 1, title: "e.pdf", pages: [{ width: 600, height: 800 }] });
+  store.subscribeDocs();
+  await vi.waitFor(() => expect(store.useStore.getState().tabs.map((t) => t.id)).toContain(5));
+  handlers.get("app:close_requested")!({ payload: null });
+  await vi.waitFor(() => expect(ipc.windowClose).toHaveBeenCalled());
+  expect(ipc.docClose).toHaveBeenCalledWith(5, expect.any(String), expect.any(Array));
+  expect(ipc.appQuit).not.toHaveBeenCalled();
 });

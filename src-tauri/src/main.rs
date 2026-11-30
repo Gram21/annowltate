@@ -1,8 +1,8 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use annowltate_domain::{
-    Bitmap, DocId, DomainError, MarkupKind, PageEdit, PdfEngine, Session, SessionGroup, SessionTab,
-    Settings, SettingsStore, SourceFiles,
+    Bitmap, DocId, DocInfo, DomainError, MarkupKind, PageEdit, PdfEngine, Session, SessionGroup,
+    SessionTab, Settings, SettingsStore, SourceFiles,
 };
 use annowltate_pdf::PdfiumEngine;
 use annowltate_watch::{FileWatch, FsSource, JsonSettings};
@@ -265,12 +265,14 @@ fn report_open<R: Runtime>(app: &AppHandle<R>, id: DocId, path: PathBuf, e: IpcE
             .lock()
             .unwrap()
             .insert(id, path.clone());
-        let _ = app.emit(
+        let _ = app.emit_to(
+            "main",
             "doc:password_required",
             serde_json::json!({ "doc": id.0, "name": file_name(&path) }),
         );
     } else {
-        let _ = app.emit(
+        let _ = app.emit_to(
+            "main",
             "doc:open_failed",
             serde_json::json!({ "name": file_name(&path), "code": e.code }),
         );
@@ -335,7 +337,7 @@ fn open_doc<R: Runtime>(
             watch: Arc::new(watch),
         },
     );
-    let _ = app.emit("doc:opened", info);
+    let _ = app.emit_to("main", "doc:opened", info);
     Ok(())
 }
 
@@ -420,22 +422,32 @@ fn settle_set(app: AppHandle, ms: u64) -> Result<(), IpcError> {
     Ok(state.store.save(&settings)?)
 }
 
-fn reload<R: Runtime>(app: &AppHandle<R>, id: DocId, bytes: Vec<u8>) {
+fn reopen<R: Runtime>(
+    app: &AppHandle<R>,
+    id: DocId,
+    bytes: Vec<u8>,
+) -> Result<DocInfo, DomainError> {
     let state = app.state::<App>();
     let (rev, name, password) = match state.docs.lock().unwrap().get(&id) {
         Some(e) => (e.rev + 1, e.name.clone(), e.password.clone()),
-        None => return,
+        None => return Err(DomainError::UnknownDoc),
     };
-    match state
-        .engine
-        .open_with_password(id, rev, &name, bytes.into(), password.as_deref())
-    {
+    let info =
+        state
+            .engine
+            .open_with_password(id, rev, &name, bytes.into(), password.as_deref())?;
+    if let Some(e) = state.docs.lock().unwrap().get_mut(&id) {
+        e.rev = rev;
+    }
+    Ok(info)
+}
+
+fn reload<R: Runtime>(app: &AppHandle<R>, id: DocId, bytes: Vec<u8>) {
+    match reopen(app, id, bytes) {
         Ok(info) => {
-            if let Some(e) = state.docs.lock().unwrap().get_mut(&id) {
-                e.rev = rev;
-            }
             let _ = app.emit("doc:reloaded", info);
         }
+        Err(DomainError::UnknownDoc) => {}
         Err(e) => {
             let _ = app.emit(
                 "doc:reload_failed",
@@ -662,6 +674,61 @@ async fn tab_relocate(app: AppHandle, doc: u64) -> Result<bool, IpcError> {
         return Ok(false);
     }
     load_deferred(&app, id, path).map(|()| true)
+}
+
+const DETACHED_PREFIX: &str = "doc-";
+
+fn detached_label(id: DocId) -> String {
+    format!("{DETACHED_PREFIX}{}", id.0)
+}
+
+fn detached_doc(label: &str) -> Option<DocId> {
+    label.strip_prefix(DETACHED_PREFIX)?.parse().ok().map(DocId)
+}
+
+fn detach_window<R: Runtime>(app: &AppHandle<R>, id: DocId) -> Result<(), IpcError> {
+    if !app.state::<App>().docs.lock().unwrap().contains_key(&id) {
+        return Err(DomainError::UnknownDoc.into());
+    }
+    tauri::WebviewWindowBuilder::new(
+        app,
+        detached_label(id),
+        tauri::WebviewUrl::App("index.html".into()),
+    )
+    .title("annowltate")
+    .inner_size(1100.0, 800.0)
+    .build()
+    .map_err(|e| IpcError {
+        code: "window.failed",
+        detail: e.to_string(),
+    })?;
+    Ok(())
+}
+
+#[tauri::command]
+async fn tab_detach(app: AppHandle, doc: u64) -> Result<(), IpcError> {
+    detach_window(&app, DocId(doc))
+}
+
+fn adopt<R: Runtime>(app: &AppHandle<R>, id: DocId) -> Result<DocInfo, IpcError> {
+    let bytes = app.state::<App>().engine.save(id)?;
+    let info = reopen(app, id, bytes)?;
+    emit_dirty(app, id);
+    Ok(info)
+}
+
+#[tauri::command]
+fn tab_adopt(app: AppHandle, doc: u64) -> Result<DocInfo, IpcError> {
+    adopt(&app, DocId(doc))
+}
+
+fn has_unsaved<R: Runtime>(app: &AppHandle<R>) -> bool {
+    app.state::<App>()
+        .edits
+        .lock()
+        .unwrap()
+        .values()
+        .any(Edits::dirty)
 }
 
 #[derive(Deserialize)]
@@ -961,7 +1028,15 @@ fn doc_text_rects(
 
 #[tauri::command]
 fn app_quit(app: AppHandle) {
-    app.exit(0);
+    if !has_unsaved(&app) {
+        app.exit(0);
+        return;
+    }
+    for label in app.webview_windows().keys() {
+        if detached_doc(label).is_some() {
+            let _ = app.emit_to(label.as_str(), "app:close_requested", ());
+        }
+    }
 }
 
 #[tauri::command]
@@ -991,7 +1066,7 @@ fn app_print(window: tauri::WebviewWindow) -> Result<(), IpcError> {
     })
 }
 
-fn emit_dirty(app: &AppHandle, id: DocId) {
+fn emit_dirty<R: Runtime>(app: &AppHandle<R>, id: DocId) {
     let dirty = app
         .state::<App>()
         .edits
@@ -2167,21 +2242,31 @@ fn main() {
             open_uri,
             app_ready,
             tab_load,
-            tab_relocate
+            tab_relocate,
+            tab_detach,
+            tab_adopt
         ])
         .on_window_event(|window, event| {
             remember_window(window, event);
             if let WindowEvent::CloseRequested { api, .. } = event {
-                let dirty = window
-                    .state::<App>()
-                    .edits
-                    .lock()
-                    .unwrap()
-                    .values()
-                    .any(Edits::dirty);
+                let dirty = match detached_doc(window.label()) {
+                    Some(id) => window
+                        .state::<App>()
+                        .edits
+                        .lock()
+                        .unwrap()
+                        .get(&id)
+                        .is_some_and(Edits::dirty),
+                    None => has_unsaved(window.app_handle()),
+                };
                 if dirty {
                     api.prevent_close();
-                    let _ = window.emit("app:close_requested", ());
+                    let _ = window.emit_to(window.label(), "app:close_requested", ());
+                }
+            }
+            if let WindowEvent::Destroyed = event {
+                if let Some(id) = detached_doc(window.label()) {
+                    discard_doc(window.app_handle(), id);
                 }
             }
             if let WindowEvent::DragDrop(DragDropEvent::Drop { paths, .. }) = event {
@@ -2229,6 +2314,9 @@ fn main() {
 }
 
 fn remember_window(window: &tauri::Window, event: &WindowEvent) {
+    if window.label() != "main" {
+        return;
+    }
     let Some(state) = window.try_state::<App>() else {
         return;
     };
@@ -2304,11 +2392,13 @@ fn fit_window(saved: [i32; 4], monitors: &[[i32; 4]]) -> Option<[i32; 4]> {
 #[cfg(test)]
 mod tests {
     use super::{
+        adopt, detach_window, detached_doc, detached_label, open_path, pdfium_dir, App, Edits,
+    };
+    use super::{
         dedup_session_tabs, doc_for_path, is_authorized, is_pdf, is_web_uri, link_host, pdf_filter,
         redact_page, redact_pages, restore_status, saved_bytes, startup_path, RedactPage,
         RestoreStatus,
     };
-    use super::{open_path, pdfium_dir, App};
     use annowltate_domain::{
         Bitmap, DocId, DomainError, PageEdit, PdfEngine, SessionTab, Settings, SourceFiles,
     };
@@ -2512,6 +2602,62 @@ mod tests {
             .collect();
         let ids: Vec<DocId> = workers.into_iter().map(|w| w.join().unwrap()).collect();
         assert!(ids.windows(2).all(|w| w[0] == w[1]), "{ids:?}");
+        assert_eq!(handle.state::<App>().docs.lock().unwrap().len(), 1);
+    }
+
+    /// REQ-TAB-130
+    #[test]
+    fn detached_window_label_maps_back_to_its_document() {
+        assert_eq!(detached_doc(&detached_label(DocId(7))), Some(DocId(7)));
+        assert_eq!(detached_doc("main"), None);
+        assert_eq!(detached_doc("doc-x"), None);
+    }
+
+    /// REQ-TAB-130
+    #[test]
+    fn detach_opens_a_window_only_for_an_open_document() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("a.pdf");
+        annowltate_watch::atomic_write(&path, include_bytes!("../../fixtures/multipage.pdf"))
+            .unwrap();
+        let app = mock_app_with_state(dir.path());
+        let handle = app.handle().clone();
+        assert!(detach_window(&handle, DocId(999)).is_err());
+        let id = open_path(&handle, path).unwrap();
+        detach_window(&handle, id).unwrap();
+        assert!(handle.get_webview_window(&detached_label(id)).is_some());
+    }
+
+    /// REQ-TAB-130, REQ-TAB-210
+    #[test]
+    fn detached_document_keeps_its_id_edits_and_path_lookup() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("a.pdf");
+        annowltate_watch::atomic_write(&path, include_bytes!("../../fixtures/multipage.pdf"))
+            .unwrap();
+        let app = mock_app_with_state(dir.path());
+        let handle = app.handle().clone();
+        let id = open_path(&handle, path.clone()).unwrap();
+        handle
+            .state::<App>()
+            .edits
+            .lock()
+            .unwrap()
+            .entry(id)
+            .or_default()
+            .record(vec![0]);
+        detach_window(&handle, id).unwrap();
+        let info = adopt(&handle, id).unwrap();
+        assert_eq!(info.id, id);
+        assert!(info.pages.len() > 1);
+        assert!(handle
+            .state::<App>()
+            .edits
+            .lock()
+            .unwrap()
+            .get(&id)
+            .is_some_and(Edits::dirty));
+        assert_eq!(open_path(&handle, path).unwrap(), id);
         assert_eq!(handle.state::<App>().docs.lock().unwrap().len(), 1);
     }
 

@@ -101,15 +101,15 @@ The per-window tab model is in the [architecture](../plan/architecture.md#14-tab
 - **Type:** Functional (ISO 25010: Usability)
 - **Priority:** MUST
 - **Status:** Planned
-- **Gap:** The application has one window and no window model. Dragging a tab out of the tab bar is not implemented. The `tab.detach` command was removed because it had no handler.
-- **Verification:** E2E. `annotated-foreign.pdf`.
+- **Gap:** `tab.detach` opens the document in a new window; dragging a tab out of the tab bar is not implemented. No E2E run covers the detach. Detached windows are not in the saved session. A file that a detached window shows does not raise that window. Quit and main-window close wait while a detached window has unsaved changes.
+- **Verification:** E2E. `annotated-foreign.pdf`. Partial: `detached_document_keeps_its_id_edits_and_path_lookup` in `src-tauri/src/main.rs`, `detachTab` tests in `src/state/store.test.ts`.
 
 ### REQ-TAB-140: Move tab to another window
 - **Description:** When the user drops a tab on the tab bar of another window, the application shall move the tab to that window at the drop position.
 - **Type:** Functional (ISO 25010: Usability)
 - **Priority:** SHOULD
 - **Status:** Planned
-- **Gap:** The application has no model for more than one window.
+- **Gap:** No drop target on a tab bar moves a tab to another window. Only `tab.detach` creates windows. Manual verification has not run.
 - **Verification:** Manual. `multipage.pdf`.
 
 ### REQ-TAB-150: Tab indicators
@@ -164,5 +164,5 @@ The per-window tab model is in the [architecture](../plan/architecture.md#14-tab
 - **Type:** Non-functional (ISO 25010: Performance Efficiency)
 - **Priority:** SHOULD
 - **Status:** Implemented
-- **Gap:** The application has one window. No test opens a second window.
+- **Gap:** A detached window holds the only tab of its document, so no test shows one path in two tabs. `detached_document_keeps_its_id_edits_and_path_lookup` covers a second window.
 - **Verification:** Integration: `same_path_in_two_tabs_uses_one_document_and_one_watcher` and `concurrent_opens_of_one_path_create_one_document_and_one_watcher` in `src-tauri/src/main.rs`. Tauri mock app, real pdfium, `fixtures/multipage.pdf`.
