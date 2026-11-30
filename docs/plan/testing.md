@@ -154,6 +154,7 @@ Committed fixtures:
 | `pdfa-candidate-unembedded.pdf` | Helvetica not embedded, transparency group, document JavaScript | `scripts/fixtures/pdfa_candidates.py` | PDA-10, PDA-40, PDA-50 |
 | `acroform.pdf` | Text field, multiline field, check box, radio group, combo box, list box, one unsigned signature field | `scripts/fixtures/forms.py` | FRM-10--80 |
 | `acroform-needappearances.pdf` | `acroform.pdf` with `/NeedAppearances true` and no `/AP` on text and choice fields | `scripts/fixtures/forms.py` | FRM-190, FRM-200 |
+| `acroform-buttons-needappearances.pdf` | Check box, radio group and push button with `/NeedAppearances true` and no `/AP` | `scripts/fixtures/forms.py` | FRM-190, FRM-200 |
 | `xfa-stub.pdf` | AcroForm with a synthetic `/XFA` entry and one text field | `scripts/fixtures/forms.py` | FRM-60 |
 | `annotated-foreign.pdf` | `Highlight`, `Text`, `FreeText`, `Square`, `Circle`, `Ink`, `Link`, and one `FileAttachment`. Author `Other`. | `scripts/fixtures/forms.py` | ANN-160--180, PLT-70--100 |
 | `metadata.pdf` | Tagged, claims PDF/A-2B in XMP, Info and XMP differ in title and author | `scripts/fixtures/metadata.py` | MET-20, MET-30 |

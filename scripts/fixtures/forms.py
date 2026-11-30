@@ -2,6 +2,7 @@
 
 acroform.pdf: text, multiline text, check box, radio group, combo box, list box, signature field.
 acroform-needappearances.pdf: acroform.pdf with /NeedAppearances true and no /AP on text and choice fields.
+acroform-buttons-needappearances.pdf: check box, radio group and push button with /NeedAppearances true and no /AP.
 xfa-stub.pdf: AcroForm with a synthetic /XFA entry and one text field.
 annotated-foreign.pdf: one annotation per supported subtype and a FileAttachment, all with /T Other.
 """
@@ -100,6 +101,25 @@ def acroform(path, need_appearances):
     p.save(path, cat)
 
 
+def buttons_needappearances(path):
+    p = Pdf()
+    cat, pages, page, form, helv, contents = p.new(), p.new(), p.new(), p.new(), p.new(), p.new()
+    p.put(helv, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>")
+    p.stream(contents, "", b"BT /Helv 14 Tf 72 760 Td (Button fields) Tj ET")
+    agree, color, red, blue, send = p.new(), p.new(), p.new(), p.new(), p.new()
+    p.put(agree, f"<< /Type /Annot /Subtype /Widget /FT /Btn /T (agree) /F 4 /P {page} 0 R /Rect [72 580 92 600] /AS /Off /V /Off >>")
+    p.put(red, f"<< /Type /Annot /Subtype /Widget /Parent {color} 0 R /F 4 /P {page} 0 R /Rect [72 540 92 560] /AS /Off >>")
+    p.put(blue, f"<< /Type /Annot /Subtype /Widget /Parent {color} 0 R /F 4 /P {page} 0 R /Rect [120 540 140 560] /AS /Off >>")
+    p.put(color, f"<< /FT /Btn /Ff 32768 /T (color) /Kids [{red} 0 R {blue} 0 R] /V /Off >>")
+    p.put(send, f"<< /Type /Annot /Subtype /Widget /FT /Btn /Ff 65536 /T (send) /F 4 /P {page} 0 R /Rect [72 500 172 524] /MK << /CA (Send) >> >>")
+    widgets = [agree, red, blue, send]
+    p.put(page, f"<< /Type /Page /Parent {pages} 0 R /MediaBox [0 0 612 792] /Contents {contents} 0 R /Resources << /Font << /Helv {helv} 0 R >> >> /Annots [{' '.join(f'{w} 0 R' for w in widgets)}] >>")
+    p.put(pages, f"<< /Type /Pages /Kids [{page} 0 R] /Count 1 >>")
+    p.put(form, f"<< /Fields [{agree} 0 R {color} 0 R {send} 0 R] /DR << /Font << /Helv {helv} 0 R >> >> /DA (/Helv 0 Tf 0 g) /NeedAppearances true >>")
+    p.put(cat, f"<< /Type /Catalog /Pages {pages} 0 R /AcroForm {form} 0 R >>")
+    p.save(path, cat)
+
+
 def xfa_stub(path):
     p = Pdf()
     cat, pages, page, form, helv, contents, xfa, name = (p.new() for _ in range(8))
@@ -152,5 +172,6 @@ def annotated_foreign(path):
 root = sys.argv[1] if len(sys.argv) > 1 else "fixtures"
 acroform(os.path.join(root, "acroform.pdf"), False)
 acroform(os.path.join(root, "acroform-needappearances.pdf"), True)
+buttons_needappearances(os.path.join(root, "acroform-buttons-needappearances.pdf"))
 xfa_stub(os.path.join(root, "xfa-stub.pdf"))
 annotated_foreign(os.path.join(root, "annotated-foreign.pdf"))

@@ -2395,6 +2395,91 @@ mod tests {
             .contains("(Prefilled) Tj"));
     }
 
+    /// REQ-FRM-190
+    #[test]
+    fn need_appearances_builds_button_appearances_and_toggles_them() {
+        let bytes = fixture("acroform-buttons-needappearances.pdf");
+        let shown = forms::display_appearances(&bytes).unwrap();
+        let doc = lopdf::Document::load_mem(&shown).unwrap();
+        let ap_states = |id: u32| {
+            doc.get_dictionary((id, 0))
+                .unwrap()
+                .get(b"AP")
+                .unwrap()
+                .as_dict()
+                .unwrap()
+                .get(b"N")
+                .unwrap()
+                .as_dict()
+                .unwrap()
+                .iter()
+                .map(|(k, _)| String::from_utf8_lossy(k).into_owned())
+                .collect::<Vec<_>>()
+        };
+        let mut states = ap_states(field_id(&bytes, "agree"));
+        states.sort();
+        assert_eq!(states, ["Off", "Yes"]);
+        let push = doc
+            .objects
+            .iter()
+            .filter(|(_, o)| o.as_dict().is_ok_and(|d| d.get(b"MK").is_ok()))
+            .find_map(|(id, _)| {
+                let ap = doc
+                    .get_dictionary(*id)
+                    .ok()?
+                    .get(b"AP")
+                    .ok()?
+                    .as_dict()
+                    .ok()?;
+                let n = doc
+                    .dereference(ap.get(b"N").ok()?)
+                    .ok()?
+                    .1
+                    .as_stream()
+                    .ok()?;
+                String::from_utf8(n.decompressed_content().ok()?).ok()
+            });
+        assert!(push.unwrap().contains("(Send) Tj"));
+
+        let agree = field_id(&bytes, "agree");
+        let checked = set_form_field(&bytes, agree, "1").unwrap();
+        let agree_field = |out: &[u8]| {
+            form_fields(out, 0)
+                .unwrap()
+                .into_iter()
+                .find(|f| f.name == "agree")
+                .unwrap()
+        };
+        assert!(agree_field(&checked).checked);
+        assert_eq!(need_appearances(&checked), None);
+        assert!(!agree_field(&set_form_field(&checked, agree, "").unwrap()).checked);
+    }
+
+    /// REQ-FRM-190
+    #[test]
+    fn radio_group_without_appearances_selects_one_button() {
+        let bytes = fixture("acroform-buttons-needappearances.pdf");
+        let radios: Vec<u32> = form_fields(&bytes, 0)
+            .unwrap()
+            .into_iter()
+            .filter(|f| f.name == "color")
+            .map(|f| f.id)
+            .collect();
+        assert_eq!(radios.len(), 2);
+        let checked = |out: &[u8], id: u32| {
+            form_fields(out, 0)
+                .unwrap()
+                .into_iter()
+                .find(|f| f.id == id)
+                .unwrap()
+                .checked
+        };
+        let first = set_form_field(&bytes, radios[0], "1").unwrap();
+        assert!(checked(&first, radios[0]) && !checked(&first, radios[1]));
+        let second = set_form_field(&first, radios[1], "1").unwrap();
+        assert!(!checked(&second, radios[0]) && checked(&second, radios[1]));
+    }
+
     /// REQ-FRM-200
     #[test]
     fn save_clears_need_appearances() {

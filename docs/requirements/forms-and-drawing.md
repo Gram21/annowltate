@@ -144,7 +144,7 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Type:** Non-functional (ISO 25010: Compatibility)
 - **Priority:** MUST
 - **Status:** Implemented
-- **Verification:** Unit. `acroform-needappearances.pdf`: text and choice appearances exist after load and after save. Button fields get no `/AP`. No `pdftoppm` render in CI.
+- **Verification:** Unit. `acroform-needappearances.pdf`: text and choice appearances exist after load and after save. `acroform-buttons-needappearances.pdf`: check box, radio and push button appearances exist after load. Check box and radio toggle after save. No `pdftoppm` render in CI.
 
 ### REQ-FRM-200: Clear NeedAppearances after save
 - **Description:** When the application has written appearance streams for all fields, the application shall remove `/NeedAppearances` or set it to `false`.
