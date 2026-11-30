@@ -110,6 +110,12 @@ test("REQ-NFR-280 forced colors keep pressed, selected and current states and co
   expect(forced).toMatch(/\.sidebar \.thumb\[aria-current\][^{]*\{ outline: 2px solid/);
 });
 
+test("REQ-NFR-320 toolbar, ribbon tabs and thumbnail sidebar fit a 320 px window", () => {
+  expect(declarations(".toolbar")).toContain("flex-wrap: wrap");
+  expect(declarations(".ribbon-tabs")).toContain("flex-wrap: wrap");
+  expect(declarations(".sidebar")).toContain("width: min(156px, 40vw)");
+});
+
 test("REQ-NFR-380 reduced motion removes animation and transition durations", () => {
   expect(css).toContain("@media (prefers-reduced-motion: reduce) {");
   expect(css).toContain("animation-duration: 0.01ms !important");
