@@ -211,6 +211,7 @@
   "settings.synctex": "SyncTeX-Editorbefehl",
   "settings.coverPage": "Erste Seite im Doppelseitenmodus allein zeigen",
   "settings.updateCheck": "Beim Start auf neue Versionen prüfen",
+  "settings.checkUpdates": "Jetzt nach Updates suchen",
   "settings.synctexPreset": "Editor-Vorlage",
   "settings.synctexCustom": "Benutzerdefiniert",
   "settings.synctexCommand": "Programm und Argumente, eines pro Zeile. %f ist die Datei, %l die Zeile, %c die Spalte.",
@@ -316,6 +317,7 @@
   "cmd.copy": "Ausgewählten Text kopieren",
   "settings.settle": "Wartezeit vor dem Neuladen nach einer Dateiänderung in ms (100 bis 5000, gilt für später geöffnete Dokumente)",
   "cmd.about": "Über annowltate",
+  "cmd.checkUpdates": "Nach Updates suchen",
   "menu.help": "Hilfe",
   "about.version": "Version",
   "about.license": "Lizenz: GPL-3.0-only",
@@ -356,5 +358,13 @@
   "text.menu": "Aktionen für die Textauswahl",
   "text.copy": "Kopieren",
   "text.selected": "{n} Zeichen ausgewählt.",
-  "text.copied": "{n} Zeichen kopiert."
+  "text.copied": "{n} Zeichen kopiert.",
+  "update.available": "Update {version} ist verfügbar.",
+  "update.install": "Installieren",
+  "update.later": "Später",
+  "update.notes": "Versionshinweise",
+  "update.downloading": "Update wird geladen.",
+  "update.upToDate": "annowltate ist auf dem neuesten Stand.",
+  "update.error": "Die Prüfung oder Installation des Updates ist fehlgeschlagen. Versuchen Sie es später erneut.",
+  "update.close": "Schließen"
 }

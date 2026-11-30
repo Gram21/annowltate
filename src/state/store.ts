@@ -16,6 +16,9 @@ import { docPdfaCheck, docPdfaConvert, type PdfaBlocker } from "../platform/ipc"
 import { docAnnotations, docAnnotationDelete, docAnnotationContents, docAnnotationReply, authorGet, authorSet, languageGet, languageSet } from "../platform/ipc";
 import { settingsExport, markdownExport, onSynctexTarget, onSynctexError, synctexInverse, synctexEditorGet, synctexEditorSet, type SyncTarget } from "../platform/ipc";
 import { adjacentTab, addTab, closeTab, detachedDoc, editGroup, emptyTabs, groupTabIds, moveTab, moveToGroup, newGroup, pinTab, placeTabs, reopenTab, toggleGroup, updateTab, type TabsState } from "../model/tabs";
+import { updateCheck, updateInstall, updateRelaunch } from "../platform/updater";
+
+export type UpdateState = { phase: "idle" | "checking" | "available" | "upToDate" | "downloading" | "error"; version: string; notes: string; progress: number | null };
 
 export type Placeholder = { path: string; missing: boolean; loading?: boolean };
 
@@ -61,6 +64,7 @@ type Store = TabsState & {
   props: DocProps | null;
   xmp: string | null;
   aboutOpen: boolean;
+  update: UpdateState;
   signatures: string[];
   signature: number | null;
   signWidth: number;
@@ -168,6 +172,7 @@ export const useStore = create<Store>((set, get) => ({
   props: null,
   xmp: null,
   aboutOpen: false,
+  update: { phase: "idle", version: "", notes: "", progress: null },
   signatures: [],
   signature: null,
   signWidth: 150,
@@ -739,6 +744,30 @@ export function commitSettings(change: (s: Settings) => Settings) {
   useStore.setState({ settings });
 }
 
+const setUpdate = (update: Partial<UpdateState>) => useStore.setState((s) => ({ update: { ...s.update, ...update } }));
+export async function checkForUpdates(manual: boolean) {
+  const { settings, update } = useStore.getState();
+  if (!manual && !settings.update_check) return;
+  if (update.phase === "checking" || update.phase === "downloading") return;
+  setUpdate({ phase: "checking" });
+  try {
+    const found = await updateCheck();
+    setUpdate(found ? { phase: "available", version: found.version, notes: found.notes, progress: null } : { phase: manual ? "upToDate" : "idle" });
+  } catch {
+    setUpdate({ phase: manual ? "error" : "idle" });
+  }
+}
+export async function installUpdate() {
+  setUpdate({ phase: "downloading", progress: null });
+  try {
+    await updateInstall((progress) => setUpdate({ progress }));
+    await updateRelaunch();
+  } catch {
+    setUpdate({ phase: "error", progress: null });
+  }
+}
+export const dismissUpdate = () => setUpdate({ phase: "idle", progress: null });
+
 function fit(whole: boolean) {
   const s = useStore.getState();
   const page = s.active === null ? undefined : s.docs[s.active]?.pages[s.current];
@@ -772,6 +801,7 @@ export function run(id: string) {
     metadata: () => s.active !== null && void Promise.all([docMetadata(s.active), docProperties(s.active)]).then(([meta, props]) => useStore.setState({ meta, props })).catch(() => undefined),
     "doc.showXmp": () => s.active !== null && void docXmp(s.active).then((xmp) => useStore.setState({ xmp })).catch(() => undefined),
     "help.about": () => useStore.setState({ aboutOpen: true }),
+    "help.checkUpdates": () => void checkForUpdates(true),
     pdfaCheck: () => void checkPdfa(false, false),
     pdfaConvert: () => void checkPdfa(true, false),
     redact: () => useStore.setState({ tool: toggleTool(s.tool, "redact") }),

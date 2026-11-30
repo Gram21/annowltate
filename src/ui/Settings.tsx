@@ -3,7 +3,7 @@ import { languages, translate, type Key } from "../model/i18n";
 import { commands, defaultMenu, ribbonTabs } from "../model/commands";
 import { activeProfile, addIn, allProfiles, copyProfile, defaultRibbon, deleteProfile, importProfile, isBuiltin, moveIn, removeIn, saveProfile, setActive, shortcutConflicts, shortcutOf, validateProfile, type Groups, type Profile } from "../model/profiles";
 import { editorPresets, parseEditor, presetOf, type EditorPreset } from "../model/synctex";
-import { commitSettings, exportProfileFile, loadAuthor, loadEditorCommand, loadLanguage, loadRestoreSession, loadSettle, run, saveAuthor, saveLanguage, saveEditorCommand, saveRestoreSession, saveSettle, useStore } from "../state/store";
+import { checkForUpdates, commitSettings, exportProfileFile, loadAuthor, loadEditorCommand, loadLanguage, loadRestoreSession, loadSettle, run, saveAuthor, saveLanguage, saveEditorCommand, saveRestoreSession, saveSettle, useStore } from "../state/store";
 import { useDialog } from "./useDialog";
 import { Tip } from "./Tooltip";
 
@@ -248,6 +248,7 @@ export function Settings() {
           <input type="checkbox" checked={settings.update_check} onChange={(e) => commitSettings((s) => ({ ...s, update_check: e.target.checked }))} />
           {t("settings.updateCheck")}
         </label>
+        <button type="button" onClick={() => void checkForUpdates(true)}>{t("settings.checkUpdates")}</button>
         <label>
           {t("settings.language")}
           <select

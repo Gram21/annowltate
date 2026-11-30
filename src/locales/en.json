@@ -211,6 +211,7 @@
   "settings.synctex": "SyncTeX editor command",
   "settings.coverPage": "Show the first page alone in side-by-side mode",
   "settings.updateCheck": "Check for new releases at start",
+  "settings.checkUpdates": "Check for updates now",
   "settings.synctexPreset": "Editor preset",
   "settings.synctexCustom": "Custom",
   "settings.synctexCommand": "Program and arguments, one per line. %f is the file, %l the line, %c the column.",
@@ -316,6 +317,7 @@
   "cmd.copy": "Copy selected text",
   "settings.settle": "Wait before reload after a file change, in ms (100 to 5000, applies to documents opened later)",
   "cmd.about": "About annowltate",
+  "cmd.checkUpdates": "Check for updates",
   "menu.help": "Help",
   "about.version": "Version",
   "about.license": "License: GPL-3.0-only",
@@ -356,5 +358,13 @@
   "text.menu": "Text selection actions",
   "text.copy": "Copy",
   "text.selected": "Selected {n} characters.",
-  "text.copied": "Copied {n} characters."
+  "text.copied": "Copied {n} characters.",
+  "update.available": "Update {version} available.",
+  "update.install": "Install",
+  "update.later": "Later",
+  "update.notes": "Release notes",
+  "update.downloading": "Downloading update.",
+  "update.upToDate": "annowltate is up to date.",
+  "update.error": "The update check or install failed. Try again later.",
+  "update.close": "Close"
 }
