@@ -110,6 +110,7 @@ version = "0.0.1"
 dependencies = [
  "annowltate-domain",
  "annowltate-ocr",
+ "libc",
  "lopdf",
  "pdfium-render",
  "png",

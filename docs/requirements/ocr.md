@@ -58,8 +58,8 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Description:** While OCR runs, the application shall keep scrolling and zooming in all windows responsive.
 - **Type:** Non-functional (ISO 25010: Performance Efficiency)
 - **Priority:** MUST
-- **Status:** Planned
-- **Verification:** Benchmark. `scanned-en-de.pdf`. Gap: no benchmark exists. The fixture exists.
+- **Status:** Implemented
+- **Verification:** Benchmark. `scanned-en-de.pdf` is recognized in English and German while `large-1000p.pdf` (generated) is scrolled and zoomed. Test `perf_viewing_during_ocr` in `crates/pdf/tests/perf.rs`. The threshold is 150 ms, taken from REQ-NFR-30 because this requirement names no number. Measured on Apple M3 Pro, macOS 26.7.3, no margin. Quiet host: median 1.4 ms, max 16.5 ms, n=17 during OCR; baseline median 1.3 ms. Under load: median 3.4 ms, max 40.2 ms, n=34. Gap: the test drives the engine and the bundled Tesseract, not the window. Only macOS was measured.
 
 ### REQ-OCR-90: Offline
 - **Description:** The application shall run OCR without network access.

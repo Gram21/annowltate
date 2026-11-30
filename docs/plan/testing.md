@@ -138,8 +138,9 @@ Planned: the seed corpus is `fixtures/*.pdf` plus `broken-xref.pdf`. Planned: CI
 
 ## Fixture corpus
 
-All fixtures live in `fixtures/`. Files in the Planned table do not exist yet. They include `large-1000p.pdf` and `latex/`.
+All fixtures live in `fixtures/`. Files in the Planned table do not exist yet. They include `latex/`.
 The scripts in `scripts/fixtures/` write the committed files named in the Source column. Most use the Python standard library only. `scanned_en_de.py` needs Pillow and a TrueType font. Run a script from the repository root with `python3 scripts/fixtures/<script>.py fixtures`.
+`large_1000p.py` writes generated files, not committed ones. Run `python3 scripts/fixtures/large_1000p.py target/fixtures [pages]` to write `target/fixtures/large-<pages>p.pdf`. The default is 1000 pages. The performance tests generate the file on first use. See [Engine performance tests](#engine-performance-tests).
 The other committed files have no generator script.
 Committed files are listed in `fixtures/SHA256SUMS`. `make fixtures-check` verifies the hashes. It does not regenerate files.
 
@@ -178,7 +179,6 @@ Planned fixtures:
 | `signed.pdf` | One PAdES digital signature | Generated with pyHanko (license UNVERIFIED). If the license fails, use a self-made test certificate and a short Rust test helper. | SIG-130 |
 | `signature-photo.jpg` | Phone photo of a pen signature on paper, uneven light | Own photo of a fake signature. Committed. | SIG-10--50 |
 | `signature-photo.mask.png` | Ground truth ink mask for `signature-photo.jpg` | Hand-made | SIG-20 |
-| `large-1000p.pdf` | 1,000 pages, text and vector graphics | Generated in CI. Not committed. | NFR-20, NFR-30, NFR-50 |
 | `broken-xref.pdf` | Valid content with a damaged cross-reference table | `multipage.pdf` with offsets changed by script | VIW-80, NFR-80 |
 | `redact-secrets.pdf` | The secret `SECRET-4711` in page text, a vector path, an image, an annotation, metadata, and an earlier incremental revision | Generated, then incremental update with qpdf | PGE-200--240. The PGE-250--310 tests build their pages in code in `crates/pdf/src/redact.rs` and `crates/pdf/src/lib.rs`. |
 | `incremental-revisions.pdf` | 3 incremental updates | Generated, then qpdf | ANN-180, SIG-130 |
@@ -211,3 +211,30 @@ The M1 Air is a low-end Apple silicon device in 2026. A second reference (Window
 | Render core | Tiles per second at zoom 100 % and 400 % | `criterion` in `annowltate-pdf` |
 
 Results go to `docs/benchmarks/<version>.md`. A regression above 20 % against the last release blocks the release.
+
+### Engine performance tests
+
+The tests in `crates/pdf/tests/perf.rs` measure the PDF engine. They do not start a window. They are ignored by default. Run them from the repository root:
+
+```
+cargo test -p annowltate-pdf --release --test perf -- --ignored perf_ --nocapture
+```
+
+| Test | Requirement | Measures |
+|---|---|---|
+| `perf_first_page` | NFR-20 | `open` and the first tile of `large-1000p.pdf` at scale 1.0 |
+| `perf_tile_after_jump` | NFR-30 | 2x2 tiles at scale 2.0 after 20 page jumps |
+| `perf_reload_100_pages` | NFR-40 | Reopen of `large-100p.pdf` and the tile of page 50 |
+| `perf_memory_1000_pages` | NFR-50 | Process peak RSS after the page jumps (Unix only) |
+| `perf_viewing_during_ocr` | OCR-80 | Tile latency while Tesseract recognizes `scanned-en-de.pdf` |
+
+Each timed test drops one warm-up run and reports the median. Each test asserts `threshold x margin`.
+
+| Variable | Value | Use |
+|---|---|---|
+| `ANNOWLTATE_PERF_MARGIN` | Default `2.0` | Shared CI runners. Set `1` to assert the requirement thresholds exactly. |
+
+Warning: other processes on the host change the timings. Check the load average before you record a result.
+Warning: `ru_maxrss` is a process high-water mark. Run `perf_memory_1000_pages` alone for a figure without earlier tests: `-- --ignored perf_memory`.
+The OCR test needs the bundled Tesseract. Run `make tesseract` first.
+The CI workflow does not run these tests yet.
