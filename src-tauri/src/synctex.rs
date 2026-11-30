@@ -210,31 +210,33 @@ pub fn synctex_editor_set(app: AppHandle, editor: Vec<String>) -> Result<(), Ipc
 #[cfg(test)]
 mod tests {
     use super::*;
+    use annowltate_domain::SourceFiles;
+    use annowltate_watch::FsSource;
 
-    fn scratch_dir(name: &str) -> PathBuf {
-        let dir =
-            std::env::temp_dir().join(format!("annowltate-synctex-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        dir
+    fn scratch_dir(name: &str) -> tempfile::TempDir {
+        tempfile::Builder::new()
+            .prefix(&format!("annowltate-synctex-{name}-"))
+            .tempdir()
+            .unwrap()
     }
 
     /// REQ-SYN-110
     #[test]
     fn missing_synctex_file_is_named_in_the_error() {
-        let dir = scratch_dir("missing");
+        let scratch = scratch_dir("missing");
+        let dir = scratch.path();
         let pdf = dir.join("main.pdf");
         annowltate_watch::atomic_write(&pdf, b"%PDF-1.4").unwrap();
         let err = read_synctex(&pdf).err().unwrap();
         assert_eq!(err.code, "synctex.missing");
         assert_eq!(err.detail, dir.join("main.synctex.gz").to_string_lossy());
-        std::fs::remove_dir_all(dir).unwrap();
     }
 
     /// REQ-SYN-120
     #[test]
     fn synctex_is_read_again_after_the_pdf_is_replaced() {
-        let dir = scratch_dir("reload");
+        let scratch = scratch_dir("reload");
+        let dir = scratch.path();
         let pdf = dir.join("main.pdf");
         let synctex = dir.join("main.synctex");
         annowltate_watch::atomic_write(&pdf, b"%PDF-1.4").unwrap();
@@ -242,9 +244,8 @@ mod tests {
         assert_eq!(read_synctex(&pdf).ok().unwrap(), b"first");
         annowltate_watch::atomic_write(&synctex, b"second").unwrap();
         assert_eq!(read_synctex(&pdf).ok().unwrap(), b"second");
-        std::fs::remove_file(&synctex).unwrap();
+        annowltate_watch::remove_file(&synctex).unwrap();
         assert_eq!(read_synctex(&pdf).err().unwrap().code, "synctex.missing");
-        std::fs::remove_dir_all(dir).unwrap();
     }
 
     /// REQ-SYN-10, REQ-SYN-40
@@ -346,8 +347,8 @@ mod tests {
             .unwrap()
             .unwrap();
         let file = existing_file(&loc.file).unwrap();
-        let dir = scratch_dir("inverse");
-        let out = dir.join("args.txt");
+        let scratch = scratch_dir("inverse");
+        let out = scratch.path().join("args.txt");
         let template = [
             "sh".to_owned(),
             "-c".to_owned(),
@@ -364,13 +365,12 @@ mod tests {
         );
         assert!(started.is_ok());
         for _ in 0..100 {
-            if out.exists() && std::fs::metadata(&out).unwrap().len() > 0 {
+            if FsSource.read_all(&out).is_ok_and(|b| !b.is_empty()) {
                 break;
             }
             std::thread::sleep(std::time::Duration::from_millis(50));
         }
-        let written = std::fs::read_to_string(&out).unwrap();
+        let written = String::from_utf8(FsSource.read_all(&out).unwrap()).unwrap();
         assert_eq!(written.trim(), format!("{} 3", file.display()));
-        std::fs::remove_dir_all(dir).unwrap();
     }
 }

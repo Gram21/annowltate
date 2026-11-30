@@ -254,7 +254,7 @@ All checks run in CI and fail the build.
 |---|---|---|
 | Crate edges | `scripts/arch/c4.mjs` with `cargo metadata` | Every workspace edge is in `architecture/model.yaml` `allowed` |
 | Domain purity | same script | `annowltate-domain` external dependencies are a subset of `[serde, thiserror]` |
-| Single file access point | `clippy.toml` `disallowed-methods` for `std::fs::File::open`, `std::fs::read`, `std::fs::write`, `std::fs::OpenOptions::open` | Allowed only in `annowltate-watch` with `#[allow(clippy::disallowed_methods)]` (REQ-LIV-10). No `io` module exists |
+| Single file access point | `clippy.toml` `disallowed-methods` for `std::fs` read, write, copy, rename, remove, create_dir, read_dir, metadata, canonicalize, set_permissions, and `File::open`, `File::create`, `File::options`, `OpenOptions::open` | Allowed only in `annowltate-watch` with `#[allow(clippy::disallowed_methods)]` (REQ-LIV-10). No `io` module exists |
 | Lints | `cargo clippy --workspace -- -D warnings` | as SaiLoR |
 | Licenses, bans, sources, advisories | `cargo-deny` | Allow list in [ci-cd.md](ci-cd.md#license-gate) |
 | Frontend layers | same script | Every import between `src/` folders is in `architecture/model.yaml` `allowed`. The script reads `../<folder>/` imports of non-test files. |

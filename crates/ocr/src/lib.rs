@@ -92,13 +92,7 @@ pub fn language_codes(names: impl IntoIterator<Item = String>) -> Vec<String> {
 impl TesseractCli {
     pub fn languages(&self) -> Vec<String> {
         match &self.tessdata {
-            Some(dir) => language_codes(
-                std::fs::read_dir(dir)
-                    .into_iter()
-                    .flatten()
-                    .flatten()
-                    .filter_map(|e| e.file_name().into_string().ok()),
-            ),
+            Some(dir) => language_codes(annowltate_watch::file_names(dir)),
             None => Command::new(&self.exe)
                 .arg("--list-langs")
                 .output()

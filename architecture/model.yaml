@@ -32,6 +32,7 @@ allowed:
   - [pdf, domain]
   - [watch, domain]
   - [ocr, domain]
+  - [ocr, watch]
   - [synctex, domain]
 relations:
   - [user, webview, Uses]
