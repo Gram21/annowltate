@@ -32,7 +32,6 @@ import { GroupDialog } from "./GroupDialog";
 import { OcrComponents } from "./OcrComponents";
 import { Tip } from "./Tooltip";
 
-const pageOps = ["movePageUp", "movePageDown", "movePageTo", "insertBlank", "insertPages", "mergeFiles", "extractPages", "splitDoc", "splitEvery"];
 
 export function App() {
   const { tool, active, docs, locale, zoom, stale, conflict, liveOff, theme, invertPages, settings, mode, current, sidebar, panel, findOpen, signNotice, signed, ocr, ocrAsk, synctexNotice, openError, placeholders, relocate, openFromGrid, setCurrent, goPage, jumpTo, picked, pickPage, dropPages, ribbon, flattenAsk, pageAsk, redactAsk, redactNotice, redactError } = useStore();
@@ -280,15 +279,6 @@ export function App() {
           <aside className={panel === "thumbs" ? "sidebar" : "sidebar outline-panel"} aria-label={t(panel === "thumbs" ? "panel.thumbs" : panel === "outline" ? "cmd.outline" : "cmd.annotations")}>
             {panel === "outline" ? <Outline doc={doc.id} rev={doc.rev} empty={t("outline.none")} /> : panel === "annotations" ? <Annotations doc={doc.id} rev={doc.rev} t={t} /> : (
               <>
-                <div className="pageops">
-                  {pageOps.map((id) => (
-                    <Tip key={id} label={t(commands[id]!.label)} shortcuts={shortcuts(id)}>
-                      <button className="icon" aria-label={t(commands[id]!.label)} onClick={() => run(id)}>
-                        <Icon name={commands[id]!.icon ?? "plus"} size={16} />
-                      </button>
-                    </Tip>
-                  ))}
-                </div>
                 {doc.pages.map((p, i) => (
                   <button
                     key={`${doc.id}-${i}`}
