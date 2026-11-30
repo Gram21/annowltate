@@ -73,4 +73,4 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Type:** Functional (ISO 25010: Maintainability)
 - **Priority:** COULD
 - **Status:** Implemented
-- **Verification:** Unit. Test `language_file_added_to_the_data_folder_is_offered` adds `fra.traineddata` to a temporary folder. Gap: an OCR run with the new language did not run. `scanned-en-de.pdf` is not in `fixtures/`.
+- **Verification:** Unit. Test `language_file_added_to_the_data_folder_is_offered` adds `fra.traineddata` to a temporary folder. Gap: no OCR run with the new language. `scanned-en-de.pdf` in `fixtures/` has English and German text only.

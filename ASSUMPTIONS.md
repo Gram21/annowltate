@@ -95,21 +95,7 @@ Caution: Apache-2.0 code is compatible with GPLv3 but not with GPLv2. Do not cha
 
 ## SaiLoR inconsistencies
 
-SaiLoR (`~/Projects/repos/Rand/slr-helper`) is the reference project. These conflicts between its docs and its code were found on 2026-11-28. annowltate follows the code where they disagree.
-
-| # | Documentation says | Code does |
-|---|---|---|
-| S2 | Module doc comments in `src-tauri/src/` (`authz.rs`, `close.rs`, `feedback.rs`, `llm.rs`, `hardware.rs`, `localruntime.rs`, `ollama.rs`, `net.rs`, `webfetch.rs`) refer to `electron/*.ts` | `electron/` was removed in 2.0.0 |
-| S3 | `Cargo.toml`: the `probe` feature is "never in release" | `capabilities/default.json` lists `allow-probe-auto` and `allow-probe-report` |
-| S4 | `ci.yml` header comment lists the jobs | The jobs `audit` and `cargo-audit` are missing from the list |
-| S5 | `tauri.conf.json` has `"csp": null` | The CSP is set only by a meta tag in `index.html`. Learning, not a conflict. annowltate sets the CSP in `tauri.conf.json`. |
-| S6 | REQ-UI-180: one shared dialog frame everywhere | `SettingsDialog.tsx` has its own focus trap instead of `Modal` |
-| S7 | REQ-UI-120 and `translations.md`: numbers use the active language | `PaperList.tsx:466-467` calls `toLocaleString()` without a locale |
-| S8 | `translations.md`: do not use left or right in CSS | `index.css` uses `margin-left` and `text-align: left` at lines 614, 642, 3833, 3837, 3863 |
-| S9 | `tauri-migration.md:416`: updater pubkey is a placeholder | `tauri.conf.json:42` holds a real key |
-| S10 | `tauri-migration.md` section 18.5 and line 430 name `useElectronCloseGuard` | The hook is `useCloseGuard.ts` |
-| S12 | `adapter.ts:3-5` describes a browser mode with `fsapi` and download | That mode is discontinued. `recents.ts:3` refers to `idb.ts`, which does not exist. |
-| S14 | Atomic write in `paths.rs` | No `fsync` before or after rename. Learning, not a conflict. annowltate syncs file and folder. |
+The table of SaiLoR inconsistencies (S2-S14) was removed. It described SaiLoR code and docs, not this project. For code shared with SaiLoR, see [shared-ui.md](docs/plan/shared-ui.md).
 
 ## Review round 2 (user answers)
 
