@@ -73,7 +73,7 @@ Reuse the SaiLoR converter `scripts/oft/convert-requirements.py` with three chan
 2. Add `Priority` to `Tags`.
 3. Keep `Status`, `Type`, and `Verification` text under `Comment:`.
 
-Code tags follow SaiLoR: `// [impl->req~viw-130~1]` and `// [utest->req~viw-130~1]`.
+Code cites requirement IDs in `///` doc comments and test descriptions, for example `/// REQ-OCR-40, REQ-OCR-50` in `crates/ocr/tests/scanned_en_de.rs`. No OFT tag format is in use yet.
 
 ## Fixtures
 
