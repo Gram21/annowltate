@@ -10,8 +10,8 @@ const tokens = (selector: RegExp): Record<string, string> => {
   return Object.fromEntries([...block.matchAll(/--([\w-]+):\s*(#(?:[0-9a-f]{3}){1,2})\b/gi)].map((m) => [m[1]!, expand(m[2]!)]));
 };
 const light = tokens(/^:root \{([^}]*)\}/m);
-const dark = tokens(/:root\[data-theme="dark"\] \{([^}]*)\}/);
-const system = tokens(/prefers-color-scheme: dark\) \{\s*:root:not\(\[data-theme\]\) \{([^}]*)\}/);
+const dark = { ...light, ...tokens(/:root\[data-theme="dark"\] \{([^}]*)\}/) };
+const system = { ...light, ...tokens(/prefers-color-scheme: dark\) \{\s*:root:not\(\[data-theme\]\) \{([^}]*)\}/) };
 const themes = [light, dark, system];
 
 const text = [
@@ -28,9 +28,19 @@ test("REQ-NFR-220 text tokens meet WCAG AA 4.5:1 in all themes", () => {
   }
 });
 
-test("REQ-NFR-220 accent meets 3:1 against the bar in all themes", () => {
+test("REQ-NFR-220 accent meets 3:1 against every surface in all themes", () => {
   for (const theme of themes) {
-    expect(contrast(theme.accent!, theme.bar!)).toBeGreaterThanOrEqual(3);
+    for (const bg of ["bar", "canvas", "chrome", "hover"] as const) {
+      expect(contrast(theme.accent!, theme[bg]!), `accent on ${bg}`).toBeGreaterThanOrEqual(3);
+    }
+  }
+});
+
+test("REQ-NFR-220 active tab indicator meets 3:1 against the tab surfaces in all themes", () => {
+  for (const theme of themes) {
+    for (const bg of ["canvas", "chrome"] as const) {
+      expect(contrast(theme.accent2!, theme[bg]!), `accent2 on ${bg}`).toBeGreaterThanOrEqual(3);
+    }
   }
 });
 

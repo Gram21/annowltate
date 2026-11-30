@@ -1,6 +1,6 @@
 :root {
   --canvas: #e9edf1; --chrome: #dde3e9; --bar: #ffffff; --fg: #1b2733; --muted: #525f6b; --line: #d3dae1; --control: #6e7a86;
-  --hover: #edf1f5; --accent: #3d7a9c; --accent2: #e8823f; --shadow: 0 1px 3px #0003, 0 4px 14px #0002;
+  --hover: #edf1f5; --accent: #3d7a9c; --accent2: #c4621a; --shadow: 0 1px 3px #0003, 0 4px 14px #0002;
   --on-accent: #fff; color-scheme: light;
 }
 :root[data-theme="dark"] {
