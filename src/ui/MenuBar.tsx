@@ -2,7 +2,9 @@ import { useEffect, useRef, useState } from "react";
 import { commands } from "../model/commands";
 import { translate, type Key } from "../model/i18n";
 import { activeProfile, menuOf } from "../model/profiles";
+import { isMac, shortcutLabel } from "../model/shortcuts";
 import { run, useStore } from "../state/store";
+import { Tip } from "./Tooltip";
 
 export function MenuBar() {
   const { settings, locale } = useStore();
@@ -35,19 +37,23 @@ export function MenuBar() {
           </button>
           {open === m && (
             <div role="menu" aria-label={t(`menu.${m}` as Key)} className="menu-items">
-              {items.map((id) => (
-                <button
-                  key={id}
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    setOpen(null);
-                    run(id);
-                  }}
-                >
-                  {t(commands[id]!.label)}
-                </button>
-              ))}
+              {items.map((id) => {
+                const item = (
+                  <button
+                    key={id}
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setOpen(null);
+                      run(id);
+                    }}
+                  >
+                    {t(commands[id]!.label)}
+                  </button>
+                );
+                const shortcut = shortcutLabel(activeProfile(settings), id, isMac());
+                return shortcut ? <Tip key={id} label={t(commands[id]!.label)} shortcut={shortcut}>{item}</Tip> : item;
+              })}
             </div>
           )}
         </div>

@@ -1,5 +1,6 @@
 import type { Key } from "../model/i18n";
 import { clearMarks, removeMark, run, useStore } from "../state/store";
+import { Tip } from "./Tooltip";
 
 export function RedactReview({ doc, t }: { doc: number; t: (k: Key) => string }) {
   const marks = useStore((s) => s.redactMarks[doc]);
@@ -13,7 +14,7 @@ export function RedactReview({ doc, t }: { doc: number; t: (k: Key) => string })
         {marks.map((m, i) => (
           <li key={i}>
             <button onClick={() => jumpTo(m.page)}>{t("redact.markPage").replace("{}", String(m.page + 1))}</button>
-            <button aria-label={t("redact.remove").replace("{}", String(i + 1))} onClick={() => removeMark(doc, i)}>×</button>
+            <Tip label={t("redact.remove").replace("{}", String(i + 1))}><button aria-label={t("redact.remove").replace("{}", String(i + 1))} onClick={() => removeMark(doc, i)}>×</button></Tip>
           </li>
         ))}
       </ul>

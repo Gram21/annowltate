@@ -3,6 +3,7 @@ import { hexRgb, cropBounds, recolor, removeBackground } from "../model/signatur
 import { translate, type Key } from "../model/i18n";
 import { addSignature, pickSignature, removeSignature, useStore } from "../state/store";
 import { useDialog } from "./useDialog";
+import { Tip } from "./Tooltip";
 
 const MAX_SIDE = 800;
 const prefix = "data:image/png;base64,";
@@ -89,10 +90,14 @@ export function SignPanel() {
       {signatures.length === 0 && <span className="soon">{t("sign.empty")}</span>}
       {signatures.map((png, i) => (
         <span key={i} className="sig">
-          <button aria-pressed={tool === "sign" && signature === i} title={t("sign.use")} onClick={() => pickSignature(i)}>
-            <img src={prefix + png} alt={t("sign.use")} />
-          </button>
-          <button className="x" title={t("sign.remove")} aria-label={t("sign.remove")} onClick={() => removeSignature(i)}>×</button>
+          <Tip label={t("sign.use")}>
+            <button aria-pressed={tool === "sign" && signature === i} onClick={() => pickSignature(i)}>
+              <img src={prefix + png} alt={t("sign.use")} />
+            </button>
+          </Tip>
+          <Tip label={t("sign.remove")}>
+            <button className="x" aria-label={t("sign.remove")} onClick={() => removeSignature(i)}>×</button>
+          </Tip>
         </span>
       ))}
       <label className="sigwidth">

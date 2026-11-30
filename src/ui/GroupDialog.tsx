@@ -1,6 +1,7 @@
 import { translate, type Key } from "../model/i18n";
 import { COLORS, useStore } from "../state/store";
 import { useDialog } from "./useDialog";
+import { Tip } from "./Tooltip";
 
 const titles = { rename: "cmd.groupRename", color: "cmd.groupSetColor", move: "cmd.tabMoveToGroup" } as const;
 
@@ -39,7 +40,7 @@ export function GroupDialog() {
             <p>{t("group.color")}</p>
             <div className="actions">
               {COLORS.map((c) => (
-                <button key={c} type="button" aria-label={c} aria-pressed={group.color === c} style={{ background: c }} onClick={() => (recolor(group.id, c), close())} />
+                <Tip key={c} label={c}><button type="button" aria-label={c} aria-pressed={group.color === c} style={{ background: c }} onClick={() => (recolor(group.id, c), close())} /></Tip>
               ))}
             </div>
           </div>

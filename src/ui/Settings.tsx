@@ -5,6 +5,7 @@ import { activeProfile, addIn, allProfiles, copyProfile, defaultRibbon, deletePr
 import { editorPresets, parseEditor, presetOf, type EditorPreset } from "../model/synctex";
 import { commitSettings, exportProfileFile, loadAuthor, loadEditorCommand, loadLanguage, loadRestoreSession, loadSettle, run, saveAuthor, saveLanguage, saveEditorCommand, saveRestoreSession, saveSettle, useStore } from "../state/store";
 import { useDialog } from "./useDialog";
+import { Tip } from "./Tooltip";
 
 type T = (k: Key) => string;
 
@@ -20,9 +21,9 @@ function GroupEditor({ groups, onChange, available, t, multi }: { groups: Groups
           {row.map((id, i) => (
             <span key={id}>
               {label(t, id)}
-              <button type="button" aria-label={`${t("settings.moveUp")}: ${label(t, id)}`} disabled={i === 0} onClick={() => onChange(moveIn(groups, g, i, -1))}>↑</button>
-              <button type="button" aria-label={`${t("settings.moveDown")}: ${label(t, id)}`} disabled={i === row.length - 1} onClick={() => onChange(moveIn(groups, g, i, 1))}>↓</button>
-              <button type="button" aria-label={`${t("settings.hide")}: ${label(t, id)}`} onClick={() => onChange(removeIn(groups, g, i))}>×</button>
+              <Tip label={t("settings.moveUp")}><button type="button" aria-label={`${t("settings.moveUp")}: ${label(t, id)}`} disabled={i === 0} onClick={() => onChange(moveIn(groups, g, i, -1))}>↑</button></Tip>
+              <Tip label={t("settings.moveDown")}><button type="button" aria-label={`${t("settings.moveDown")}: ${label(t, id)}`} disabled={i === row.length - 1} onClick={() => onChange(moveIn(groups, g, i, 1))}>↓</button></Tip>
+              <Tip label={t("settings.hide")}><button type="button" aria-label={`${t("settings.hide")}: ${label(t, id)}`} onClick={() => onChange(removeIn(groups, g, i))}>×</button></Tip>
             </span>
           ))}
           <select aria-label={t("settings.add")} value="" onChange={(e) => e.target.value && onChange(addIn(groups, g, e.target.value))}>

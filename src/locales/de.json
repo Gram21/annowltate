@@ -75,6 +75,8 @@
   "sign.empty": "Noch keine Unterschrift. Füge eine aus einer Bilddatei hinzu.",
   "sign.use": "Diese Unterschrift verwenden, dann auf die Seite klicken",
   "sign.remove": "Unterschrift entfernen",
+  "sign.place": "Unterschrift platzieren",
+  "tip.shortcut": "Tastenkürzel",
   "sign.width": "Breite",
   "sign.removeBg": "Hintergrund entfernen",
   "sign.threshold": "Hintergrund-Schwelle",

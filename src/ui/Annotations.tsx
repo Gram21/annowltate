@@ -4,6 +4,7 @@ import { annotationEntry } from "../model/annotations";
 import type { Key } from "../model/i18n";
 import { deleteAnnotation, loadAnnotations, replyAnnotation, setAnnotationContents, useStore } from "../state/store";
 import { Icon } from "./icons";
+import { Tip } from "./Tooltip";
 
 export function Annotations({ doc, rev, t }: { doc: number; rev: number; t: (k: Key) => string }) {
   const [items, setItems] = useState<AnnotationItem[]>([]);
@@ -69,9 +70,11 @@ export function Annotations({ doc, rev, t }: { doc: number; rev: number; t: (k: 
               <input name="reply" aria-label={t("annotations.reply")} />
               <button type="submit">{t("annotations.replySend")}</button>
             </form>
-            <button className="annot-delete" title={t("annotations.delete")} aria-label={t("annotations.delete")} onClick={() => deleteAnnotation(doc, a.page, a.index)}>
-              <Icon name="trash" size={14} />
-            </button>
+            <Tip label={t("annotations.delete")}>
+              <button className="annot-delete" aria-label={t("annotations.delete")} onClick={() => deleteAnnotation(doc, a.page, a.index)}>
+                <Icon name="trash" size={14} />
+              </button>
+            </Tip>
           </li>
         );
       })}

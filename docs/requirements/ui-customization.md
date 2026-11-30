@@ -144,3 +144,10 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Priority:** MUST
 - **Status:** Implemented
 - **Verification:** E2E. No fixture.
+
+### REQ-CFG-190: Tooltips on buttons
+- **Description:** When the user hovers over or focuses a button, the application shall show a tooltip with the action name and, if the active profile binds a shortcut to the command, the shortcut on a smaller second line. The tooltip shall stay until the user presses Escape, moves the pointer away, or leaves the button.
+- **Type:** Functional (ISO 25010: Usability)
+- **Priority:** SHOULD
+- **Status:** Implemented
+- **Verification:** Unit. No fixture. Tests in `src/ui/Tooltip.test.tsx` and `src/model/shortcuts.test.ts`.

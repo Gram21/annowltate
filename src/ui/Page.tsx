@@ -11,6 +11,9 @@ import type { FormField } from "../state/store";
 import { isShape, NOTE_SIZE, regionOf, toPoints, type MarkupKind, type Pt, type ShapeKind, type Tool } from "../model/markup";
 import { addPt, arrowDelta, boundsOf, clampPt, movedRect, pngAspect, resizedRect, shapeFromPoints } from "../model/keyboard";
 import type { Key } from "../model/i18n";
+import { isMac, shortcutLabel } from "../model/shortcuts";
+import { activeProfile } from "../model/profiles";
+import { Tip } from "./Tooltip";
 
 type Props = { doc: number; rev: number; page: number; width: number; height: number; zoom?: number };
 
@@ -204,6 +207,7 @@ type TextDrag = { anchor: CharPos | null; queue: Promise<void>; seq: number; mul
 function TextLayer({ doc, rev, page, zoom }: { doc: number; rev: number; page: number; zoom: number }) {
   const tool = useStore((s) => s.tool);
   const locale = useStore((s) => s.locale);
+  const settings = useStore((s) => s.settings);
   const sel = useStore((s) => s.textSel);
   const range = sel && sel.doc === doc ? pageRanges(sel).find((r) => r.page === page) : undefined;
   const start = range?.start ?? -1;
@@ -299,7 +303,7 @@ function TextLayer({ doc, rev, page, zoom }: { doc: number; rev: number; page: n
           onPointerDown={(e) => e.stopPropagation()}
         >
           <button onClick={() => void copySelection()}>{t("text.copy")}</button>
-          <button onClick={() => void markSelection("highlight")}>{t("cmd.highlight")}</button>
+          <Tip label={t("cmd.highlight")} shortcut={shortcutLabel(activeProfile(settings), "highlight", isMac())}><button onClick={() => void markSelection("highlight")}>{t("cmd.highlight")}</button></Tip>
           <button onClick={() => void markSelection("underline")}>{t("cmd.underline")}</button>
           <button onClick={() => void markSelection("strikeout")}>{t("cmd.strikeout")}</button>
         </div>
@@ -587,6 +591,7 @@ function SignGhost({ doc, page, zoom }: { doc: number; page: number; zoom: numbe
   const tool = useStore((s) => s.tool);
   const png = useStore((s) => (s.signature === null ? undefined : s.signatures[s.signature]));
   const index = useStore((s) => s.signature);
+  const locale = useStore((s) => s.locale);
   const width = useStore((s) => s.signWidth);
   const [pos, setPos] = useState<Pt | null>(null);
   const [aspect, setAspect] = useState(2);
@@ -636,7 +641,7 @@ function SignGhost({ doc, page, zoom }: { doc: number; page: number; zoom: numbe
               grab.current = { ...placed, px: e.clientX, py: e.clientY, move: false };
             }}
           />
-          <button className="apply" onPointerDown={(e) => e.stopPropagation()} onClick={commit}>✓</button>
+          <Tip label={translate(locale, "sign.place")}><button className="apply" aria-label={translate(locale, "sign.place")} onPointerDown={(e) => e.stopPropagation()} onClick={commit}>✓</button></Tip>
         </div>
       </div>
     );
