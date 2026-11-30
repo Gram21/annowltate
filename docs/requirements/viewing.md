@@ -302,14 +302,14 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Type:** Non-functional (ISO 25010: Compatibility)
 - **Priority:** MUST
 - **Status:** Planned
-- **Verification:** Integration on Windows, macOS, Linux. `latex/` rebuild script. Gap: `std::fs::read` closes the handle. The Windows check is missing.
+- **Verification:** Integration on Windows, macOS, Linux. `latex/` rebuild script. Covered on macOS by `external_truncate_then_write_succeeds_and_reloads` and `external_delete_then_recreate_succeeds_and_reloads` in `crates/watch`. Pdfium loads from bytes, so it holds no file. Gap: Windows is not run. `latex/` does not exist in the repository.
 
 ### REQ-LIV-20: External writes succeed
 - **Description:** While a document is open, the application shall not prevent another process from writing, truncating, replacing, renaming, or deleting the source file.
 - **Type:** Non-functional (ISO 25010: Compatibility)
 - **Priority:** MUST
 - **Status:** Planned
-- **Verification:** Integration on Windows, macOS, Linux. `latex/` rebuild script. Gap: needs the Windows check with the rebuild script. `latex/` does not exist in the repository.
+- **Verification:** Integration on Windows, macOS, Linux. `latex/` rebuild script. Covered on macOS by `external_truncate_then_write_succeeds_and_reloads`, `external_delete_then_recreate_succeeds_and_reloads` and `rename_over_the_source_file_reloads` in `crates/watch`. Gap: Windows is not run. `latex/` does not exist in the repository.
 
 ### REQ-LIV-30: Reload after change
 - **Description:** When the source file content changes and then stays unchanged for the settle interval, the application shall reload the document within 1 s.
@@ -330,7 +330,7 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Type:** Functional (ISO 25010: Usability)
 - **Priority:** MUST
 - **Status:** Planned
-- **Verification:** E2E. `latex/` rebuild script. Gap: page, zoom and view mode survive a reload (store test `REQ-LIV-50 reload keeps the page, zoom and view mode`). The scroll offset within the page needs a manual check.
+- **Verification:** E2E. `latex/` rebuild script. Store test `REQ-LIV-50 reload keeps the page, zoom and view mode` covers the page, zoom and view mode. Gap: the scroll offset is not stored, so it is not kept. `latex/` does not exist in the repository.
 
 ### REQ-LIV-60: Fewer pages after reload
 - **Description:** If the reloaded document has fewer pages than the current page number, then the application shall show the last page.
