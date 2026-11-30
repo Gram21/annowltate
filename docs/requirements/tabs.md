@@ -163,6 +163,6 @@ The per-window tab model is in the [architecture](../plan/architecture.md#14-tab
 - **Description:** If two tabs in any windows show the same file, then the application shall use one file watcher and one loaded document for both tabs.
 - **Type:** Non-functional (ISO 25010: Performance Efficiency)
 - **Priority:** SHOULD
-- **Status:** Planned
-- **Gap:** The application has one window. `doc_for_path` has a test with two documents, not two windows. The shared-path check runs in `open_path`, which needs a Tauri `AppHandle`, so no test reaches it.
-- **Verification:** Unit on `doc_for_path` in `src-tauri/src/main.rs` (`open_file_is_found_by_path`). No fixture.
+- **Status:** Implemented
+- **Gap:** The application has one window. No test opens a second window.
+- **Verification:** Integration: `same_path_in_two_tabs_uses_one_document_and_one_watcher` and `concurrent_opens_of_one_path_create_one_document_and_one_watcher` in `src-tauri/src/main.rs`. Tauri mock app, real pdfium, `fixtures/multipage.pdf`.

@@ -13,7 +13,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tauri::http::{Response, StatusCode};
-use tauri::{AppHandle, DragDropEvent, Emitter, Manager, WindowEvent};
+use tauri::{AppHandle, DragDropEvent, Emitter, Manager, Runtime, WindowEvent};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogResult};
 
 mod edits;
@@ -41,6 +41,7 @@ struct App {
     authorized: Mutex<HashSet<PathBuf>>,
     edits: Mutex<HashMap<DocId, Edits>>,
     own_writes: Mutex<HashMap<DocId, u64>>,
+    opening: Mutex<()>,
     store: JsonSettings,
     ocr_cancel: AtomicBool,
 }
@@ -60,7 +61,7 @@ impl From<DomainError> for IpcError {
     }
 }
 
-fn pdfium_dir(app: &AppHandle) -> PathBuf {
+fn pdfium_dir<R: Runtime>(app: &AppHandle<R>) -> PathBuf {
     if let Ok(dir) = std::env::var("ANNOWLTATE_PDFIUM_DIR") {
         return dir.into();
     }
@@ -198,7 +199,7 @@ fn is_authorized(session: &HashSet<PathBuf>, settings: &Settings, path: &Path) -
             .any(|t| Path::new(&t.path) == path)
 }
 
-fn authorize(app: &AppHandle, path: &Path) {
+fn authorize<R: Runtime>(app: &AppHandle<R>, path: &Path) {
     app.state::<App>()
         .authorized
         .lock()
@@ -206,7 +207,7 @@ fn authorize(app: &AppHandle, path: &Path) {
         .insert(path.to_path_buf());
 }
 
-fn require_authorized(app: &AppHandle, path: &Path) -> Result<(), IpcError> {
+fn require_authorized<R: Runtime>(app: &AppHandle<R>, path: &Path) -> Result<(), IpcError> {
     let state = app.state::<App>();
     let session = state.authorized.lock().unwrap();
     let settings = state.settings.lock().unwrap();
@@ -219,9 +220,11 @@ fn require_authorized(app: &AppHandle, path: &Path) -> Result<(), IpcError> {
 
 /// Only entry for paths: native dialog, CLI argument, drag and drop. The WebView never sends a path.
 /// A failed open is reported as an event, so no caller has to handle the error.
-fn open_path(app: &AppHandle, path: PathBuf) -> Result<DocId, IpcError> {
+fn open_path<R: Runtime>(app: &AppHandle<R>, path: PathBuf) -> Result<DocId, IpcError> {
     let path = annowltate_watch::existing_file(&path).unwrap_or(path);
     authorize(app, &path);
+    let state = app.state::<App>();
+    let _opening = state.opening.lock().unwrap();
     let open = doc_for_path(
         app.state::<App>()
             .docs
@@ -240,11 +243,11 @@ fn open_path(app: &AppHandle, path: PathBuf) -> Result<DocId, IpcError> {
     }
 }
 
-fn new_doc_id(app: &AppHandle) -> DocId {
+fn new_doc_id<R: Runtime>(app: &AppHandle<R>) -> DocId {
     DocId(app.state::<App>().next_id.fetch_add(1, Ordering::Relaxed))
 }
 
-fn open_new(app: &AppHandle, path: PathBuf) -> Result<DocId, IpcError> {
+fn open_new<R: Runtime>(app: &AppHandle<R>, path: PathBuf) -> Result<DocId, IpcError> {
     let id = new_doc_id(app);
     match open_doc(app, id, &path, None) {
         Ok(()) => Ok(id),
@@ -255,7 +258,7 @@ fn open_new(app: &AppHandle, path: PathBuf) -> Result<DocId, IpcError> {
     }
 }
 
-fn report_open(app: &AppHandle, id: DocId, path: PathBuf, e: IpcError) {
+fn report_open<R: Runtime>(app: &AppHandle<R>, id: DocId, path: PathBuf, e: IpcError) {
     if e.code == DomainError::PasswordRequired.code() {
         app.state::<App>()
             .locked
@@ -274,8 +277,8 @@ fn report_open(app: &AppHandle, id: DocId, path: PathBuf, e: IpcError) {
     }
 }
 
-fn open_doc(
-    app: &AppHandle,
+fn open_doc<R: Runtime>(
+    app: &AppHandle<R>,
     id: DocId,
     path: &Path,
     password: Option<&str>,
@@ -417,7 +420,7 @@ fn settle_set(app: AppHandle, ms: u64) -> Result<(), IpcError> {
     Ok(state.store.save(&settings)?)
 }
 
-fn reload(app: &AppHandle, id: DocId, bytes: Vec<u8>) {
+fn reload<R: Runtime>(app: &AppHandle<R>, id: DocId, bytes: Vec<u8>) {
     let state = app.state::<App>();
     let (rev, name, password) = match state.docs.lock().unwrap().get(&id) {
         Some(e) => (e.rev + 1, e.name.clone(), e.password.clone()),
@@ -643,6 +646,8 @@ async fn tab_relocate(app: AppHandle, doc: u64) -> Result<bool, IpcError> {
     };
     let path = annowltate_watch::existing_file(&path).unwrap_or(path);
     authorize(&app, &path);
+    let state = app.state::<App>();
+    let _opening = state.opening.lock().unwrap();
     let open = doc_for_path(
         app.state::<App>()
             .docs
@@ -2204,6 +2209,7 @@ fn main() {
                 authorized: Mutex::new(HashSet::new()),
                 edits: Mutex::new(HashMap::new()),
                 own_writes: Mutex::new(HashMap::new()),
+                opening: Mutex::new(()),
                 store,
                 ocr_cancel: AtomicBool::new(false),
                 engine: Arc::new(engine),
@@ -2302,13 +2308,18 @@ mod tests {
         redact_page, redact_pages, restore_status, saved_bytes, startup_path, RedactPage,
         RestoreStatus,
     };
+    use super::{open_path, pdfium_dir, App};
     use annowltate_domain::{
         Bitmap, DocId, DomainError, PageEdit, PdfEngine, SessionTab, Settings, SourceFiles,
     };
     use annowltate_pdf::PdfiumEngine;
     use annowltate_watch::FsSource;
+    use std::collections::HashMap;
     use std::collections::HashSet;
     use std::path::{Path, PathBuf};
+    use std::sync::atomic::{AtomicBool, AtomicU64};
+    use std::sync::Mutex;
+    use tauri::Manager;
 
     fn white(scale: f32) -> Result<Bitmap, DomainError> {
         let (width, height) = ((612.0 * scale) as u32, (792.0 * scale) as u32);
@@ -2444,6 +2455,64 @@ mod tests {
             ])),
             None
         );
+    }
+
+    fn mock_app_with_state(dir: &Path) -> tauri::App<tauri::test::MockRuntime> {
+        let app = tauri::test::mock_app();
+        let engine = PdfiumEngine::new(&pdfium_dir(app.handle())).unwrap();
+        app.manage(App {
+            engine: std::sync::Arc::new(engine),
+            docs: Mutex::new(HashMap::new()),
+            locked: Mutex::new(HashMap::new()),
+            deferred: Mutex::new(HashMap::new()),
+            next_id: AtomicU64::new(1),
+            startup: Mutex::new(None),
+            synctex_forward: Mutex::new(None),
+            settings: Mutex::new(Settings::default()),
+            closed: Mutex::new(Vec::new()),
+            authorized: Mutex::new(HashSet::new()),
+            edits: Mutex::new(HashMap::new()),
+            own_writes: Mutex::new(HashMap::new()),
+            store: annowltate_watch::JsonSettings(dir.join("settings.json")),
+            ocr_cancel: AtomicBool::new(false),
+            opening: Mutex::new(()),
+        });
+        app
+    }
+
+    /// REQ-TAB-210
+    #[test]
+    fn same_path_in_two_tabs_uses_one_document_and_one_watcher() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("a.pdf");
+        annowltate_watch::atomic_write(&path, include_bytes!("../../fixtures/multipage.pdf"))
+            .unwrap();
+        let app = mock_app_with_state(dir.path());
+        let handle = app.handle().clone();
+        let first = open_path(&handle, path.clone()).unwrap();
+        let second = open_path(&handle, path.clone()).unwrap();
+        assert_eq!(first, second);
+        assert_eq!(handle.state::<App>().docs.lock().unwrap().len(), 1);
+    }
+
+    /// REQ-TAB-210
+    #[test]
+    fn concurrent_opens_of_one_path_create_one_document_and_one_watcher() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("a.pdf");
+        annowltate_watch::atomic_write(&path, include_bytes!("../../fixtures/multipage.pdf"))
+            .unwrap();
+        let app = mock_app_with_state(dir.path());
+        let handle = app.handle().clone();
+        let workers: Vec<_> = (0..8)
+            .map(|_| {
+                let (h, p) = (handle.clone(), path.clone());
+                std::thread::spawn(move || open_path(&h, p).unwrap())
+            })
+            .collect();
+        let ids: Vec<DocId> = workers.into_iter().map(|w| w.join().unwrap()).collect();
+        assert!(ids.windows(2).all(|w| w[0] == w[1]), "{ids:?}");
+        assert_eq!(handle.state::<App>().docs.lock().unwrap().len(), 1);
     }
 
     /// REQ-TAB-30

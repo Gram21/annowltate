@@ -386,6 +386,38 @@ mod tests {
         assert_eq!(rx.recv_timeout(Duration::from_secs(5)).unwrap(), pdf("v2"));
     }
 
+    /// REQ-LIV-20: an external writer that truncates the open file and writes later succeeds and reloads.
+    #[test]
+    fn external_truncate_then_write_succeeds_and_reloads() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("a.pdf");
+        atomic_write(&path, &pdf("v1")).unwrap();
+        let (_w, rx) = watch(&path, 100);
+        let mut file = std::fs::File::options()
+            .write(true)
+            .truncate(true)
+            .open(&path)
+            .unwrap();
+        std::thread::sleep(Duration::from_millis(300));
+        file.write_all(&pdf("v2")).unwrap();
+        file.sync_all().unwrap();
+        drop(file);
+        assert_eq!(rx.recv_timeout(Duration::from_secs(5)).unwrap(), pdf("v2"));
+    }
+
+    /// REQ-LIV-20: an external process deletes the source file and creates it again; the reload fires.
+    #[test]
+    fn external_delete_then_recreate_succeeds_and_reloads() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("a.pdf");
+        atomic_write(&path, &pdf("v1")).unwrap();
+        let (_w, rx) = watch(&path, 100);
+        std::fs::remove_file(&path).unwrap();
+        std::thread::sleep(Duration::from_millis(300));
+        std::fs::write(&path, pdf("v2")).unwrap();
+        assert_eq!(rx.recv_timeout(Duration::from_secs(5)).unwrap(), pdf("v2"));
+    }
+
     /// REQ-LIV-90: a new timestamp with identical content does not reload.
     #[test]
     fn touching_the_file_without_a_content_change_does_not_reload() {
