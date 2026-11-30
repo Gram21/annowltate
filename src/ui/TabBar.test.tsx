@@ -1,11 +1,14 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, createEvent, fireEvent, render, screen } from "@testing-library/react";
 import { translate } from "../model/i18n";
 import { useStore } from "../state/store";
 import { TabBar } from "./TabBar";
 
-const t = (key: Parameters<typeof translate>[1]) => translate("en", key);
+const ipc = vi.hoisted(() => ({ tabDetach: vi.fn(() => Promise.resolve()) }));
+vi.mock("../platform/ipc", async (importOriginal) => ({ ...(await importOriginal<typeof import("../platform/ipc")>()), tabDetach: ipc.tabDetach }));
+
+const t =(key: Parameters<typeof translate>[1]) => translate("en", key);
 const initial = useStore.getState();
 
 const tabSelect = (title: string) => screen.getByRole("button", { name: title });
@@ -114,5 +117,30 @@ describe("TabBar group rename", () => {
     });
     fireEvent.keyDown(tabSelect("a.pdf"), { key: "F10", shiftKey: true });
     expect(items().map((i) => i.textContent)).toEqual([t("tab.pin"), t("tab.ungroup"), t("tab.closeGroup")]);
+  });
+});
+
+describe("TabBar detach by drag", () => {
+  const tabElement = (title: string) => tabSelect(title).closest(".tab")!;
+  const dragEndAt = (el: Element, clientX: number, clientY: number, dropEffect: string) => {
+    const event = createEvent.dragEnd(el, { dataTransfer: { dropEffect } });
+    Object.defineProperties(event, { clientX: { value: clientX }, clientY: { value: clientY } });
+    fireEvent(el, event);
+  };
+
+  it("REQ-TAB-130 dropping a tab outside the tab bar detaches it", async () => {
+    ipc.tabDetach.mockClear();
+    dragEndAt(tabElement("b.pdf"), 500, 500, "none");
+
+    await vi.waitFor(() => expect(ipc.tabDetach).toHaveBeenCalledWith(2));
+    await vi.waitFor(() => expect(useStore.getState().tabs.map((x) => x.id)).toEqual([1]));
+  });
+
+  it("REQ-TAB-130 a drop that another tab accepts keeps the tab", () => {
+    ipc.tabDetach.mockClear();
+    dragEndAt(tabElement("b.pdf"), 500, 500, "move");
+
+    expect(ipc.tabDetach).not.toHaveBeenCalled();
+    expect(useStore.getState().tabs.map((x) => x.id)).toEqual([1, 2]);
   });
 });

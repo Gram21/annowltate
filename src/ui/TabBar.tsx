@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { labelInk } from "../model/contrast";
 import { translate } from "../model/i18n";
-import { closeDoc, closeGroup, useStore } from "../state/store";
+import { closeDoc, closeGroup, detachTab, useStore } from "../state/store";
 import { Icon } from "./icons";
 import { Tip } from "./Tooltip";
 
@@ -11,6 +11,7 @@ export function TabBar() {
   const visible = tabs.filter((x) => !groups.find((g) => g.id === x.groupId)?.collapsed || x.id === active);
   const [menu, setMenu] = useState<{ tabId: number; x: number; y: number } | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
+  const navRef = useRef<HTMLElement>(null);
   const opener = useRef<HTMLElement | null>(null);
   const menuTab = tabs.find((x) => x.id === menu?.tabId);
 
@@ -57,7 +58,7 @@ export function TabBar() {
   };
 
   return (
-    <nav className="tabs">
+    <nav className="tabs" ref={navRef}>
       {visible.map((tab, i) => {
         const group = groups.find((g) => g.id === tab.groupId);
         const startsGroup = group && visible[i - 1]?.groupId !== group.id;
@@ -93,6 +94,11 @@ export function TabBar() {
                 if (from === tab.id) return;
                 setGroup(from, tab.groupId);
                 reorder(from, tabs.findIndex((x) => x.id === tab.id));
+              }}
+              onDragEnd={(e) => {
+                const bar = navRef.current?.getBoundingClientRect();
+                const outside = !bar || e.clientX < bar.left || e.clientX > bar.right || e.clientY < bar.top || e.clientY > bar.bottom;
+                if (e.dataTransfer.dropEffect === "none" && outside) void detachTab(tab.id);
               }}
               onClick={() => activate(tab.id)}
               onContextMenu={(e) => {
