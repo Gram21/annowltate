@@ -71,7 +71,7 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Type:** Non-functional (ISO 25010: Reliability)
 - **Priority:** MUST
 - **Status:** Planned
-- **Verification:** External with qpdf on every saved test output. `conformance` job runs `scripts/conformance/run.sh`. Gap: the job has not run in CI, and qpdf, mutool, and veraPDF were not run locally.
+- **Verification:** External with qpdf on every saved test output. `conformance` job runs `scripts/conformance/run.sh`. Gap: the job has not run in CI, and qpdf and mutool were not run locally. A local run of the pinned veraPDF 1.30.4 passed on `pdfa-candidate-2b.pdf`.
 
 ## Security
 

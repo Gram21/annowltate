@@ -25,7 +25,7 @@ Items marked "planned" do not exist yet.
 | `arch` | `ubuntu-latest` | `scripts/ci/arch.sh` | `node scripts/arch/c4.mjs`, then `git diff --exit-code -- docs/architecture` |
 | `lint` | `ubuntu-latest` | `scripts/ci/lint.sh` | `actionlint`, `shellcheck` |
 | `audit` | `ubuntu-latest` | `scripts/ci/audit.sh` and `scripts/ci/sbom.sh` | `npm audit --omit=dev --audit-level=high`, `cargo audit && cargo deny check`, CycloneDX SBOMs written to a temporary folder |
-| `conformance` | `ubuntu-latest` | `scripts/conformance/run.sh` | Writes the save-path outputs, then runs `qpdf --check`, `mutool info`, and `pdftoppm`. The job installs them with apt. veraPDF is skipped in CI. |
+| `conformance` | `ubuntu-latest` | `scripts/conformance/run.sh` | Writes the save-path outputs, then runs `qpdf --check`, `mutool info`, `pdftoppm`, and veraPDF on `pdfa-*.pdf`. The job installs qpdf, mupdf-tools, and poppler-utils with apt and Java 17 with `setup-java`. veraPDF is the version pinned in `scripts/conformance/verapdf.env`. |
 
 The `test` job does not cover `x86_64-apple-darwin`. `c4.mjs` fails on a crate edge that `architecture/model.yaml` does not allow. The `arch` job also fails when the diagram files are not current. The same script checks the frontend layers and the `@tauri-apps/*` rule. `dependency-cruiser` and ESLint are not installed (planned).
 

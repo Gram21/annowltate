@@ -94,11 +94,10 @@ Warning: The built-in check does not replace a full validator. Use veraPDF for f
 
 To validate the fixture conversions with veraPDF, complete these steps:
 
-1. Install veraPDF.
-2. Add `verapdf` to the `PATH`.
-3. Run `scripts/verapdf-check.sh`.
+1. Run `scripts/conformance/install-verapdf.sh`. The script installs the pinned veraPDF and prints its path. It needs Java.
+2. Run `scripts/verapdf-check.sh`.
 
-If `verapdf` is not on the `PATH`, the script skips the validation. No CI job runs this script. The `web` job runs `scripts/ci/web.sh`, which does not call it.
+Nothing in `make ci` or the CI jobs runs `scripts/verapdf-check.sh`. The `conformance` job runs veraPDF on the saved PDF/A output. See [Pinned veraPDF](docs/plan/testing.md#pinned-verapdf) for the version and how to change it.
 
 ## Architecture in short
 

@@ -14,8 +14,37 @@ Test levels, fixtures, and benchmarks. Requirement `Verification` fields name a 
 | E2E | WebdriverIO 10.2.0 plus `tauri-driver` 2.2.0 | `e2e/` (planned) | Planned `e2e` job on Linux and Windows |
 | E2E smoke (macOS) | Probe build like SaiLoR: the app runs a scripted session and writes a report | `e2e/probe/` (planned) | Planned `e2e-macos` job |
 | Benchmark | Ignored tests in `crates/pdf/tests/perf.rs` that report medians. Planned: `criterion` (license MIT OR Apache-2.0, UNVERIFIED) and timed probe runs for app start and first page. | `crates/pdf/tests/perf.rs`, `e2e/probe/` (planned) | Manual on the reference machine. CI does not run them yet. |
-| External | veraPDF (optional, local) | `scripts/verapdf-check.sh` | Not in CI. Planned: qpdf and an `outputs` job. |
-| External (conformance) | qpdf, MuPDF `mutool`, poppler `pdftoppm`, veraPDF as separate processes. pdfium and pdf.js are planned. | `scripts/conformance/run.sh` | `conformance` job in `ci.yml`, Linux x64. Not yet run in CI. Missing tools skip locally and fail when `CI=true`. veraPDF is the exception: it fails only when `VERAPDF_REQUIRED=true`. |
+| External | veraPDF, pinned (see [Pinned veraPDF](#pinned-verapdf)) | `scripts/verapdf-check.sh` (manual) | Not in CI. Planned: an `outputs` job. |
+| External (conformance) | qpdf, MuPDF `mutool`, poppler `pdftoppm`, veraPDF as separate processes. pdfium and pdf.js are planned. | `scripts/conformance/run.sh` | `conformance` job in `ci.yml`, Linux x64. Not yet run in CI. Missing qpdf, `mutool`, or `pdftoppm` skip locally and fail when `CI=true`. A failed veraPDF install skips locally and fails when `CI=true`. |
+
+## Pinned veraPDF
+
+The pin is in `scripts/conformance/verapdf.env`. `scripts/conformance/install-verapdf.sh` installs it into `target/verapdf/<version>/verapdf`. It prints the binary path.
+
+| Field | Value |
+|---|---|
+| Version | 1.30.4 |
+| Line | Stable (`rel/1.30/`). veraPDF publishes no LTS line. Even minor versions are stable. Odd minor versions are development builds. |
+| Artifact | `verapdf-greenfield-1.30.4-installer.zip` from `https://software.verapdf.org/rel/1.30/` |
+| SHA-256 | Computed by the maintainer from the download. veraPDF publishes no checksum file. |
+| Signature | Detached GPG `.asc` file. Key fingerprint `13DD 102B 4DD6 9354 D12D E5A8 3184 8632 78B1 7FE7`. |
+| Java | Docs example runs on Java 17. CI uses Temurin 17. The maintainer ran 1.30.4 locally on Java 27. |
+| Install | CLI only, unattended, through an IzPack auto-install XML. The CLI needs no GUI. |
+
+Warning: Do not pin a development build for CI. Development builds are prototypes without support.
+
+Warning: Do not change `VERAPDF_SHA256` without checking the GPG signature first.
+
+To bump veraPDF, complete these steps:
+
+1. Open `https://software.verapdf.org/rel/` and choose the newest even minor directory.
+2. Open that directory and note the newest `verapdf-greenfield-<version>-installer.zip`.
+3. Download the zip and its `.asc` file into an empty directory.
+4. Run `shasum -a 256 <zip>` and copy the hash.
+5. Import the veraPDF key, then run `gpg --verify <zip>.asc <zip>`. Continue only if the result is `Good signature` with the fingerprint above.
+6. Set `VERAPDF_VERSION`, `VERAPDF_URL`, and `VERAPDF_SHA256` in `scripts/conformance/verapdf.env`.
+7. Run `scripts/conformance/run.sh`. Expect `PASS` lines and `conformance: all run checks passed`.
+8. Commit the changed `verapdf.env` in its own commit.
 | Inspection | Review checklist in the pull request template | `.github/pull_request_template.md` | Review |
 | Manual | Scripted steps in `docs/release-checklist.md` | | Before each release |
 

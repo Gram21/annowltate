@@ -75,7 +75,7 @@ annowltate is GPL-3.0-only. Every shipped part must be compatible with GPL-3.0-o
 | sRGB ICC profile (PDF/A) | depends on source | open | UNVERIFIED |
 | Ghostscript (optional, external) | AGPL-3.0 | Not bundled. The user installs it. annowltate calls it as a separate process. | verified license, version UNVERIFIED |
 | ocrs model (rejected) | CC-BY-SA-4.0 | not on the allow list | rejected |
-| veraPDF (CI only) | GPL-3.0-or-later or MPL-2.0 | not shipped | verified |
+| veraPDF (CI and developer machines) | GPL-3.0-or-later or MPL-2.0 | not shipped | verified |
 | qpdf, reportlab (CI and fixtures only) | Apache-2.0, BSD | not shipped | verified |
 | mutool (MuPDF, CI only) | AGPL-3.0 | not shipped, not linked | verified |
 | poppler `pdftoppm` (CI only) | GPL-2.0 or GPL-3.0 | not shipped, not linked | SPDX UNVERIFIED |
