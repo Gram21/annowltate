@@ -32,8 +32,8 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Description:** Each release shall provide a DMG for macOS, an NSIS installer for Windows, and AppImage, deb, and rpm packages for Linux.
 - **Type:** Non-functional (ISO 25010: Portability)
 - **Priority:** MUST
-- **Status:** Planned
-- **Verification:** Inspection of release assets by the `check-release` CI step.
+- **Status:** Implemented
+- **Verification:** Unit: `scripts/ci/release.test.mjs` (bundle targets, resources, build matrix, installer suffixes). Inspection of release assets by the `check-release` step in the `checksums` job of `release.yml`.
 
 ### REQ-PLT-50: Self-update
 - **Description:** When a newer release exists and the user agrees, the application shall download, verify the signature of, and install the update.
