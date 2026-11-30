@@ -29,3 +29,25 @@ describe("REQ-CFG-110 menu bar hover", () => {
     expect(screen.getByRole("menu", { name: t("menu.edit") })).toBeTruthy();
   });
 });
+
+describe("REQ-CFG-110 menu bar outside click", () => {
+  it("closes the open menu on a pointer press outside, even when the target stops propagation", () => {
+    render(
+      <>
+        <MenuBar />
+        <div data-testid="page" onPointerDown={(e) => e.stopPropagation()} />
+      </>,
+    );
+    fireEvent.click(title("menu.file"));
+    expect(screen.getByRole("menu")).toBeTruthy();
+    fireEvent.pointerDown(screen.getByTestId("page"));
+    expect(screen.queryByRole("menu")).toBeNull();
+  });
+
+  it("closes the open menu when the window loses focus", () => {
+    render(<MenuBar />);
+    fireEvent.click(title("menu.file"));
+    fireEvent.blur(window);
+    expect(screen.queryByRole("menu")).toBeNull();
+  });
+});
