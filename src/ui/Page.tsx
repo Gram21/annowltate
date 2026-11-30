@@ -3,16 +3,19 @@ import { translate } from "../model/i18n";
 import { tileGrid, TILE_SIZE } from "../model/tiles";
 import { tileScale } from "../model/zoom";
 import { resizeKeepingAspect, signatureRect } from "../model/signature";
-import { moveAnnotation, resizeAnnotation, restyleAnnotation, annotate, eraseAt, markArea, markText, loadFields, setField, placeSignature, applyMarkup, applyMarkupSpan, loadLinks, openLink, loadTile, inverseSearch, setCursor, useStore } from "../state/store";
+import { moveAnnotation, resizeAnnotation, restyleAnnotation, annotate, deleteAnnotation, eraseAt, markArea, markText, loadFields, setField, placeSignature, applyMarkup, applyMarkupSpan, loadLinks, openLink, loadTile, inverseSearch, setCursor, useStore } from "../state/store";
 import { isInverseClick } from "../model/synctex";
 import type { Link } from "../model/doc";
 import type { FormField } from "../state/store";
 import { isShape, NOTE_SIZE, regionOf, spanRegions, toPoints, type Pt, type ShapeKind } from "../model/markup";
+import { addPt, arrowDelta, boundsOf, clampPt, movedRect, pngAspect, resizedRect, shapeFromPoints } from "../model/keyboard";
+import type { Key } from "../model/i18n";
 
 type Props = { doc: number; rev: number; page: number; width: number; height: number; zoom?: number };
 
 export function Page({ doc, rev, page, width, height, zoom: fixed }: Props) {
   const global = useStore((s) => s.zoom);
+  const current = useStore((s) => s.current === page);
   const zoom = fixed ?? global;
   const scale = tileScale(zoom, window.devicePixelRatio);
   const css = zoom / scale;
@@ -20,6 +23,8 @@ export function Page({ doc, rev, page, width, height, zoom: fixed }: Props) {
     <div
       id={fixed === undefined ? `page-${page}` : undefined}
       className="page"
+      tabIndex={fixed === undefined ? (current ? 0 : -1) : undefined}
+      onKeyDown={fixed === undefined ? (e) => keyboardPlacement(e, doc, page, { width, height }) : undefined}
       style={{ position: "relative", width: width * zoom, height: height * zoom }}
       onClick={(e) => {
         if (fixed === undefined && isInverseClick(e, navigator.userAgent.includes("Mac"))) {
@@ -45,7 +50,129 @@ export function Page({ doc, rev, page, width, height, zoom: fixed }: Props) {
       {fixed === undefined && <RedactMarks {...{ doc, page, zoom }} />}
       {fixed === undefined && <AnnotMark {...{ doc, page, zoom }} />}
       {fixed === undefined && <SyncMark {...{ doc, page, zoom }} />}
+      {fixed === undefined && <KeyCursor {...{ doc, page, zoom }} />}
     </div>
+  );
+}
+
+const round = (n: number) => Math.round(n);
+
+function say(key: Key, vars: Record<string, number | string> = {}) {
+  const text = Object.entries(vars).reduce((t, [k, v]) => t.replace(`{${k}}`, String(v)), translate(useStore.getState().locale, key));
+  useStore.setState({ announce: text });
+}
+
+function commitShape(doc: number, page: number, kind: ShapeKind, [a, b, ...rest]: Pt[]) {
+  if (kind === "ink") {
+    if (!b) return false;
+    annotate(doc, page, { kind, rect: boundsOf([a!, b, ...rest]), points: toPoints([a!, b, ...rest], 1), text: "" });
+    return true;
+  }
+  const r = shapeFromPoints(a!, b!);
+  if (kind === "line" || kind === "arrow") {
+    if (r[2] <= 2 && r[3] <= 2) return false;
+    annotate(doc, page, { kind, rect: r, points: toPoints([a!, b!], 1), text: "" });
+    return true;
+  }
+  if (r[2] <= 2 || r[3] <= 2) return false;
+  annotate(doc, page, { kind, rect: r, points: [], text: "" });
+  return true;
+}
+
+function keyboardPlacement(e: KeyboardEvent<HTMLDivElement>, doc: number, page: number, size: { width: number; height: number }) {
+  if (e.target !== e.currentTarget) return;
+  const s = useStore.getState();
+  const sel = s.annotSel?.doc === doc && s.annotSel.page === page ? s.annotSel : null;
+  const at = s.keys?.doc === doc && s.keys.page === page ? s.keys : null;
+  const tool = s.tool;
+  const delta = arrowDelta(e.key, e.shiftKey);
+  const handle = () => e.preventDefault();
+
+  if (e.key === "Escape") {
+    if (at?.draft) {
+      useStore.setState({ keys: { ...at, draft: null } });
+      say("kb.cancelled");
+    } else if (sel) {
+      useStore.setState({ annotSel: null });
+      say("kb.deselected");
+    } else if (at) {
+      useStore.setState({ keys: null });
+      say("kb.cancelled");
+    } else return;
+    return handle();
+  }
+  if (e.key === "Delete" && sel) {
+    deleteAnnotation(doc, page, sel.index);
+    say("kb.deleted");
+    return handle();
+  }
+  if (delta && sel) {
+    const [x, y, w, h] = sel.rect;
+    const by = [delta.x, delta.y];
+    if (e.altKey) {
+      resizeAnnotation(doc, page, [x + w / 2, y + h / 2], by);
+      const rect = resizedRect(sel.rect, delta);
+      useStore.setState({ annotSel: { ...sel, rect } });
+      say("kb.resized", { w: round(rect[2]), h: round(rect[3]) });
+    } else {
+      moveAnnotation(doc, page, [x + w / 2, y + h / 2], by);
+      const rect = movedRect(sel.rect, delta);
+      useStore.setState({ annotSel: { ...sel, rect } });
+      say("kb.moved", { x: round(rect[0]), y: round(rect[1]) });
+    }
+    return handle();
+  }
+
+  if (!tool || !(isShape(tool) || tool === "eraser" || tool === "sign")) return;
+  const draft = at?.draft?.kind === tool ? at.draft : null;
+  const cur = at ?? { x: size.width / 2, y: size.height / 2 };
+  if (delta) {
+    const next = clampPt(addPt(cur, delta), size);
+    const points = draft?.kind === "ink" ? [...draft.points, next] : draft?.points ?? [];
+    useStore.setState({ keys: { doc, page, x: next.x, y: next.y, draft: draft && { kind: draft.kind, points } } });
+    say("kb.cursor", { x: round(next.x), y: round(next.y) });
+    return handle();
+  }
+  if (e.key !== "Enter" && e.key !== " ") return;
+  handle();
+  const label = translate(s.locale, `cmd.${tool}` as Key);
+  const where = { x: round(cur.x), y: round(cur.y) };
+  if (tool === "eraser") {
+    eraseAt(doc, page, cur.x, cur.y);
+    return say("kb.erased", where);
+  }
+  if (tool === "sign") {
+    const index = s.signature;
+    const png = index === null ? undefined : s.signatures[index];
+    if (index === null || png === undefined) return;
+    placeSignature(doc, page, signatureRect(cur.x, cur.y, s.signWidth, pngAspect(png)), index);
+    return say("kb.signed", where);
+  }
+  if (tool === "note" || tool === "freetext") {
+    const rect: [number, number, number, number] = tool === "note" ? [cur.x, cur.y, NOTE_SIZE, NOTE_SIZE] : [cur.x, cur.y, 120, 24];
+    useStore.setState({ keys: { doc, page, x: cur.x, y: cur.y, draft: null }, keyText: { doc, page, kind: tool, rect } });
+    return say("kb.noteText");
+  }
+  if (!isShape(tool)) return;
+  if (!draft) {
+    useStore.setState({ keys: { doc, page, x: cur.x, y: cur.y, draft: { kind: tool, points: [cur] } } });
+    return say("kb.started", { tool: label, ...where });
+  }
+  const pts = draft.kind === "ink" ? draft.points : [draft.points[0]!, cur];
+  useStore.setState({ keys: { doc, page, x: cur.x, y: cur.y, draft: null } });
+  if (commitShape(doc, page, draft.kind, pts)) say("kb.added", { tool: label });
+}
+
+function KeyCursor({ doc, page, zoom }: { doc: number; page: number; zoom: number }) {
+  const keys = useStore((s) => s.keys);
+  const announce = useStore((s) => s.announce);
+  const live = useStore((s) => s.current === page && s.active === doc);
+  const at = keys?.doc === doc && keys.page === page ? keys : null;
+  return (
+    <>
+      {at && <span className="mark cur" style={{ left: at.x * zoom - 4, top: at.y * zoom - 4, width: 8, height: 8 }} />}
+      {live && <span role="status" aria-live="polite" className="sr-only">{announce}</span>}
+    </>
   );
 }
 
@@ -225,6 +352,12 @@ export function Drag({ doc, page, zoom }: { doc: number; page: number; zoom: num
   const done = useRef(false);
   const [trail, setTrail] = useState<Pt[]>([]);
   const [pending, setPending] = useState<{ kind: ShapeKind; rect: [number, number, number, number] } | null>(null);
+  const keyText = useStore((s) => s.keyText);
+  const keyNote = keyText?.doc === doc && keyText.page === page ? keyText : null;
+  const note = pending ?? keyNote;
+  useEffect(() => {
+    done.current = false;
+  }, [keyText]);
   if (!tool || tool === "sign") return null;
   const at = (e: React.MouseEvent<HTMLDivElement>): Pt => {
     const r = e.currentTarget.getBoundingClientRect();
@@ -235,8 +368,9 @@ export function Drag({ doc, page, zoom }: { doc: number; page: number; zoom: num
   const finish = (text: string) => {
     if (done.current) return;
     done.current = true;
-    if (pending && text.trim()) annotate(doc, page, { kind: pending.kind, rect: pending.rect, points: [], text });
+    if (note && text.trim()) annotate(doc, page, { kind: note.kind, rect: note.rect, points: [], text });
     setPending(null);
+    useStore.setState({ keyText: null });
   };
   return (
     <div
@@ -295,15 +429,15 @@ export function Drag({ doc, page, zoom }: { doc: number; page: number; zoom: num
           <polyline points={trail.map((p) => `${p.x},${p.y}`).join(" ")} />
         </svg>
       )}
-      {pending && (
+      {note && (
         <textarea
           className="notebox"
           aria-label={translate(locale, "note.text")}
           autoFocus
-          style={{ left: pending.rect[0] * zoom, top: pending.rect[1] * zoom, width: Math.max(pending.rect[2] * zoom, 140), height: Math.max(pending.rect[3] * zoom, 48) }}
+          style={{ left: note.rect[0] * zoom, top: note.rect[1] * zoom, width: Math.max(note.rect[2] * zoom, 140), height: Math.max(note.rect[3] * zoom, 48) }}
           onPointerDown={(e) => e.stopPropagation()}
           onKeyDown={(e) => {
-            if (e.key === "Escape") setPending(null);
+            if (e.key === "Escape") (setPending(null), useStore.setState({ keyText: null }));
             else if (e.key === "Enter" && !e.shiftKey) finish(e.currentTarget.value);
           }}
           onBlur={(e) => finish(e.currentTarget.value)}

@@ -4,12 +4,17 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import { useStore } from "../state/store";
 import { Drag, Page } from "./Page";
 
-const spies = vi.hoisted(() => ({ annotate: vi.fn(), inverseSearch: vi.fn() }));
+const spies = vi.hoisted(() => ({ annotate: vi.fn(), inverseSearch: vi.fn(), move: vi.fn(), resize: vi.fn(), remove: vi.fn(), erase: vi.fn(), sign: vi.fn() }));
 
 vi.mock("../state/store", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../state/store")>()),
   annotate: spies.annotate,
   inverseSearch: spies.inverseSearch,
+  moveAnnotation: spies.move,
+  resizeAnnotation: spies.resize,
+  deleteAnnotation: spies.remove,
+  eraseAt: spies.erase,
+  placeSignature: spies.sign,
   loadTile: vi.fn(async () => null),
   loadLinks: vi.fn(async () => []),
   loadFields: vi.fn(async () => []),
@@ -73,5 +78,88 @@ describe("Drag", () => {
     await act(async () => void fireEvent.keyDown(box, { key: "Enter" }));
     expect(spies.annotate).toHaveBeenCalledWith(1, 0, { kind: "freetext", rect: [10, 20, 120, 24], points: [], text: "Grüße" });
     expect(screen.queryByRole("textbox")).toBeNull();
+  });
+});
+
+describe("REQ-NFR-210 keyboard placement", () => {
+  beforeEach(() => {
+    Element.prototype.scrollIntoView = () => undefined;
+    for (const m of [spies.move, spies.resize, spies.remove, spies.erase, spies.sign]) m.mockReset();
+    useStore.setState({ zoom: 1, active: 1, current: 0, tool: null, keys: null, keyText: null, annotSel: null, announce: "" });
+  });
+  const page = () => document.querySelector<HTMLElement>(".page")!;
+  const press = (key: string, init: KeyboardEventInit = {}) => fireEvent.keyDown(page(), { key, ...init });
+
+  it("REQ-NFR-210 places a rectangle from two virtual cursor points and announces it", () => {
+    useStore.setState({ tool: "rect" });
+    render(<Page doc={1} rev={0} page={0} width={200} height={100} />);
+    expect(page().tabIndex).toBe(0);
+    press("Enter");
+    press("ArrowRight", { shiftKey: true });
+    press("ArrowDown", { shiftKey: true });
+    press("Enter");
+    expect(spies.annotate).toHaveBeenCalledWith(1, 0, { kind: "rect", rect: [100, 50, 20, 20], points: [], text: "" });
+    expect(screen.getByRole("status").textContent).toBe("Rectangle added.");
+  });
+
+  it("REQ-NFR-210 cancels a started shape with Escape and clamps the cursor to the page", () => {
+    useStore.setState({ tool: "ellipse" });
+    render(<Page doc={1} rev={0} page={0} width={200} height={100} />);
+    press("Enter");
+    for (let i = 0; i < 6; i++) press("ArrowRight", { shiftKey: true });
+    expect(useStore.getState().keys).toMatchObject({ x: 200, y: 50 });
+    press("Escape");
+    expect(screen.getByRole("status").textContent).toBe("Placement cancelled.");
+    press("Enter");
+    for (let i = 0; i < 5; i++) press("ArrowLeft", { shiftKey: true });
+    press("ArrowDown", { shiftKey: true });
+    press("ArrowDown", { shiftKey: true });
+    press("Enter");
+    expect(spies.annotate).toHaveBeenCalledTimes(1);
+    expect(spies.annotate).toHaveBeenCalledWith(1, 0, { kind: "ellipse", rect: [100, 50, 100, 40], points: [], text: "" });
+  });
+
+  it("REQ-NFR-210 draws an ink stroke from the arrow-key path", () => {
+    useStore.setState({ tool: "ink" });
+    render(<Page doc={1} rev={0} page={0} width={200} height={100} />);
+    press("Enter");
+    press("ArrowRight", { shiftKey: true });
+    press("ArrowDown", { shiftKey: true });
+    press("Enter");
+    expect(spies.annotate).toHaveBeenCalledWith(1, 0, { kind: "ink", rect: [100, 50, 20, 20], points: [[100, 50], [120, 50], [120, 70]], text: "" });
+  });
+
+  it("REQ-NFR-210 places the selected signature at the virtual cursor", () => {
+    const png = btoa(String.fromCharCode(137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 1, 144, 0, 0, 0, 100));
+    useStore.setState({ tool: "sign", signatures: [png], signature: 0, signWidth: 150 });
+    render(<Page doc={1} rev={0} page={0} width={200} height={100} />);
+    press("Enter");
+    expect(spies.sign).toHaveBeenCalledWith(1, 0, [25, 31.25, 150, 37.5], 0);
+    expect(screen.getByRole("status").textContent).toBe("Signature placed at 100, 50.");
+  });
+
+  it("REQ-NFR-210 opens the note text box on Enter and saves the text on Enter", () => {
+    useStore.setState({ tool: "note" });
+    render(<Page doc={1} rev={0} page={0} width={200} height={100} />);
+    press("Enter");
+    const box = screen.getByRole("textbox");
+    fireEvent.change(box, { target: { value: "Check this" } });
+    fireEvent.keyDown(box, { key: "Enter" });
+    expect(spies.annotate).toHaveBeenCalledWith(1, 0, { kind: "note", rect: [100, 50, 24, 24], points: [], text: "Check this" });
+    expect(screen.queryByRole("textbox")).toBeNull();
+  });
+
+  it("REQ-NFR-210 moves the selected annotation with arrows, resizes it with Alt+arrows and deletes it", () => {
+    useStore.setState({ tool: "move", annotSel: { doc: 1, page: 0, index: 2, rect: [10, 20, 30, 40] } });
+    render(<Page doc={1} rev={0} page={0} width={200} height={100} />);
+    press("ArrowRight", { shiftKey: true });
+    expect(spies.move).toHaveBeenCalledWith(1, 0, [25, 40], [20, 0]);
+    expect(useStore.getState().annotSel?.rect).toEqual([30, 20, 30, 40]);
+    press("ArrowDown", { altKey: true });
+    expect(spies.resize).toHaveBeenCalledWith(1, 0, [45, 40], [0, 2]);
+    expect(useStore.getState().annotSel?.rect).toEqual([30, 20, 30, 42]);
+    press("Delete");
+    expect(spies.remove).toHaveBeenCalledWith(1, 0, 2);
+    expect(spies.annotate).not.toHaveBeenCalled();
   });
 });

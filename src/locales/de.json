@@ -335,5 +335,16 @@
   "settings.languageSystem": "Systemstandard",
   "settings.languageSaveFailed": "Die Sprache konnte nicht gespeichert werden.",
   "language.en": "Englisch",
-  "language.de": "Deutsch"
+  "language.de": "Deutsch",
+  "kb.cursor": "Cursor bei {x}, {y}.",
+  "kb.started": "{tool} begonnen bei {x}, {y}. Pfeiltasten nutzen, dann Eingabe zum Abschließen oder Escape zum Abbrechen.",
+  "kb.added": "{tool} hinzugefügt.",
+  "kb.cancelled": "Platzierung abgebrochen.",
+  "kb.moved": "Anmerkung verschoben nach {x}, {y}.",
+  "kb.resized": "Anmerkung auf {w} mal {h} geändert.",
+  "kb.deleted": "Anmerkung gelöscht.",
+  "kb.erased": "Entfernt bei {x}, {y}.",
+  "kb.noteText": "Text eingeben. Eingabe speichert, Escape bricht ab.",
+  "kb.deselected": "Auswahl aufgehoben.",
+  "kb.signed": "Signatur bei {x}, {y} platziert."
 }
