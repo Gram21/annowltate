@@ -3,6 +3,7 @@ import { useStore } from "../state/store";
 import { translate, type Key } from "../model/i18n";
 import { hexToRgb, styleColors, withColor, type AnnotationStyle, type Tool } from "../model/markup";
 import { useDialog } from "./useDialog";
+import { Tip } from "./Tooltip";
 import "./StylePanel.css";
 
 type Rgb = [number, number, number];
@@ -13,7 +14,7 @@ const fieldKey: Record<Field, StyleKey> = { color: "rgb", fill: "fill", border: 
 const fieldLabel: Record<Field, Key> = { color: "style.color", fill: "style.fill", border: "style.border", width: "style.width", opacity: "style.opacity", fontSize: "style.fontSize" };
 const noneLabel: Partial<Record<Field, Key>> = { color: "style.default", fill: "style.noFill", border: "style.noBorder" };
 const commonColors: Rgb[] = styleColors.slice(0, 8);
-const presetWidths = [1, 2, 4];
+const presetWidths = [1, 2, 4, 8];
 const presetOpacity = [0.25, 0.5, 1];
 const presetFontSizes = [10, 12, 18];
 
@@ -46,14 +47,16 @@ function Row({ field, full, t }: { field: Field; full: boolean; t: (k: Key) => s
   const none = noneLabel[field];
   if (none) {
     const value = style[key] as Rgb | null | undefined;
-    const palette: Rgb[] = full ? [...styleColors, ...customColors] : commonColors;
+    const palette: Rgb[] = full ? [...styleColors, ...customColors] : [...commonColors, ...customColors];
     return (
       <>
         {label}
         <div role="group" aria-labelledby={id} className="stylepanel-controls">
           <button type="button" aria-pressed={value == null} onClick={() => setStyle(key, null)}>{t(none)}</button>
           {palette.map((c) => (
-            <button key={c.join()} type="button" className="swatch" aria-pressed={same(value, c)} aria-label={`${t(fieldLabel[field])} ${c.join(", ")}`} style={{ background: `rgb(${c.join(",")})` }} onClick={() => setStyle(key, c)} />
+            <Tip key={c.join()} label={`${t(fieldLabel[field])} ${c.join(", ")}`}>
+              <button type="button" className="swatch" aria-pressed={same(value, c)} aria-label={`${t(fieldLabel[field])} ${c.join(", ")}`} style={{ background: `rgb(${c.join(",")})` }} onClick={() => setStyle(key, c)} />
+            </Tip>
           ))}
         </div>
       </>

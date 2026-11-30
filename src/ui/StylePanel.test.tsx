@@ -125,4 +125,22 @@ describe("StylePanel", () => {
     fireEvent.change(size, { target: { value: "" } });
     expect(useStore.getState().style.fontSize).toBeUndefined();
   });
+  it("REQ-ANN-60 shows a custom color as an inline swatch next to the presets", () => {
+    act(() => useStore.setState({ customColors: [[10, 11, 12]] }));
+    const inline = swatches(panel(), "style.color");
+    expect(inline.length).toBe(9);
+    fireEvent.click(inline[8]!);
+    expect(useStore.getState().style.rgb).toEqual([10, 11, 12]);
+  });
+
+  it("REQ-FRM-140 REQ-ANN-65 reaches the 8 pt stroke width preset", () => {
+    fireEvent.click(within(panel()).getByRole("button", { name: `${t("style.width")} 8` }));
+    expect(useStore.getState().style.width).toBe(8);
+  });
+
+  it("REQ-NFR-360 shows a swatch tooltip with the color name on hover", async () => {
+    fireEvent.pointerEnter(swatches(panel(), "style.color")[1]!);
+    const tip = await screen.findByRole("tooltip");
+    expect(tip.textContent).toBe(`${t("style.color")} ${styleColors[1]!.join(", ")}`);
+  });
 });
