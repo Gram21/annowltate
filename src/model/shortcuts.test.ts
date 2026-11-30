@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { commandFor, shortcutLabel, shortcutText } from "./shortcuts";
+import { commandFor, shortcutLabels, shortcutText } from "./shortcuts";
 import { builtins } from "./profiles";
 
 const ev = (key: string, o: Partial<Record<"ctrlKey" | "metaKey" | "shiftKey" | "altKey", boolean>> = {}) => ({
@@ -40,17 +40,18 @@ describe("shortcutText", () => {
   });
 });
 
-describe("shortcutLabel", () => {
+describe("shortcutLabels", () => {
   const reader = builtins[0]!;
-  it("REQ-CFG-190 reads the first key of the active profile", () => {
-    expect(shortcutLabel(reader, "redo", false)).toBe("Ctrl+Shift+Z");
+  it("REQ-CFG-190 reads every key of the active profile", () => {
+    expect(shortcutLabels(reader, "redo", false)).toEqual(["Ctrl+Shift+Z", "Ctrl+Y"]);
+    expect(shortcutLabels({ ...reader, shortcuts: { open: ["mod+o", "mod+shift+o"] } }, "open", false)).toEqual(["Ctrl+O", "Ctrl+Shift+O"]);
   });
   it("REQ-CFG-190 reflects a customised shortcut", () => {
     const custom = { ...reader, shortcuts: { ...reader.shortcuts, open: ["mod+j"] } };
-    expect(shortcutLabel(custom, "open", false)).toBe("Ctrl+J");
+    expect(shortcutLabels(custom, "open", false)).toEqual(["Ctrl+J"]);
   });
   it("REQ-CFG-190 returns nothing for a command without a shortcut", () => {
-    expect(shortcutLabel(reader, "outline", false)).toBeUndefined();
-    expect(shortcutLabel({ ...reader, shortcuts: { open: [] } }, "open", false)).toBeUndefined();
+    expect(shortcutLabels(reader, "outline", false)).toEqual([]);
+    expect(shortcutLabels({ ...reader, shortcuts: { open: [] } }, "open", false)).toEqual([]);
   });
 });

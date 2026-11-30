@@ -94,4 +94,18 @@ describe("OCR components dialog", () => {
     fireEvent.keyDown(document, { key: "Escape" });
     expect(useStore.getState().componentsOpen).toBe(false);
   });
+
+  it("REQ-OCR-110 shows language display names and the code in a tooltip", async () => {
+    open();
+    render(<OcrComponents />);
+    expect(screen.getByText("German")).toBeTruthy();
+    fireEvent.pointerEnter(screen.getByText("German"));
+    expect((await screen.findByRole("tooltip")).textContent).toBe("deu");
+  });
+  it("REQ-NFR-360 explains why the install button is disabled", async () => {
+    open({ components: { ...status, languages: status.languages.map((l) => ({ ...l, installed: true })) } });
+    render(<OcrComponents />);
+    fireEvent.pointerEnter(screen.getByRole("button", { name: "Install selected" }));
+    expect((await screen.findByRole("tooltip")).textContent).toBe("Select a component to install.");
+  });
 });

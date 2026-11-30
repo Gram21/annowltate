@@ -180,3 +180,18 @@ test("REQ-NFR-260 the document language follows the active locale", () => {
 });
 
 afterEach(() => act(() => useStore.setState({ ...initial, tool: null }, true)));
+
+test("REQ-NFR-370 the window has one level 1 heading", () => {
+  const { container } = render(<App />);
+  const headings = container.querySelectorAll("h1");
+  expect(headings).toHaveLength(1);
+  expect(headings[0]!.textContent).toBe("annowltate");
+});
+
+test("REQ-NFR-370 settings headings start at level 2 and do not skip a level", () => {
+  act(() => useStore.setState({ settingsOpen: true }));
+  const { container } = render(<Settings />);
+  const levels = Array.from(container.querySelectorAll("h1, h2, h3, h4, h5, h6")).map((h) => Number(h.tagName[1]));
+  expect(levels[0]).toBe(2);
+  levels.slice(1).forEach((level, i) => expect(level - levels[i]!).toBeLessThanOrEqual(1));
+});

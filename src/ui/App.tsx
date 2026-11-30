@@ -1,7 +1,7 @@
 import { scrollAfterZoom, zoomIn, zoomOut } from "../model/zoom";
 import { useEffect, useRef, useState } from "react";
 import { commands, defaultToolbar, ribbonStep, ribbonTabs } from "../model/commands";
-import { commandFor, isMac, shortcutLabel } from "../model/shortcuts";
+import { commandFor, isMac, shortcutLabels } from "../model/shortcuts";
 import { activeProfile, bindingsOf } from "../model/profiles";
 import { formatNumber, translate, type Key } from "../model/i18n";
 import { allPages, keepEdits, reloadFromDisk, cancelOcr, applyPageAsk, runOcr, openComponents, cancelRedact, confirmRedact, closeDoc, flattenForm, initLanguage, setRedactSanitize, setRedactFill, loadRecent, openRecent, run, setTitle, subscribeDocs, subscribeMenu, useStore, checkForUpdates } from "../state/store";
@@ -38,7 +38,7 @@ export function App() {
   const { tool, active, docs, locale, zoom, stale, conflict, liveOff, theme, invertPages, settings, mode, current, sidebar, panel, findOpen, signNotice, signed, ocr, ocrAsk, synctexNotice, openError, placeholders, relocate, openFromGrid, setCurrent, goPage, jumpTo, picked, pickPage, dropPages, ribbon, flattenAsk, pageAsk, redactAsk, redactNotice, redactError } = useStore();
   const t = (k: Key) => translate(locale, k);
   const mac = isMac();
-  const shortcut = (id: string) => shortcutLabel(activeProfile(settings), id, mac);
+  const shortcuts = (id: string) => shortcutLabels(activeProfile(settings), id, mac);
   const ribbonGroups = (id: string) => activeProfile(settings).ribbon?.[id] ?? ribbonTabs.find((r) => r.id === id)?.groups ?? [];
 
   useEffect(subscribeDocs, []);
@@ -153,6 +153,7 @@ export function App() {
 
   return (
     <div className="app">
+      <h1 className="sr-only">{t("app.name")}</h1>
       <Print />
       <Meta />
       <Xmp />
@@ -168,7 +169,7 @@ export function App() {
         {activeProfile(settings).toolbar.map((group, g) => (
           <div key={g} className="group">
             {group.map((id) => (id.startsWith("@") ? widget(id) : (
-                <Tip key={id} label={t(commands[id]!.label)} shortcut={shortcut(id)}>
+                <Tip key={id} label={t(commands[id]!.label)} shortcuts={shortcuts(id)}>
                   <button className="icon" aria-pressed={commands[id]!.icon && tool === id ? true : undefined} aria-label={t(commands[id]!.label)} disabled={id !== "open" && id !== "theme" && !doc} onClick={() => run(id)}>
                     <Icon name={commands[id]!.icon ?? "plus"} />
                   </button>
@@ -196,7 +197,7 @@ export function App() {
         {ribbonGroups(ribbon).map((group, g) => (
           <div key={g} className="group">
             {group.map((id) => (
-                <Tip key={id} label={t(commands[id]!.label)} shortcut={shortcut(id)}>
+                <Tip key={id} label={t(commands[id]!.label)} shortcuts={shortcuts(id)}>
                   <button className="icon" aria-pressed={commands[id]!.icon && tool === id ? true : undefined} aria-label={t(commands[id]!.label)} disabled={id !== "open" && id !== "theme" && !doc} onClick={() => run(id)}>
                     <Icon name={commands[id]!.icon ?? "plus"} />
                   </button>
@@ -275,12 +276,12 @@ export function App() {
       {doc && stale[doc.id] && <div className="banner" role="status">{t("error.reload")}</div>}
       <div className="body">
         {doc && sidebar && (
-          <aside className={panel === "thumbs" ? "sidebar" : "sidebar outline-panel"}>
+          <aside className={panel === "thumbs" ? "sidebar" : "sidebar outline-panel"} aria-label={t(panel === "thumbs" ? "panel.thumbs" : panel === "outline" ? "cmd.outline" : "cmd.annotations")}>
             {panel === "outline" ? <Outline doc={doc.id} rev={doc.rev} empty={t("outline.none")} /> : panel === "annotations" ? <Annotations doc={doc.id} rev={doc.rev} t={t} /> : (
               <>
                 <div className="pageops">
                   {pageOps.map((id) => (
-                    <Tip key={id} label={t(commands[id]!.label)} shortcut={shortcut(id)}>
+                    <Tip key={id} label={t(commands[id]!.label)} shortcuts={shortcuts(id)}>
                       <button className="icon" aria-label={t(commands[id]!.label)} onClick={() => run(id)}>
                         <Icon name={commands[id]!.icon ?? "plus"} size={16} />
                       </button>

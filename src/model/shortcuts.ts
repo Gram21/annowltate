@@ -27,7 +27,4 @@ export function shortcutText(key: string, mac: boolean): string {
   return mod + shift + (keyNames[name] ?? name.toUpperCase());
 }
 
-export function shortcutLabel(p: Profile, id: string, mac: boolean): string | undefined {
-  const key = p.shortcuts[id]?.[0];
-  return key === undefined ? undefined : shortcutText(key, mac);
-}
+export const shortcutLabels = (p: Profile, id: string, mac: boolean): string[] => (p.shortcuts[id] ?? []).map((key) => shortcutText(key, mac));

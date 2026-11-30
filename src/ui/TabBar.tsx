@@ -57,7 +57,7 @@ export function TabBar() {
   };
 
   return (
-    <nav className="tabs">
+    <nav className="tabs" aria-label={t("tab.list")}>
       {visible.map((tab, i) => {
         const group = groups.find((g) => g.id === tab.groupId);
         const startsGroup = group && visible[i - 1]?.groupId !== group.id;

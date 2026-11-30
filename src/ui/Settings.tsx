@@ -53,7 +53,7 @@ function ProfileEditor({ profile, t, mac, onError }: { profile: Profile; t: T; m
   const setShortcut = (id: string, keys: string[]) => setDraft((d) => ({ ...d, shortcuts: { ...d.shortcuts, [id]: keys } }));
   return (
     <div>
-      <h3>{t("settings.toolbar")}</h3>
+      <h2>{t("settings.toolbar")}</h2>
       <GroupEditor
         multi
         t={t}
@@ -61,12 +61,12 @@ function ProfileEditor({ profile, t, mac, onError }: { profile: Profile; t: T; m
         available={toolbarIds.filter((id) => !draft.toolbar.flat().includes(id))}
         onChange={(toolbar) => setDraft((d) => ({ ...d, toolbar }))}
       />
-      <h3>{t("settings.ribbon")}</h3>
+      <h2>{t("settings.ribbon")}</h2>
       {ribbonTabs.map((r) => {
         const groups = draft.ribbon?.[r.id] ?? [];
         return (
           <div key={r.id}>
-            <h4>{t(r.label as Key)}</h4>
+            <h3>{t(r.label as Key)}</h3>
             <GroupEditor
               multi
               t={t}
@@ -77,12 +77,12 @@ function ProfileEditor({ profile, t, mac, onError }: { profile: Profile; t: T; m
           </div>
         );
       })}
-      <h3>{t("settings.menu")}</h3>
+      <h2>{t("settings.menu")}</h2>
       {Object.keys(defaultMenu).map((m) => {
         const items = draft.menu?.[m] ?? [];
         return (
           <div key={m}>
-            <h4>{t(`menu.${m}` as Key)}</h4>
+            <h3>{t(`menu.${m}` as Key)}</h3>
             <GroupEditor
               multi={false}
               t={t}
@@ -93,7 +93,7 @@ function ProfileEditor({ profile, t, mac, onError }: { profile: Profile; t: T; m
           </div>
         );
       })}
-      <h3>{t("settings.shortcuts")}</h3>
+      <h2>{t("settings.shortcuts")}</h2>
       {commandIds.map((id) => (
         <div key={id}>
           <label>
@@ -274,7 +274,7 @@ export function Settings() {
         <div className="actions">
           <button type="button" onClick={() => void saveAuthor(author).then(() => setError(null), () => setError(t("settings.authorSaveFailed")))}>{t("settings.authorSave")}</button>
         </div>
-        <h3>{t("settings.synctex")}</h3>
+        <h2>{t("settings.synctex")}</h2>
         <label>
           {t("settings.synctexPreset")}
           <select value={preset} onChange={(e) => {

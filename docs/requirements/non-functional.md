@@ -223,8 +223,8 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Description:** The application shall keep toolbar, ribbon, and dialog content usable at a window width of 320 CSS pixels.
 - **Type:** Non-functional (ISO 25010: Usability)
 - **Priority:** SHOULD
-- **Status:** Planned
-- **Verification:** Manual at 320 px window width. Gap: the toolbar and ribbon do not wrap, and the thumbnail sidebar has a fixed width of 156 px. Not measured.
+- **Status:** Implemented
+- **Verification:** Unit `REQ-NFR-320` in `src/model/contrast.test.ts` checks that `.toolbar` and `.ribbon-tabs` wrap and that `.sidebar` width is `min(156px, 40vw)`. Gap: the test checks the CSS text, not the rendered layout. The dialogs and the outline panel (240 px) are not checked. Not measured at 320 px.
 
 ### REQ-NFR-330: Text resize
 - **Description:** When the user increases the text size to 200 percent, the application shall keep all text readable and unclipped.
@@ -251,15 +251,15 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Description:** If the application shows a tooltip on hover or focus, then the application shall keep the tooltip visible while the pointer hovers it or the focus stays on its trigger, and shall dismiss it with Escape.
 - **Type:** Non-functional (ISO 25010: Usability)
 - **Priority:** SHOULD
-- **Status:** Planned
-- **Verification:** Inspection. Gap: no tooltip component exists on this branch. Controls use the native `title` attribute, which the browser shows and dismisses. Check again when a tooltip component lands.
+- **Status:** Implemented
+- **Verification:** Unit `REQ-NFR-360` in `src/ui/Tooltip.test.tsx` checks hover persistence, focus display, Escape dismissal without stopping other Escape handlers, and the disabled-button tooltip. Unit `REQ-NFR-360` in `src/ui/StylePanel.test.tsx` and `src/ui/OcrComponents.test.tsx` checks swatch and install-button tooltips. Gap: controls without a `Tip` wrapper show no tooltip. Touch input is not tested.
 
 ### REQ-NFR-370: Structure names and heading order
 - **Description:** The application shall name each landmark, and each heading level shall follow the level above it.
 - **Type:** Non-functional (ISO 25010: Usability)
 - **Priority:** SHOULD
 - **Status:** Planned
-- **Verification:** Inspection. Gap: the thumbnail sidebar `aside` has no name. The settings dialog starts its headings at level 3 and has no level 2 heading. The window has no level 1 heading.
+- **Verification:** Unit `REQ-NFR-370` in `src/ui/a11y.test.tsx` checks one level 1 heading in the window and heading levels in the settings dialog. Gap: no test checks the names of the `aside` and `nav` landmarks. The ribbon tab list has no name.
 
 ### REQ-NFR-380: Reduced motion
 - **Description:** While the operating system requests reduced motion, the application shall reduce animation and transition durations to 0.01 ms.
