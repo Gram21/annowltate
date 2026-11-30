@@ -7,24 +7,25 @@ Items marked "planned" do not exist yet.
 
 | Rule | Status |
 |---|---|
-| Workflows only provision tools and call scripts. Each job runs `scripts/ci/<job>.sh`. | Built. `ci.yml` has one inline step for `actionlint` and one for `npm ci && npm run build`. |
+| Workflows only provision tools and call scripts. Each job runs `scripts/ci/<job>.sh`. | Built. `ci.yml` installs `actionlint` inline in `lint`. `rust` and `test` run `npm ci && npm run build` inline. |
 | Developers run the same checks locally. | Partly built. `make ci` runs `web.sh`, `rust.sh`, and `test.sh`. `make lint` runs `rust.sh`. `lint.sh`, `audit.sh`, and `arch.sh` have no `make ci-<job>` target (planned). |
 | Pin every action by commit SHA. Comment with the tag, for example `# v7`. | Built. The `actionlint` download is pinned by SHA-256. |
 | Top-level `permissions: contents: read`. Jobs add only what they need. | Built in `ci.yml`. |
 | Cancel stale runs with `concurrency`. | Built in `ci.yml`. `release.yml` does not cancel runs. |
 | Triggers: `push` to `main` and `release/**`, every `pull_request`, `workflow_dispatch`. | Built. `paths-ignore` for docs-only changes is planned. |
-| The header comment lists every job. | Not built. The header is one line and lists no jobs. The table `ci.yml` jobs below lists them. |
+| The header comment lists every job. | Built. The `ci.yml` header lists all seven jobs. |
 
 ## `ci.yml` jobs
 
 | Job | Runner | Script | Checks |
 |---|---|---|---|
-| `web` | `ubuntu-latest` | `scripts/ci/web.sh` | `npm ci`, `npm run typecheck`, `npm test` (`vitest run`), `npm run build`, `scripts/verapdf-check.sh` (skips when `verapdf` is missing, so it skips in CI) |
+| `web` | `ubuntu-latest` | `scripts/ci/web.sh` | `npm ci`, `npm run typecheck`, `npm test` (`vitest run`), `npm run build` |
 | `rust` | `ubuntu-latest` | `scripts/ci/rust.sh` | `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`. Runs after `npm ci && npm run build`. |
 | `test` | `macos-15`, `windows-latest`, `ubuntu-22.04`, `ubuntu-24.04-arm` | `scripts/ci/test.sh` | `scripts/pdfium/fetch.sh`, then `cargo test --workspace` |
 | `arch` | `ubuntu-latest` | `scripts/ci/arch.sh` | `node scripts/arch/c4.mjs`, then `git diff --exit-code -- docs/architecture` |
 | `lint` | `ubuntu-latest` | `scripts/ci/lint.sh` | `actionlint`, `shellcheck` |
 | `audit` | `ubuntu-latest` | `scripts/ci/audit.sh` and `scripts/ci/sbom.sh` | `npm audit --omit=dev --audit-level=high`, `cargo audit && cargo deny check`, CycloneDX SBOMs written to a temporary folder |
+| `conformance` | `ubuntu-latest` | `scripts/conformance/run.sh` | Writes the save-path outputs, then runs `qpdf --check`, `mutool info`, and `pdftoppm`. The job installs them with apt. veraPDF is skipped in CI. |
 
 The `test` job does not cover `x86_64-apple-darwin`. `c4.mjs` fails on a crate edge that `architecture/model.yaml` does not allow. The `arch` job also fails when the diagram files are not current. The same script checks the frontend layers and the `@tauri-apps/*` rule. `dependency-cruiser` and ESLint are not installed (planned).
 
@@ -36,7 +37,7 @@ The `test` job does not cover `x86_64-apple-darwin`. `c4.mjs` fails on a crate e
 `make test` runs `test.sh` and then `npm test`. `make lint` runs `rust.sh` only.
 `make arch` writes the diagram files. The `arch` job fails if that write changes a committed file.
 
-Planned jobs, with no script and no workflow entry:
+Planned jobs:
 
 | Job | Planned work |
 |---|---|
@@ -44,7 +45,7 @@ Planned jobs, with no script and no workflow entry:
 | `trace` | Convert requirements, run OpenFastTrace 4.11.0 (JAR pinned by SHA-256), upload report |
 | `fixtures` | Compare fixtures with `fixtures/SHA256SUMS`. Use `make fixtures-check` until the job exists. |
 | `outputs` | `qpdf --check`, veraPDF (`verapdf/cli` image pinned by digest), redaction byte search on test outputs |
-| `conformance` | Round-trip matrix of [testing.md](testing.md#annotation-conformance) with `mutool`, `pdftoppm`, pdf.js, `qpdf --json` |
+| `conformance` (extension) | Round-trip matrix of [testing.md](testing.md#annotation-conformance) with `mutool`, `pdftoppm`, pdf.js, `qpdf --json`. The job already runs the output checks. |
 | `tauri-build` | Debug bundle per target. Report installer size. |
 | `e2e`, `e2e-macos` | WebdriverIO with `tauri-driver`. Probe smoke build on macOS. |
 | `fuzz` | Weekly `schedule`, 5 minutes `cargo fuzz` |

@@ -98,7 +98,7 @@ To validate the fixture conversions with veraPDF, complete these steps:
 2. Add `verapdf` to the `PATH`.
 3. Run `scripts/verapdf-check.sh`.
 
-If `verapdf` is not on the `PATH`, the script skips the validation. The CI job `web` calls this script, but `verapdf` is not installed there, so the script skips the validation.
+If `verapdf` is not on the `PATH`, the script skips the validation. No CI job runs this script. The `web` job runs `scripts/ci/web.sh`, which does not call it.
 
 ## Architecture in short
 
