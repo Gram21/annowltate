@@ -71,7 +71,7 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Type:** Non-functional (ISO 25010: Reliability)
 - **Priority:** MUST
 - **Status:** Planned
-- **Verification:** External with qpdf on every saved test output. Gap: `qpdf` is not installed or called in CI. Only `scripts/verapdf-check.sh` runs.
+- **Verification:** External with qpdf on every saved test output. `conformance` job runs `scripts/conformance/run.sh`. Gap: the job has not run in CI, and qpdf, mutool, and veraPDF were not run locally.
 
 ## Security
 
@@ -184,7 +184,7 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Type:** Non-functional (ISO 25010: Compatibility)
 - **Priority:** MUST
 - **Status:** Planned
-- **Verification:** External round-trip matrix in the `conformance` CI job ([testing](../plan/testing.md#annotation-conformance)). `multipage.pdf`, `acroform.pdf`. Gap: the `conformance` CI job does not exist.
+- **Verification:** External round-trip matrix in the `conformance` CI job ([testing](../plan/testing.md#annotation-conformance)). `multipage.pdf`, `acroform.pdf`. Gap: the `conformance` CI job runs `mutool info` and `pdftoppm` only. It has not run in CI. The pdfium and pdf.js round-trip matrix does not exist.
 
 ### REQ-NFR-250: Acrobat compatibility check
 - **Description:** Before each release, the application shall pass the Acrobat compatibility checklist in [testing](../plan/testing.md#acrobat-checklist).
