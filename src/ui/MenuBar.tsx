@@ -31,7 +31,7 @@ export function MenuBar() {
   return (
     <nav ref={bar} className="menubar" aria-label={t("settings.menu")}>
       {menuOf(activeProfile(settings)).map(([m, items]) => (
-        <div key={m} className="menu">
+        <div key={m} className="menu" onPointerEnter={() => open !== null && setOpen(m)}>
           <button type="button" aria-haspopup="menu" aria-expanded={open === m} onClick={() => setOpen(open === m ? null : m)}>
             {t(`menu.${m}` as Key)}
           </button>
