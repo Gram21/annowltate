@@ -275,6 +275,8 @@ export function App() {
                   <button
                     key={`${doc.id}-${i}`}
                     className={picked.pages.includes(i) ? "thumb sel" : i === current ? "thumb cur" : "thumb"}
+                    aria-pressed={picked.pages.includes(i)}
+                    aria-current={i === current ? "page" : undefined}
                     draggable
                     onClick={(e) => { pickPage(i, { toggle: e.metaKey || e.ctrlKey, range: e.shiftKey }); goPage(i); }}
                     onDragStart={(e) => { if (!picked.pages.includes(i)) pickPage(i, { toggle: false, range: false }); e.dataTransfer.effectAllowed = "move"; }}
