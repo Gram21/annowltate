@@ -149,7 +149,7 @@ The per-window tab model is in the [architecture](../plan/architecture.md#14-tab
 - **Type:** Non-functional (ISO 25010: Performance Efficiency)
 - **Priority:** MUST
 - **Status:** Planned
-- **Gap:** The application has no tile cache. The frontend asks for tiles on demand.
+- **Gap:** The application has no tile cache, so no cache limit exists to trigger the drop. The frontend asks for tiles on demand. `App.tsx` renders only the active document, so a background tab holds no mounted tile canvas. The requirement is not met while no tile cache exists.
 - **Verification:** Unit on the tile cache. No fixture.
 
 ### REQ-TAB-200: Live reload in background tabs
