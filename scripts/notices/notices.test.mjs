@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
-import { cargoNotices, generated, npmNotices, outFile } from "./generate.mjs";
+import { bundled, cargoNotices, generated, npmNotices, outFile } from "./generate.mjs";
 
 const pkg = (id, name, license, extra = {}) => ({ id, name, version: "1.0.0", license, ...extra });
 const node = (id, deps) => ({ id, deps });
@@ -44,6 +44,16 @@ test("REQ-PLT-130 npm notices skip the root and dev packages and read licence ob
 
 test("REQ-NFR-200 a package without a licence id fails the generator", () => {
   expect(() => npmNotices({ packages: { "node_modules/x": { version: "1.0.0" } } })).toThrow(/no licence in metadata: x/);
+});
+
+test("REQ-NFR-200 every bundled native component has a licence id, source URL and licence text", () => {
+  const entries = JSON.parse(generated()).bundled;
+  expect(entries.map((n) => n.name)).toEqual(bundled.map((n) => n.name));
+  for (const n of entries) {
+    expect(n.license, n.name).toBeTruthy();
+    expect(n.source, n.name).toMatch(/^https:\/\//);
+    expect(n.licenseText.trim().length, n.name).toBeGreaterThan(0);
+  }
 });
 
 test("REQ-PLT-130 committed third-party notices match Cargo.lock and package-lock.json", () => {
