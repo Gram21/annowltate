@@ -221,10 +221,15 @@ mod tests {
         gz.finish().unwrap()
     }
 
+    #[cfg(windows)]
+    const BIN: &str = "bin/tesseract.exe";
+    #[cfg(not(windows))]
+    const BIN: &str = "bin/tesseract";
+
     fn engine_archive() -> Vec<u8> {
         gz_tar(&[
             ("bin/", tar::EntryType::Directory, b"", ""),
-            ("bin/tesseract", tar::EntryType::Regular, b"#!exe", ""),
+            (BIN, tar::EntryType::Regular, b"#!exe", ""),
             ("lib/", tar::EntryType::Directory, b"", ""),
         ])
     }
@@ -273,7 +278,7 @@ mod tests {
     fn archive_with_a_parent_path_is_refused_and_leaves_nothing() {
         let (_dir, store) = fixture();
         let archive = gz_tar(&[
-            ("bin/tesseract", tar::EntryType::Regular, b"x", ""),
+            (BIN, tar::EntryType::Regular, b"x", ""),
             ("../escape.txt", tar::EntryType::Regular, b"x", ""),
         ]);
         let err = store.install(ComponentKind::Engine, ENGINE_ID, &archive, &sha(&archive));
@@ -292,7 +297,7 @@ mod tests {
     fn archive_with_a_symlink_is_refused() {
         let (_dir, store) = fixture();
         let archive = gz_tar(&[
-            ("bin/tesseract", tar::EntryType::Regular, b"x", ""),
+            (BIN, tar::EntryType::Regular, b"x", ""),
             ("bin/link", tar::EntryType::Symlink, b"", "/etc/passwd"),
         ]);
         let err = store.install(ComponentKind::Engine, ENGINE_ID, &archive, &sha(&archive));
@@ -320,7 +325,7 @@ mod tests {
     fn archive_that_expands_past_the_limit_is_refused() {
         let (_dir, store) = fixture();
         let big = vec![0u8; MAX_EXTRACTED as usize + 1];
-        let archive = gz_tar(&[("bin/tesseract", tar::EntryType::Regular, &big, "")]);
+        let archive = gz_tar(&[(BIN, tar::EntryType::Regular, &big, "")]);
         let err = store.install(ComponentKind::Engine, ENGINE_ID, &archive, &sha(&archive));
         assert_eq!(err, Err(DomainError::ComponentTooLarge));
         assert!(store.installed().is_empty());
