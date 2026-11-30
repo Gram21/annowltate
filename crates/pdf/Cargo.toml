@@ -9,6 +9,7 @@ annowltate-domain = { path = "../domain" }
 pdfium-render = { version = "0.9.6", default-features = false, features = ["pdfium_8125", "thread_safe"] }
 lopdf = { version = "0.46", default-features = false }
 png = { version = "0.18", default-features = false }
+quick-xml = "0.42"
 
 [dev-dependencies]
 annowltate-ocr = { path = "../ocr" }

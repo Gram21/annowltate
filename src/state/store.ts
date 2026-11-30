@@ -10,7 +10,7 @@ import { annotationsMarkdown } from "../model/annotations";
 import { defaultSettings, exportProfile, parseSettings, type Profile, type Settings } from "../model/profiles";
 import { DocInfo, type AnnotationItem } from "../model/doc";
 import { dropSlot, emptyPick, moveSlot, pick, splitEvery, splitGroups, target, type Pick } from "../model/pages";
-import { docLiveSet, docReloadDisk, settleGet, settleSet, appQuit, appPrintAsk, docRedo, docSave, docSaveAs, onCloseRequested, onConflict, onDirty, appPrint, docAnnotate, docAnnotationRemove, docAnnotationMove, docAnnotationResize, docAnnotationStyle, docSigned, docOcr, ocrLanguages, ocrCancel, onOcrProgress, sigList, sigAdd, sigRemove, docPlaceSignature, setWindowTitle, docMetadata, docProperties, type DocProps, docSetMetadata, docRedact, docTextRects, docFormFields, docFormSet, docFormReset, docFormFlatten, type AnnotationSpec, docPageEdit, docPagesDelete, docPagesMove, docPagesInsertBlank, docPagesInsertFiles, docPagesExtract, docPagesSplit, filesMerge, docText, docUndo, docMarkup, tabReopen, recentList, recentOpen, appReady, docSetView, docView, docClose, docLinks, docOutline, docSearch, openUri, docOpen, docUnlock, tabLoad, tabRelocate, fetchTile, onDoc, onReloadFailed, onPasswordRequired, onOpenFailed, onFocusDoc, sessionSave, sessionRestoreGet, sessionRestoreSet, type SessionRestored, type SessionSave } from "../platform/ipc";
+import { docLiveSet, docReloadDisk, settleGet, settleSet, appQuit, appPrintAsk, docRedo, docSave, docSaveAs, onCloseRequested, onConflict, onDirty, appPrint, docAnnotate, docAnnotationRemove, docAnnotationMove, docAnnotationResize, docAnnotationStyle, docSigned, docOcr, ocrLanguages, ocrCancel, onOcrProgress, sigList, sigAdd, sigRemove, docPlaceSignature, setWindowTitle, docMetadata, docProperties, docXmp, type DocProps, docSetMetadata, docRedact, docTextRects, docFormFields, docFormSet, docFormReset, docFormFlatten, type AnnotationSpec, docPageEdit, docPagesDelete, docPagesMove, docPagesInsertBlank, docPagesInsertFiles, docPagesExtract, docPagesSplit, filesMerge, docText, docUndo, docMarkup, tabReopen, recentList, recentOpen, appReady, docSetView, docView, docClose, docLinks, docOutline, docSearch, openUri, docOpen, docUnlock, tabLoad, tabRelocate, fetchTile, onDoc, onReloadFailed, onPasswordRequired, onOpenFailed, onFocusDoc, sessionSave, sessionRestoreGet, sessionRestoreSet, type SessionRestored, type SessionSave } from "../platform/ipc";
 import { docPdfaCheck, docPdfaConvert, type PdfaBlocker } from "../platform/ipc";
 import { docAnnotations, docAnnotationDelete, docAnnotationContents, docAnnotationReply, authorGet, authorSet, languageGet, languageSet } from "../platform/ipc";
 import { settingsExport, markdownExport, onSynctexTarget, onSynctexError, synctexInverse, synctexEditorGet, synctexEditorSet, type SyncTarget } from "../platform/ipc";
@@ -58,6 +58,7 @@ type Store = TabsState & {
   printAnnotations: boolean;
   meta: string[] | null;
   props: DocProps | null;
+  xmp: string | null;
   aboutOpen: boolean;
   signatures: string[];
   signature: number | null;
@@ -159,6 +160,7 @@ export const useStore = create<Store>((set, get) => ({
   printAnnotations: true,
   meta: null,
   props: null,
+  xmp: null,
   aboutOpen: false,
   signatures: [],
   signature: null,
@@ -693,6 +695,7 @@ export function run(id: string) {
     ...Object.fromEntries(shapeKinds.map((k) => [k, () => useStore.setState({ tool: toggleTool(s.tool, k) })])),
     ocr: () => s.active !== null && s.ocr === null && openOcrAsk(s.active),
     metadata: () => s.active !== null && void Promise.all([docMetadata(s.active), docProperties(s.active)]).then(([meta, props]) => useStore.setState({ meta, props })).catch(() => undefined),
+    "doc.showXmp": () => s.active !== null && void docXmp(s.active).then((xmp) => useStore.setState({ xmp })).catch(() => undefined),
     "help.about": () => useStore.setState({ aboutOpen: true }),
     pdfaCheck: () => void checkPdfa(false, false),
     pdfaConvert: () => void checkPdfa(true, false),

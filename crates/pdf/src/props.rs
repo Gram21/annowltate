@@ -158,6 +158,182 @@ fn xmp_value(xmp: &str, tag: &str) -> Option<String> {
     )
 }
 
+pub(crate) fn xmp_stream_id(doc: &Document) -> Option<ObjectId> {
+    doc.catalog()
+        .ok()?
+        .get(b"Metadata")
+        .ok()?
+        .as_reference()
+        .ok()
+}
+
+pub(crate) fn xmp_text(doc: &Document) -> String {
+    catalog_xmp(doc)
+        .map(|s| {
+            s.decompressed_content()
+                .unwrap_or_else(|_| s.content.clone())
+        })
+        .map(|b| String::from_utf8_lossy(&b).into_owned())
+        .unwrap_or_default()
+}
+
+fn catalog_xmp(doc: &Document) -> Option<&lopdf::Stream> {
+    let (_, obj) = doc
+        .dereference(doc.catalog().ok()?.get(b"Metadata").ok()?)
+        .ok()?;
+    obj.as_stream().ok()
+}
+
+pub fn xmp_packet(bytes: &[u8]) -> Result<String> {
+    Ok(xmp_text(&Document::load_mem(bytes).map_err(bad)?))
+}
+
+pub(crate) fn xmp_date(unix_secs: u64) -> String {
+    let d = pdf_date(unix_secs);
+    format!(
+        "{}-{}-{}T{}:{}:{}Z",
+        &d[2..6],
+        &d[6..8],
+        &d[8..10],
+        &d[10..12],
+        &d[12..14],
+        &d[14..16]
+    )
+}
+
+#[derive(Clone, Copy)]
+enum Shape {
+    Alt,
+    Seq,
+    Text,
+}
+
+const XMP_WRITE: [(&str, Shape); 4] = [
+    ("dc:title", Shape::Alt),
+    ("dc:creator", Shape::Seq),
+    ("dc:description", Shape::Alt),
+    ("pdf:Keywords", Shape::Text),
+];
+
+const XMP_NAMESPACES: [(&str, &str); 3] = [
+    ("dc", "http://purl.org/dc/elements/1.1/"),
+    ("pdf", "http://ns.adobe.com/pdf/1.3/"),
+    ("xmp", "http://ns.adobe.com/xap/1.0/"),
+];
+
+fn xmp_fragment(name: &str, shape: Shape, value: &str) -> String {
+    let v = quick_xml::escape::escape(value);
+    match shape {
+        Shape::Alt => format!(
+            "<{name}><rdf:Alt><rdf:li xml:lang=\"x-default\">{v}</rdf:li></rdf:Alt></{name}>"
+        ),
+        Shape::Seq => format!("<{name}><rdf:Seq><rdf:li>{v}</rdf:li></rdf:Seq></{name}>"),
+        Shape::Text => format!("<{name}>{v}</{name}>"),
+    }
+}
+
+/// Replaces the four fields with `values` (an empty value removes the element) and sets ModifyDate.
+/// Elements missing from the packet are added to the first rdf:Description.
+pub(crate) fn sync_xmp(packet: &str, values: &[String; 4], modified: &str) -> Result<String> {
+    use quick_xml::events::{BytesEnd, BytesStart, Event};
+    let mut targets: Vec<(&str, Option<String>)> = XMP_WRITE
+        .iter()
+        .zip(values)
+        .map(|((name, shape), v)| {
+            (
+                *name,
+                (!v.is_empty()).then(|| xmp_fragment(name, *shape, v)),
+            )
+        })
+        .collect();
+    targets.push((
+        "xmp:ModifyDate",
+        Some(xmp_fragment("xmp:ModifyDate", Shape::Text, modified)),
+    ));
+    let fragment = |name: &str| {
+        targets
+            .iter()
+            .find(|(n, _)| *n == name)
+            .and_then(|(_, f)| f.clone())
+    };
+    let namespaced = |e: &BytesStart| {
+        let mut start = e.to_owned();
+        for (prefix, uri) in XMP_NAMESPACES {
+            let key = format!("xmlns:{prefix}");
+            if !e.attributes().flatten().any(|a| a.key.as_ref() == key) {
+                start.push_attribute((key.as_str(), uri));
+            }
+        }
+        start
+    };
+    let mut reader = quick_xml::Reader::from_str(packet);
+    reader.config_mut().trim_text(false);
+    let mut out = quick_xml::Writer::new(Vec::new());
+    let mut open: Option<String> = None;
+    let mut seen: Vec<String> = Vec::new();
+    let mut done = false;
+    loop {
+        let event = reader.read_event().map_err(bad)?;
+        if let Some(name) = open.take() {
+            match &event {
+                Event::End(e) if e.name().as_ref() == name => {
+                    if let Some(f) = fragment(&name) {
+                        out.get_mut().extend_from_slice(f.as_bytes());
+                    }
+                }
+                _ => open = Some(name),
+            }
+            continue;
+        }
+        match &event {
+            Event::Eof => break,
+            Event::Start(e) | Event::Empty(e)
+                if targets.iter().any(|(n, _)| *n == e.name().as_ref()) =>
+            {
+                let name = e.name().as_ref().to_owned();
+                seen.push(name.clone());
+                if matches!(event, Event::Start(_)) {
+                    open = Some(name);
+                } else if let Some(f) = fragment(&name) {
+                    out.get_mut().extend_from_slice(f.as_bytes());
+                }
+            }
+            Event::Start(e) if !done && e.name().as_ref() == "rdf:Description" => {
+                out.write_event(Event::Start(namespaced(e))).map_err(bad)?;
+            }
+            Event::Empty(e) if !done && e.name().as_ref() == "rdf:Description" => {
+                out.write_event(Event::Start(namespaced(e))).map_err(bad)?;
+                write_missing(&mut out, &targets, &seen);
+                out.write_event(Event::End(BytesEnd::new("rdf:Description")))
+                    .map_err(bad)?;
+                done = true;
+            }
+            Event::End(e) if !done && e.name().as_ref() == "rdf:Description" => {
+                write_missing(&mut out, &targets, &seen);
+                out.write_event(event).map_err(bad)?;
+                done = true;
+            }
+            _ => out.write_event(event).map_err(bad)?,
+        }
+    }
+    String::from_utf8(out.into_inner()).map_err(bad)
+}
+
+fn write_missing(
+    out: &mut quick_xml::Writer<Vec<u8>>,
+    targets: &[(&str, Option<String>)],
+    seen: &[String],
+) {
+    for (name, fragment) in targets {
+        if let Some(f) = fragment
+            .as_ref()
+            .filter(|_| !seen.iter().any(|s| s == name))
+        {
+            out.get_mut().extend_from_slice(f.as_bytes());
+        }
+    }
+}
+
 pub fn properties(bytes: &[u8]) -> Result<Properties> {
     let doc = Document::load_mem(bytes).map_err(bad)?;
     let pages = doc.get_pages();
@@ -167,16 +343,7 @@ pub fn properties(bytes: &[u8]) -> Result<Properties> {
         .and_then(|(_, o)| o.as_dict().ok())
         .and_then(|d| d.get(b"Marked").ok())
         .is_some_and(|o| matches!(o, Object::Boolean(true)));
-    let xmp = catalog
-        .and_then(|c| c.get(b"Metadata").ok())
-        .and_then(|o| doc.dereference(o).ok())
-        .and_then(|(_, o)| o.as_stream().ok())
-        .map(|s| {
-            s.decompressed_content()
-                .unwrap_or_else(|_| s.content.clone())
-        })
-        .map(|b| String::from_utf8_lossy(&b).into_owned())
-        .unwrap_or_default();
+    let xmp = xmp_text(&doc);
     let pdfa = match xmp_value(&xmp, "part") {
         Some(part) => format!(
             "{part}{}",
@@ -252,6 +419,50 @@ mod tests {
         assert_eq!(all[7], "D:20240229123456Z");
         assert_eq!(all[6], "D:20200101000000Z");
         assert_eq!(all[0], "T");
+    }
+
+    /// REQ-MET-50
+    #[test]
+    fn set_metadata_writes_info_and_xmp_together() {
+        let values = [
+            "New & title".into(),
+            "Ada".into(),
+            "Subject".into(),
+            "a, b".into(),
+        ];
+        let out = crate::set_metadata(&fixture("metadata.pdf"), &values).unwrap();
+        let packet = xmp_packet(&out).unwrap();
+        assert!(packet.starts_with("<?xpacket begin="));
+        let mut reader = quick_xml::Reader::from_str(&packet);
+        while !matches!(reader.read_event().unwrap(), quick_xml::events::Event::Eof) {}
+        assert!(packet.contains("<dc:title><rdf:Alt><rdf:li xml:lang=\"x-default\">New &amp; title</rdf:li></rdf:Alt></dc:title>"));
+        assert!(packet.contains("<dc:creator><rdf:Seq><rdf:li>Ada</rdf:li></rdf:Seq></dc:creator>"));
+        assert!(packet.contains("<dc:description>"));
+        assert!(packet.contains("<pdf:Keywords>a, b</pdf:Keywords>"));
+        assert!(packet.contains("<pdfaid:part>2</pdfaid:part>"));
+        let mod_date = xmp_element(&packet, "xmp:ModifyDate");
+        assert_eq!(mod_date.len(), 20);
+        assert!(mod_date.ends_with('Z') && mod_date.as_bytes()[10] == b'T');
+        assert!(properties(&out).unwrap().conflicts.is_empty());
+    }
+
+    /// REQ-MET-50
+    #[test]
+    fn set_metadata_removes_xmp_fields_with_empty_values() {
+        let out = crate::set_metadata(&fixture("metadata.pdf"), &Default::default()).unwrap();
+        let packet = xmp_packet(&out).unwrap();
+        assert!(!packet.contains("<dc:title>"));
+        assert!(!packet.contains("<dc:creator>"));
+        assert!(packet.contains("<pdfaid:part>2</pdfaid:part>"));
+    }
+
+    /// REQ-MET-70
+    #[test]
+    fn xmp_packet_returns_raw_packet_or_empty_without_metadata() {
+        assert!(xmp_packet(&fixture("metadata.pdf"))
+            .unwrap()
+            .contains("<dc:title>"));
+        assert!(xmp_packet(&fixture("multipage.pdf")).unwrap().is_empty());
     }
 
     /// REQ-MET-20

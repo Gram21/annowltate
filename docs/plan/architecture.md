@@ -60,14 +60,14 @@ Command names use `snake_case` like SaiLoR. The frontend never sends a file path
 | `doc_close { doc }` (asks to save if dirty, then unloads the document), `tab_reopen`, `recent_list`, `recent_open`, `tab_load { doc }` (loads a deferred tab), `tab_relocate { doc }` (picks a new file for a deferred tab) | `CloseDocument`, `OpenDocument` | PLT-120, TAB-40, TAB-120 |
 | `session_save { session }`, `session_restore_get`, `session_restore_set`, `app_ready` (returns the session to restore) | `ManageSession` | TAB-160--180 |
 | `doc_view`, `doc_set_view` (page and zoom of a document) | `ManageSession` | TAB-160--180 |
-| `doc_outline`, `doc_links`, `doc_metadata`, `doc_properties`, `doc_signed` | `DescribeDocument` | VIW-100, VIW-220--300, MET-10--30 |
+| `doc_outline`, `doc_links`, `doc_metadata`, `doc_properties`, `doc_xmp`, `doc_signed` | `DescribeDocument` | VIW-100, VIW-220--300, MET-10--30, MET-70 |
 | `owl://localhost/tile/{doc}/{rev}/{page}/{scale}/{x}/{y}` | `RenderTile` | VIW-90, VIW-140, NFR-30 |
 | `doc_text { doc, page, region }`: text in a region. `doc_text_rects { doc, page, region }`: one rectangle per text line in a region | `ExtractText` | VIW-310, ANN-10--30, PGE-210 |
 | `doc_search { doc, query }` | `SearchText` | VIW-320, PGE-220 |
 | `open_uri` (the core checks the scheme) | `OpenLink` | VIW-250--270 |
 | `doc_markup`, `doc_annotate`, `doc_annotations`, `doc_annotation_move`, `doc_annotation_resize`, `doc_annotation_style`, `doc_annotation_contents`, `doc_annotation_reply`, `doc_annotation_delete`, `doc_annotation_remove`, `doc_place_signature` | `ApplyEdit` | ANN, SIG-90--110, MET-40 |
 | `doc_form_fields`, `doc_form_set`, `doc_form_reset`, `doc_form_flatten` | `ApplyEdit` | FRM |
-| `doc_set_metadata` | `ApplyEdit` | MET-40 |
+| `doc_set_metadata` | `ApplyEdit` | MET-40, MET-50 |
 | `doc_page_edit`, `doc_pages_delete`, `doc_pages_move`, `doc_pages_insert_blank`, `doc_pages_insert_files`, `files_merge` (the core shows a file dialog and opens the merged PDF) | `ApplyEdit` | PGE-10--140 |
 | `app_print_ask`, `app_print` | `PrintDocument` | VIW-360--380 |
 | `synctex_inverse { doc, page, x, y }`, `synctex_editor_get`, `synctex_editor_set` | `InverseSearch` | SYN-50--80, SYN-100--130 |

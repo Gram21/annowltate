@@ -111,6 +111,7 @@ dependencies = [
  "lopdf",
  "pdfium-render",
  "png",
+ "quick-xml",
 ]
 
 [[package]]

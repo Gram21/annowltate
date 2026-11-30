@@ -1716,6 +1716,12 @@ fn doc_metadata(app: AppHandle, doc: u64) -> Result<[String; 8], IpcError> {
     Ok(annowltate_pdf::metadata_all(&bytes)?)
 }
 
+#[tauri::command]
+fn doc_xmp(app: AppHandle, doc: u64) -> Result<String, IpcError> {
+    let bytes = app.state::<App>().engine.save(DocId(doc))?;
+    Ok(annowltate_pdf::xmp_packet(&bytes)?)
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct DocProperties {
@@ -2028,8 +2034,8 @@ fn main() {
             }
             if let Some(req) = synctex::forward_request(&args) {
                 synctex::forward_or_notify(app, req);
-            } else if let Some(p) = args.get(1) {
-                let _ = open_path(app, p.into());
+            } else if let Some(p) = startup_path(&args) {
+                let _ = open_path(app, p);
             }
         }))
         .register_asynchronous_uri_scheme_protocol("owl", |ctx, request, responder| {
@@ -2072,6 +2078,7 @@ fn main() {
             doc_place_signature,
             doc_metadata,
             doc_properties,
+            doc_xmp,
             doc_redact,
             doc_form_fields,
             doc_form_set,
@@ -2318,6 +2325,36 @@ mod tests {
         assert_eq!(startup_path(&args(&["annowltate"])), None);
         assert_eq!(
             startup_path(&args(&["annowltate", "--synctex-forward"])),
+            None
+        );
+    }
+
+    /// REQ-VIW-40
+    #[test]
+    fn tauri_config_declares_pdf_file_association() {
+        let config: tauri::utils::config::Config =
+            serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+        let associations = config.bundle.file_associations.unwrap_or_default();
+        assert!(associations
+            .iter()
+            .any(|a| a.ext.iter().any(|e| e.0 == "pdf")));
+    }
+
+    /// REQ-VIW-50: a second instance forwards the same path argument that starts the first one.
+    #[test]
+    fn forwarded_argument_is_the_startup_argument() {
+        let args = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<String>>();
+        assert_eq!(
+            startup_path(&args(&["annowltate", "/a/second.pdf"])),
+            Some(PathBuf::from("/a/second.pdf"))
+        );
+        assert_eq!(
+            startup_path(&args(&[
+                "annowltate",
+                "--synctex-forward",
+                "main.tex:3:0",
+                "/p/main.pdf"
+            ])),
             None
         );
     }

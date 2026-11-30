@@ -41,8 +41,8 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Description:** When the application saves edited metadata, the application shall write the same values to the document information dictionary and to the XMP metadata.
 - **Type:** Non-functional (ISO 25010: Compatibility)
 - **Priority:** MUST
-- **Status:** Planned
-- **Verification:** Integration. `metadata.pdf`. Gap: `set_metadata` writes only the document information dictionary. The XMP packet is not updated.
+- **Status:** Implemented
+- **Verification:** Unit. `metadata.pdf`. Test `set_metadata_writes_info_and_xmp_together` checks the written packet and that `properties` reports no conflict. Gap: a document without an XMP packet gets none. XMP properties written as attributes are not updated. Other language alternatives of `dc:title` and `dc:description` are replaced by the `x-default` value.
 
 ### REQ-MET-60: Dates on save
 - **Description:** When the application saves a document, the application shall set the modification date and keep the creation date.
@@ -55,8 +55,8 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Description:** When the user runs `doc.showXmp`, the application shall show the XMP packet as read-only text.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** COULD
-- **Status:** Planned
-- **Verification:** Integration. `metadata.pdf`. Gap: no `doc.showXmp` command and no read-only view exist.
+- **Status:** Implemented
+- **Verification:** Unit. `metadata.pdf`. Test `xmp_packet_returns_raw_packet_or_empty_without_metadata` (Rust). Test file `Xmp.test.tsx` (vitest) checks the command, the read-only text, and closing. Manual check: run `doc.showXmp` on `metadata.pdf`.
 
 ## PDF/A
 

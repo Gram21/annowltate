@@ -34,14 +34,14 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Type:** Functional (ISO 25010: Compatibility)
 - **Priority:** SHOULD
 - **Status:** Planned
-- **Verification:** Manual. `multipage.pdf`. Gap: `tauri.conf.json` has no `fileAssociations` and no installer option. Not implemented.
+- **Verification:** Unit. Test `tauri_config_declares_pdf_file_association` parses `tauri.conf.json`. Manual. `multipage.pdf`. Gap: `bundle.fileAssociations` declares `pdf`, but Tauri 2 has no installer option for it. The install-time choice is not implemented. Manual check per OS still pending.
 
 ### REQ-VIW-50: Forward files to the running instance
 - **Description:** When a second instance starts with a PDF path, the application shall open the file in the running instance and end the second instance.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** SHOULD
 - **Status:** Planned
-- **Verification:** E2E. `multipage.pdf`. Gap: the single-instance plugin forwards the path. Manual check: start a second instance with a path and confirm that the first window opens the file and the second process ends.
+- **Verification:** Unit. Test `forwarded_argument_is_the_startup_argument` checks the argument selection that the single-instance callback uses. E2E. `multipage.pdf`. Gap: no automated check starts a second process. Manual check: start a second instance with a path and confirm that the first window opens the file and the second process ends.
 
 ### REQ-VIW-60: One window per document
 - **Description:** The application shall show each open document in its own window.

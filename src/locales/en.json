@@ -62,6 +62,8 @@
   "cmd.note": "Sticky note",
   "cmd.freetext": "Text box",
   "cmd.metadata": "Document properties",
+  "cmd.showXmp": "Show XMP metadata",
+  "xmp.close": "Close",
   "meta.title": "Title",
   "meta.author": "Author",
   "meta.subject": "Subject",
