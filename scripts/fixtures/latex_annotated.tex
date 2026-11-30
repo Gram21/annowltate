@@ -1,0 +1,13 @@
+% Builds fixtures/latex-annotated.pdf with pdfTeX. Annotations come from the \pdfannot primitive.
+% Build from the repository root:
+%   pdflatex -interaction=nonstopmode -output-directory target/fixture-latex scripts/fixtures/latex_annotated.tex
+%   cp target/fixture-latex/latex_annotated.pdf fixtures/latex-annotated.pdf
+\documentclass[letterpaper]{article}
+\pagestyle{empty}
+\begin{document}
+Annotated by pdfTeX.
+
+\vspace{4cm}
+\pdfannot width 12pt height 12pt depth 0pt {/Subtype /Text /Name /Note /T (TeX Writer) /Contents (LaTeX note) /Open false}
+\pdfannot width 100pt height 40pt depth 0pt {/Subtype /Square /C [0 0 1] /T (TeX Writer) /Contents (LaTeX square) /BS << /W 2 >>}
+\end{document}

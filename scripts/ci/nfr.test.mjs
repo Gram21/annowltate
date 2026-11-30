@@ -1,6 +1,9 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { expect, test } from "vitest";
+import { traceRequirements } from "./req-trace.mjs";
+
+const MUST_WITHOUT_SOURCE_CITATION_MAX = 154;
 
 const tracked = (...paths) => execFileSync("git", ["ls-files", ...paths], { encoding: "utf8" }).split("\n").filter(Boolean);
 const read = (f) => readFileSync(f, "utf8");
@@ -52,18 +55,15 @@ test("REQ-NFR-200 every shipped npm package has an allowed license", () => {
   }
 });
 
-test("REQ-NFR-190 every Implemented MUST requirement is cited by a source or test file", () => {
-  const sources = tracked("src", "crates", "src-tauri", "scripts").filter((f) => /\.(ts|tsx|rs|mjs|sh)$/.test(f)).map(read).join("\n");
-  const missing = [];
-  let musts = 0;
-  for (const f of readdirSync("docs/requirements").filter((f) => f.endsWith(".md") && f !== "index.md")) {
-    for (const block of read(`docs/requirements/${f}`).split(/^### /m).slice(1)) {
-      const id = block.match(/^(REQ-[A-Z]+-\d+)/)?.[1];
-      if (!id || !/\*\*Priority:\*\* MUST/.test(block) || !/\*\*Status:\*\* Implemented/.test(block)) continue;
-      musts++;
-      if (!new RegExp(`\\b${id}\\b`).test(sources)) missing.push(id);
-    }
-  }
-  expect(musts).toBeGreaterThan(0);
-  expect(missing).toEqual([]);
+test("REQ-NFR-190 every Implemented MUST requirement is cited by a test file", () => {
+  const { implemented, lackTest } = traceRequirements();
+  const musts = implemented.filter((r) => r.must).map((r) => r.id);
+  expect(musts.length).toBeGreaterThan(0);
+  expect(lackTest.filter((id) => musts.includes(id))).toEqual([]);
+});
+
+test("REQ-NFR-190 Implemented MUST requirements without a source citation do not grow", () => {
+  const { implemented, lackImpl } = traceRequirements();
+  const lacking = implemented.filter((r) => r.must && lackImpl.includes(r.id));
+  expect(lacking.length).toBeLessThanOrEqual(MUST_WITHOUT_SOURCE_CITATION_MAX);
 });

@@ -79,7 +79,7 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** SHOULD
 - **Status:** Implemented
-- **Verification:** External with veraPDF. `pdfa-candidate-embedded.pdf`.
+- **Verification:** External with veraPDF. `pdfa-candidate-2u.pdf` comes from `pdfa-candidate-embedded.pdf` with a `ToUnicode` map added in memory by `crates/pdf/tests/conformance_outputs.rs`. The `conformance` job runs veraPDF on it.
 
 ### REQ-PDA-40: No false claims
 - **Description:** If the application cannot remove a blocking item, then the application shall not write a file and shall list the blocking items.
@@ -93,7 +93,7 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** MUST
 - **Status:** Implemented
-- **Verification:** External with veraPDF. `javascript-launch.pdf`.
+- **Verification:** External with veraPDF. `pdfa-javascript-2b.pdf` comes from `javascript-launch.pdf` in `crates/pdf/tests/conformance_outputs.rs`. The `conformance` job runs veraPDF on it.
 
 ### REQ-PDA-60: New file
 - **Description:** When the application converts a document, the application shall write the result to a new file and keep the source file unchanged.

@@ -71,7 +71,7 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Type:** Non-functional (ISO 25010: Reliability)
 - **Priority:** MUST
 - **Status:** Planned
-- **Verification:** External with qpdf on every saved test output. `conformance` job runs `scripts/conformance/run.sh`. Gap: the job has not run in CI, and qpdf and mutool were not run locally. A local run of the pinned veraPDF 1.30.4 passed on `pdfa-candidate-2b.pdf`.
+- **Verification:** External with qpdf on every saved test output. `conformance` job runs `scripts/conformance/run.sh`. A local run with qpdf 12.4.2 passed on every output. Warnings on `redact-marks.pdf` and `pdfa-javascript-2b.pdf` pass the script (exit code 3). Gap: the requirement says without errors, and the script accepts warnings. Gap: the job has not been seen green in CI.
 
 ## Security
 
@@ -145,7 +145,7 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Type:** Non-functional (ISO 25010: Maintainability)
 - **Priority:** MUST
 - **Status:** Planned
-- **Verification:** Unit test `REQ-NFR-190` in `scripts/ci/nfr.test.mjs`, run by `npm test` in the `web` job and by `make ci`. It checks that each Implemented MUST requirement is cited in source or tests. Gap: the test checks any citation, not impl and test separately. `node scripts/ci/req-trace.mjs` reports the split between impl and test citations. Enforcing the impl split fails CI. No OpenFastTrace `trace` job exists in `ci.yml`.
+- **Verification:** Unit test `REQ-NFR-190` in `scripts/ci/nfr.test.mjs`, run by `npm test` in the `web` job and by `make ci`. It checks that each Implemented MUST requirement is cited in source or tests. The test checks two things. Each Implemented MUST requirement needs a test citation. The count of Implemented MUST requirements without a source citation must not exceed 154. Gap: 154 MUST requirements have no source citation, and the requirement says CI fails on any such gap. `node scripts/ci/req-trace.mjs` lists both gaps. No OpenFastTrace `trace` job exists in `ci.yml`.
 
 ### REQ-NFR-200: License compatibility
 - **Description:** If a shipped dependency has a license outside the GPL-3.0-only allow list, then CI shall fail.
@@ -275,7 +275,7 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Type:** Non-functional (ISO 25010: Compatibility)
 - **Priority:** MUST
 - **Status:** Planned
-- **Verification:** External round-trip matrix in the `conformance` CI job ([testing](../plan/testing.md#annotation-conformance)). `multipage.pdf`, `acroform.pdf`. Gap: the `conformance` CI job runs `mutool info` and `pdftoppm` only. It has not run in CI. The pdfium and pdf.js round-trip matrix does not exist.
+- **Verification:** External round-trip matrix in the `conformance` CI job ([testing](../plan/testing.md#annotation-conformance)). `multipage.pdf`, `acroform.pdf`. Gap: the `conformance` CI job runs `mutool info` and `pdftoppm` only. A local run passed. The pdfium and pdf.js round-trip matrix does not exist.
 
 ### REQ-NFR-250: Acrobat compatibility check
 - **Description:** Before each release, the application shall pass the Acrobat compatibility checklist in [testing](../plan/testing.md#acrobat-checklist).

@@ -14,7 +14,7 @@ Test levels, fixtures, and benchmarks. Requirement `Verification` fields name a 
 | E2E | WebdriverIO 10.2.0 plus `tauri-driver` 2.2.0 | `e2e/` (planned) | Planned `e2e` job on Linux and Windows |
 | E2E smoke (macOS) | Probe build like SaiLoR: the app runs a scripted session and writes a report | `e2e/probe/` (planned) | Planned `e2e-macos` job |
 | Benchmark | Ignored tests in `crates/pdf/tests/perf.rs` that report medians. Planned: `criterion` (license MIT OR Apache-2.0, UNVERIFIED) and timed probe runs for app start and first page. | `crates/pdf/tests/perf.rs`, `e2e/probe/` (planned) | Manual on the reference machine. CI does not run them yet. |
-| External | veraPDF, pinned (see [Pinned veraPDF](#pinned-verapdf)) | `scripts/verapdf-check.sh` (manual) | Not in CI. Planned: an `outputs` job. |
+| External | veraPDF, pinned (see [Pinned veraPDF](#pinned-verapdf)) | `scripts/verapdf-check.sh` (manual) | `conformance` job runs veraPDF through `scripts/conformance/run.sh` on every `pdfa-*.pdf` output. |
 | External (conformance) | qpdf, MuPDF `mutool`, poppler `pdftoppm`, veraPDF as separate processes. pdfium and pdf.js are planned. | `scripts/conformance/run.sh` | `conformance` job in `ci.yml`, Linux x64. Missing qpdf, `mutool`, or `pdftoppm` skip locally and fail when `CI=true`. A failed veraPDF install skips locally and fails when `CI=true`. |
 | Inspection | Review checklist in the pull request template. Planned: `.github/pull_request_template.md`. The file does not exist yet. | | Review |
 | Manual | Scripted steps in `docs/release-checklist.md` | `docs/release-checklist.md` | Before each release |
@@ -83,7 +83,7 @@ The tests run on all 5 targets. Windows is the critical target.
 
 ## Output checks
 
-The `conformance` job runs `scripts/conformance/run.sh`. The script writes the save-path outputs to `target/conformance/` with `crates/pdf/tests/conformance_outputs.rs`. It covers annotate, form fill, redact, page ops, and metadata. PDF/A output is `pdfa-candidate-2b.pdf` only. Signing is not covered because the pdf crate has no cryptographic signing. The script runs:
+The `conformance` job runs `scripts/conformance/run.sh`. The script writes the save-path outputs to `target/conformance/` with `crates/pdf/tests/conformance_outputs.rs`. It covers annotate, form fill, redact, page ops, and metadata. PDF/A output is `pdfa-candidate-2b.pdf`, `pdfa-candidate-2u.pdf`, and `pdfa-javascript-2b.pdf`. Signing is not covered because the pdf crate has no cryptographic signing. The script runs:
 
 1. `qpdf --check` and `mutool info` on every file (REQ-NFR-90, REQ-NFR-240). `pdftoppm` renders page 1 of every file (REQ-NFR-240).
 2. veraPDF on every file whose name starts with `pdfa-` (REQ-PDA-20, REQ-PDA-40).
@@ -94,7 +94,7 @@ The `conformance` job runs `scripts/conformance/run.sh`. The script writes the s
 
 ## Annotation conformance
 
-The `conformance` CI job in `ci.yml` runs the output checks above. The round-trip matrix below is planned and not present. REQ-ANN-200, REQ-ANN-260, and REQ-NFR-240 stay Planned until the matrix runs. The other REQ-ANN-200--270 items, REQ-FRM-50, and REQ-FRM-190 are Implemented.
+The `conformance` CI job in `ci.yml` runs the output checks above. The round-trip matrix below is planned and not present. REQ-ANN-260 and REQ-NFR-240 stay Planned until the matrix runs. REQ-ANN-150, REQ-ANN-200, the other REQ-ANN-210--270 items except REQ-ANN-260, REQ-FRM-50, and REQ-FRM-190 are Implemented.
 Reference tools run as separate processes in CI only. The app never links or ships them ([technology-choices.md](technology-choices.md#build-and-release-tools)).
 
 Round-trip matrix. Each row is one test. The writer creates the file, and the reader checks it.
@@ -194,6 +194,8 @@ Committed fixtures:
 | `annotated-okular.pdf` | Highlight, note, inline note (`FreeTextCallout`), ink. Imitates Okular output. | `scripts/fixtures/foreign_tools.py` | ANN-260 |
 | `annotated-foxit.pdf` | Highlight with reply, typewriter text (`FreeTextTypeWriter`), square, circle, line. Imitates Foxit output. | `scripts/fixtures/foreign_tools.py` | ANN-260 |
 | `annotated-zotero.pdf` | Two highlights and a note with popup. Imitates Zotero output. | `scripts/fixtures/foreign_tools.py` | ANN-260 |
+| `mupdf-annotated.pdf` | Highlight, underline, text note, ink, square, circle, free text, with `/T` and `/Contents`. Written by MuPDF through PyMuPDF. See [fixtures/README.md](../../fixtures/README.md). | `scripts/fixtures/mupdf_annotated.py` | ANN-260 |
+| `latex-annotated.pdf` | Text note and square from `\pdfannot`. Written by pdfTeX. See [fixtures/README.md](../../fixtures/README.md). | `scripts/fixtures/latex_annotated.tex` | ANN-260 |
 | `mixed-pages.pdf` | 4 pages: A4 portrait, Letter, A3 landscape, A4 with `/Rotate 90` | `scripts/fixtures/mixed_pages.py` | ANN-210, VIW-100, PGE-110, PGE-120 |
 | `metadata.pdf` | Tagged, claims PDF/A-2B in XMP, Info and XMP differ in title and author | `scripts/fixtures/metadata.py` | MET-20, MET-30 |
 | `scanned-en-de.pdf` | 2 Letter pages, 300 dpi gray image per page, English and German text, no text layer. Digital render, not printed and scanned. | `scripts/fixtures/scanned_en_de.py` | OCR-40, OCR-50, OCR-90 (`crates/ocr/tests/scanned_en_de.rs`) |

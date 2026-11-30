@@ -101,4 +101,48 @@ fn writes_conformance_outputs() {
     let candidate = fixture("pdfa-candidate-embedded.pdf");
     let (pdfa, _) = pdfa_convert(&candidate, false).expect("PDF/A-2b conversion");
     write(&dir, "pdfa-candidate-2b.pdf", &pdfa);
+    let mut unicode = lopdf::Document::load_mem(&candidate).unwrap();
+    let cmap = unicode.add_object(lopdf::Stream::new(
+        lopdf::dictionary! {},
+        b"/CIDInit /ProcSet findresource begin 12 dict begin begincmap 1 begincodespacerange <00> <FF> endcodespacerange 1 beginbfrange <00> <FF> <0000> endbfrange endcmap end end".to_vec(),
+    ));
+    let fonts: Vec<lopdf::ObjectId> = unicode
+        .objects
+        .iter()
+        .filter(|(_, o)| {
+            o.as_dict().is_ok_and(|d| {
+                d.get(b"Type")
+                    .and_then(|t| t.as_name())
+                    .is_ok_and(|n| n == b"Font")
+            })
+        })
+        .map(|(id, _)| *id)
+        .collect();
+    for id in fonts {
+        unicode
+            .get_dictionary_mut(id)
+            .unwrap()
+            .set("ToUnicode", cmap);
+    }
+    let mut with_unicode = Vec::new();
+    unicode.save_to(&mut with_unicode).unwrap();
+    let (pdfa_u, _) = pdfa_convert(&with_unicode, true).expect("PDF/A-2u conversion");
+    write(&dir, "pdfa-candidate-2u.pdf", &pdfa_u);
+    let (pdfa_js, _) = pdfa_convert(&fixture("javascript-launch.pdf"), false)
+        .expect("PDF/A-2b conversion of JavaScript and launch content");
+    write(&dir, "pdfa-javascript-2b.pdf", &pdfa_js);
+
+    let foreign = fixture("mupdf-annotated.pdf");
+    let added = add_annotation(
+        &foreign,
+        0,
+        &Shape::Rect,
+        rect,
+        [255, 200, 0],
+        2.0,
+        0.5,
+        "Conformance",
+    )
+    .expect("annotation on a MuPDF-written file");
+    write(&dir, "annotate-on-mupdf.pdf", &added);
 }
