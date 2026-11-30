@@ -27,7 +27,7 @@ Requirement IDs refer to [docs/requirements](../requirements/index.md). A range 
 | `pdfium.lock` and `scripts/pdfium/fetch.sh` | Fetch verifies SHA-256 and attestation on all 5 runners. `pdfium-render` feature matches the binary API. |
 | Spike: `tesseract-rs` build on 5 runners | Builds, or the fallback decision is recorded in [ASSUMPTIONS.md](../../ASSUMPTIONS.md) |
 | Fixture corpus ([testing.md](testing.md#fixture-corpus)) | `make fixtures-check` passes. SHA-256 list committed in `fixtures/SHA256SUMS`. |
-| OFT converter and `trace` job | Trace report runs. It may fail on missing tags until M1. |
+| OFT converter and planned `trace` job ([ci-cd.md](ci-cd.md#ci-yml-jobs)) | Trace report runs. It may fail on missing tags until M1. |
 | `architecture/model.yaml`, `scripts/arch/c4.mjs` | NFR-170, NFR-180 |
 | i18n and theme skeleton | CFG-40, CFG-70, CFG-80. Theme tokens exist. |
 | License gate, SBOM, About text | NFR-200 |
@@ -45,7 +45,7 @@ Requirement IDs refer to [docs/requirements](../requirements/index.md). A range 
 | Windows watch check | LIV-20 and LIV-80 pass on `windows-latest` with the `latex/` script in all 3 modes |
 | Command registry (data-driven) with default toolbar and menu | NFR-210 for implemented commands |
 | Security base | NFR-100, NFR-110, NFR-120, NFR-130, NFR-140, NFR-150 |
-| Robustness | NFR-70, NFR-80. Fuzz job runs. |
+| Robustness | NFR-70, NFR-80. Planned fuzz job runs. |
 | Themes | CFG-10, CFG-20 |
 
 ## M2: Navigation, tabs, and view modes
@@ -69,7 +69,7 @@ Requirement IDs refer to [docs/requirements](../requirements/index.md). A range 
 |---|---|
 | Annotation model, overlay, tools | ANN-10--130 |
 | Appearance streams, foreign annotations | ANN-150--180 |
-| ISO 32000 conformance and `conformance` CI job ([testing.md](testing.md#annotation-conformance)) | ANN-200--270, NFR-240, NFR-250 |
+| ISO 32000 conformance and planned `conformance` CI job ([testing.md](testing.md#annotation-conformance)) | ANN-200--270, NFR-240, NFR-250 |
 | Undo and redo | ANN-190 |
 | Incremental save, atomic write, close guard | PLT-70--120, NFR-90, SIG-130 |
 | Byte-range-aware incremental save, `SignatureField`, port `SignatureProvider` without implementation ([architecture.md](architecture.md#17-signature-extension-point)) | Unit test: earlier revision bytes stay unchanged. `signed.pdf` still validates. |
@@ -119,7 +119,7 @@ Requirement IDs refer to [docs/requirements](../requirements/index.md). A range 
 | Window state | PLT-140 (COULD) |
 | OS code signing and notarization | Signed installers on macOS and Windows (see [ASSUMPTIONS.md](../../ASSUMPTIONS.md)) |
 | Shared UI package | Extraction decision made ([shared-ui.md](shared-ui.md)) |
-| Trace | `trace` job passes with zero missing MUST tags (NFR-190) |
+| Trace | Planned `trace` job passes with zero missing MUST tags (NFR-190) |
 
 ## After 1.0
 
