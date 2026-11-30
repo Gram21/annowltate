@@ -160,8 +160,8 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Description:** The application shall make every command available by keyboard.
 - **Type:** Non-functional (ISO 25010: Usability)
 - **Priority:** MUST
-- **Status:** Planned
-- **Verification:** Unit on the command registry: each command has a working shortcut or a menu, toolbar, or ribbon control, and no control has a positive tab index (`src/ui/a11y.test.tsx`). E2E for focus order. Gap: no E2E test of focus order. Gap: the placement tools (rectangle, ellipse, line, arrow, ink, note, sign placement, move, resize, eraser) need a pointer drag, and no keyboard placement exists. Unit tests cover ribbon, tab menu, and dialog keys.
+- **Status:** Implemented
+- **Verification:** Unit on the command registry: each command has a working shortcut or a menu, toolbar, or ribbon control, and no control has a positive tab index (`src/ui/a11y.test.tsx`). Unit on the keyboard placement geometry (`src/model/keyboard.test.ts`). Key-event tests for rectangle, ellipse, ink, note, sign placement, move, resize, and delete (`src/ui/Page.test.tsx`). Gap: no E2E test of focus order. Gap: no key-event test for line, arrow, and eraser placement. Unit tests cover ribbon, tab menu, and dialog keys.
 
 ### REQ-NFR-220: Contrast
 - **Description:** The application shall meet WCAG 2.2 level AA contrast for text and controls in both themes.
