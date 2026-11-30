@@ -46,9 +46,9 @@ body { margin: 0; background: var(--canvas); color: var(--fg); font: 13px system
 .group { display: flex; align-items: center; gap: 2px; padding-right: 8px; margin-right: 4px; border-right: 1px solid var(--line); }
 .toolbar:not(.ribbon) .group:last-child { margin-left: auto; border-right: 0; padding-right: 0; margin-right: 0; }
 button.icon { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; border: 0; border-radius: 6px; background: none; color: var(--fg); cursor: pointer; }
-button.icon:hover:not(:disabled) { background: var(--hover); }
+button.icon:hover:not(:disabled):not([aria-disabled="true"]) { background: var(--hover); }
 button.icon[aria-pressed="true"] { background: var(--hover); color: var(--accent, var(--fg)); }
-button.icon:disabled { color: var(--muted); opacity: 0.45; cursor: default; }
+button.icon:disabled, button.icon[aria-disabled="true"] { color: var(--muted); opacity: 0.45; cursor: default; }
 .pager { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); }
 .pager input { width: 44px; height: 26px; text-align: center; border: 1px solid var(--control); border-radius: 6px; background: var(--canvas); color: var(--fg); font: inherit; }
 .pager input:focus { outline: 2px solid var(--accent); border-color: transparent; }

@@ -38,15 +38,15 @@ describe("placeTip", () => {
 });
 
 describe("Tip", () => {
-  const renderTip = (shortcut?: string) =>
+  const renderTip = (shortcuts?: string[]) =>
     render(
-      <Tip label="Open" shortcut={shortcut}>
+      <Tip label="Open" shortcuts={shortcuts}>
         <button aria-label="Open">icon</button>
       </Tip>,
     );
 
   it("REQ-CFG-190 shows the label and shortcut after hover", async () => {
-    renderTip("Ctrl+O");
+    renderTip(["Ctrl+O"]);
     const button = screen.getByRole("button", { name: "Open" });
     fireEvent.pointerEnter(button);
     expect(screen.queryByRole("tooltip")).toBeNull();
@@ -60,7 +60,7 @@ describe("Tip", () => {
     expect((await screen.findByRole("tooltip")).textContent).toBe("Open");
   });
   it("REQ-CFG-190 shows immediately on keyboard focus and hides on blur", () => {
-    renderTip("Ctrl+O");
+    renderTip(["Ctrl+O"]);
     const button = screen.getByRole("button", { name: "Open" });
     act(() => button.focus());
     expect(screen.getByRole("tooltip").textContent).toContain("Ctrl+O");
@@ -68,7 +68,7 @@ describe("Tip", () => {
     expect(screen.queryByRole("tooltip")).toBeNull();
   });
   it("REQ-CFG-190 dismisses with Escape until the next hover or focus", async () => {
-    renderTip("Ctrl+O");
+    renderTip(["Ctrl+O"]);
     const button = screen.getByRole("button", { name: "Open" });
     act(() => button.focus());
     fireEvent.keyDown(button, { key: "Escape" });
@@ -78,7 +78,7 @@ describe("Tip", () => {
     expect(screen.getByRole("tooltip")).not.toBeNull();
   });
   it("REQ-CFG-190 stays open while the pointer moves onto the tip", async () => {
-    renderTip("Ctrl+O");
+    renderTip(["Ctrl+O"]);
     const button = screen.getByRole("button", { name: "Open" });
     fireEvent.pointerEnter(button);
     const tip = await screen.findByRole("tooltip");
@@ -89,6 +89,48 @@ describe("Tip", () => {
     fireEvent.pointerLeave(tip);
     await pause(200);
     expect(screen.queryByRole("tooltip")).toBeNull();
+  });
+});
+
+describe("Tip accessibility", () => {
+  it("REQ-NFR-360 Escape dismisses the tooltip and still reaches other Escape handlers", () => {
+    const onEscape = vi.fn();
+    render(
+      <div onKeyDown={(e) => e.key === "Escape" && onEscape()}>
+        <Tip label="Open" shortcuts={["Ctrl+O"]}>
+          <button aria-label="Open">icon</button>
+        </Tip>
+      </div>,
+    );
+    const button = screen.getByRole("button", { name: "Open" });
+    act(() => button.focus());
+    fireEvent.keyDown(button, { key: "Escape" });
+    expect(screen.queryByRole("tooltip")).toBeNull();
+    expect(onEscape).toHaveBeenCalledTimes(1);
+  });
+  it("REQ-NFR-360 shows the tooltip for a disabled button and blocks its click", async () => {
+    const onClick = vi.fn();
+    render(
+      <Tip label="Save">
+        <button aria-label="Save" disabled onClick={onClick}>icon</button>
+      </Tip>,
+    );
+    const button = screen.getByRole("button", { name: "Save" });
+    expect(button.getAttribute("aria-disabled")).toBe("true");
+    expect(button.hasAttribute("disabled")).toBe(false);
+    act(() => button.focus());
+    expect(screen.getByRole("tooltip").textContent).toBe("Save");
+    fireEvent.click(button);
+    expect(onClick).not.toHaveBeenCalled();
+  });
+  it("REQ-CFG-190 lists every shortcut binding of a command", () => {
+    render(
+      <Tip label="Open" shortcuts={["Ctrl+O", "Ctrl+Shift+O"]}>
+        <button aria-label="Open">icon</button>
+      </Tip>,
+    );
+    act(() => screen.getByRole("button", { name: "Open" }).focus());
+    expect(screen.getByRole("tooltip").textContent).toBe("OpenShortcut: Ctrl+O, Ctrl+Shift+O");
   });
 });
 

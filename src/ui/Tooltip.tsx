@@ -1,4 +1,4 @@
-import { cloneElement, useEffect, useId, useLayoutEffect, useRef, useState, type HTMLAttributes, type PointerEvent, type FocusEvent, type ReactElement } from "react";
+import { cloneElement, useEffect, useId, useLayoutEffect, useRef, useState, type HTMLAttributes, type MouseEvent, type PointerEvent, type FocusEvent, type ReactElement } from "react";
 import { createPortal } from "react-dom";
 import { translate } from "../model/i18n";
 import { useStore } from "../state/store";
@@ -8,7 +8,7 @@ const HIDE_MS = 150;
 const GAP = 6;
 const EDGE = 8;
 
-type Trigger = HTMLAttributes<HTMLElement>;
+type Trigger = HTMLAttributes<HTMLElement> & { disabled?: boolean };
 type Box = { top: number; bottom: number; left: number; width: number };
 type Size = { width: number; height: number };
 type Place = { top: number; left: number };
@@ -28,7 +28,7 @@ function chain<E>(own: ((e: E) => void) | undefined, mine: (e: E) => void): (e: 
   };
 }
 
-export function Tip({ label, shortcut, children }: { label: string; shortcut?: string; children: ReactElement<Trigger> }) {
+export function Tip({ label, shortcuts = [], children }: { label: string; shortcuts?: string[]; children: ReactElement<Trigger> }) {
   const id = useId();
   const locale = useStore((s) => s.locale);
   const [open, setOpen] = useState(false);
@@ -46,9 +46,7 @@ export function Tip({ label, shortcut, children }: { label: string; shortcut?: s
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
-      e.stopPropagation();
-      setOpen(false);
+      if (e.key === "Escape") setOpen(false);
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
@@ -80,7 +78,11 @@ export function Tip({ label, shortcut, children }: { label: string; shortcut?: s
   };
 
   const shortcutLabel = translate(locale, "tip.shortcut");
+  const off = children.props.disabled === true;
   const trigger = cloneElement(children, {
+    disabled: undefined,
+    "aria-disabled": off ? true : undefined,
+    onClick: off ? (e: MouseEvent<HTMLElement>) => e.preventDefault() : children.props.onClick,
     "aria-describedby": open ? id : children.props["aria-describedby"],
     onPointerEnter: chain(children.props.onPointerEnter, enter),
     onPointerLeave: chain(children.props.onPointerLeave, leave),
@@ -104,7 +106,7 @@ export function Tip({ label, shortcut, children }: { label: string; shortcut?: s
           }}
         >
           <span>{label}</span>
-          {shortcut && <span className="tooltip-key"><span className="sr-only">{shortcutLabel}: </span>{shortcut}</span>}
+          {shortcuts.length > 0 && <span className="tooltip-key"><span className="sr-only">{shortcutLabel}: </span>{shortcuts.join(", ")}</span>}
         </div>,
         document.body,
       )}

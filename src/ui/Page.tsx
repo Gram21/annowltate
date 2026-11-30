@@ -11,7 +11,7 @@ import type { FormField } from "../state/store";
 import { isShape, NOTE_SIZE, regionOf, toPoints, type MarkupKind, type Pt, type ShapeKind, type Tool } from "../model/markup";
 import { addPt, arrowDelta, boundsOf, clampPt, movedRect, pngAspect, resizedRect, shapeFromPoints } from "../model/keyboard";
 import type { Key } from "../model/i18n";
-import { isMac, shortcutLabel } from "../model/shortcuts";
+import { isMac, shortcutLabels } from "../model/shortcuts";
 import { activeProfile } from "../model/profiles";
 import { Tip } from "./Tooltip";
 
@@ -303,9 +303,9 @@ function TextLayer({ doc, rev, page, zoom }: { doc: number; rev: number; page: n
           onPointerDown={(e) => e.stopPropagation()}
         >
           <button onClick={() => void copySelection()}>{t("text.copy")}</button>
-          <Tip label={t("cmd.highlight")} shortcut={shortcutLabel(activeProfile(settings), "highlight", isMac())}><button onClick={() => void markSelection("highlight")}>{t("cmd.highlight")}</button></Tip>
-          <button onClick={() => void markSelection("underline")}>{t("cmd.underline")}</button>
-          <button onClick={() => void markSelection("strikeout")}>{t("cmd.strikeout")}</button>
+          <Tip label={t("cmd.highlight")} shortcuts={shortcutLabels(activeProfile(settings), "highlight", isMac())}><button onClick={() => void markSelection("highlight")}>{t("cmd.highlight")}</button></Tip>
+          <Tip label={t("cmd.underline")} shortcuts={shortcutLabels(activeProfile(settings), "underline", isMac())}><button onClick={() => void markSelection("underline")}>{t("cmd.underline")}</button></Tip>
+          <Tip label={t("cmd.strikeout")} shortcuts={shortcutLabels(activeProfile(settings), "strikeout", isMac())}><button onClick={() => void markSelection("strikeout")}>{t("cmd.strikeout")}</button></Tip>
         </div>
       )}
     </>
