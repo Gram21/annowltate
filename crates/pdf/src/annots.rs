@@ -536,7 +536,7 @@ fn appearance(doc: &mut Document, d: &Dictionary) -> Result<Option<Object>> {
     )))))
 }
 
-/// Adds an annotation. `rect` is `[x, y, w, h]` from the top-left of the displayed page, in points.
+/// Adds an annotation with the standard keys and an appearance stream (REQ-ANN-150, REQ-ANN-200). `rect` is `[x, y, w, h]` from the top-left of the displayed page, in points.
 #[allow(clippy::too_many_arguments)]
 pub fn add(
     bytes: &[u8],
@@ -2473,6 +2473,44 @@ mod tests {
                 .collect();
             assert_eq!(listed, want, "{tool}");
         }
+    }
+
+    /// REQ-ANN-260: annotations that MuPDF and pdfTeX write are listed with kind, comment and author.
+    #[test]
+    fn annotations_written_by_mupdf_and_pdftex_are_listed() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let check = |file: &str, expected: &[(&str, &str, &str)]| {
+            let bytes = std::fs::read(root.join("fixtures").join(file)).unwrap();
+            let listed: Vec<(String, String, String)> = list(&bytes)
+                .unwrap()
+                .into_iter()
+                .map(|a| (a.kind, a.contents, a.author))
+                .collect();
+            let want: Vec<(String, String, String)> = expected
+                .iter()
+                .map(|(k, c, a)| (k.to_string(), c.to_string(), a.to_string()))
+                .collect();
+            assert_eq!(listed, want, "{file}");
+        };
+        check(
+            "mupdf-annotated.pdf",
+            &[
+                ("Highlight", "Highlighted by MuPDF", "MuPDF Reader"),
+                ("Underline", "Underlined by MuPDF", "MuPDF Reader"),
+                ("Text", "MuPDF note", "MuPDF Reader"),
+                ("Ink", "MuPDF ink", "MuPDF Reader"),
+                ("Square", "MuPDF square", "MuPDF Reader"),
+                ("Circle", "MuPDF circle", "MuPDF Reader"),
+                ("FreeText", "MuPDF free text", "MuPDF Reader"),
+            ],
+        );
+        check(
+            "latex-annotated.pdf",
+            &[
+                ("Text", "LaTeX note", "TeX Writer"),
+                ("Square", "LaTeX square", "TeX Writer"),
+            ],
+        );
     }
 
     /// REQ-FRM-150
