@@ -19,6 +19,15 @@ test("REQ-NFR-130 CSP blocks inline scripts, eval and remote origins", () => {
   expect(csp["frame-src"]).toEqual(["'none'"]);
 });
 
+test("REQ-NFR-130 CSP sources are limited to keywords and local schemes, styles allow inline", () => {
+  const local = ["'self'", "'none'", "blob:", "data:", "ipc:", "owl:", "http://ipc.localhost", "http://owl.localhost"];
+  for (const [name, values] of Object.entries(csp)) {
+    for (const v of values) expect(local.concat("'unsafe-inline'"), `${name} ${v}`).toContain(v);
+    expect(values.includes("'unsafe-inline'"), name).toBe(name === "style-src");
+  }
+  expect(csp["style-src"]).toEqual(["'self'", "'unsafe-inline'"]);
+});
+
 test("REQ-NFR-140 only local schemes may connect", () => {
   expect(csp["connect-src"].sort()).toEqual(["http://ipc.localhost", "http://owl.localhost", "ipc:", "owl:"]);
 });

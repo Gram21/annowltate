@@ -100,7 +100,7 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Description:** The user interface shall run under a content security policy that blocks inline scripts, `eval`, and remote origins.
 - **Type:** Non-functional (ISO 25010: Security)
 - **Priority:** MUST
-- **Status:** Planned
+- **Status:** Implemented
 - **Verification:** Unit on `tauri.conf.json`. E2E probe that a blocked request fails. Gap: the unit test on `tauri.conf.json` exists in `scripts/ci/security.test.mjs`. The E2E probe that a blocked request fails is missing.
 
 ### REQ-NFR-140: Network use
@@ -167,7 +167,7 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Description:** The application shall meet WCAG 2.2 level AA contrast for text and controls in both themes.
 - **Type:** Non-functional (ISO 25010: Usability)
 - **Priority:** SHOULD
-- **Status:** Planned
+- **Status:** Implemented
 - **Verification:** Unit on theme tokens. Manual spot check. Gap: `src/model/contrast.test.ts` covers the theme tokens. The manual spot check is open.
 
 ### REQ-NFR-230: Accessible names
