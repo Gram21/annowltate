@@ -1113,7 +1113,7 @@ impl<'a> Walker<'a> {
     }
 }
 
-/// Paints black boxes into an RGBA bitmap. Rects are `[x, y, w, h]` in points, scaled by `scale`.
+/// REQ-PGE-280 Paints filled boxes into an RGBA bitmap. Rects are `[x, y, w, h]` in points, scaled by `scale`.
 pub fn burn(
     rgba: &mut [u8],
     width: u32,

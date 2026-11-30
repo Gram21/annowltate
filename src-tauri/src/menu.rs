@@ -22,6 +22,7 @@ fn labels(locale: &str) -> HashMap<String, String> {
     serde_json::from_str(json).unwrap_or_default()
 }
 
+/// REQ-CFG-60
 pub fn build(app: &AppHandle, locale: &str) -> tauri::Result<Menu<tauri::Wry>> {
     let text = labels(locale);
     let t = |key: &str| text.get(key).cloned().unwrap_or_else(|| key.to_string());
