@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { translate, type Key } from "../model/i18n";
-import { allComponents, componentErrorKey, defaultSelection, downloadBytes, formatMegabytes, missingIds, type OcrStatus } from "../model/ocrComponents";
+import { allComponents, componentErrorKey, defaultSelection, downloadBytes, formatMegabytes, languageKey, missingIds, type OcrStatus } from "../model/ocrComponents";
 import { cancelComponents, closeComponents, installComponents, removeComponents, useStore } from "../state/store";
+import { Tip } from "./Tooltip";
 import { useDialog } from "./useDialog";
 
 export function OcrComponents() {
@@ -75,13 +76,15 @@ function ComponentList() {
       )}
       <div className="actions">
         {components && !busy && !confirm && (
-          <button
-            type="button"
-            disabled={missingIds(components, picked ?? defaultSelection(components)).length === 0}
-            onClick={() => setConfirm(true)}
-          >
-            {t("ocr.components.install")}
-          </button>
+          <Tip label={t("ocr.components.pickFirst")}>
+            <button
+              type="button"
+              disabled={missingIds(components, picked ?? defaultSelection(components)).length === 0}
+              onClick={() => setConfirm(true)}
+            >
+              {t("ocr.components.install")}
+            </button>
+          </Tip>
         )}
         <button type="button" onClick={closeComponents}>
           {t("settings.close")}
@@ -137,7 +140,9 @@ function ComponentTable({
                       onPick(e.target.checked ? [...selected, c.id] : selected.filter((x) => x !== c.id));
                     }}
                   />{" "}
-                  {c.id}
+                  <Tip label={c.id}>
+                    <span>{languageKey(c.id) ? t(languageKey(c.id)!) : c.id}</span>
+                  </Tip>
                 </label>
               </td>
               <td>{formatMegabytes(locale, c.size)}</td>
@@ -145,14 +150,16 @@ function ComponentTable({
               <td>{t(state as Key)}</td>
               <td>
                 {c.installed && (
-                  <button
-                    type="button"
-                    disabled={busy}
-                    aria-label={t("ocr.components.removeOne").replace("{id}", c.id)}
-                    onClick={() => removeComponents([c.id])}
-                  >
-                    {t("ocr.components.remove")}
-                  </button>
+                  <Tip label={t("ocr.components.removeOne").replace("{id}", c.id)}>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      aria-label={t("ocr.components.removeOne").replace("{id}", c.id)}
+                      onClick={() => removeComponents([c.id])}
+                    >
+                      {t("ocr.components.remove")}
+                    </button>
+                  </Tip>
                 )}
               </td>
             </tr>

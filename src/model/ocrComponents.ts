@@ -22,6 +22,8 @@ export type OcrStatus = z.infer<typeof OcrStatus>;
 
 export const componentErrorKey = (code: string): Key => (`ocr.error.${code}` in en ? (`ocr.error.${code}` as Key) : "ocr.error.other");
 
+export const languageKey = (id: string): Key | undefined => (`ocr.lang.${id}` in en ? (`ocr.lang.${id}` as Key) : undefined);
+
 export const allComponents = (s: OcrStatus): ComponentState[] => (s.engine ? [s.engine, ...s.languages] : s.languages);
 
 export const missingIds = (s: OcrStatus, ids: string[]): string[] =>
