@@ -102,7 +102,7 @@ Nothing in `make ci` or the CI jobs runs `scripts/verapdf-check.sh`. The `confor
 ## Architecture in short
 
 The Rust core owns the PDF engine (pdfium), the file access, and the file watcher. Tesseract runs as a bundled command-line tool. The WebView shows tiles and handles input. The WebView never sees a file path.
-Crates and layers are in [architecture.md](docs/plan/architecture.md). CI checks the crate dependency rules (`make arch`). Nothing checks the frontend layers yet.
+Crates and layers are in [architecture.md](docs/plan/architecture.md). `make arch` checks the crate rules and the frontend layer rules. It fails on any import that the rules do not allow. The `arch` CI job also fails when the committed diagrams differ from the generated ones.
 
 ## Licence
 

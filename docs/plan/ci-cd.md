@@ -22,20 +22,21 @@ Items marked "planned" do not exist yet.
 | `web` | `ubuntu-latest` | `scripts/ci/web.sh` | `npm ci`, `npm run typecheck`, `npm test` (`vitest run`), `npm run build` |
 | `rust` | `ubuntu-latest` | `scripts/ci/rust.sh` | `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`. Runs after `npm ci && npm run build`. |
 | `test` | `macos-15`, `windows-latest`, `ubuntu-22.04`, `ubuntu-24.04-arm` | `scripts/ci/test.sh` | `scripts/pdfium/fetch.sh`, then `cargo test --workspace` |
-| `arch` | `ubuntu-latest` | `scripts/ci/arch.sh` | `node scripts/arch/c4.mjs`, then `git diff --exit-code -- docs/architecture` |
+| `arch` | `ubuntu-latest` | `scripts/ci/arch.sh` | `npm ci`, `node scripts/arch/c4.mjs`, then `git diff --exit-code -- docs/architecture` |
 | `lint` | `ubuntu-latest` | `scripts/ci/lint.sh` | `actionlint`, `shellcheck` |
 | `audit` | `ubuntu-latest` | `scripts/ci/audit.sh` and `scripts/ci/sbom.sh` | `npm audit --omit=dev --audit-level=high`, `cargo audit && cargo deny check`, CycloneDX SBOMs written to a temporary folder |
 | `conformance` | `ubuntu-latest` | `scripts/conformance/run.sh` | Writes the save-path outputs, then runs `qpdf --check`, `mutool info`, `pdftoppm`, and veraPDF on `pdfa-*.pdf`. The job installs qpdf, mupdf-tools, and poppler-utils with apt and Java 17 with `setup-java`. veraPDF is the version pinned in `scripts/conformance/verapdf.env`. |
 
-The `test` job does not cover `x86_64-apple-darwin`. `c4.mjs` fails on a crate edge that `architecture/model.yaml` does not allow. The `arch` job also fails when the diagram files are not current. The same script checks the frontend layers and the `@tauri-apps/*` rule. `dependency-cruiser` and ESLint are not installed (planned).
+The `test` job does not cover `x86_64-apple-darwin`. `c4.mjs` fails on any edge that `architecture/model.yaml` does not allow. This covers crate edges and `src/` folder edges. It also checks the `@tauri-apps/*` rule. The `arch` job fails when the diagram files are not current. `dependency-cruiser` and ESLint are not installed (planned).
 
 ### `make ci` and the CI jobs
 
 `make ci` runs `web.sh`, `rust.sh`, and `test.sh`. These scripts match the `web`, `rust`, and `test` jobs.
 `make ci` runs `test.sh` on the local host only. The `test` job runs it on 4 operating systems.
-`make ci` does not run `arch.sh`, `lint.sh`, `audit.sh`, or `sbom.sh`. Run `scripts/ci/arch.sh` or `make arch` to check the architecture.
+`make ci` does not run `arch.sh`, `lint.sh`, `audit.sh`, `sbom.sh`, or the `conformance` job.
 `make test` runs `test.sh` and then `npm test`. `make lint` runs `rust.sh` only.
-`make arch` writes the diagram files. The `arch` job fails if that write changes a committed file.
+`make arch` checks the crate and frontend layer rules, then writes the diagram files. It does not compare the files with Git.
+`scripts/ci/arch.sh` runs `make arch` steps after `npm ci`. It then fails if the diagram files differ from the committed copies.
 
 Planned jobs:
 
