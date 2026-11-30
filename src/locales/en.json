@@ -1,6 +1,8 @@
 {
   "app.name": "annowltate",
   "cmd.open": "Open",
+  "panel.thumbs": "Page thumbnails",
+  "tab.list": "Open documents",
   "tab.close": "Close tab",
   "tab.menu": "Tab actions",
   "tab.missing": "This file of the last session no longer exists.",

@@ -152,6 +152,7 @@ export function App() {
 
   return (
     <div className="app">
+      <h1 className="sr-only">{t("app.name")}</h1>
       <Print />
       <Meta />
       <Xmp />
