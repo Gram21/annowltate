@@ -4,13 +4,14 @@ import { nextTheme, parseTheme, type Theme } from "../model/theme";
 import { clampPage, nextMode, type ViewMode } from "../model/views";
 import { emptyHistory, goBack, goForward, jump, type History } from "../model/history";
 import { firstFrom, wrapIndex, type Hit } from "../model/search";
-import { markupColor, shapeKinds, shapeColor, isShape, toggleTool, defaultStyle, type AnnotationStyle, type PageSpan, type Pt, type Tool } from "../model/markup";
+import { markupColor, shapeKinds, shapeColor, isShape, toggleTool, defaultStyle, type AnnotationStyle, type MarkupKind, type Pt, type Tool } from "../model/markup";
+import { isCollapsed, joinText, pageRanges, selectAll, stepFocus, type CharPos, type TextSel } from "../model/textsel";
 import { resolveLocale, translate, type Key } from "../model/i18n";
 import { annotationsMarkdown } from "../model/annotations";
 import { defaultSettings, exportProfile, parseSettings, type Profile, type Settings } from "../model/profiles";
 import { DocInfo, type AnnotationItem } from "../model/doc";
 import { dropSlot, emptyPick, moveSlot, pick, splitEvery, splitGroups, target, type Pick } from "../model/pages";
-import { docLiveSet, docReloadDisk, settleGet, settleSet, appQuit, appPrintAsk, docRedo, docSave, docSaveAs, onCloseRequested, onConflict, onDirty, appPrint, docAnnotate, docAnnotationRemove, docAnnotationMove, docAnnotationResize, docAnnotationStyle, docSigned, docOcr, ocrLanguages, ocrCancel, onOcrProgress, sigList, sigAdd, sigRemove, docPlaceSignature, setWindowTitle, docMetadata, docProperties, docXmp, type DocProps, docSetMetadata, docRedact, docTextRects, docFormFields, docFormSet, docFormReset, docFormFlatten, type AnnotationSpec, docPageEdit, docPagesDelete, docPagesMove, docPagesInsertBlank, docPagesInsertFiles, docPagesExtract, docPagesSplit, filesMerge, docText, docUndo, docMarkup, tabReopen, recentList, recentOpen, appReady, docSetView, docView, docClose, docLinks, docOutline, docSearch, openUri, docOpen, docUnlock, tabLoad, tabRelocate, fetchTile, onDoc, onReloadFailed, onPasswordRequired, onOpenFailed, onFocusDoc, sessionSave, sessionRestoreGet, sessionRestoreSet, type SessionRestored, type SessionSave, tabDetach, tabAdopt, windowLabel, windowClose } from "../platform/ipc";
+import { docLiveSet, docReloadDisk, settleGet, settleSet, appQuit, appPrintAsk, docRedo, docSave, docSaveAs, onCloseRequested, onConflict, onDirty, appPrint, docAnnotate, docAnnotationRemove, docAnnotationMove, docAnnotationResize, docAnnotationStyle, docSigned, docOcr, ocrLanguages, ocrCancel, onOcrProgress, sigList, sigAdd, sigRemove, docPlaceSignature, setWindowTitle, docMetadata, docProperties, docXmp, type DocProps, docSetMetadata, docRedact, docTextRects, docFormFields, docFormSet, docFormReset, docFormFlatten, type AnnotationSpec, docPageEdit, docPagesDelete, docPagesMove, docPagesInsertBlank, docPagesInsertFiles, docPagesExtract, docPagesSplit, filesMerge, docCharAt, docTextSpan, docUnitBounds, docMarkupRects, type TextSpan, docUndo, docMarkup, tabReopen, recentList, recentOpen, appReady, docSetView, docView, docClose, docLinks, docOutline, docSearch, openUri, docOpen, docUnlock, tabLoad, tabRelocate, fetchTile, onDoc, onReloadFailed, onPasswordRequired, onOpenFailed, onFocusDoc, sessionSave, sessionRestoreGet, sessionRestoreSet, type SessionRestored, type SessionSave, tabDetach, tabAdopt, windowLabel, windowClose } from "../platform/ipc";
 import { docPdfaCheck, docPdfaConvert, type PdfaBlocker } from "../platform/ipc";
 import { docAnnotations, docAnnotationDelete, docAnnotationContents, docAnnotationReply, authorGet, authorSet, languageGet, languageSet } from "../platform/ipc";
 import { settingsExport, markdownExport, onSynctexTarget, onSynctexError, synctexInverse, synctexEditorGet, synctexEditorSet, type SyncTarget } from "../platform/ipc";
@@ -24,7 +25,7 @@ type Store = TabsState & {
   dirty: Record<number, true>;
   conflict: Record<number, true>;
   liveOff: Record<number, true>;
-  selectedText: string;
+  textSel: TextSel | null;
   synctex: SyncTarget | null;
   synctexNotice: { code: string; detail: string } | null;
   openError: { name: string; code: string } | null;
@@ -131,7 +132,7 @@ export const useStore = create<Store>((set, get) => ({
   dirty: {},
   conflict: {},
   liveOff: {},
-  selectedText: "",
+  textSel: null,
   synctex: null,
   synctexNotice: null,
   groupEdit: null,
@@ -287,19 +288,58 @@ export function openLink(uri: string) {
 export const loadOutline = docOutline;
 export function applyMarkup(doc: number, page: number, region: [number, number, number, number]) {
   const kind = useStore.getState().tool;
-  if (kind === "select") void docText(doc, page, region).then((t) => {
-    if (!t) return;
-    useStore.setState({ selectedText: t });
-    return navigator.clipboard.writeText(t);
-  }).catch(() => undefined);
-  else if (kind && kind !== "eraser" && kind !== "move" && kind !== "resize" && kind !== "style" && kind !== "sign" && kind !== "redact" && kind !== "redact.markText" && !isShape(kind)) return docMarkup(doc, page, kind, region, useStore.getState().style.rgb ?? markupColor[kind]).catch(() => undefined);
+  if (kind === "highlight" || kind === "underline" || kind === "strikeout") return docMarkup(doc, page, kind, region, useStore.getState().style.rgb ?? markupColor[kind]).catch(() => undefined);
 }
-export async function applyMarkupSpan(doc: number, spans: PageSpan[]) {
-  const kind = useStore.getState().tool;
-  if (!kind || kind === "select") return;
-  for (const { page, region } of spans) {
-    if (region[3] > 0) await applyMarkup(doc, page, region);
+const textSpans = (sel: TextSel) => Promise.all(pageRanges(sel).map(({ page, start, end }) => docTextSpan(sel.doc, page, start, end).then((span) => ({ page, ...span }))));
+const announceText = (key: Key, vars: Record<string, number>) => {
+  const { locale } = useStore.getState();
+  useStore.setState({ announce: Object.entries(vars).reduce((t, [k, v]) => t.replace(`{${k}}`, String(v)), translate(locale, key)) });
+};
+export const hitText = (doc: number, page: number, x: number, y: number): Promise<CharPos | null> =>
+  docCharAt(doc, page, [x, y]).then((index) => (index === null ? null : { page, index }), () => null);
+export const loadTextRects = (doc: number, page: number, start: number, end: number): Promise<TextSpan["rects"]> =>
+  docTextSpan(doc, page, start, end).then((span) => span.rects, () => []);
+export function selectUnit(doc: number, at: CharPos, unit: "word" | "line"): Promise<TextSel | null> {
+  return docUnitBounds(doc, at.page, at.index, unit).then((b) => (b ? { doc, anchor: { page: at.page, index: b[0] }, focus: { page: at.page, index: b[1] } } : null), () => null);
+}
+export function announceSelection(sel: TextSel) {
+  void textSpans(sel).then((spans) => announceText("text.selected", { n: joinText(spans.map((s) => s.text)).length }), () => undefined);
+}
+export function selectPage(doc: number, page: number) {
+  useStore.setState({ textSel: selectAll(doc, page) });
+  announceSelection(selectAll(doc, page));
+}
+export async function copySelection() {
+  const sel = useStore.getState().textSel;
+  if (!sel) return;
+  const text = joinText((await textSpans(sel).catch(() => [])).map((s) => s.text));
+  if (!text) return;
+  await navigator.clipboard.writeText(text).catch(() => undefined);
+  announceText("text.copied", { n: text.length });
+}
+export async function markSelection(kind: MarkupKind) {
+  const sel = useStore.getState().textSel;
+  if (!sel) return;
+  const rgb = useStore.getState().style.rgb ?? markupColor[kind];
+  useStore.setState({ textSel: null });
+  for (const { page, rects } of await textSpans(sel).catch(() => [])) {
+    if (rects.length) await docMarkupRects(sel.doc, page, kind, rects, rgb).catch(() => undefined);
   }
+}
+export async function moveSelection(doc: number, page: number, dir: 1 | -1, word: boolean) {
+  const cur = useStore.getState().textSel;
+  if (!cur || cur.doc !== doc) return useStore.setState({ textSel: { doc, anchor: { page, index: 0 }, focus: { page, index: 0 } } });
+  const pages = useStore.getState().docs[doc]?.pages.length ?? 0;
+  const near = [cur.focus.page - 1, cur.focus.page, cur.focus.page + 1].filter((p) => p >= 0 && p < pages);
+  const counts = new Map(await Promise.all(near.map((p) => docTextSpan(doc, p, 0, 0).then((s) => [p, s.count] as const, () => [p, 0] as const))));
+  let focus = stepFocus(cur, dir, (p) => counts.get(p) ?? 0, pages);
+  if (word) {
+    const b = await docUnitBounds(doc, focus.page, focus.index, "word").catch(() => null);
+    if (b) focus = { page: focus.page, index: dir > 0 ? b[1] : b[0] };
+  }
+  const next = { ...cur, focus };
+  useStore.setState({ textSel: next });
+  announceSelection(next);
 }
 export const setTitle = (title: string) => void setWindowTitle(title).catch(() => undefined);
 export const saveMeta = (values: string[]) => {
@@ -760,7 +800,7 @@ export function run(id: string) {
     splitDoc: () => s.active !== null && void docPagesSplit(s.active, splitGroups(s.docs[s.active]?.pages.length ?? 0, s.picked.pages)).catch(() => undefined),
     "file.print": () => printWith(s.picked.pages.length > 1 ? s.picked.pages : null),
     "file.printSelection": () => printWith(target(s.picked.pages, s.current)),
-    copy: () => s.selectedText && void navigator.clipboard.writeText(s.selectedText).catch(() => undefined),
+    copy: () => void copySelection(),
     liveReload: () => {
       const id = s.active;
       if (id === null) return;

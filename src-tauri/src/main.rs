@@ -1006,14 +1006,6 @@ fn write_file(app: &AppHandle, id: DocId, path: &Path, bytes: &[u8]) -> Result<(
 }
 
 #[tauri::command]
-fn doc_text(app: AppHandle, doc: u64, page: u32, region: [f32; 4]) -> Result<String, IpcError> {
-    Ok(app
-        .state::<App>()
-        .engine
-        .text_in(DocId(doc), page, region)?)
-}
-
-#[tauri::command]
 fn doc_char_at(
     app: AppHandle,
     doc: u64,
@@ -2272,7 +2264,6 @@ fn main() {
             doc_save,
             doc_save_as,
             settings_export,
-            doc_text,
             doc_char_at,
             doc_text_span,
             doc_unit_bounds,

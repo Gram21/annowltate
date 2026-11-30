@@ -1,6 +1,6 @@
 import { beforeAll, beforeEach, expect, test, vi } from "vitest";
 
-const ipc = vi.hoisted(() => ({ docLiveSet: vi.fn(), docReloadDisk: vi.fn(), docSearch: vi.fn(), docClose: vi.fn(), docSetView: vi.fn(() => Promise.resolve()), settingsExport: vi.fn(), synctexInverse: vi.fn(), tabReopen: vi.fn(), tabLoad: vi.fn(), tabRelocate: vi.fn(), tabDetach: vi.fn(() => Promise.resolve()) }));
+const ipc = vi.hoisted(() => ({ docLiveSet: vi.fn(), docReloadDisk: vi.fn(), docSearch: vi.fn(), docClose: vi.fn(), docSetView: vi.fn(() => Promise.resolve()), settingsExport: vi.fn(), synctexInverse: vi.fn(), tabReopen: vi.fn(), tabLoad: vi.fn(), tabRelocate: vi.fn(), tabDetach: vi.fn(() => Promise.resolve()), docTextSpan: vi.fn(async () => ({ text: "alpha beta", rects: [], count: 10 })) }));
 vi.mock("../platform/ipc", async (orig) => ({ ...(await orig<object>()), ...ipc }));
 
 type Store = typeof import("./store");
@@ -306,15 +306,16 @@ test("REQ-LIV-110 liveReload switches the active document off and on and keeps t
   expect(store.useStore.getState().liveOff).toEqual({});
 });
 
-test("REQ-VIW-310 copy puts the selected text on the clipboard", () => {
+test("REQ-VIW-310 copy puts the selected text on the clipboard", async () => {
   const writeText = vi.fn(() => Promise.resolve());
   vi.stubGlobal("navigator", { language: "en", clipboard: { writeText } });
-  store.useStore.setState({ selectedText: "" });
+  store.useStore.setState({ textSel: null });
   store.run("copy");
+  await Promise.resolve();
   expect(writeText).not.toHaveBeenCalled();
-  store.useStore.setState({ selectedText: "alpha beta" });
+  store.useStore.setState({ textSel: { doc: 1, anchor: { page: 0, index: 0 }, focus: { page: 0, index: 4 } } });
   store.run("copy");
-  expect(writeText).toHaveBeenCalledWith("alpha beta");
+  await vi.waitFor(() => expect(writeText).toHaveBeenCalledWith("alpha beta"));
 });
 
 test("REQ-TAB-130 detaching a tab removes it from this window and keeps the document open", async () => {

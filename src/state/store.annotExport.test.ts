@@ -4,6 +4,8 @@ const ipc = vi.hoisted(() => ({
   docAnnotations: vi.fn(),
   markdownExport: vi.fn(async () => true),
   docMarkup: vi.fn(async (..._args: unknown[]) => undefined),
+  docMarkupRects: vi.fn(async (..._args: unknown[]) => undefined),
+  docTextSpan: vi.fn(async (_doc: number, _page: number, _start: number, _end: number) => ({ text: "", rects: [] as [number, number, number, number][], count: 0 })),
 }));
 vi.hoisted(() => {
   vi.stubGlobal("localStorage", { getItem: () => null, setItem: () => undefined, removeItem: () => undefined });
@@ -13,7 +15,7 @@ vi.mock("../platform/ipc", async (importOriginal) => ({ ...(await importOriginal
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn(async () => undefined) }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn(async () => () => undefined) }));
 
-import { applyMarkupSpan, run, useStore } from "./store";
+import { markSelection, run, useStore } from "./store";
 
 beforeEach(() => {
   ipc.docAnnotations.mockReset();
@@ -30,14 +32,18 @@ test("REQ-ANN-140 annot.exportMarkdown saves the Markdown of the active document
   expect(ipc.markdownExport).toHaveBeenCalledWith("annotations.md", "## Page 1: Highlight\n\n> quoted\n\nwhy?\n");
 });
 
-test("REQ-ANN-30 a spanning markup sends one request per page in order", async () => {
+test("REQ-ANN-30 a selection over two pages sends one markup request per page in order", async () => {
   useStore.setState({ tool: "highlight", style: { rgb: null, width: 2, opacity: 1 } });
-  await applyMarkupSpan(1, [
-    { page: 0, region: [0, 200, 600, 600] },
-    { page: 1, region: [0, 0, 600, 100] },
+  ipc.docTextSpan.mockImplementation(async (_doc: number, page: number) => ({ text: `page ${page}`, rects: [[0, 200 + page, 10, 12]], count: 50 }));
+  ipc.docMarkupRects.mockClear();
+  useStore.setState({ textSel: { doc: 1, anchor: { page: 0, index: 3 }, focus: { page: 1, index: 7 } } });
+  await markSelection("highlight");
+  expect(ipc.docTextSpan.mock.calls.map((c) => c.slice(1))).toEqual([
+    [0, 3, 0x7fffffff],
+    [1, 0, 7],
   ]);
-  expect(ipc.docMarkup.mock.calls.map((c) => [c[1], c[2]])).toEqual([
-    [0, "highlight"],
-    [1, "highlight"],
+  expect(ipc.docMarkupRects.mock.calls.map((c) => [c[1], c[2], c[3]])).toEqual([
+    [0, "highlight", [[0, 200, 10, 12]]],
+    [1, "highlight", [[0, 201, 10, 12]]],
   ]);
 });
