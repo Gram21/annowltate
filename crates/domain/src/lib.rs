@@ -253,6 +253,9 @@ pub struct Settings {
     /// Last window position and size: x, y, width, height in physical pixels.
     #[serde(default)]
     pub window: Option<[i32; 4]>,
+    /// Whether the last window was maximised. Restored on start (REQ-PLT-140).
+    #[serde(default)]
+    pub window_maximized: bool,
     /// Name written to `/T` of every annotation the application creates.
     #[serde(default)]
     pub author: String,
@@ -272,6 +275,7 @@ impl Default for Settings {
             restore_session: true,
             settle_ms: SETTLE_DEFAULT_MS,
             window: None,
+            window_maximized: false,
             author: String::new(),
             language: String::new(),
         }

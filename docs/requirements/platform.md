@@ -107,6 +107,6 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Description:** When the user opens a window, the application shall restore the size and position of the last window.
 - **Type:** Functional (ISO 25010: Usability)
 - **Priority:** COULD
-- **Status:** Planned
-- **Verification:** Manual. No fixture.
-- **Gap:** The app saves and restores the window geometry. A test covers the stored value only. Nobody has checked the restore on a real window.
+- **Status:** Implemented
+- **Verification:** Unit: `fit_window` tests in `src-tauri/src/main.rs`. Manual: restore on a real window. No fixture.
+- **Gap:** The restore on a real window is not yet checked by hand. Unit tests cover the off-screen clamp only.
