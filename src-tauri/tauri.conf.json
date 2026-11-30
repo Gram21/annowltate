@@ -26,5 +26,11 @@
     "fileAssociations": [
       { "ext": ["pdf"], "name": "PDF", "description": "PDF document", "role": "Editor", "mimeType": "application/pdf", "rank": "Alternate" }
     ]
+  },
+  "plugins": {
+    "updater": {
+      "endpoints": ["https://github.com/Gram21/annowltate/releases/latest/download/latest.json"],
+      "pubkey": "REPLACE_WITH_PUBLIC_KEY"
+    }
   }
 }

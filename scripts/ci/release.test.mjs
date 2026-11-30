@@ -1,8 +1,15 @@
 import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
+import { PLATFORMS, configErrors, feedErrors } from "./check-updater.mjs";
 
 const conf = JSON.parse(readFileSync("src-tauri/tauri.conf.json", "utf8"));
+const release = JSON.parse(readFileSync("src-tauri/tauri.release.conf.json", "utf8"));
 const yml = readFileSync(".github/workflows/release.yml", "utf8");
+const signature = Buffer.from("untrusted comment: signature from minisign\nRUQ...").toString("base64");
+const feed = (version = "1.2.3") => ({
+  version,
+  platforms: Object.fromEntries(PLATFORMS.map((p) => [p, { url: `https://github.com/Gram21/annowltate/releases/download/v${version}/app`, signature }])),
+});
 
 test("REQ-PLT-40 bundle targets include DMG, NSIS, deb, rpm and AppImage", () => {
   expect(conf.bundle.active).toBe(true);
@@ -29,4 +36,39 @@ test("REQ-PLT-40 release job checks each required installer suffix", () => {
   const step = yml.slice(yml.indexOf("name: check-release"));
   for (const suffix of [".dmg", "-setup.exe", ".AppImage", ".deb", ".rpm"]) expect(step, suffix).toContain(suffix);
   expect(step).toMatch(/exit 1/);
+});
+
+test("REQ-PLT-50 the updater reads the release feed and holds a pubkey field", () => {
+  expect(conf.plugins.updater.endpoints).toEqual(["https://github.com/Gram21/annowltate/releases/latest/download/latest.json"]);
+  expect(typeof conf.plugins.updater.pubkey).toBe("string");
+});
+
+test("REQ-NFR-160 updater artifacts exist only in the release config", () => {
+  expect(conf.bundle.createUpdaterArtifacts).toBeUndefined();
+  expect(release.bundle.createUpdaterArtifacts).toBe(true);
+  expect(yml).toContain("--config src-tauri/tauri.release.conf.json");
+  expect(yml).toContain("TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}");
+  expect(yml).toContain("TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}");
+});
+
+test("REQ-NFR-160 release fails while the placeholder public key is in the config", () => {
+  expect(yml).toContain("node scripts/ci/check-updater.mjs config src-tauri/tauri.conf.json");
+  expect(configErrors(JSON.stringify({ plugins: { updater: { pubkey: "REPLACE_WITH_PUBLIC_KEY" } } }))).toHaveLength(1);
+  expect(configErrors(JSON.stringify({ plugins: { updater: { pubkey: "dW50cnVzdGVkIGtleQ==" } } }))).toEqual([]);
+});
+
+test("REQ-NFR-160 the check-updater-json job rejects a latest.json without a signature per platform", () => {
+  expect(yml).toMatch(/^  check-updater-json:/m);
+  expect(yml).toContain("node scripts/ci/check-updater.mjs feed");
+  expect(feedErrors(feed(), "1.2.3")).toEqual([]);
+  const unsigned = feed();
+  unsigned.platforms["linux-aarch64"].signature = "";
+  expect(feedErrors(unsigned, "1.2.3")).toEqual(["linux-aarch64: no minisign signature"]);
+  const notMinisign = feed();
+  notMinisign.platforms["windows-x86_64"].signature = Buffer.from("plain text").toString("base64");
+  expect(feedErrors(notMinisign, "1.2.3")).toEqual(["windows-x86_64: no minisign signature"]);
+  const missing = feed();
+  delete missing.platforms["darwin-aarch64"];
+  expect(feedErrors(missing, "1.2.3")).toEqual(["darwin-aarch64: no entry"]);
+  expect(feedErrors(feed("1.2.2"), "1.2.3")).toEqual(["latest.json version 1.2.2 is not 1.2.3"]);
 });
