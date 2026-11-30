@@ -138,6 +138,7 @@ The seed corpus is `fixtures/*.pdf` plus `broken-xref.pdf`. CI runs 5 minutes pe
 
 All fixtures live in `fixtures/`. Files in the Planned table do not exist yet. They include `mixed-pages.pdf`, `large-1000p.pdf`, and `latex/`.
 Two scripts in `scripts/fixtures/` write `javascript-launch.pdf` and the two `pdfa-candidate-*.pdf` files. They use the Python standard library only.
+`scripts/fixtures/scanned_en_de.py` writes `scanned-en-de.pdf` and `scanned-en-de.txt`. It needs Pillow and a TrueType font.
 The other committed files have no generator script.
 Committed files are listed in `fixtures/SHA256SUMS`. `make fixtures-check` verifies the hashes. It does not regenerate files.
 
@@ -158,6 +159,8 @@ Committed fixtures:
 | `xfa-stub.pdf` | AcroForm with a synthetic `/XFA` entry and one text field | `scripts/fixtures/forms.py` | FRM-60 |
 | `annotated-foreign.pdf` | `Highlight`, `Text`, `FreeText`, `Square`, `Circle`, `Ink`, `Link`, and one `FileAttachment`. Author `Other`. | `scripts/fixtures/forms.py` | ANN-160--180, PLT-70--100 |
 | `metadata.pdf` | Tagged, claims PDF/A-2B in XMP, Info and XMP differ in title and author | `scripts/fixtures/metadata.py` | MET-20, MET-30 |
+| `scanned-en-de.pdf` | 2 Letter pages, 300 dpi gray image per page, English and German text, no text layer. Digital render, not printed and scanned. | `scripts/fixtures/scanned_en_de.py` | OCR-40, OCR-50, OCR-90 (`crates/ocr/tests/scanned_en_de.rs`) |
+| `scanned-en-de.txt` | Ground truth text for `scanned-en-de.pdf`. Same strings as the rendered lines. | `scripts/fixtures/scanned_en_de.py` | OCR-50 |
 | `synctex/` | `main.tex`, `chapter.tex`, `main.pdf`, `main.synctex.gz` | Made once with `pdflatex -synctex=1` | SYN tests |
 
 Planned fixtures:
@@ -167,8 +170,6 @@ Planned fixtures:
 | `mixed-pages.pdf` | A4 portrait, Letter, A3 landscape, one page with `/Rotate 90` | Generated | VIW-100, PGE-110, PGE-120 |
 | `latex/` | `main.tex`, a prebuilt `main.pdf` in 2 versions, `rebuild.py` with 3 modes | Generated | LIV tests, NFR-40 |
 | `signed.pdf` | One PAdES digital signature | Generated with pyHanko (license UNVERIFIED). If the license fails, use a self-made test certificate and a short Rust test helper. | SIG-130 |
-| `scanned-en-de.pdf` | 2 scanned pages, 300 dpi, English and German text, no text layer | Rendered from `multipage.pdf` page text, printed and scanned once. Committed. | OCR tests |
-| `scanned-en-de.txt` | Ground truth text for `scanned-en-de.pdf` | Hand-checked | OCR-50 |
 | `signature-photo.jpg` | Phone photo of a pen signature on paper, uneven light | Own photo of a fake signature. Committed. | SIG-10--50 |
 | `signature-photo.mask.png` | Ground truth ink mask for `signature-photo.jpg` | Hand-made | SIG-20 |
 | `large-1000p.pdf` | 1,000 pages, text and vector graphics | Generated in CI. Not committed. | NFR-20, NFR-30, NFR-50 |

@@ -99,6 +99,7 @@ name = "annowltate-ocr"
 version = "0.0.1"
 dependencies = [
  "annowltate-domain",
+ "lopdf",
  "png",
 ]
 

@@ -126,10 +126,19 @@ impl Ocr for TesseractCli {
         }
         let png = encode_png(bitmap)?;
         let mut cmd = Command::new(&self.exe);
-        cmd.args(["stdin", "stdout", "-l", &langs.join("+"), "tsv"])
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::null());
+        cmd.args([
+            "stdin",
+            "stdout",
+            "-l",
+            &langs.join("+"),
+            "-c",
+            "tessedit_create_tsv=1",
+            "-c",
+            "tessedit_create_txt=0",
+        ])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null());
         if let Some(dir) = &self.tessdata {
             cmd.env("TESSDATA_PREFIX", dir);
         }
