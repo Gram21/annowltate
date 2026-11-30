@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: setup graph help install pdfium tesseract dev build test lint ci arch fixtures-check notices
+.PHONY: setup graph trace help install pdfium tesseract dev build test lint ci arch fixtures-check notices
 
 help: ## Show this help
 	@awk 'BEGIN{FS=":.*## "} /^[a-zA-Z_-]+:.*## /{printf "  %-12s %s\n",$$1,$$2}' $(MAKEFILE_LIST)
@@ -42,6 +42,9 @@ ci: ## Run the frontend, lint and test checks
 
 setup: ## Install graphify hooks if graphify is on PATH
 	@command -v graphify >/dev/null && graphify hook install || echo "Install: uv tool install --python 3.12 graphifyy==0.9.105"
+
+trace: ## Report Implemented requirements without an impl or test citation
+	node scripts/ci/req-trace.mjs
 
 graph: ## Rebuild the code graph
 	graphify update .

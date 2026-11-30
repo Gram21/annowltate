@@ -346,5 +346,6 @@
   "kb.erased": "Entfernt bei {x}, {y}.",
   "kb.noteText": "Text eingeben. Eingabe speichert, Escape bricht ab.",
   "kb.deselected": "Auswahl aufgehoben.",
-  "kb.signed": "Signatur bei {x}, {y} platziert."
+  "kb.signed": "Signatur bei {x}, {y} platziert.",
+  "kb.styled": "Stil bei {x}, {y} angewendet."
 }

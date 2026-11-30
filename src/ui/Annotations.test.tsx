@@ -7,6 +7,7 @@ import { translate } from "../model/i18n";
 const ipc = vi.hoisted(() => ({
   docAnnotations: vi.fn(),
   docAnnotationReply: vi.fn(() => Promise.resolve()),
+  docAnnotationDelete: vi.fn(() => Promise.resolve()),
 }));
 vi.mock("../platform/ipc", async (orig) => ({ ...(await orig<object>()), ...ipc }));
 
@@ -28,6 +29,24 @@ const t = (k: Parameters<typeof translate>[1]) => translate("en", k);
 beforeEach(() => {
   ipc.docAnnotationReply.mockClear();
   ipc.docAnnotations.mockResolvedValue([note]);
+});
+
+describe("REQ-NFR-210 annotation list keyboard", () => {
+  const second: AnnotationItem = { ...note, page: 1, index: 5, contents: "second" };
+  it("moves focus between entries with the arrow keys and deletes the focused entry with Delete", async () => {
+    ipc.docAnnotations.mockResolvedValue([note, second]);
+    ipc.docAnnotationDelete.mockClear();
+    const { container } = render(<Annotations doc={7} rev={0} t={t} />);
+    await screen.findByText("first");
+    const [first, next] = container.querySelectorAll<HTMLButtonElement>(".annot-jump");
+    first!.focus();
+    fireEvent.keyDown(first!, { key: "ArrowDown" });
+    expect(document.activeElement).toBe(next);
+    fireEvent.keyDown(next!, { key: "ArrowDown" });
+    expect(document.activeElement).toBe(first);
+    fireEvent.keyDown(first!, { key: "Delete" });
+    expect(ipc.docAnnotationDelete).toHaveBeenCalledWith(7, 0, 2);
+  });
 });
 
 describe("Annotations reply form", () => {

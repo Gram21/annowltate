@@ -7,7 +7,7 @@ import { moveAnnotation, resizeAnnotation, restyleAnnotation, annotate, deleteAn
 import { isInverseClick } from "../model/synctex";
 import type { Link } from "../model/doc";
 import type { FormField } from "../state/store";
-import { isShape, NOTE_SIZE, regionOf, spanRegions, toPoints, type Pt, type ShapeKind } from "../model/markup";
+import { isShape, NOTE_SIZE, regionOf, spanRegions, toPoints, type Pt, type ShapeKind, type Tool } from "../model/markup";
 import { addPt, arrowDelta, boundsOf, clampPt, movedRect, pngAspect, resizedRect, shapeFromPoints } from "../model/keyboard";
 import type { Key } from "../model/i18n";
 
@@ -79,6 +79,19 @@ function commitShape(doc: number, page: number, kind: ShapeKind, [a, b, ...rest]
   return true;
 }
 
+const isRegion = (t: Tool | null): t is "highlight" | "underline" | "strikeout" | "redact" => t === "highlight" || t === "underline" || t === "strikeout" || t === "redact";
+
+function commitRegion(doc: number, page: number, kind: "highlight" | "underline" | "strikeout" | "redact", r: [number, number, number, number]) {
+  if (kind === "redact") {
+    if (r[2] <= 2 || r[3] <= 2) return false;
+    markArea(doc, page, r);
+    return true;
+  }
+  if (r[2] <= 0 && r[3] <= 0) return false;
+  applyMarkup(doc, page, r);
+  return true;
+}
+
 function keyboardPlacement(e: KeyboardEvent<HTMLDivElement>, doc: number, page: number, size: { width: number; height: number }) {
   if (e.target !== e.currentTarget) return;
   const s = useStore.getState();
@@ -123,7 +136,7 @@ function keyboardPlacement(e: KeyboardEvent<HTMLDivElement>, doc: number, page: 
     return handle();
   }
 
-  if (!tool || !(isShape(tool) || tool === "eraser" || tool === "sign")) return;
+  if (!tool || !(isShape(tool) || isRegion(tool) || tool === "eraser" || tool === "sign" || tool === "style")) return;
   const draft = at?.draft?.kind === tool ? at.draft : null;
   const cur = at ?? { x: size.width / 2, y: size.height / 2 };
   if (delta) {
@@ -148,19 +161,24 @@ function keyboardPlacement(e: KeyboardEvent<HTMLDivElement>, doc: number, page: 
     placeSignature(doc, page, signatureRect(cur.x, cur.y, s.signWidth, pngAspect(png)), index);
     return say("kb.signed", where);
   }
+  if (tool === "style") {
+    restyleAnnotation(doc, page, [cur.x, cur.y]);
+    return say("kb.styled", where);
+  }
   if (tool === "note" || tool === "freetext") {
     const rect: [number, number, number, number] = tool === "note" ? [cur.x, cur.y, NOTE_SIZE, NOTE_SIZE] : [cur.x, cur.y, 120, 24];
     useStore.setState({ keys: { doc, page, x: cur.x, y: cur.y, draft: null }, keyText: { doc, page, kind: tool, rect } });
     return say("kb.noteText");
   }
-  if (!isShape(tool)) return;
+  if (!isShape(tool) && !isRegion(tool)) return;
   if (!draft) {
     useStore.setState({ keys: { doc, page, x: cur.x, y: cur.y, draft: { kind: tool, points: [cur] } } });
     return say("kb.started", { tool: label, ...where });
   }
   const pts = draft.kind === "ink" ? draft.points : [draft.points[0]!, cur];
   useStore.setState({ keys: { doc, page, x: cur.x, y: cur.y, draft: null } });
-  if (commitShape(doc, page, draft.kind, pts)) say("kb.added", { tool: label });
+  const added = isShape(draft.kind) ? commitShape(doc, page, draft.kind, pts) : isRegion(draft.kind) && commitRegion(doc, page, draft.kind, shapeFromPoints(pts[0]!, cur));
+  if (added) say("kb.added", { tool: label });
 }
 
 function KeyCursor({ doc, page, zoom }: { doc: number; page: number; zoom: number }) {
