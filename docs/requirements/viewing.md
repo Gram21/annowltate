@@ -329,8 +329,8 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Description:** When the application reloads a document, the application shall keep the page, zoom, view mode, and scroll offset within the page.
 - **Type:** Functional (ISO 25010: Usability)
 - **Priority:** MUST
-- **Status:** Planned
-- **Verification:** E2E. `latex/` rebuild script. Store test `REQ-LIV-50 reload keeps the page, zoom and view mode` covers the page, zoom and view mode. Gap: the scroll offset is not stored, so it is not kept. `latex/` does not exist in the repository.
+- **Status:** Implemented
+- **Verification:** Unit. Store test `REQ-LIV-50 reload keeps the page, zoom and view mode` covers the page, zoom and view mode. Store test `REQ-LIV-50 reload keeps the scroll offset of the document` and App test `REQ-LIV-50 reload restores the scroll offset of the document` cover the scroll offset. No E2E test: the `latex/` rebuild script does not exist in the repository.
 
 ### REQ-LIV-60: Fewer pages after reload
 - **Description:** If the reloaded document has fewer pages than the current page number, then the application shall show the last page.
