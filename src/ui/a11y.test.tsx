@@ -155,4 +155,27 @@ test("REQ-NFR-210 the window has no positive tab index and one ribbon tab in the
   expect(ribbonStops.length).toBe(1);
 });
 
+test("REQ-NFR-340 page thumbnails expose the selected pages and the current page", () => {
+  openDoc();
+  act(() => useStore.getState().pickPage(1, { toggle: false, range: false }));
+  const { container } = render(<App />);
+  const thumbs = Array.from(container.querySelectorAll<HTMLButtonElement>(".sidebar .thumb"));
+  expect(thumbs.map((t) => t.getAttribute("aria-pressed"))).toEqual(["false", "true"]);
+  expect(thumbs.map((t) => t.getAttribute("aria-current"))).toEqual([null, "page"]);
+});
+
+test("REQ-NFR-350 the find result count is a status message", () => {
+  openDoc({ findOpen: true, find: { doc: 3, query: "a", hits: [], index: 0 } });
+  const { container } = render(<App />);
+  expect(container.querySelector(".findbar [role=status]")?.textContent).toBe("0 / 0");
+});
+
+test("REQ-NFR-260 the document language follows the active locale", () => {
+  act(() => useStore.setState({ locale: "de" }));
+  render(<App />);
+  expect(document.documentElement.lang).toBe("de");
+  act(() => useStore.setState({ locale: "en" }));
+  expect(document.documentElement.lang).toBe("en");
+});
+
 afterEach(() => act(() => useStore.setState({ ...initial, tool: null }, true)));

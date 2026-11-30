@@ -21,7 +21,7 @@ export function FindBar({ placeholder }: { placeholder: string }) {
           if (e.key === "Escape") useStore.setState({ findOpen: false });
         }}
       />
-      {find && <span>{find.hits.length === 0 ? 0 : find.index + 1} / {find.hits.length}</span>}
+      {find && <span role="status">{find.hits.length === 0 ? 0 : find.index + 1} / {find.hits.length}</span>}
     </div>
   );
 }

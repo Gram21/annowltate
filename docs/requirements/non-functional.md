@@ -177,6 +177,97 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Status:** Implemented
 - **Verification:** Unit test `REQ-NFR-230` in `src/ui/a11y.test.tsx` checks every control in the default window, open document windows (grid, outline, annotations, ribbon tabs, find bar), the menu bar and tab menu items, the sticky-note textarea, and the seven dialogs (Settings, group, metadata, PDF/A, signature, about, unlock) in en and de. Gap: no E2E accessibility tree query exists. The check tests for a non-empty name in the DOM, not the browser accessible-name algorithm.
 
+### REQ-NFR-260: Document language
+- **Description:** When the locale changes, the application shall set the language of the document to the active locale.
+- **Type:** Non-functional (ISO 25010: Usability)
+- **Priority:** SHOULD
+- **Status:** Implemented
+- **Verification:** Unit `REQ-NFR-260` in `src/ui/a11y.test.tsx` sets `de`, then `en`, and checks `document.documentElement.lang`. Gap: the WebView accessibility tree is not checked.
+
+### REQ-NFR-270: Visible focus
+- **Description:** The application shall show a visible focus indicator on every focused control.
+- **Type:** Non-functional (ISO 25010: Usability)
+- **Priority:** SHOULD
+- **Status:** Implemented
+- **Verification:** Unit `REQ-NFR-270` in `src/model/contrast.test.ts` checks the global `:focus-visible` outline in `src/ui/theme.css`. Gap: controls that reset all properties keep their own focus rules. No screen capture check exists.
+
+### REQ-NFR-280: Forced colors
+- **Description:** While forced colors are active, the application shall keep pressed, selected, and current states and control edges visible.
+- **Type:** Non-functional (ISO 25010: Usability)
+- **Priority:** SHOULD
+- **Status:** Implemented
+- **Verification:** Unit `REQ-NFR-280` in `src/model/contrast.test.ts` checks the `forced-colors` rules in `src/ui/theme.css`. Gap: no run under a forced-colors mode of the operating system.
+
+### REQ-NFR-290: Pointer target size
+- **Description:** The application shall give each small pointer control a minimum size of 24 by 24 CSS pixels.
+- **Type:** Non-functional (ISO 25010: Usability)
+- **Priority:** SHOULD
+- **Status:** Implemented
+- **Verification:** Unit `REQ-NFR-290` in `src/model/contrast.test.ts` checks the declared minimum size of the tab close button, annotation delete button, text menu, ribbon tabs, menu bar and items, tab menu, and recent-file buttons. Gap: the test checks the declared minimum, not the rendered size. The signature resize grip (`.sigbox .grip`, 12 px) has no minimum.
+
+### REQ-NFR-300: Enhanced contrast
+- **Description:** While the operating system requests more contrast, the application shall meet WCAG 2.2 level AAA contrast of 7:1 for text.
+- **Type:** Non-functional (ISO 25010: Usability)
+- **Priority:** SHOULD
+- **Status:** Implemented
+- **Verification:** Unit `REQ-NFR-300` in `src/model/contrast.test.ts` checks the text tokens for light, dark, and system themes under `prefers-contrast: more`. Gap: only the muted text token changes. The label on the accent colour is 4.7:1 in the light theme, which meets AA only.
+
+### REQ-NFR-310: Text alternatives for page content
+- **Description:** When the user opens a document, the application shall expose the text of each page to assistive technology.
+- **Type:** Non-functional (ISO 25010: Usability)
+- **Priority:** SHOULD
+- **Status:** Planned
+- **Verification:** Inspection. Gap: rendered pages are canvas elements without text alternatives. Scanned pages have no text unless OCR ran ([REQ-OCR](ocr.md)). Tagged PDF structure is not read. Not checked: whether the text layer reaches the accessibility tree.
+
+### REQ-NFR-320: Reflow
+- **Description:** The application shall keep toolbar, ribbon, and dialog content usable at a window width of 320 CSS pixels.
+- **Type:** Non-functional (ISO 25010: Usability)
+- **Priority:** SHOULD
+- **Status:** Planned
+- **Verification:** Manual at 320 px window width. Gap: the toolbar and ribbon do not wrap, and the thumbnail sidebar has a fixed width of 156 px. Not measured.
+
+### REQ-NFR-330: Text resize
+- **Description:** When the user increases the text size to 200 percent, the application shall keep all text readable and unclipped.
+- **Type:** Non-functional (ISO 25010: Usability)
+- **Priority:** SHOULD
+- **Status:** Planned
+- **Verification:** Manual at 200 percent zoom. Gap: all interface font sizes are fixed pixel values, and no interface text size setting exists. Not measured.
+
+### REQ-NFR-340: Page thumbnail state
+- **Description:** While page thumbnails are shown, the application shall expose the selected pages and the current page as button states.
+- **Type:** Non-functional (ISO 25010: Usability)
+- **Priority:** SHOULD
+- **Status:** Implemented
+- **Verification:** Unit `REQ-NFR-340` in `src/ui/a11y.test.tsx` checks `aria-pressed` and `aria-current` on the thumbnail buttons.
+
+### REQ-NFR-350: Find result status
+- **Description:** When the find result count changes, the application shall present the count as a status message.
+- **Type:** Non-functional (ISO 25010: Usability)
+- **Priority:** SHOULD
+- **Status:** Implemented
+- **Verification:** Unit `REQ-NFR-350` in `src/ui/a11y.test.tsx` checks the `role=status` element of the find bar. Gap: the announcement timing is not tested.
+
+### REQ-NFR-360: Hover and focus content
+- **Description:** If the application shows a tooltip on hover or focus, then the application shall keep the tooltip visible while the pointer hovers it or the focus stays on its trigger, and shall dismiss it with Escape.
+- **Type:** Non-functional (ISO 25010: Usability)
+- **Priority:** SHOULD
+- **Status:** Planned
+- **Verification:** Inspection. Gap: no tooltip component exists on this branch. Controls use the native `title` attribute, which the browser shows and dismisses. Check again when a tooltip component lands.
+
+### REQ-NFR-370: Structure names and heading order
+- **Description:** The application shall name each landmark, and each heading level shall follow the level above it.
+- **Type:** Non-functional (ISO 25010: Usability)
+- **Priority:** SHOULD
+- **Status:** Planned
+- **Verification:** Inspection. Gap: the thumbnail sidebar `aside` has no name. The settings dialog starts its headings at level 3 and has no level 2 heading. The window has no level 1 heading.
+
+### REQ-NFR-380: Reduced motion
+- **Description:** While the operating system requests reduced motion, the application shall reduce animation and transition durations to 0.01 ms.
+- **Type:** Non-functional (ISO 25010: Usability)
+- **Priority:** SHOULD
+- **Status:** Implemented
+- **Verification:** Unit `REQ-NFR-380` in `src/model/contrast.test.ts` checks the `prefers-reduced-motion` rule in `src/ui/theme.css`. Gap: the test checks the CSS text, not the rendered motion.
+
 ## Compatibility
 
 ### REQ-NFR-240: Interoperable output

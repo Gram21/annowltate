@@ -52,6 +52,9 @@ export function App() {
     if (theme === "system") root.removeAttribute("data-theme");
     else root.dataset.theme = theme;
   }, [theme]);
+  useEffect(() => {
+    document.documentElement.lang = locale;
+  }, [locale]);
   const activeTitle = useStore((s) => s.tabs.find((x) => x.id === s.active)?.title);
   const activeDirty = useStore((s) => s.active !== null && !!s.dirty[s.active]);
   useEffect(() => {
@@ -280,6 +283,8 @@ export function App() {
                   <button
                     key={`${doc.id}-${i}`}
                     className={picked.pages.includes(i) ? "thumb sel" : i === current ? "thumb cur" : "thumb"}
+                    aria-pressed={picked.pages.includes(i)}
+                    aria-current={i === current ? "page" : undefined}
                     draggable
                     onClick={(e) => { pickPage(i, { toggle: e.metaKey || e.ctrlKey, range: e.shiftKey }); goPage(i); }}
                     onDragStart={(e) => { if (!picked.pages.includes(i)) pickPage(i, { toggle: false, range: false }); e.dataTransfer.effectAllowed = "move"; }}

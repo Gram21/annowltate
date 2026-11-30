@@ -12,7 +12,10 @@ const tokens = (selector: RegExp): Record<string, string> => {
 const light = tokens(/^:root \{([^}]*)\}/m);
 const dark = { ...light, ...tokens(/:root\[data-theme="dark"\] \{([^}]*)\}/) };
 const system = { ...light, ...tokens(/prefers-color-scheme: dark\) \{\s*:root:not\(\[data-theme\]\) \{([^}]*)\}/) };
-const themes = [light, dark, system];
+const lightMore = { ...light, ...tokens(/prefers-contrast: more\) \{\s*:root \{([^}]*)\}/) };
+const darkMore = { ...dark, ...tokens(/prefers-contrast: more\) \{[\s\S]*?:root\[data-theme="dark"\] \{([^}]*)\}/) };
+const systemMore = { ...system, ...tokens(/prefers-contrast: more\) and \(prefers-color-scheme: dark\) \{\s*:root:not\(\[data-theme\]\) \{([^}]*)\}/) };
+const themes = [light, dark, system, lightMore, darkMore, systemMore];
 
 const text = [
   ["fg", "canvas"], ["fg", "bar"], ["fg", "chrome"], ["fg", "hover"],
@@ -20,11 +23,33 @@ const text = [
   ["on-accent", "accent"],
 ] as const;
 
+const scale = (hex: string, factor: number) => `#${[1, 3, 5].map((i) => Math.round(parseInt(hex.slice(i, i + 2), 16) * factor).toString(16).padStart(2, "0")).join("")}`;
+
+test("REQ-NFR-220 every theme defines the same colour tokens as the light theme", () => {
+  for (const theme of themes) expect(Object.keys(theme).sort()).toEqual(Object.keys(light).sort());
+});
+
 test("REQ-NFR-220 text tokens meet WCAG AA 4.5:1 in all themes", () => {
   for (const theme of themes) {
     for (const [fg, bg] of text) {
       expect(contrast(theme[fg]!, theme[bg]!), `${fg} on ${bg}`).toBeGreaterThanOrEqual(4.5);
     }
+  }
+});
+
+test("REQ-NFR-300 text tokens meet WCAG AAA 7:1 when more contrast is requested", () => {
+  for (const theme of [lightMore, darkMore, systemMore]) {
+    for (const [fg, bg] of text.filter(([f]) => f !== "on-accent")) {
+      expect(contrast(theme[fg]!, theme[bg]!), `${fg} on ${bg}`).toBeGreaterThanOrEqual(7);
+    }
+  }
+});
+
+test("REQ-NFR-220 primary button text keeps 4.5:1 in its hover state in all themes", () => {
+  const percent = Number(css.match(/\.primary:hover \{ background: color-mix\(in srgb, var\(--accent\) (\d+)%, #000\)/)?.[1]);
+  expect(percent).toBeGreaterThan(0);
+  for (const theme of themes) {
+    expect(contrast(theme["on-accent"]!, scale(theme.accent!, percent / 100)), "on-accent on hover").toBeGreaterThanOrEqual(4.5);
   }
 });
 
@@ -68,3 +93,34 @@ test("REQ-CFG-20 the system theme follows the operating system dark mode by medi
 test("REQ-CFG-30 inverted pages invert lightness and rotate hue back", () => {
   expect(css).toContain(':root[data-invert] .page { filter: invert(1) hue-rotate(180deg); }');
 });
+
+const declarations = (selector: string) => {
+  const blocks = [...css.matchAll(/([^{}]+)\{([^}]*)\}/g)];
+  return blocks.filter(([, sel]) => sel!.split(",").map((s) => s.trim()).includes(selector)).map(([, , body]) => body!).join(";");
+};
+
+test("REQ-NFR-270 every focusable control shows a visible focus ring", () => {
+  expect(declarations(":focus-visible")).toContain("outline: 2px solid var(--accent)");
+});
+
+test("REQ-NFR-280 forced colors keep pressed, selected and current states and control edges", () => {
+  const forced = css.slice(css.indexOf("@media (forced-colors: active)"));
+  expect(forced).toContain("button.icon, .primary { border: 1px solid ButtonText; }");
+  expect(forced).toMatch(/button\.icon\[aria-pressed="true"\][^{]*\{ outline: 2px solid/);
+  expect(forced).toMatch(/\.sidebar \.thumb\[aria-current\][^{]*\{ outline: 2px solid/);
+});
+
+test("REQ-NFR-380 reduced motion removes animation and transition durations", () => {
+  expect(css).toContain("@media (prefers-reduced-motion: reduce) {");
+  expect(css).toContain("animation-duration: 0.01ms !important");
+  expect(css).toContain("transition-duration: 0.01ms !important");
+});
+
+test.each([".tab .x", ".annot-delete", ".textmenu button", ".ribbon-tabs button", ".menubar > .menu > button", ".menu-items button", ".tab-menu button", ".recent button"])(
+  "REQ-NFR-290 pointer target %s is at least 24 by 24 CSS pixels",
+  (selector) => {
+    const body = declarations(selector);
+    expect(body).toContain("min-width: 24px");
+    expect(body).toContain("min-height: 24px");
+  },
+);
