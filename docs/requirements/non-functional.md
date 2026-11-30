@@ -161,7 +161,7 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Type:** Non-functional (ISO 25010: Usability)
 - **Priority:** MUST
 - **Status:** Planned
-- **Verification:** Unit on the command registry. E2E for focus order. Gap: no E2E test of focus order. Unit tests cover ribbon, tab menu, and dialog keys.
+- **Verification:** Unit on the command registry: each command has a working shortcut or a menu, toolbar, or ribbon control, and no control has a positive tab index (`src/ui/a11y.test.tsx`). E2E for focus order. Gap: no E2E test of focus order. Gap: the placement tools (rectangle, ellipse, line, arrow, ink, note, sign placement, move, resize, eraser) need a pointer drag, and no keyboard placement exists. Unit tests cover ribbon, tab menu, and dialog keys.
 
 ### REQ-NFR-220: Contrast
 - **Description:** The application shall meet WCAG 2.2 level AA contrast for text and controls in both themes.
@@ -174,8 +174,8 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Description:** The application shall give every control an accessible name in the active language.
 - **Type:** Non-functional (ISO 25010: Usability)
 - **Priority:** SHOULD
-- **Status:** Planned
-- **Verification:** Unit test `REQ-NFR-230` in `src/ui/a11y.test.tsx` checks every control in the default window, the sticky-note textarea, and the seven dialogs (Settings, group, metadata, PDF/A, signature, about, unlock). Gap: the checks use the default locale only, and no E2E accessibility tree query exists.
+- **Status:** Implemented
+- **Verification:** Unit test `REQ-NFR-230` in `src/ui/a11y.test.tsx` checks every control in the default window, open document windows (grid, outline, annotations, ribbon tabs, find bar), the menu bar and tab menu items, the sticky-note textarea, and the seven dialogs (Settings, group, metadata, PDF/A, signature, about, unlock) in en and de. Gap: no E2E accessibility tree query exists. The check tests for a non-empty name in the DOM, not the browser accessible-name algorithm.
 
 ## Compatibility
 

@@ -45,6 +45,7 @@
   "cmd.splitEvery": "Split every N pages...",
   "pageAsk.apply": "Apply",
   "pageAsk.value": "Position or page count",
+  "page.thumb": "Page {}",
   "cmd.extractPages": "Extract pages to a new file",
   "cmd.splitDoc": "Split into files (a new file starts at each selected page)",
   "ribbon.annotate": "Annotate",

@@ -3,6 +3,9 @@ import { afterEach, expect, test, vi } from "vitest";
 import { act, fireEvent, render } from "@testing-library/react";
 import type { ComponentType } from "react";
 import { useStore } from "../state/store";
+import { commands } from "../model/commands";
+import { activeProfile, bindingsOf, defaultRibbon, menuOf } from "../model/profiles";
+import { commandFor } from "../model/shortcuts";
 import { App } from "./App";
 import { About } from "./About";
 import { GroupDialog } from "./GroupDialog";
@@ -60,13 +63,96 @@ const dialogs: [string, State, ComponentType][] = [
   ["unlock", { unlock: { doc: 1, name: "a.pdf", wrong: false } }, Unlock],
 ];
 
-test.each(dialogs)("REQ-NFR-230 %s dialog has a label and every control in it has an accessible name", (_name, state, Dialog) => {
-  act(() => useStore.setState(state));
-  const { getByRole } = render(<Dialog />);
-  const dialog = getByRole("dialog");
-  expect(dialog.getAttribute("aria-label")).toBeTruthy();
-  const unnamed = Array.from(dialog.querySelectorAll(controls)).filter((el) => !nameOf(el)).map((el) => el.outerHTML.slice(0, 120));
-  expect(unnamed).toEqual([]);
+test.each(dialogs)("REQ-NFR-230 %s dialog has a label and every control in it has an accessible name in en and de", (_name, state, Dialog) => {
+  for (const locale of ["en", "de"]) {
+    act(() => useStore.setState({ ...state, locale }));
+    const { getByRole, unmount } = render(<Dialog />);
+    const dialog = getByRole("dialog");
+    expect(dialog.getAttribute("aria-label"), locale).toBeTruthy();
+    const unnamed = Array.from(dialog.querySelectorAll(controls)).filter((el) => !nameOf(el)).map((el) => el.outerHTML.slice(0, 120));
+    expect(unnamed, locale).toEqual([]);
+    unmount();
+  }
+});
+
+const openDoc = (state: State = {}) => {
+  vi.stubGlobal("IntersectionObserver", class { observe() {} disconnect() {} });
+  act(() => {
+    useStore.setState({
+      tabs: [{ id: 3, title: "a.pdf" }],
+      active: 3,
+      docs: { 3: { id: 3, rev: 0, title: "a.pdf", pages: [{ width: 612, height: 792 }, { width: 612, height: 792 }], labels: ["i", "1"] } },
+      ...state,
+    });
+  });
+};
+
+const unnamedIn = (root: ParentNode) => Array.from(root.querySelectorAll(controls)).filter((el) => !nameOf(el)).map((el) => el.outerHTML.slice(0, 120));
+
+test.each(["en", "de"])("REQ-NFR-230 open document window names every control in %s", (locale) => {
+  openDoc({ locale });
+  const { container } = render(<App />);
+  expect(container.querySelectorAll(".thumb").length).toBe(2);
+  expect(unnamedIn(container)).toEqual([]);
+});
+
+test.each([
+  ["grid", { mode: "grid" }],
+  ["outline", { panel: "outline" }],
+  ["annotations", { panel: "annotations" }],
+  ["organize ribbon", { ribbon: "organize" }],
+  ["forms ribbon", { ribbon: "forms" }],
+  ["sign ribbon", { ribbon: "sign" }],
+  ["find bar", { findOpen: true }],
+] as const)(
+  "REQ-NFR-230 open document window in %s names every control",
+  (_name, state) => {
+    openDoc(state);
+    const { container } = render(<App />);
+    expect(unnamedIn(container)).toEqual([]);
+  },
+);
+
+test("REQ-NFR-230 every menu and tab menu item has an accessible name", () => {
+  openDoc();
+  const { container } = render(<App />);
+  const menus = Array.from(container.querySelectorAll<HTMLButtonElement>("nav.menubar > .menu > button"));
+  expect(menus.length).toBeGreaterThan(3);
+  for (const button of menus) {
+    fireEvent.click(button);
+    const items = Array.from(container.querySelectorAll("[role=menuitem]"));
+    expect(items.length, button.textContent ?? "").toBeGreaterThan(0);
+    expect(items.filter((el) => !nameOf(el) || el.tagName !== "BUTTON")).toEqual([]);
+    fireEvent.click(button);
+  }
+  fireEvent.contextMenu(container.querySelector(".tab")!);
+  const tabItems = Array.from(container.querySelectorAll("[role=menuitem]"));
+  expect(tabItems.length).toBeGreaterThan(0);
+  expect(tabItems.filter((el) => !nameOf(el))).toEqual([]);
+});
+
+const keyEvent = (combo: string) => {
+  const m = /^mod\+(shift\+)?(.+)$/.exec(combo)!;
+  return { key: m[2]!, ctrlKey: true, metaKey: false, shiftKey: !!m[1], altKey: false };
+};
+
+test("REQ-NFR-210 every command has a working shortcut or a menu, toolbar or ribbon control", () => {
+  const profile = activeProfile(useStore.getState().settings);
+  const bindings = bindingsOf(profile);
+  const broken = Object.entries(profile.shortcuts).flatMap(([id, keys]) => keys.filter((k) => commandFor(keyEvent(k), false, bindings) !== id).map((k) => `${id} ${k}`));
+  expect(broken).toEqual([]);
+  const surfaces = new Set([...profile.toolbar.flat(), ...Object.values(profile.ribbon ?? defaultRibbon).flat(2), ...menuOf(profile).flatMap(([, ids]) => ids)]);
+  const unreachable = Object.keys(commands).filter((id) => !surfaces.has(id) && !profile.shortcuts[id]?.length);
+  expect(unreachable).toEqual([]);
+});
+
+test("REQ-NFR-210 the window has no positive tab index and one ribbon tab in the tab order", () => {
+  openDoc();
+  const { container } = render(<App />);
+  const positive = Array.from(container.querySelectorAll("[tabindex]")).filter((el) => Number(el.getAttribute("tabindex")) > 0);
+  expect(positive).toEqual([]);
+  const ribbonStops = Array.from(container.querySelectorAll("[role=tab]")).filter((el) => el.getAttribute("tabindex") === "0");
+  expect(ribbonStops.length).toBe(1);
 });
 
 afterEach(() => act(() => useStore.setState({ ...initial, tool: null }, true)));
