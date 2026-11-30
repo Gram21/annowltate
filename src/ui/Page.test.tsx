@@ -259,7 +259,7 @@ describe("REQ-VIW-315 text selection", () => {
     await vi.waitFor(() => expect(useStore.getState().textSel).toEqual({ doc: 1, anchor: { page: 0, index: 10 }, focus: { page: 0, index: 30 } }));
   });
 
-  it("REQ-VIW-315 a double click selects a word and a triple click selects a line", async () => {
+  it("REQ-VIW-317 a double click selects a word and a triple click selects a line", async () => {
     spies.unit.mockResolvedValue({ doc: 1, anchor: { page: 0, index: 4 }, focus: { page: 0, index: 8 } });
     render(<Page doc={1} rev={0} page={0} width={200} height={100} />);
     text(layer(), "pointerDown", 6, 5, { detail: 2 });
@@ -277,7 +277,7 @@ describe("REQ-VIW-315 text selection", () => {
     await vi.waitFor(() => expect(useStore.getState().textSel).toBeNull());
   });
 
-  it("REQ-VIW-315 shows a floating menu near the selection end that copies the text", async () => {
+  it("REQ-VIW-310 the floating menu near the selection end copies the selected text", async () => {
     render(<Page doc={1} rev={0} page={0} width={200} height={100} />);
     text(layer(), "pointerDown", 10);
     text(layer(), "pointerMove", 30);
@@ -298,15 +298,20 @@ describe("REQ-VIW-315 text selection", () => {
     expect(document.querySelector(".dragbox")).toBeNull();
   });
 
-  it("REQ-VIW-316 Mod+A selects the page, Mod+C copies and Escape clears", () => {
+  it("REQ-VIW-318 Mod+A selects the page and Escape clears", () => {
     render(<Page doc={1} rev={0} page={0} width={200} height={100} />);
     fireEvent.keyDown(document.querySelector(".page")!, { key: "a", ctrlKey: true });
     expect(spies.selectPage).toHaveBeenCalledWith(1, 0);
     useStore.setState({ textSel: { doc: 1, anchor: { page: 0, index: 0 }, focus: { page: 0, index: 3 } } });
-    fireEvent.keyDown(document.querySelector(".page")!, { key: "c", ctrlKey: true });
-    expect(spies.copy).toHaveBeenCalledTimes(1);
     fireEvent.keyDown(document.querySelector(".page")!, { key: "Escape" });
     expect(useStore.getState().textSel).toBeNull();
+  });
+
+  it("REQ-VIW-310 Mod+C copies the selection", () => {
+    render(<Page doc={1} rev={0} page={0} width={200} height={100} />);
+    useStore.setState({ textSel: { doc: 1, anchor: { page: 0, index: 0 }, focus: { page: 0, index: 3 } } });
+    fireEvent.keyDown(document.querySelector(".page")!, { key: "c", ctrlKey: true });
+    expect(spies.copy).toHaveBeenCalledTimes(1);
   });
 
   it("REQ-VIW-316 Shift+arrows move the selection by character and Mod+Shift+arrows by word", () => {

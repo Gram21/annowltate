@@ -238,7 +238,35 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** MUST
 - **Status:** Implemented
-- **Verification:** Unit. `multipage.pdf`. Test covers the `copy` command with the stored selection. Gap: no E2E run on `multipage.pdf`. The `copy` command has no default shortcut, so that text inputs keep their own copy. The pdf crate test covers text in a region.
+- **Verification:** Unit. `multipage.pdf`. Tests: store test `REQ-VIW-310 copy puts the selected text on the clipboard`, Page test `REQ-VIW-310 Mod+C copies the selection`, and the floating menu test. Gap: no E2E run of the clipboard in the real app. `Mod+C` works only while a page has focus, so text inputs keep their own copy.
+
+### REQ-VIW-315: Select text by dragging
+- **Description:** When the user presses the pointer on text and drags, the application shall select the characters from the press point to the pointer, in reading order, across lines and pages.
+- **Type:** Functional (ISO 25010: Functional Suitability)
+- **Priority:** MUST
+- **Status:** Implemented
+- **Verification:** Unit. `multipage.pdf`. Tests: pdf `hit_test_returns_the_character_under_the_point` and `text_span_gives_lines_and_char_count`, Page test `REQ-VIW-315 a drag over text selects the characters between press and release`, and `textsel.test.ts`. Gap: the Page test uses mocked IPC, so no real pointer run on `multipage.pdf` exists. Shift+click extends a selection, but no test covers it. A press on a point with no character clears the selection.
+
+### REQ-VIW-316: Extend a text selection with the keyboard
+- **Description:** When the page has focus and a text selection exists or the select tool is active, and the user presses Shift+Arrow or Mod+Shift+Arrow, the application shall move the end of the selection by one character or by one word.
+- **Type:** Functional (ISO 25010: Functional Suitability)
+- **Priority:** SHOULD
+- **Status:** Implemented
+- **Verification:** Unit. `multipage.pdf`. Tests: Page test `REQ-VIW-316 Shift+arrows move the selection by character and Mod+Shift+arrows by word`, and `REQ-VIW-316 stepping the focus crosses page edges` in `textsel.test.ts`. Gap: Shift+Up and Shift+Down do nothing. The keyboard path has no run on `multipage.pdf`.
+
+### REQ-VIW-317: Select a word or a line with a multi-click
+- **Description:** When the user double-clicks text, the application shall select the word under the pointer, and when the user triple-clicks text, the application shall select the line under the pointer.
+- **Type:** Functional (ISO 25010: Functional Suitability)
+- **Priority:** SHOULD
+- **Status:** Implemented
+- **Verification:** Unit. `multipage.pdf`. Tests: pdf `unit_bounds_expand_to_word_and_line`, and Page test `REQ-VIW-317 a double click selects a word and a triple click selects a line`. Gap: a word ends at punctuation and at a hyphen. A paragraph is not a unit, so a triple click selects one line.
+
+### REQ-VIW-318: Select all text on a page and clear the selection
+- **Description:** When the user presses `Mod+A` on a focused page, the application shall select all text of that page, and when the user presses Escape on a focused page with a selection, the application shall clear the selection.
+- **Type:** Functional (ISO 25010: Functional Suitability)
+- **Priority:** SHOULD
+- **Status:** Implemented
+- **Verification:** Unit. `multipage.pdf`. Test: Page test `REQ-VIW-318 Mod+A selects the page and Escape clears`. Gap: select all covers one page, not the document. The shortcut does not run when no page has focus.
 
 ### REQ-VIW-320: Search text
 - **Description:** When the user searches for a term, the application shall mark all matches in the document and show the first match after the current position.

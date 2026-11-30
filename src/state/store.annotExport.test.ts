@@ -47,3 +47,14 @@ test("REQ-ANN-30 a selection over two pages sends one markup request per page in
     [1, "highlight", [[0, 201, 10, 12]]],
   ]);
 });
+
+test("REQ-ANN-20 underline and strikeout selections send their own markup kind", async () => {
+  ipc.docTextSpan.mockResolvedValue({ text: "x", rects: [[0, 0, 5, 5]], count: 1 });
+  ipc.docMarkupRects.mockClear();
+  for (const kind of ["underline", "strikeout"] as const) {
+    useStore.setState({ textSel: { doc: 1, anchor: { page: 0, index: 0 }, focus: { page: 0, index: 0 } }, style: { rgb: null, width: 2, opacity: 1 } });
+    await markSelection(kind);
+  }
+  expect(ipc.docMarkupRects.mock.calls.map((c) => c[2])).toEqual(["underline", "strikeout"]);
+});
+
