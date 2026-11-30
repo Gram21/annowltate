@@ -165,7 +165,7 @@ export function App() {
       <OcrComponents />
       <SignAdd />
       <MenuBar />
-      <header className="toolbar">
+      <header className="toolbar" aria-label={t("toolbar.main")}>
         {activeProfile(settings).toolbar.map((group, g) => (
           <div key={g} className="group">
             {group.map((id) => (id.startsWith("@") ? widget(id) : (
@@ -181,6 +181,7 @@ export function App() {
       <nav
         className="ribbon-tabs"
         role="tablist"
+        aria-label={t("ribbon.list")}
         onKeyDown={(e) => {
           const next = ribbonStep(ribbon, e.key);
           if (!next) return;
@@ -311,6 +312,7 @@ export function App() {
         <main
           ref={view}
           className="view"
+          aria-label={t("view.document")}
           onScroll={onScroll}
           onWheel={(e) => {
             if (mode !== "single" || !doc) return;
