@@ -136,6 +136,20 @@ fn ensure_open(app: &AppHandle, pdf: &Path) -> Result<DocId, IpcError> {
     Ok(find().ok_or(DomainError::UnknownDoc)?)
 }
 
+pub(crate) fn require_source_access<R: Runtime>(
+    app: &AppHandle<R>,
+    pdf: &Path,
+    source: &Path,
+) -> Result<(), IpcError> {
+    let beside_pdf =
+        existing_file(pdf).is_some_and(|p| p.parent().is_some_and(|dir| source.starts_with(dir)));
+    if beside_pdf {
+        Ok(())
+    } else {
+        require_authorized(app, source)
+    }
+}
+
 pub fn forward(app: &AppHandle, req: ForwardRequest) -> Result<(), IpcError> {
     let id = ensure_open(app, &req.pdf)?;
     let data = read_synctex(app, &req.pdf)?;
@@ -143,6 +157,7 @@ pub fn forward(app: &AppHandle, req: ForwardRequest) -> Result<(), IpcError> {
         code: DomainError::FileUnreadable(String::new()).code(),
         detail: e.to_string(),
     })?;
+    require_source_access(app, &req.pdf, &tex)?;
     let target = SyncTexParser
         .forward(&data, pdf_dir(&req.pdf), &tex, req.line)?
         .ok_or_else(|| IpcError {
@@ -179,11 +194,7 @@ pub fn inverse(app: &AppHandle, doc: u64, page: u32, x: f32, y: f32) -> Result<(
         code: "synctex.source_missing",
         detail: loc.file.to_string_lossy().into_owned(),
     })?;
-    let beside_pdf =
-        existing_file(&pdf).is_some_and(|p| p.parent().is_some_and(|dir| file.starts_with(dir)));
-    if !beside_pdf {
-        require_authorized(app, &file)?;
-    }
+    require_source_access(app, &pdf, &file)?;
     let editor = app
         .state::<App>()
         .settings

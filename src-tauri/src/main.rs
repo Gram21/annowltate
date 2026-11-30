@@ -2873,6 +2873,28 @@ mod tests {
         assert_eq!(crate::synctex::read_synctex(handle, &pdf).unwrap(), b"data");
     }
 
+    /// REQ-NFR-120: a source file outside the PDF folder needs a grant for forward and inverse search.
+    #[test]
+    fn synctex_source_outside_pdf_folder_needs_a_grant() {
+        let scratch = tempfile::tempdir().unwrap();
+        let root = scratch.path().canonicalize().unwrap();
+        let app = mock_app_with_state(scratch.path());
+        let handle = app.handle();
+        let pdf = root.join("main.pdf");
+        annowltate_watch::atomic_write(&pdf, b"%PDF-1.4").unwrap();
+        let near = root.join("main.tex");
+        let far = std::env::temp_dir().join("elsewhere").join("main.tex");
+        assert!(crate::synctex::require_source_access(handle, &pdf, &near).is_ok());
+        assert_eq!(
+            crate::synctex::require_source_access(handle, &pdf, &far)
+                .unwrap_err()
+                .code,
+            "file.not_authorized"
+        );
+        authorize(handle, &far);
+        assert!(crate::synctex::require_source_access(handle, &pdf, &far).is_ok());
+    }
+
     fn is_namespace_dot_snake(code: &str) -> bool {
         let Some((namespace, rest)) = code.split_once('.') else {
             return false;
