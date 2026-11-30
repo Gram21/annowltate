@@ -3,7 +3,7 @@ import { translate } from "../model/i18n";
 import { tileGrid, TILE_SIZE } from "../model/tiles";
 import { tileScale } from "../model/zoom";
 import { resizeKeepingAspect, signatureRect } from "../model/signature";
-import { moveAnnotation, resizeAnnotation, restyleAnnotation, annotate, deleteAnnotation, eraseAt, markArea, markText, loadFields, setField, placeSignature, applyMarkup, loadLinks, openLink, loadTile, inverseSearch, setCursor, hitText, loadTextRects, selectUnit, announceSelection, selectPage, copySelection, markSelection, moveSelection, useStore } from "../state/store";
+import { moveAnnotation, resizeAnnotation, restyleAnnotation, annotate, deleteAnnotation, eraseAt, markArea, markText, loadFields, setField, placeSignature, applyMarkup, loadLinks, openLink, loadTile, inverseSearch, setCursor, hitText, loadTextRects, loadPageText, selectUnit, announceSelection, selectPage, copySelection, markSelection, moveSelection, useStore } from "../state/store";
 import { isCollapsed, pageRanges, type CharPos } from "../model/textsel";
 import { isInverseClick } from "../model/synctex";
 import type { Link } from "../model/doc";
@@ -46,6 +46,7 @@ export function Page({ doc, rev, page, width, height, zoom: fixed }: Props) {
       {tileGrid(width, height, scale).map(({ x, y }) => (
         <TileCanvas key={`${scale}-${x}-${y}`} {...{ doc, rev, page, scale, x, y, css }} />
       ))}
+      {fixed === undefined && <PageText {...{ doc, rev, page }} />}
       {fixed === undefined && <TextLayer {...{ doc, rev, page, zoom }} />}
       {fixed === undefined && <Links {...{ doc, rev, page, zoom }} />}
       {fixed === undefined && <Fields {...{ doc, rev, page, zoom }} />}
@@ -203,6 +204,19 @@ function textKeys(e: KeyboardEvent<HTMLDivElement>, doc: number, page: number): 
 }
 
 type TextDrag = { anchor: CharPos | null; queue: Promise<void>; seq: number; multi: boolean };
+
+/** REQ-NFR-310 */
+function PageText({ doc, rev, page }: { doc: number; rev: number; page: number }) {
+  const [text, setText] = useState("");
+  useEffect(() => {
+    let live = true;
+    void loadPageText(doc, page).then((t) => live && setText(t));
+    return () => {
+      live = false;
+    };
+  }, [doc, rev, page]);
+  return text ? <div className="sr-only">{text}</div> : null;
+}
 
 function TextLayer({ doc, rev, page, zoom }: { doc: number; rev: number; page: number; zoom: number }) {
   const tool = useStore((s) => s.tool);

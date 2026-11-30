@@ -5,7 +5,7 @@ import { clampPage, nextMode, type ViewMode } from "../model/views";
 import { emptyHistory, goBack, goForward, jump, type History } from "../model/history";
 import { firstFrom, wrapIndex, type Hit } from "../model/search";
 import { markupColor, shapeKinds, shapeColor, isShape, toggleTool, defaultStyle, type AnnotationStyle, type MarkupKind, type Pt, type Tool } from "../model/markup";
-import { joinText, pageRanges, selectAll, stepFocus, type CharPos, type TextSel } from "../model/textsel";
+import { joinText, pageRanges, selectAll, stepFocus, TEXT_END, type CharPos, type TextSel } from "../model/textsel";
 import { resolveLocale, translate, type Key } from "../model/i18n";
 import { annotationsMarkdown } from "../model/annotations";
 import { defaultSettings, exportProfile, hexToRgb, parseSettings, type Profile, type Settings } from "../model/profiles";
@@ -315,6 +315,7 @@ export const hitText = (doc: number, page: number, x: number, y: number): Promis
   docCharAt(doc, page, [x, y]).then((index) => (index === null ? null : { page, index }), () => null);
 export const loadTextRects = (doc: number, page: number, start: number, end: number): Promise<TextSpan["rects"]> =>
   docTextSpan(doc, page, start, end).then((span) => span.rects, () => []);
+export const loadPageText = (doc: number, page: number): Promise<string> => docTextSpan(doc, page, 0, TEXT_END).then((span) => span.text, () => "");
 export function selectUnit(doc: number, at: CharPos, unit: "word" | "line"): Promise<TextSel | null> {
   return docUnitBounds(doc, at.page, at.index, unit).then((b) => (b ? { doc, anchor: { page: at.page, index: b[0] }, focus: { page: at.page, index: b[1] } } : null), () => null);
 }

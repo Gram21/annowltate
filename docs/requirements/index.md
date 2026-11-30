@@ -39,7 +39,7 @@ The format adds the fields `Priority` and `Verification`.
 | Description | One EARS sentence with `shall` | Patterns below. One behavior per requirement. |
 | Type | `Functional` or `Non-functional`, plus the ISO 25010 characteristic | Same labels as SaiLoR |
 | Priority | `MUST`, `SHOULD`, `COULD` | MoSCoW without `WON'T`. Out-of-scope items go to [ASSUMPTIONS.md](../../ASSUMPTIONS.md). |
-| Status | `Planned`, `Implemented`, `Dropped` | New entries start as `Planned`. Counts: 252 `Implemented`, 27 `Planned`, 1 `Dropped`. |
+| Status | `Planned`, `Implemented`, `Dropped` | New entries start as `Planned`. Counts: 253 `Implemented`, 26 `Planned`, 1 `Dropped`. |
 | Verification | Method plus fixture | Methods below |
 
 EARS patterns:
@@ -125,20 +125,20 @@ Verification names a file from the fixture corpus in `fixtures/`. [testing.md](.
 
 | Area | Requirements |
 |---|---|
-| Viewing (VIW) | 39 (1 dropped: VIW-60) |
+| Viewing (VIW) | 43 (1 dropped: VIW-60) |
 | Live reload (LIV) | 13 |
 | Tabs (TAB) | 21 |
 | SyncTeX (SYN) | 13 |
-| Annotations (ANN) | 27 |
+| Annotations (ANN) | 29 |
 | Forms and drawing (FRM) | 20 |
 | Signatures (SIG) | 14 |
 | Page operations and redaction (PGE) | 26 |
 | OCR (OCR) | 15 |
 | Metadata (MET) | 7 |
 | PDF/A (PDA) | 7 |
-| UI customization (CFG) | 19 |
+| UI customization (CFG) | 20 |
 | Platform (PLT) | 14 |
-| Non-functional (NFR) | 25 |
-| **Total** | **255 (254 active)** |
+| Non-functional (NFR) | 38 |
+| **Total** | **280 (279 active)** |
 
 Recount with `grep -c '^### REQ-' docs/requirements/*.md` and update this table in the same commit.
