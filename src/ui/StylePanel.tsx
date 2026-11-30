@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useStore } from "../state/store";
 import { translate, type Key } from "../model/i18n";
 import { hexToRgb, styleColors, withColor, type AnnotationStyle, type Tool } from "../model/markup";
@@ -39,45 +39,49 @@ const setStyle = (k: StyleKey, v: unknown) => useStore.setState((s) => ({ style:
 const same = (current: Rgb | null | undefined, c: Rgb) => current != null && c.every((v, i) => v === current[i]);
 const percent = (o: number) => Math.round(o * 100);
 
-function Row({ field, full, t }: { field: Field; full: boolean; t: (k: Key) => string }) {
+function Row({ field, full, t, onPick }: { field: Field; full: boolean; t: (k: Key) => string; onPick?: () => void }) {
   const { style, customColors } = useStore();
   const id = `style-${field}-${full ? "dialog" : "inline"}`;
   const key = fieldKey[field];
   const label = <span id={id} className="stylepanel-label">{t(fieldLabel[field])}</span>;
+  const group = (children: React.ReactNode) => (
+    <>
+      {full && label}
+      <div role="group" {...(full ? { "aria-labelledby": id } : { "aria-label": t(fieldLabel[field]) })} className="stylepanel-controls">
+        {children}
+      </div>
+    </>
+  );
+  const pick = (v: unknown) => {
+    setStyle(key, v);
+    onPick?.();
+  };
   const none = noneLabel[field];
   if (none) {
     const value = style[key] as Rgb | null | undefined;
     const palette: Rgb[] = full ? [...styleColors, ...customColors] : [...commonColors, ...customColors];
-    return (
+    return group(
       <>
-        {label}
-        <div role="group" aria-labelledby={id} className="stylepanel-controls">
-          <button type="button" aria-pressed={value == null} onClick={() => setStyle(key, null)}>{t(none)}</button>
-          {palette.map((c) => (
-            <Tip key={c.join()} label={`${t(fieldLabel[field])} ${c.join(", ")}`}>
-              <button type="button" className="swatch" aria-pressed={same(value, c)} aria-label={`${t(fieldLabel[field])} ${c.join(", ")}`} style={{ background: `rgb(${c.join(",")})` }} onClick={() => setStyle(key, c)} />
-            </Tip>
-          ))}
-        </div>
-      </>
+        <button type="button" aria-pressed={value == null} onClick={() => pick(null)}>{t(none)}</button>
+        {palette.map((c) => (
+          <Tip key={c.join()} label={`${t(fieldLabel[field])} ${c.join(", ")}`}>
+            <button type="button" className="swatch" aria-pressed={same(value, c)} aria-label={`${t(fieldLabel[field])} ${c.join(", ")}`} style={{ background: `rgb(${c.join(",")})` }} onClick={() => pick(c)} />
+          </Tip>
+        ))}
+      </>,
     );
   }
   if (!full) {
     const presets = field === "width" ? presetWidths : field === "opacity" ? presetOpacity : presetFontSizes;
     const current = field === "width" ? style.width : field === "opacity" ? style.opacity : style.fontSize ?? 12;
-    return (
-      <>
-        {label}
-        <div role="group" aria-labelledby={id} className="stylepanel-controls">
-          {presets.map((p) => {
-            const text = field === "opacity" ? `${percent(p)}%` : String(p);
-            const pressed = field === "opacity" ? percent(current) === percent(p) : current === p;
-            return (
-              <button key={p} type="button" aria-pressed={pressed} aria-label={`${t(fieldLabel[field])} ${text}`} onClick={() => setStyle(key, p)}>{text}</button>
-            );
-          })}
-        </div>
-      </>
+    return group(
+      presets.map((p) => {
+        const text = field === "opacity" ? `${percent(p)}%` : String(p);
+        const pressed = field === "opacity" ? percent(current) === percent(p) : current === p;
+        return (
+          <button key={p} type="button" aria-pressed={pressed} aria-label={`${t(fieldLabel[field])} ${text}`} onClick={() => pick(p)}>{text}</button>
+        );
+      }),
     );
   }
   if (field === "width") {
@@ -102,6 +106,17 @@ function Row({ field, full, t }: { field: Field; full: boolean; t: (k: Key) => s
       <input aria-labelledby={id} type="number" min={4} max={200} value={style.fontSize ?? ""} placeholder="12" onChange={(e) => setStyle(key, e.target.value === "" ? undefined : Number(e.target.value))} />
     </>
   );
+}
+
+function Value({ field }: { field: Field }) {
+  const { style } = useStore();
+  const value = style[fieldKey[field]];
+  if (field === "color" || field === "fill" || field === "border") {
+    const c = value as Rgb | null | undefined;
+    return <span className={c ? "chip-swatch" : "chip-swatch none"} style={c ? { background: `rgb(${c.join(",")})` } : undefined} />;
+  }
+  if (field === "opacity") return <span>{percent(style.opacity)}%</span>;
+  return <span>{String(field === "width" ? style.width : style.fontSize ?? 12)}</span>;
 }
 
 function CustomColor({ t }: { t: (k: Key) => string }) {
@@ -144,17 +159,47 @@ function StyleDialog({ fields, t, onClose }: { fields: Field[]; t: (k: Key) => s
   );
 }
 
+/** REQ-ANN-45 REQ-FRM-140 */
 export function StylePanel() {
   const { locale, tool } = useStore();
   const [more, setMore] = useState(false);
+  const [open, setOpen] = useState<Field | null>(null);
+  const root = useRef<HTMLDivElement>(null);
   const t = (k: Key) => translate(locale, k);
   const fields = fieldsFor(tool);
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: PointerEvent) => {
+      if (!root.current?.contains(e.target as Node)) setOpen(null);
+    };
+    document.addEventListener("pointerdown", away);
+    return () => document.removeEventListener("pointerdown", away);
+  }, [open]);
   return (
-    <div className="stylepanel" role="group" aria-label={t("style.options")}>
+    <div ref={root} className="stylepanel stylepanel-bar" role="group" aria-label={t("style.options")}>
       {fields.map((f) => (
-        <Row key={f} field={f} full={false} t={t} />
+        <div
+          key={f}
+          className="chip-wrap"
+          onKeyDown={(e) => {
+            if (e.key !== "Escape" || open !== f) return;
+            e.stopPropagation();
+            setOpen(null);
+            e.currentTarget.querySelector<HTMLElement>(".chip")?.focus();
+          }}
+        >
+          <button type="button" className="chip" aria-haspopup="true" aria-expanded={open === f} onClick={() => setOpen(open === f ? null : f)}>
+            <span className="stylepanel-label">{t(fieldLabel[f])}</span>
+            <Value field={f} />
+          </button>
+          {open === f && (
+            <div className="chip-pop">
+              <Row field={f} full={false} t={t} onPick={() => setOpen(null)} />
+              <button type="button" className="stylepanel-more" aria-haspopup="dialog" onClick={() => setMore(true)}>{t("style.more")}</button>
+            </div>
+          )}
+        </div>
       ))}
-      <button type="button" className="stylepanel-more" aria-haspopup="dialog" onClick={() => setMore(true)}>{t("style.more")}</button>
       {more && <StyleDialog fields={fields} t={t} onClose={() => setMore(false)} />}
     </div>
   );
