@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import de from "../locales/de.json";
 import en from "../locales/en.json";
-import { commands, defaultMenu, defaultToolbar, ribbonStep, ribbonTabs } from "./commands";
+import { commands, defaultMenu, separator, defaultToolbar, ribbonStep, ribbonTabs } from "./commands";
 
 test("REQ-NFR-210 arrow keys, Home and End move between ribbon tabs and wrap", () => {
   const [first, second] = ribbonTabs.map((r) => r.id);
@@ -40,7 +40,7 @@ test("REQ-CFG-125 tab, group, print and synctex commands are registered", () => 
 });
 
 test("REQ-CFG-110 every default menu entry is a known command", () => {
-  for (const items of Object.values(defaultMenu)) for (const id of items) expect(commands[id], id).toBeDefined();
+  for (const items of Object.values(defaultMenu)) for (const id of items.filter((i) => i !== separator)) expect(commands[id], id).toBeDefined();
 });
 
 test("ribbon tabs list known commands and have labels", () => {

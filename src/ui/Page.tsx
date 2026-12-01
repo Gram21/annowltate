@@ -8,7 +8,7 @@ import { isCollapsed, pageRanges, type CharPos } from "../model/textsel";
 import { isInverseClick } from "../model/synctex";
 import type { Link } from "../model/doc";
 import type { FormField } from "../state/store";
-import { isShape, NOTE_SIZE, regionOf, toPoints, type MarkupKind, type Pt, type ShapeKind, type Tool } from "../model/markup";
+import { isMarkup, isShape, NOTE_SIZE, regionOf, toPoints, type MarkupKind, type Pt, type ShapeKind, type Tool } from "../model/markup";
 import { addPt, arrowDelta, boundsOf, clampPt, movedRect, pngAspect, resizedRect, shapeFromPoints } from "../model/keyboard";
 import type { Key } from "../model/i18n";
 import { isMac, shortcutLabels } from "../model/shortcuts";
@@ -86,7 +86,6 @@ function commitShape(doc: number, page: number, kind: ShapeKind, [a, b, ...rest]
 }
 
 const isRegion = (t: Tool | null): t is "highlight" | "underline" | "strikeout" | "redact" => t === "highlight" || t === "underline" || t === "strikeout" || t === "redact";
-const isMarkup = (t: Tool | null): t is MarkupKind => t === "highlight" || t === "underline" || t === "strikeout";
 const textTool = (t: Tool | null) => t === null || t === "select" || isMarkup(t);
 
 function commitRegion(doc: number, page: number, kind: "highlight" | "underline" | "strikeout" | "redact", r: [number, number, number, number]) {
@@ -228,6 +227,7 @@ function TextLayer({ doc, rev, page, zoom }: { doc: number; rev: number; page: n
   const end = range?.end ?? -1;
   const [rects, setRects] = useState<[number, number, number, number][]>([]);
   const [busy, setBusy] = useState(false);
+  const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null);
   const drag = useRef<TextDrag | null>(null);
   const active = textTool(tool);
   useEffect(() => {
@@ -244,7 +244,8 @@ function TextLayer({ doc, rev, page, zoom }: { doc: number; rev: number; page: n
   };
   const setSel = (anchor: CharPos, focus: CharPos) => useStore.setState({ textSel: { doc, anchor, focus } });
   const begin = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!active || e.button !== 0) return;
+    if (!active || e.button !== 0 || (e.ctrlKey && isMac())) return;
+    setMenuAt(null);
     e.currentTarget.setPointerCapture(e.pointerId);
     const p = at(e);
     const cur = useStore.getState().textSel;
@@ -292,7 +293,7 @@ function TextLayer({ doc, rev, page, zoom }: { doc: number; rev: number; page: n
     });
   };
   const focusRect = sel?.doc === doc && sel.focus.page === page && rects.length ? rects[rects.length - 1] : null;
-  const menu = focusRect && !busy && (tool === null || tool === "select");
+  const menu = menuAt && focusRect && !busy && (tool === null || tool === "select");
   const t = (k: Key) => translate(locale, k);
   return (
     <>
@@ -303,18 +304,24 @@ function TextLayer({ doc, rev, page, zoom }: { doc: number; rev: number; page: n
         onPointerMove={move}
         onPointerUp={release}
         onPointerCancel={release}
+        onContextMenu={(e) => {
+          if (!active || !rects.length) return;
+          e.preventDefault();
+          setMenuAt(at(e as unknown as React.PointerEvent<HTMLDivElement>));
+        }}
       >
         {rects.map(([x, y, w, h], i) => (
           <span key={i} className="textsel" style={{ left: x * zoom, top: y * zoom, width: w * zoom, height: h * zoom }} />
         ))}
       </div>
-      {menu && focusRect && (
+      {menu && menuAt && (
         <div
           className="textmenu"
           role="toolbar"
           aria-label={t("text.menu")}
-          style={{ left: (focusRect[0] + focusRect[2]) * zoom, top: (focusRect[1] + focusRect[3]) * zoom + 4 }}
+          style={{ left: menuAt.x, top: menuAt.y }}
           onPointerDown={(e) => e.stopPropagation()}
+          onClick={() => setMenuAt(null)}
         >
           <button onClick={() => void copySelection()}>{t("text.copy")}</button>
           <Tip label={t("cmd.highlight")} shortcuts={shortcutLabels(activeProfile(settings), "highlight", isMac())}><button onClick={() => void markSelection("highlight")}>{t("cmd.highlight")}</button></Tip>

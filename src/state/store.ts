@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import { clampZoom, fitPage, fitWidth, zoomIn, zoomOut } from "../model/zoom";
 import { nextTheme, parseTheme, type Theme } from "../model/theme";
-import { clampPage, nextMode, type ViewMode } from "../model/views";
+import { clampPage, nextMode, viewModes, type ViewMode } from "../model/views";
 import { emptyHistory, goBack, goForward, jump, type History } from "../model/history";
 import { firstFrom, wrapIndex, type Hit } from "../model/search";
 import { markupColor, shapeKinds, shapeColor, isShape, toggleTool, defaultStyle, type AnnotationStyle, type MarkupKind, type Pt, type Tool } from "../model/markup";
@@ -338,7 +338,7 @@ export async function copySelection() {
 export async function markSelection(kind: MarkupKind) {
   const sel = useStore.getState().textSel;
   if (!sel) return;
-  const rgb = useStore.getState().style.rgb ?? markupColor[kind];
+  const rgb = useStore.getState().settings.markColors?.[kind] ?? markupColor[kind];
   useStore.setState({ textSel: null });
   for (const { page, rects } of await textSpans(sel).catch(() => [])) {
     if (rects.length) await docMarkupRects(sel.doc, page, kind, rects, rgb).catch(() => undefined);
@@ -438,6 +438,11 @@ export function askRedact() {
   const { active, redactMarks } = useStore.getState();
   if (active !== null && redactMarks[active]?.length) useStore.setState({ redactAsk: { doc: active, sanitize: false }, redactNotice: null, redactError: null });
 }
+export const setMarkColor = (kind: MarkupKind, rgb: [number, number, number] | null) =>
+  commitSettings((s) => {
+    const { [kind]: _old, ...rest } = s.markColors ?? {};
+    return { ...s, markColors: rgb ? { ...rest, [kind]: rgb } : rest };
+  });
 export const setRedactFill = (redactFill: string) => commitSettings((s) => ({ ...s, redactFill }));
 export const setRedactSanitize = (sanitize: boolean) => useStore.setState((st) => ({ redactAsk: st.redactAsk && { ...st.redactAsk, sanitize } }));
 export function cancelRedact() {
@@ -923,6 +928,7 @@ export function run(id: string) {
     annotations: () => useStore.setState({ sidebar: true, panel: s.panel === "annotations" && s.sidebar ? "thumbs" : "annotations" }),
     sidebar: () => useStore.setState({ sidebar: !s.sidebar }),
     viewMode: () => s.setMode(nextMode(s.mode)),
+    ...Object.fromEntries(viewModes.map((m) => [`view.${m}`, () => s.setMode(m)])),
     back: () => {
       const r = goBack(s.history, s.current);
       if (r) { s.goPage(r.page); useStore.setState({ history: r.h }); }

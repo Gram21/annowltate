@@ -51,3 +51,19 @@ describe("REQ-CFG-110 menu bar outside click", () => {
     expect(screen.queryByRole("menu")).toBeNull();
   });
 });
+
+describe("REQ-CFG-110 menu bar grouping", () => {
+  it("separates the groups of a menu", () => {
+    render(<MenuBar />);
+    fireEvent.click(title("menu.file"));
+    expect(screen.getAllByRole("separator").length).toBeGreaterThan(0);
+  });
+
+  it("lists settings in their own menu, not under tools", () => {
+    render(<MenuBar />);
+    fireEvent.click(title("menu.settings"));
+    expect(screen.getByRole("menuitem", { name: t("cmd.settings") })).toBeTruthy();
+    fireEvent.click(title("menu.tools"));
+    expect(screen.queryByRole("menuitem", { name: t("cmd.settings") })).toBeNull();
+  });
+});

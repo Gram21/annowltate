@@ -31,6 +31,7 @@ import { UpdateBanner } from "./UpdateBanner";
 import { GroupDialog } from "./GroupDialog";
 import { OcrComponents } from "./OcrComponents";
 import { Tip } from "./Tooltip";
+import { ViewModeMenu } from "./ViewModeMenu";
 
 
 export function App() {
@@ -167,9 +168,9 @@ export function App() {
       <header className="toolbar" aria-label={t("toolbar.main")}>
         {activeProfile(settings).toolbar.map((group, g) => (
           <div key={g} className="group">
-            {group.map((id) => (id.startsWith("@") ? widget(id) : (
+            {group.map((id) => (id === "viewMode" ? <ViewModeMenu key={id} disabled={!doc} shortcuts={shortcuts(id)} /> : id.startsWith("@") ? widget(id) : (
                 <Tip key={id} label={t(commands[id]!.label)} shortcuts={shortcuts(id)}>
-                  <button className="icon" aria-pressed={commands[id]!.icon && tool === id ? true : undefined} aria-label={t(commands[id]!.label)} disabled={id !== "open" && id !== "theme" && !doc} onClick={() => run(id)}>
+                  <button className="icon" aria-pressed={commands[id]!.icon && (tool === id || (id === "select" && tool === null)) ? true : undefined} aria-label={t(commands[id]!.label)} disabled={id !== "open" && id !== "theme" && !doc} onClick={() => run(id)}>
                     <Icon name={commands[id]!.icon ?? "plus"} />
                   </button>
                 </Tip>
@@ -198,7 +199,7 @@ export function App() {
           <div key={g} className="group">
             {group.map((id) => (
                 <Tip key={id} label={t(commands[id]!.label)} shortcuts={shortcuts(id)}>
-                  <button className="icon" aria-pressed={commands[id]!.icon && tool === id ? true : undefined} aria-label={t(commands[id]!.label)} disabled={id !== "open" && id !== "theme" && !doc} onClick={() => run(id)}>
+                  <button className="icon" aria-pressed={commands[id]!.icon && (tool === id || (id === "select" && tool === null)) ? true : undefined} aria-label={t(commands[id]!.label)} disabled={id !== "open" && id !== "theme" && !doc} onClick={() => run(id)}>
                     <Icon name={commands[id]!.icon ?? "plus"} />
                   </button>
                 </Tip>

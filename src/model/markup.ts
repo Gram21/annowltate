@@ -52,3 +52,4 @@ export function regionOf(a: Pt, b: Pt, zoom: number): [number, number, number, n
 export const toPoints = (pts: Pt[], zoom: number): [number, number][] => pts.map((p) => [p.x / zoom, p.y / zoom]);
 
 export const toggleTool =(current: Tool | null, next: Tool): Tool | null => (current === next ? null : next);
+export const isMarkup = (t: Tool | null): t is MarkupKind => t === "highlight" || t === "underline" || t === "strikeout";

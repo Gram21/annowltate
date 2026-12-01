@@ -25,6 +25,10 @@ const list: Command[] = [
   { id: "fitWidth", label: "cmd.fitWidth", keys: ["mod+shift+w"] },
   { id: "fitPage", label: "cmd.fitPage", keys: ["mod+shift+f"] },
   { id: "viewMode", label: "cmd.viewMode", icon: "view" },
+  { id: "view.continuous", label: "view.continuous", icon: "view.continuous" },
+  { id: "view.single", label: "view.single", icon: "view.single" },
+  { id: "view.spread", label: "view.spread", icon: "view.spread" },
+  { id: "view.grid", label: "view.grid", icon: "view.grid" },
   { id: "prevPage", label: "cmd.prevPage", icon: "up", keys: ["mod+arrowup"] },
   { id: "nextPage", label: "cmd.nextPage", icon: "down", keys: ["mod+arrowdown"] },
   { id: "firstPage", label: "cmd.firstPage", keys: ["mod+shift+arrowup"] },
@@ -103,12 +107,15 @@ export const defaultToolbar: string[][] = [
   ["theme"],
 ];
 
+export const separator = "-";
+
 export const defaultMenu: Record<string, string[]> = {
-  file: ["open", "save", "saveAs", "annot.exportMarkdown", "file.print", "file.printSelection"],
-  edit: ["undo", "redo", "copy", "find", "findNext", "findPrev"],
-  view: ["zoomIn", "zoomOut", "viewMode", "liveReload", "sidebar", "outline", "annotations", "prevPage", "nextPage", "back", "forward", "view.invertPages", "theme"],
-  tab: ["tab.new", "tab.close", "tab.reopenClosed", "tab.next", "tab.prev", "tab.pin", "tab.detach", "tab.moveToGroup", "group.new", "group.rename", "group.setColor", "group.collapse"],
-  tools: ["metadata", "doc.showXmp", "ocr", "ocr.components", "redact", "redact.markText", "redact.markMatches", "redact.apply", "pdfaCheck", "pdfaConvert", "settings", "settings.reset", "synctex.inverseAtCursor", "synctex.setEditor"],
+  file: ["open", "-", "save", "saveAs", "annot.exportMarkdown", "-", "file.print", "file.printSelection"],
+  edit: ["undo", "redo", "-", "copy", "-", "find", "findNext", "findPrev"],
+  view: ["view.continuous", "view.single", "view.spread", "view.grid", "-", "zoomIn", "zoomOut", "-", "sidebar", "outline", "annotations", "-", "prevPage", "nextPage", "back", "forward", "-", "liveReload", "view.invertPages", "theme"],
+  tab: ["tab.new", "tab.close", "tab.reopenClosed", "-", "tab.next", "tab.prev", "-", "tab.pin", "tab.detach", "tab.moveToGroup", "-", "group.new", "group.rename", "group.setColor", "group.collapse"],
+  tools: ["metadata", "doc.showXmp", "-", "ocr", "ocr.components", "-", "pdfaCheck", "pdfaConvert", "-", "synctex.inverseAtCursor"],
+  settings: ["settings", "synctex.setEditor", "-", "settings.reset"],
   help: ["help.about", "help.checkUpdates"],
 };
 
@@ -124,11 +131,12 @@ export const ribbonTabs: RibbonTab[] = [
       ["movePageUp", "movePageDown", "movePageTo"],
       ["insertBlank", "insertPages", "mergeFiles"],
       ["extractPages", "splitDoc", "splitEvery"],
-      ["metadata", "redact", "redact.markText", "redact.markMatches"],
+      ["metadata"],
       ["ocr"],
       ["pdfaCheck", "pdfaConvert"],
     ],
   },
+  { id: "redact", label: "ribbon.redact", groups: [["redact", "redact.markText", "redact.markMatches", "redact.apply"]] },
   { id: "forms", label: "ribbon.forms", groups: [["form.reset", "form.flatten"]] },
   { id: "sign", label: "ribbon.sign", groups: [] },
 ];

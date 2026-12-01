@@ -1,6 +1,7 @@
 export type ViewMode = "continuous" | "single" | "spread" | "grid";
 
-const order: ViewMode[] = ["continuous", "single", "spread", "grid"];
+export const viewModes: ViewMode[] = ["continuous", "single", "spread", "grid"];
+const order = viewModes;
 
 export const nextMode = (m: ViewMode): ViewMode => order[(order.indexOf(m) + 1) % order.length]!;
 

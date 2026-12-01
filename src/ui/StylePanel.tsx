@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { useStore } from "../state/store";
+import { setMarkColor, useStore } from "../state/store";
 import { translate, type Key } from "../model/i18n";
-import { hexToRgb, styleColors, withColor, type AnnotationStyle, type Tool } from "../model/markup";
+import { hexToRgb, isMarkup, markupColor, styleColors, withColor, type AnnotationStyle, type MarkupKind, type Tool } from "../model/markup";
 import { useDialog } from "./useDialog";
 import { Tip } from "./Tooltip";
 import "./StylePanel.css";
@@ -20,6 +20,9 @@ const presetFontSizes = [10, 12, 18];
 
 export function fieldsFor(tool: Tool | null): Field[] {
   switch (tool) {
+    case null:
+    case "select":
+      return [];
     case "highlight":
     case "underline":
     case "strikeout":
@@ -35,12 +38,18 @@ export function fieldsFor(tool: Tool | null): Field[] {
   }
 }
 
-const setStyle = (k: StyleKey, v: unknown) => useStore.setState((s) => ({ style: { ...s.style, [k]: v } as AnnotationStyle }));
+const setStyle = (k: StyleKey, v: unknown) => {
+  const { tool } = useStore.getState();
+  if (k === "rgb" && isMarkup(tool)) return setMarkColor(tool, v as Rgb | null);
+  useStore.setState((s) => ({ style: { ...s.style, [k]: v } as AnnotationStyle }));
+};
 const same = (current: Rgb | null | undefined, c: Rgb) => current != null && c.every((v, i) => v === current[i]);
+const effectiveStyle = (style: AnnotationStyle, tool: Tool | null, marks: Partial<Record<MarkupKind, Rgb>> = {}): AnnotationStyle => (isMarkup(tool) ? { ...style, rgb: marks[tool] ?? markupColor[tool] } : style);
 const percent = (o: number) => Math.round(o * 100);
 
 function Row({ field, full, t, onPick }: { field: Field; full: boolean; t: (k: Key) => string; onPick?: () => void }) {
-  const { style, customColors } = useStore();
+  const { style: raw, customColors, tool, settings } = useStore();
+  const style = effectiveStyle(raw, tool, settings.markColors);
   const id = `style-${field}-${full ? "dialog" : "inline"}`;
   const key = fieldKey[field];
   const label = <span id={id} className="stylepanel-label">{t(fieldLabel[field])}</span>;
@@ -58,11 +67,16 @@ function Row({ field, full, t, onPick }: { field: Field; full: boolean; t: (k: K
   };
   const none = noneLabel[field];
   if (none) {
+    const mark = isMarkup(tool) && field === "color";
     const value = style[key] as Rgb | null | undefined;
+    const explicit = mark ? settings.markColors?.[tool] : value;
     const palette: Rgb[] = full ? [...styleColors, ...customColors] : [...commonColors, ...customColors];
     return group(
       <>
-        <button type="button" aria-pressed={value == null} onClick={() => pick(null)}>{t(none)}</button>
+        <button type="button" aria-pressed={explicit == null} onClick={() => pick(null)}>
+          {t(none)}
+          {mark && <span className="chip-swatch" style={{ background: `rgb(${markupColor[tool].join(",")})` }} />}
+        </button>
         {palette.map((c) => (
           <Tip key={c.join()} label={`${t(fieldLabel[field])} ${c.join(", ")}`}>
             <button type="button" className="swatch" aria-pressed={same(value, c)} aria-label={`${t(fieldLabel[field])} ${c.join(", ")}`} style={{ background: `rgb(${c.join(",")})` }} onClick={() => pick(c)} />
@@ -109,7 +123,8 @@ function Row({ field, full, t, onPick }: { field: Field; full: boolean; t: (k: K
 }
 
 function Value({ field }: { field: Field }) {
-  const { style } = useStore();
+  const { style: raw, tool, settings } = useStore();
+  const style = effectiveStyle(raw, tool, settings.markColors);
   const value = style[fieldKey[field]];
   if (field === "color" || field === "fill" || field === "border") {
     const c = value as Rgb | null | undefined;
@@ -120,7 +135,7 @@ function Value({ field }: { field: Field }) {
 }
 
 function CustomColor({ t }: { t: (k: Key) => string }) {
-  const { style, customColors } = useStore();
+  const { customColors } = useStore();
   const [custom, setCustom] = useState("#ff8800");
   const palette: Rgb[] = [...styleColors, ...customColors];
   return (
@@ -132,7 +147,10 @@ function CustomColor({ t }: { t: (k: Key) => string }) {
           type="button"
           onClick={() => {
             const c = hexToRgb(custom);
-            if (c) useStore.setState({ customColors: withColor(palette, c).slice(styleColors.length), style: { ...style, rgb: c } });
+            if (c) {
+              useStore.setState({ customColors: withColor(palette, c).slice(styleColors.length) });
+              setStyle("rgb", c);
+            }
           }}
         >
           {t("style.addColor")}

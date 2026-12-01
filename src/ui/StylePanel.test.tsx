@@ -25,7 +25,7 @@ const dialog = () => screen.getByRole("dialog", { name: t("style.options") });
 const setTool = (tool: typeof initial.tool) => act(() => useStore.setState({ tool }));
 
 beforeEach(() => {
-  useStore.setState(initial, true);
+  useStore.setState({ ...initial, tool: "rect" }, true);
   act(() => {
     useStore.setState({ style: { ...initial.style, rgb: null, fill: null, border: null } });
   });
@@ -84,6 +84,38 @@ describe("StylePanel", () => {
     expect(chip("style.fill")).toBeUndefined();
     expect(chip("style.width")).toBeTruthy();
     expect(chip("style.opacity")).toBeTruthy();
+  });
+
+  it("REQ-ANN-45 shows no style options while selecting text", () => {
+    setTool(null);
+    expect(within(panel()).queryAllByRole("button").length).toBe(0);
+    setTool("select");
+    expect(within(panel()).queryAllByRole("button").length).toBe(0);
+  });
+
+  it("REQ-ANN-45 marks yellow as the default highlight color until another is chosen", () => {
+    setTool("highlight");
+    const yellow = () => within(openChip("style.color")).getByRole("button", { name: `${t("style.color")} 255, 235, 0` });
+    expect(yellow().getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(within(panel()).getByRole("button", { name: `${t("style.color")} 220, 40, 40` }));
+    expect(within(openChip("style.color")).getByRole("button", { name: `${t("style.color")} 255, 235, 0` }).getAttribute("aria-pressed")).toBe("false");
+  });
+
+  it("REQ-ANN-45 keeps a separate color per markup tool", () => {
+    setTool("highlight");
+    fireEvent.click(within(openChip("style.color")).getByRole("button", { name: `${t("style.color")} 40, 160, 60` }));
+    setTool("underline");
+    expect(within(openChip("style.color")).getByRole("button", { name: `${t("style.color")} 30, 120, 255` }).getAttribute("aria-pressed")).toBe("true");
+    expect(useStore.getState().settings.markColors).toEqual({ highlight: [40, 160, 60] });
+    expect(JSON.parse(localStorage.getItem("settings")!).markColors).toEqual({ highlight: [40, 160, 60] });
+  });
+
+  it("REQ-ANN-45 resets a markup color to its default", () => {
+    setTool("highlight");
+    fireEvent.click(within(openChip("style.color")).getByRole("button", { name: `${t("style.color")} 40, 160, 60` }));
+    fireEvent.click(within(openChip("style.color")).getByRole("button", { name: new RegExp(t("style.default")) }));
+    expect(useStore.getState().settings.markColors).toEqual({});
+    expect(within(openChip("style.color")).getByRole("button", { name: `${t("style.color")} 255, 235, 0` }).getAttribute("aria-pressed")).toBe("true");
   });
 
   it("REQ-ANN-45 hides width for markup tools and shows fill and border only for the style tool", () => {

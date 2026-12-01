@@ -277,11 +277,22 @@ describe("REQ-VIW-315 text selection", () => {
     await vi.waitFor(() => expect(useStore.getState().textSel).toBeNull());
   });
 
-  it("REQ-VIW-310 the floating menu near the selection end copies the selected text", async () => {
+  it("REQ-VIW-310 selecting text opens no menu", async () => {
     render(<Page doc={1} rev={0} page={0} width={200} height={100} />);
     text(layer(), "pointerDown", 10);
     text(layer(), "pointerMove", 30);
     text(layer(), "pointerUp", 30);
+    await vi.waitFor(() => expect(document.querySelectorAll(".textsel").length).toBeGreaterThan(0));
+    expect(screen.queryByRole("toolbar")).toBeNull();
+  });
+
+  it("REQ-VIW-310 the menu opens on right-click and copies the selected text", async () => {
+    render(<Page doc={1} rev={0} page={0} width={200} height={100} />);
+    text(layer(), "pointerDown", 10);
+    text(layer(), "pointerMove", 30);
+    text(layer(), "pointerUp", 30);
+    await vi.waitFor(() => expect(document.querySelectorAll(".textsel").length).toBeGreaterThan(0));
+    fireEvent.contextMenu(layer());
     const copy = await screen.findByRole("button", { name: "Copy" });
     fireEvent.click(copy);
     expect(spies.copy).toHaveBeenCalledTimes(1);

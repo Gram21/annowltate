@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { commands, defaultMenu, defaultToolbar, ribbonTabs } from "./commands";
+import { commands, defaultMenu, separator, defaultToolbar, ribbonTabs } from "./commands";
 
 export type Profile = {
   name: string;
@@ -8,16 +8,18 @@ export type Profile = {
   ribbon?: Record<string, string[][]>;
   menu?: Record<string, string[]>;
 };
-export type Settings = { active: string; custom: Profile[]; coverPage: boolean; update_check: boolean; redactFill: string };
+export type Settings = { active: string; custom: Profile[]; coverPage: boolean; update_check: boolean; redactFill: string; markColors?: Partial<Record<"highlight" | "underline" | "strikeout", [number, number, number]>> };
 export type Bindings = Record<string, string>;
 
 const widgets = ["@page", "@zoom"];
-const known = (id: string) => Object.hasOwn(commands, id) || widgets.includes(id);
+const known = (id: string) => Object.hasOwn(commands, id) || widgets.includes(id) || id === separator;
 
 export const defaultShortcuts: Record<string, string[]> = Object.fromEntries(
   Object.values(commands).filter((c) => c.keys).map((c) => [c.id, c.keys!]),
 );
 export const defaultRibbon: Record<string, string[][]> = Object.fromEntries(ribbonTabs.map((r) => [r.id, r.groups]));
+
+const rgb = z.tuple([z.number().int().min(0).max(255), z.number().int().min(0).max(255), z.number().int().min(0).max(255)]);
 
 const Schema = z.object({
   name: z.string().trim().min(1).max(40),
@@ -89,7 +91,7 @@ export const builtins: Profile[] = [
 
 export const hexToRgb = (hex: string): [number, number, number] => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)) as [number, number, number];
 
-export const defaultSettings = (): Settings => ({ active: "Reader", custom: [], coverPage: false, update_check: true, redactFill: "#000000" });
+export const defaultSettings = (): Settings => ({ active: "Reader", custom: [], coverPage: false, update_check: true, redactFill: "#000000", markColors: {} });
 
 export const isBuiltin = (name: string) => builtins.some((p) => p.name === name);
 
@@ -126,8 +128,13 @@ export function setActive(s: Settings, name: string): Settings {
 
 export const exportProfile = (p: Profile) => JSON.stringify(p, null, 2);
 
+const tidy = (ids: string[]) => ids.filter((id, i, all) => id !== separator || (i > 0 && all[i - 1] !== separator && i < all.length - 1));
+
 export const menuOf = (p: Profile): [string, string[]][] =>
-  Object.keys(defaultMenu).map((m) => [m, (p.menu?.[m] ?? defaultMenu[m]!).filter((id) => Object.hasOwn(commands, id))] as [string, string[]]).filter(([, items]) => items.length > 0);
+  Object.keys(defaultMenu)
+    .map((m) => [m, tidy((p.menu?.[m] ?? defaultMenu[m]!).filter((id) => id === separator || Object.hasOwn(commands, id)))] as [string, string[]])
+    .map(([m, items]): [string, string[]] => [m, tidy(items)])
+    .filter(([, items]) => items.some((id) => id !== separator));
 
 export function importProfile(s: Settings, json: string): Settings {
   const p = validateProfile(JSON.parse(json));
@@ -151,7 +158,7 @@ function migrate(c: unknown): unknown {
 export function parseSettings(raw: string | null): Settings {
   if (raw === null) return defaultSettings();
   try {
-    const data = z.object({ active: z.string(), custom: z.array(z.unknown()), coverPage: z.boolean().default(false), update_check: z.boolean().default(true), redactFill: z.string().regex(/^#[0-9a-f]{6}$/i).catch("#000000") }).parse(JSON.parse(raw));
+    const data = z.object({ active: z.string(), custom: z.array(z.unknown()), coverPage: z.boolean().default(false), update_check: z.boolean().default(true), redactFill: z.string().regex(/^#[0-9a-f]{6}$/i).catch("#000000"), markColors: z.object({ highlight: rgb, underline: rgb, strikeout: rgb }).partial().catch({}) }).parse(JSON.parse(raw));
     const custom = data.custom.flatMap((c) => {
       try {
         const p = validateProfile(migrate(c));
@@ -160,7 +167,7 @@ export function parseSettings(raw: string | null): Settings {
         return [];
       }
     });
-    const s = { active: data.active, custom, coverPage: data.coverPage, update_check: data.update_check, redactFill: data.redactFill };
+    const s = { active: data.active, custom, coverPage: data.coverPage, update_check: data.update_check, redactFill: data.redactFill, markColors: data.markColors };
     return allProfiles(s).some((p) => p.name === s.active) ? s : { ...s, active: "Reader" };
   } catch {
     return defaultSettings();

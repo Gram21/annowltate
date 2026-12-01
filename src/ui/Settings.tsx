@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { languages, translate, type Key } from "../model/i18n";
-import { commands, defaultMenu, ribbonTabs } from "../model/commands";
+import { commands, defaultMenu, ribbonTabs, separator } from "../model/commands";
 import { activeProfile, addIn, allProfiles, copyProfile, defaultRibbon, deleteProfile, importProfile, isBuiltin, moveIn, removeIn, saveProfile, setActive, shortcutConflicts, shortcutOf, validateProfile, type Groups, type Profile } from "../model/profiles";
 import { editorPresets, parseEditor, presetOf, type EditorPreset } from "../model/synctex";
 import { checkForUpdates, commitSettings, exportProfileFile, loadAuthor, loadEditorCommand, loadLanguage, loadRestoreSession, loadSettle, run, saveAuthor, saveLanguage, saveEditorCommand, saveRestoreSession, saveSettle, useStore } from "../state/store";
@@ -11,7 +11,7 @@ type T = (k: Key) => string;
 
 const commandIds = Object.keys(commands);
 const toolbarIds = [...commandIds, "@page", "@zoom"];
-const label = (t: T, id: string) => (id.startsWith("@") ? t(id === "@page" ? "settings.widgetPage" : "settings.widgetZoom") : t(commands[id]!.label));
+const label = (t: T, id: string) => (id === separator ? "────" : id.startsWith("@") ? t(id === "@page" ? "settings.widgetPage" : "settings.widgetZoom") : t(commands[id]!.label));
 
 function GroupEditor({ groups, onChange, available, t, multi }: { groups: Groups; onChange: (g: Groups) => void; available: string[]; t: T; multi: boolean }) {
   return (
@@ -19,7 +19,7 @@ function GroupEditor({ groups, onChange, available, t, multi }: { groups: Groups
       {groups.map((row, g) => (
         <div key={g} className="group">
           {row.map((id, i) => (
-            <span key={id}>
+            <span key={`${id}-${i}`}>
               {label(t, id)}
               <Tip label={t("settings.moveUp")}><button type="button" aria-label={`${t("settings.moveUp")}: ${label(t, id)}`} disabled={i === 0} onClick={() => onChange(moveIn(groups, g, i, -1))}>↑</button></Tip>
               <Tip label={t("settings.moveDown")}><button type="button" aria-label={`${t("settings.moveDown")}: ${label(t, id)}`} disabled={i === row.length - 1} onClick={() => onChange(moveIn(groups, g, i, 1))}>↓</button></Tip>

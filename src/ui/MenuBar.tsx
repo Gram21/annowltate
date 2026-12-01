@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { commands } from "../model/commands";
+import { commands, separator } from "../model/commands";
 import { translate, type Key } from "../model/i18n";
 import { activeProfile, menuOf } from "../model/profiles";
 import { isMac, shortcutLabels } from "../model/shortcuts";
@@ -40,7 +40,8 @@ export function MenuBar() {
           </button>
           {open === m && (
             <div role="menu" aria-label={t(`menu.${m}` as Key)} className="menu-items">
-              {items.map((id) => {
+              {items.map((id, i) => {
+                if (id === separator) return <hr key={`sep-${i}`} role="separator" />;
                 const item = (
                   <button
                     key={id}
