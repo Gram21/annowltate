@@ -11,7 +11,8 @@ import { annotationsMarkdown } from "../model/annotations";
 import { defaultSettings, exportProfile, hexToRgb, parseSettings, type Profile, type Settings } from "../model/profiles";
 import { DocInfo, type AnnotationItem } from "../model/doc";
 import { dropSlot, emptyPick, moveSlot, pick, splitEvery, splitGroups, target, type Pick } from "../model/pages";
-import { docLiveSet, docReloadDisk, settleGet, settleSet, appQuit, appPrintAsk, docRedo, docSave, docSaveAs, onCloseRequested, onConflict, onDirty, appPrint, docAnnotate, docAnnotationRemove, docAnnotationMove, docAnnotationResize, docAnnotationStyle, docSigned, docOcr, ocrLanguages, ocrCancel, onOcrProgress, sigList, sigAdd, sigRemove, docPlaceSignature, setWindowTitle, docMetadata, docProperties, docXmp, type DocProps, docSetMetadata, docRedact, docTextRects, docFormFields, docFormSet, docFormReset, docFormFlatten, type AnnotationSpec, docPageEdit, docPagesDelete, docPagesMove, docPagesInsertBlank, docPagesInsertFiles, docPagesExtract, docPagesSplit, filesMerge, docCharAt, docTextSpan, docUnitBounds, docMarkupRects, type TextSpan, docUndo, docMarkup, tabReopen, recentList, recentOpen, appReady, docSetView, docView, docClose, docLinks, docOutline, docSearch, openUri, docOpen, docUnlock, tabLoad, tabRelocate, fetchTile, onDoc, onReloadFailed, onPasswordRequired, onOpenFailed, onFocusDoc, sessionSave, sessionRestoreGet, sessionRestoreSet, type SessionRestored, type SessionSave, tabDetach, tabAdopt, windowLabel, windowClose, componentsStatus, componentsInstall, componentsRemove, componentsCancel, onComponentProgress } from "../platform/ipc";
+import { defaultPrintOptions, printPages, printSequence, type PageSource, type PrintOptions } from "../model/print";
+import { docLiveSet, docReloadDisk, settleGet, settleSet, appQuit, docRedo, docSave, docSaveAs, onCloseRequested, onConflict, onDirty, appPrint, docAnnotate, docAnnotationRemove, docAnnotationMove, docAnnotationResize, docAnnotationStyle, docSigned, docOcr, ocrLanguages, ocrCancel, onOcrProgress, sigList, sigAdd, sigRemove, docPlaceSignature, setWindowTitle, docMetadata, docProperties, docXmp, type DocProps, docSetMetadata, docRedact, docTextRects, docFormFields, docFormSet, docFormReset, docFormFlatten, type AnnotationSpec, docPageEdit, docPagesDelete, docPagesMove, docPagesInsertBlank, docPagesInsertFiles, docPagesExtract, docPagesSplit, filesMerge, docCharAt, docTextSpan, docUnitBounds, docMarkupRects, type TextSpan, docUndo, docMarkup, tabReopen, recentList, recentOpen, appReady, docSetView, docView, docClose, docLinks, docOutline, docSearch, openUri, docOpen, docUnlock, tabLoad, tabRelocate, fetchTile, onDoc, onReloadFailed, onPasswordRequired, onOpenFailed, onFocusDoc, sessionSave, sessionRestoreGet, sessionRestoreSet, type SessionRestored, type SessionSave, tabDetach, tabAdopt, windowLabel, windowClose, componentsStatus, componentsInstall, componentsRemove, componentsCancel, onComponentProgress } from "../platform/ipc";
 import type { OcrStatus } from "../model/ocrComponents";
 import { docPdfaCheck, docPdfaConvert, type PdfaBlocker } from "../platform/ipc";
 import { docAnnotations, docAnnotationDelete, docAnnotationContents, docAnnotationReply, authorGet, authorSet, languageGet, languageSet, menuLanguageSet, onMenuCommand } from "../platform/ipc";
@@ -61,8 +62,8 @@ type Store = TabsState & {
   goPage: (page: number) => void;
   panel: "thumbs" | "outline" | "annotations";
   tool: Tool | null;
-  printing: boolean;
-  printAnnotations: boolean;
+  printAsk: { doc: number; opts: PrintOptions; picked: number[]; current: number } | null;
+  printJob: { doc: number; pages: number[]; opts: PrintOptions } | null;
   meta: string[] | null;
   props: DocProps | null;
   xmp: string | null;
@@ -83,7 +84,6 @@ type Store = TabsState & {
   componentsError: string | null;
   componentsNotice: string | null;
   signed: Record<number, true>;
-  printPages: number[] | null;
   pdfa: Pdfa | null;
   flattenAsk: number | null;
   pageAsk: "movePageTo" | "splitEvery" | null;
@@ -175,8 +175,8 @@ export const useStore = create<Store>((set, get) => ({
   openFromGrid: (page) => set((s) => ({ mode: s.returnMode, current: page })),
   panel: "thumbs",
   tool: null,
-  printing: false,
-  printAnnotations: true,
+  printAsk: null,
+  printJob: null,
   meta: null,
   props: null,
   xmp: null,
@@ -197,7 +197,6 @@ export const useStore = create<Store>((set, get) => ({
   componentsError: null,
   componentsNotice: null,
   signed: {},
-  printPages: null,
   pdfa: null,
   flattenAsk: null,
   pageAsk: null,
@@ -591,6 +590,12 @@ export function restyleAnnotation(doc: number, page: number, at: number[]) {
   void docAnnotationStyle(doc, page, at, style.rgb, style.fill, style.width, style.opacity, style.fontSize, style.border).catch(() => undefined);
 }
 export const printNow = appPrint;
+export function startPrint(doc: number, opts: PrintOptions, picked: number[], current: number) {
+  const count = useStore.getState().docs[doc]?.pages.length ?? 0;
+  const pages = printSequence(printPages(opts, count, picked, current), opts.copies, opts.collate);
+  if (pages.length === 0) return;
+  useStore.setState({ printAsk: null, printJob: { doc, pages, opts } });
+}
 export const loadRecent = recentList;
 export const openRecent = recentOpen;
 
@@ -870,12 +875,9 @@ export function run(id: string) {
     const next = adjacentTab(s, d);
     if (next !== undefined) s.activate(next);
   };
-  const printWith = (pages: number[] | null) => {
+  const printWith = (source: PageSource) => {
     if (s.active === null) return;
-    const t = (k: Key) => translate(s.locale, k);
-    void appPrintAsk(t(pages && pages.length > 1 ? "print.messageSelected" : "print.message"), [t("print.with"), t("print.without"), t("unsaved.cancel")]).then(
-      (annotations) => annotations !== null && useStore.setState({ printing: true, printAnnotations: annotations, printPages: pages }),
-    );
+    useStore.setState({ printAsk: { doc: s.active, opts: { ...defaultPrintOptions, source }, picked: s.picked.pages, current: s.current } });
   };
   const activeGroup = s.tabs.find((x) => x.id === s.active)?.groupId;
   const actions: Record<string, () => void> = {
@@ -915,8 +917,8 @@ export function run(id: string) {
     splitEvery: () => s.active !== null && useStore.setState({ pageAsk: "splitEvery" }),
     extractPages: () => s.active !== null && void docPagesExtract(s.active, target(s.picked.pages, s.current)).catch(() => undefined),
     splitDoc: () => s.active !== null && void docPagesSplit(s.active, splitGroups(s.docs[s.active]?.pages.length ?? 0, s.picked.pages)).catch(() => undefined),
-    "file.print": () => printWith(s.picked.pages.length > 1 ? s.picked.pages : null),
-    "file.printSelection": () => printWith(target(s.picked.pages, s.current)),
+    "file.print": () => printWith(s.picked.pages.length > 1 ? "selected" : "all"),
+    "file.printSelection": () => printWith("selected"),
     copy: () => void copySelection(),
     liveReload: () => {
       const id = s.active;

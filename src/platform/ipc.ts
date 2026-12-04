@@ -85,7 +85,6 @@ export const docPagesInsertFiles = (doc: number, at: number) => invoke<boolean>(
 export const filesMerge = () => invoke<boolean>("files_merge");
 export const docPagesExtract = (doc: number, pages: number[]) => invoke<boolean>("doc_pages_extract", { doc, pages });
 export const docPagesSplit = (doc: number, groups: number[][]) => invoke<boolean>("doc_pages_split", { doc, groups });
-export const appPrintAsk = (message: string, labels: string[]) => invoke<boolean | null>("app_print_ask", { message, labels });
 export const appPrint = () => invoke<void>("app_print");
 export const docUndo = (doc: number) => invoke<void>("doc_undo", { doc });
 export const docSearch = async (doc: number, query: string, matchCase: boolean) =>
