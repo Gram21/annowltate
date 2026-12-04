@@ -995,26 +995,76 @@ mod tests {
 
     /// REQ-VIW-250
     /// REQ-VIW-70: an encrypted document opens only with its user password.
+    /// Covers RC4-128 (`encrypted.pdf`) and AES-256 (`encrypted-aes256.pdf`).
     #[test]
     fn encrypted_document_opens_with_the_user_password() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
         let engine = PdfiumEngine::new(&root.join("vendor/pdfium/current")).unwrap();
-        let bytes: Arc<[u8]> = std::fs::read(root.join("fixtures/encrypted.pdf"))
-            .unwrap()
-            .into();
+        for (n, name) in ["encrypted.pdf", "encrypted-aes256.pdf"].iter().enumerate() {
+            let id = DocId(60 + 3 * n as u64);
+            let bytes: Arc<[u8]> = std::fs::read(root.join("fixtures").join(name))
+                .unwrap()
+                .into();
+            assert!(matches!(
+                engine.open(id, 0, name, bytes.clone()),
+                Err(DomainError::PasswordRequired)
+            ));
+            assert!(matches!(
+                engine.open_with_password(DocId(id.0 + 1), 0, name, bytes.clone(), Some("wrong")),
+                Err(DomainError::PasswordRequired)
+            ));
+            let info = engine
+                .open_with_password(DocId(id.0 + 2), 0, name, bytes, Some("annowltate"))
+                .unwrap();
+            assert!(!info.pages.is_empty());
+            assert!(engine.render(DocId(id.0 + 2), 0, 1.0).is_ok());
+        }
+    }
+
+    /// REQ-VIW-70: an unlocked encrypted document saves an encrypted copy that opens with the same password.
+    #[test]
+    fn unlocked_encrypted_document_saves_encrypted() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let engine = PdfiumEngine::new(&root.join("vendor/pdfium/current")).unwrap();
+        let base = std::fs::read(root.join("fixtures/encrypted-aes256.pdf")).unwrap();
+        engine
+            .open_with_password(
+                DocId(70),
+                0,
+                "encrypted.pdf",
+                base.clone().into(),
+                Some("annowltate"),
+            )
+            .unwrap();
+        let saved = engine.save(DocId(70)).unwrap();
+        let update = append_update(&base, &saved).unwrap();
         assert!(matches!(
-            engine.open(DocId(60), 0, "encrypted.pdf", bytes.clone()),
-            Err(DomainError::PasswordRequired)
-        ));
-        assert!(matches!(
-            engine.open_with_password(DocId(61), 0, "encrypted.pdf", bytes.clone(), Some("wrong")),
+            engine.open(DocId(71), 0, "saved.pdf", update.clone().into()),
             Err(DomainError::PasswordRequired)
         ));
         let info = engine
-            .open_with_password(DocId(62), 0, "encrypted.pdf", bytes, Some("annowltate"))
+            .open_with_password(DocId(72), 0, "saved.pdf", update.into(), Some("annowltate"))
             .unwrap();
         assert!(!info.pages.is_empty());
-        assert!(engine.render(DocId(62), 0, 1.0).is_ok());
+    }
+
+    /// REQ-VIW-70: lopdf-based edits refuse an encrypted file instead of writing it unencrypted.
+    #[test]
+    fn lopdf_edits_refuse_encrypted_files() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let bytes = std::fs::read(root.join("fixtures/encrypted-aes256.pdf")).unwrap();
+        assert!(annots::add(
+            &bytes,
+            0,
+            &Shape::Rect,
+            [0.0, 0.0, 10.0, 10.0],
+            [0, 0, 0],
+            1.0,
+            1.0,
+            "x"
+        )
+        .is_err());
+        assert!(set_metadata(&bytes, &Default::default()).is_err());
     }
 
     /// REQ-VIW-80: an unreadable file is an error, and the other open documents keep working.

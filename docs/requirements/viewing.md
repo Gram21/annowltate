@@ -55,7 +55,7 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** MUST
 - **Status:** Implemented
-- **Verification:** Integration. `encrypted.pdf`.
+- **Verification:** Integration. `encrypted.pdf`, `encrypted-aes256.pdf`.
 
 ### REQ-VIW-80: Unreadable documents
 - **Description:** If the application cannot parse a file, then the application shall show an error with the file name and the reason and keep other windows open.

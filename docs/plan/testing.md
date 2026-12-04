@@ -181,6 +181,7 @@ Committed fixtures:
 | `outline.pdf` | 2 pages with an outline | Committed | VIW tests, robustness tests |
 | `paper-a.pdf` | 1 page | Committed | PDF/A and robustness tests |
 | `encrypted.pdf` | RC4 128-bit (PDF `/V 2`, `/R 3`), user password `annowltate` | Committed | VIW-70 |
+| `encrypted-aes256.pdf` | AES-256 (PDF `/V 5`, `/R 6`), user password `annowltate`, same pages as `encrypted.pdf` | `qpdf --encrypt annowltate <owner> 256 --` on the decrypted `encrypted.pdf` | VIW-70 |
 | `javascript-launch.pdf` | `OpenAction` JavaScript, a `Launch` action, an `http` URI, a `file://` URI | `scripts/fixtures/javascript_launch.py` | VIW-270, NFR-100, NFR-110 |
 | `pdfa-candidate-embedded.pdf` | Type 3 font, RGB image with `Interpolate`, link without print flag, Info dates | `scripts/fixtures/pdfa_candidates.py` | PDA-10--60 |
 | `pdfa-candidate-unembedded.pdf` | Helvetica not embedded, transparency group, document JavaScript | `scripts/fixtures/pdfa_candidates.py` | PDA-10, PDA-40, PDA-50 |
