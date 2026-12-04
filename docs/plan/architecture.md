@@ -71,7 +71,7 @@ Command names use `snake_case` like SaiLoR. The frontend never sends a file path
 | `doc_form_fields`, `doc_form_set`, `doc_form_reset`, `doc_form_flatten` | `ApplyEdit` | FRM |
 | `doc_set_metadata` | `ApplyEdit` | MET-40, MET-50 |
 | `doc_page_edit`, `doc_pages_delete`, `doc_pages_move`, `doc_pages_insert_blank`, `doc_pages_insert_files`, `files_merge` (the core shows a file dialog and opens the merged PDF) | `ApplyEdit` | PGE-10--140 |
-| `app_print_ask`, `app_print` | `PrintDocument` | VIW-360--380 |
+| `app_print` | `PrintDocument` | VIW-360--389 |
 | `synctex_inverse { doc, page, x, y }`, `synctex_editor_get`, `synctex_editor_set` | `InverseSearch` | SYN-50--80, SYN-100--130 |
 | CLI `--synctex-forward` and second-instance argv, event `synctex:target { doc, page, rects }` | `ForwardSearch` | SYN-10--40, SYN-90--130 |
 | `doc_undo`, `doc_redo` | `Undo`, `Redo` | ANN-190, FRM-180, PGE-140 |

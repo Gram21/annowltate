@@ -381,6 +381,69 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Status:** Implemented
 - **Verification:** Unit of the print page list. `mixed-pages.pdf`.
 
+### REQ-VIW-381: Print dialog
+- **Description:** When the user runs `file.print` or `file.printSelection`, the application shall open an in-app print dialog that shows the print options and the resulting page and sheet count before the operating system print dialog opens.
+- **Type:** Functional (ISO 25010: Functional Suitability)
+- **Priority:** MUST
+- **Status:** Implemented
+- **Verification:** Unit of the dialog form. Test `PrintDialog.test.tsx` covers the summary for the default options. Manual check: open the dialog on `multipage.pdf` and confirm the summary.
+
+### REQ-VIW-382: Page range
+- **Description:** When the user enters a page range such as `1-3,5,8-`, the application shall print each listed page once in ascending order, and shall disable printing when the text names a page outside 1 to the page count.
+- **Type:** Functional (ISO 25010: Functional Suitability)
+- **Priority:** MUST
+- **Status:** Implemented
+- **Verification:** Unit `parseRanges` in `print.test.ts` and dialog test `PrintDialog.test.tsx` for a range outside the document.
+
+### REQ-VIW-383: Page source, parity, and reverse order
+- **Description:** The application shall print the pages of the chosen source (all, current, selected, or range). When the user selects odd or even pages, the application shall keep only pages with that 1-based number. When the user selects reverse order, the application shall print the pages last to first.
+- **Type:** Functional (ISO 25010: Functional Suitability)
+- **Priority:** MUST
+- **Status:** Implemented
+- **Verification:** Unit `printPages` in `print.test.ts`.
+
+### REQ-VIW-384: Copies and collate
+- **Description:** When the user sets copies above 1, the application shall print the page sequence that many times. With collate on, the whole sequence repeats. With collate off, each page repeats before the next page.
+- **Type:** Functional (ISO 25010: Functional Suitability)
+- **Priority:** SHOULD
+- **Status:** Implemented
+- **Verification:** Unit `printSequence` in `print.test.ts`. Manual: set copies in the dialog and keep the system copy count at 1.
+
+### REQ-VIW-385: Pages per sheet
+- **Description:** When the user selects 1, 2, 4, 6, or 9 pages per sheet, the application shall place the pages on each sheet in reading order, in a grid that follows the sheet orientation. Unused cells stay empty.
+- **Type:** Functional (ISO 25010: Functional Suitability)
+- **Priority:** SHOULD
+- **Status:** Implemented
+- **Verification:** Unit `sheets` and `sheetGrid` in `print.test.ts`. Manual check of a 4-up print on macOS.
+
+### REQ-VIW-386: Orientation, scale, and margins
+- **Description:** The application shall set the sheet orientation (automatic, portrait, or landscape), scale each page to fit the sheet, to actual size, or to a custom percentage, and set the page margin (none, narrow, default, or wide) with a CSS `@page` rule.
+- **Type:** Functional (ISO 25010: Functional Suitability)
+- **Priority:** SHOULD
+- **Status:** Implemented
+- **Verification:** Unit `pageRule` and `cssPx` in `print.test.ts`. Manual: confirm orientation, scale, and margins on macOS, Windows, and Linux. Gap: WebKit support for `@page size` and `margin` is not verified.
+
+### REQ-VIW-387: Grayscale printing
+- **Description:** When the user turns on grayscale, the application shall print the pages in grayscale.
+- **Type:** Functional (ISO 25010: Functional Suitability)
+- **Priority:** SHOULD
+- **Status:** Implemented
+- **Verification:** Unit. Test `PrintDialog.test.tsx` covers that the grayscale choice reaches the print job. Gap: no automated check drives the webview print, so the CSS filter is checked manually.
+
+### REQ-VIW-388: Annotations and form values switch
+- **Description:** When the user turns off annotations, the application shall print the pages without annotations and without form values. The switch is on by default.
+- **Type:** Functional (ISO 25010: Functional Suitability)
+- **Priority:** MUST
+- **Status:** Implemented
+- **Verification:** Unit. Test `PrintDialog.test.tsx` covers that the switch reaches the print job. Gap: form values have no separate switch, because the tile route ties them to annotations.
+
+### REQ-VIW-389: Two-sided printing hint
+- **Description:** The application shall show the two-sided setting as a hint only. The application shall not change the print job for it. The system print dialog sets the duplex mode.
+- **Type:** Functional (ISO 25010: Functional Suitability)
+- **Priority:** COULD
+- **Status:** Implemented
+- **Verification:** Unit. Test `PrintDialog.test.tsx` covers that the hint appears and the choice is stored. Manual: confirm that the system print dialog still offers duplex.
+
 ## Live reload
 
 ### REQ-LIV-10: No held handle
