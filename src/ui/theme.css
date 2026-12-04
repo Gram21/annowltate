@@ -182,3 +182,10 @@ button.icon:disabled, button.icon[aria-disabled="true"] { color: var(--muted); o
   button.icon, .primary { border: 1px solid ButtonText; }
   button.icon[aria-pressed="true"], .ribbon-tabs button[aria-selected="true"], .tab.active, .sidebar .thumb[aria-current], .sidebar .thumb[aria-pressed="true"] { outline: 2px solid; outline-offset: 1px; }
 }
+.app.presenting .menubar, .app.presenting .tabs, .app.presenting .toolbar, .app.presenting .ribbon-tabs, .app.presenting .findbar, .app.presenting .banner, .app.presenting .sidebar { display: none; }
+.app.presenting .view { padding: 0; gap: 0; overflow: hidden; justify-content: center; background: #111; }
+.app.presenting .row { align-items: center; }
+html[data-pointer-hidden] .app.presenting, html[data-pointer-hidden] .app.presenting * { cursor: none; }
+.presentation-blank { position: fixed; inset: 0; z-index: 100; background: #000; }
+.presentation-blank[data-blank="white"] { background: #fff; }
+.presentation-entry { position: fixed; right: 16px; bottom: 16px; z-index: 101; padding: 4px 10px; border-radius: 6px; background: rgba(0, 0, 0, 0.7); color: #fff; font-size: 1rem; }

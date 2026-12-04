@@ -24,6 +24,7 @@ const list: Command[] = [
   { id: "zoomOut", label: "cmd.zoomOut", icon: "minus", keys: ["mod+-"] },
   { id: "fitWidth", label: "cmd.fitWidth", keys: ["mod+shift+w"] },
   { id: "fitPage", label: "cmd.fitPage", keys: ["mod+shift+f"] },
+  { id: "presentation", label: "cmd.presentation", keys: ["mod+shift+p"] },
   { id: "viewMode", label: "cmd.viewMode", icon: "view" },
   { id: "view.continuous", label: "view.continuous", icon: "view.continuous" },
   { id: "view.single", label: "view.single", icon: "view.single" },
@@ -112,7 +113,7 @@ export const separator = "-";
 export const defaultMenu: Record<string, string[]> = {
   file: ["open", "-", "save", "saveAs", "annot.exportMarkdown", "-", "file.print", "file.printSelection"],
   edit: ["undo", "redo", "-", "copy", "-", "find", "findNext", "findPrev"],
-  view: ["view.continuous", "view.single", "view.spread", "view.grid", "-", "zoomIn", "zoomOut", "-", "sidebar", "outline", "annotations", "-", "prevPage", "nextPage", "back", "forward", "-", "liveReload", "view.invertPages", "theme"],
+  view: ["view.continuous", "view.single", "view.spread", "view.grid", "-", "presentation", "-", "zoomIn", "zoomOut", "-", "sidebar", "outline", "annotations", "-", "prevPage", "nextPage", "back", "forward", "-", "liveReload", "view.invertPages", "theme"],
   tab: ["tab.new", "tab.close", "tab.reopenClosed", "-", "tab.next", "tab.prev", "-", "tab.pin", "tab.detach", "tab.moveToGroup", "-", "group.new", "group.rename", "group.setColor", "group.collapse"],
   tools: ["metadata", "doc.showXmp", "-", "ocr", "ocr.components", "-", "pdfaCheck", "pdfaConvert", "-", "synctex.inverseAtCursor"],
   settings: ["settings", "synctex.setEditor", "-", "settings.reset"],

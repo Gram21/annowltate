@@ -351,6 +351,8 @@
   "cmd.lastPage": "Letzte Seite",
   "cmd.fitWidth": "Auf Breite anpassen",
   "cmd.fitPage": "Auf Seite anpassen",
+  "cmd.presentation": "Präsentationsmodus",
+  "presentation.page": "Seite {} von {}",
   "cmd.sidebar": "Seitenminiaturen ein-/ausblenden",
   "outline.none": "Keine Gliederung",
   "empty.open": "PDF öffnen",
