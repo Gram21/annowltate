@@ -154,4 +154,11 @@ describe("live reload scroll", () => {
 
     expect(view.scrollTop).toBe(240);
   });
+
+  it("REQ-VIW-213 marks the app as presenting so the interface is hidden", () => {
+    const { container } = render(<App />);
+    expect(container.querySelector(".app.presenting")).toBeNull();
+    act(() => useStore.setState({ presentation: { doc: 1, mode: "continuous", returnMode: "continuous", zoom: 1, current: 0, fullscreen: false } }));
+    expect(container.querySelector(".app.presenting")).not.toBeNull();
+  });
 });
