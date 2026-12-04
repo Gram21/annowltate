@@ -8,6 +8,7 @@ const list: Command[] = [
   { id: "saveAs", label: "cmd.saveAs", keys: ["mod+shift+s"] },
   { id: "file.print", label: "cmd.print", icon: "print", keys: ["mod+p"] },
   { id: "file.printSelection", label: "cmd.printSelection", icon: "print" },
+  { id: "session.restore", label: "cmd.sessionRestore" },
   { id: "tab.new", label: "cmd.tabNew", icon: "plus" },
   { id: "tab.close", label: "cmd.closeTab", keys: ["mod+w"] },
   { id: "tab.reopenClosed", label: "cmd.reopenTab", keys: ["mod+shift+t"] },
@@ -110,7 +111,7 @@ export const defaultToolbar: string[][] = [
 export const separator = "-";
 
 export const defaultMenu: Record<string, string[]> = {
-  file: ["open", "-", "save", "saveAs", "annot.exportMarkdown", "-", "file.print", "file.printSelection"],
+  file: ["open", "session.restore", "-", "save", "saveAs", "annot.exportMarkdown", "-", "file.print", "file.printSelection"],
   edit: ["undo", "redo", "-", "copy", "-", "find", "findNext", "findPrev"],
   view: ["view.continuous", "view.single", "view.spread", "view.grid", "-", "zoomIn", "zoomOut", "-", "sidebar", "outline", "annotations", "-", "prevPage", "nextPage", "back", "forward", "-", "liveReload", "view.invertPages", "theme"],
   tab: ["tab.new", "tab.close", "tab.reopenClosed", "-", "tab.next", "tab.prev", "-", "tab.pin", "tab.detach", "tab.moveToGroup", "-", "group.new", "group.rename", "group.setColor", "group.collapse"],

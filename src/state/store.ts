@@ -11,7 +11,7 @@ import { annotationsMarkdown } from "../model/annotations";
 import { defaultSettings, exportProfile, hexToRgb, parseSettings, type Profile, type Settings } from "../model/profiles";
 import { DocInfo, type AnnotationItem } from "../model/doc";
 import { dropSlot, emptyPick, moveSlot, pick, splitEvery, splitGroups, target, type Pick } from "../model/pages";
-import { docLiveSet, docReloadDisk, settleGet, settleSet, appQuit, appPrintAsk, docRedo, docSave, docSaveAs, onCloseRequested, onConflict, onDirty, appPrint, docAnnotate, docAnnotationRemove, docAnnotationMove, docAnnotationResize, docAnnotationStyle, docSigned, docOcr, ocrLanguages, ocrCancel, onOcrProgress, sigList, sigAdd, sigRemove, docPlaceSignature, setWindowTitle, docMetadata, docProperties, docXmp, type DocProps, docSetMetadata, docRedact, docTextRects, docFormFields, docFormSet, docFormReset, docFormFlatten, type AnnotationSpec, docPageEdit, docPagesDelete, docPagesMove, docPagesInsertBlank, docPagesInsertFiles, docPagesExtract, docPagesSplit, filesMerge, docCharAt, docTextSpan, docUnitBounds, docMarkupRects, type TextSpan, docUndo, docMarkup, tabReopen, recentList, recentOpen, appReady, docSetView, docView, docClose, docLinks, docOutline, docSearch, openUri, docOpen, docUnlock, tabLoad, tabRelocate, fetchTile, onDoc, onReloadFailed, onPasswordRequired, onOpenFailed, onFocusDoc, sessionSave, sessionRestoreGet, sessionRestoreSet, type SessionRestored, type SessionSave, tabDetach, tabAdopt, windowLabel, windowClose, componentsStatus, componentsInstall, componentsRemove, componentsCancel, onComponentProgress } from "../platform/ipc";
+import { docLiveSet, docReloadDisk, settleGet, settleSet, appQuit, appPrintAsk, docRedo, docSave, docSaveAs, onCloseRequested, onConflict, onDirty, appPrint, docAnnotate, docAnnotationRemove, docAnnotationMove, docAnnotationResize, docAnnotationStyle, docSigned, docOcr, ocrLanguages, ocrCancel, onOcrProgress, sigList, sigAdd, sigRemove, docPlaceSignature, setWindowTitle, docMetadata, docProperties, docXmp, type DocProps, docSetMetadata, docRedact, docTextRects, docFormFields, docFormSet, docFormReset, docFormFlatten, type AnnotationSpec, docPageEdit, docPagesDelete, docPagesMove, docPagesInsertBlank, docPagesInsertFiles, docPagesExtract, docPagesSplit, filesMerge, docCharAt, docTextSpan, docUnitBounds, docMarkupRects, type TextSpan, docUndo, docMarkup, tabReopen, recentList, recentOpen, appReady, docSetView, docView, docClose, docLinks, docOutline, docSearch, openUri, docOpen, docUnlock, tabLoad, tabRelocate, fetchTile, onDoc, onReloadFailed, onPasswordRequired, onOpenFailed, onFocusDoc, sessionSave, sessionStartGet, sessionStartSet, sessionRestoreLast, sessionAskPending, type SessionStart, type SessionRestored, type SessionSave, tabDetach, tabAdopt, windowLabel, windowClose, componentsStatus, componentsInstall, componentsRemove, componentsCancel, onComponentProgress } from "../platform/ipc";
 import type { OcrStatus } from "../model/ocrComponents";
 import { docPdfaCheck, docPdfaConvert, type PdfaBlocker } from "../platform/ipc";
 import { docAnnotations, docAnnotationDelete, docAnnotationContents, docAnnotationReply, authorGet, authorSet, languageGet, languageSet, menuLanguageSet, onMenuCommand } from "../platform/ipc";
@@ -84,6 +84,7 @@ type Store = TabsState & {
   printPages: number[] | null;
   pdfa: Pdfa | null;
   flattenAsk: number | null;
+  sessionAsk: boolean;
   pageAsk: "movePageTo" | "splitEvery" | null;
   redactMarks: Record<number, RedactMark[]>;
   redactAsk: RedactAsk | null;
@@ -197,6 +198,7 @@ export const useStore = create<Store>((set, get) => ({
   printPages: null,
   pdfa: null,
   flattenAsk: null,
+  sessionAsk: false,
   pageAsk: null,
   redactMarks: {},
   redactAsk: null,
@@ -501,13 +503,14 @@ export const loadAuthor = () => authorGet();
 export const saveAuthor = (author: string) => authorSet(author);
 export const loadEditorCommand = () => synctexEditorGet();
 export const saveEditorCommand = (editor: string[]) => synctexEditorSet(editor);
-export const loadRestoreSession = () => sessionRestoreGet();
+export type { SessionStart } from "../platform/ipc";
+export const loadSessionStart = () => sessionStartGet();
 export const loadSettle = () => settleGet();
 export const saveSettle = (ms: number) => settleSet(ms);
 const clearConflict = (doc: number) => useStore.setState((st) => ({ conflict: Object.fromEntries(Object.entries(st.conflict).filter(([k]) => Number(k) !== doc)) }));
 export const reloadFromDisk = (doc: number) => docReloadDisk(doc).then(() => { clearConflict(doc); clearMarks(doc); }, () => undefined);
 export const keepEdits = clearConflict;
-export const saveRestoreSession = (enabled: boolean) => sessionRestoreSet(enabled);
+export const saveSessionStart = (mode: SessionStart) => sessionStartSet(mode);
 export const exportProfileFile = (p: Profile) => settingsExport(`${p.name}.json`, exportProfile(p));
 
 let cursor: { doc: number; page: number; x: number; y: number } | null = null;
@@ -706,6 +709,7 @@ export function subscribeDocs(): () => void {
     const r = await appReady();
     if (stopped) return;
     if (r) applySession(r);
+    else if (await sessionAskPending().catch(() => false)) useStore.setState({ sessionAsk: true });
     unsession = subscribeSession();
   };
   void Promise.all(subs).then(start);
@@ -733,6 +737,12 @@ function applySession(r: SessionRestored) {
     };
   });
   showCurrentLater();
+}
+
+export async function restoreLastSession() {
+  useStore.setState({ sessionAsk: false });
+  const r = await sessionRestoreLast().catch(() => null);
+  if (r) applySession(r);
 }
 
 function sessionLayout(s: Store): SessionSave {
@@ -903,6 +913,7 @@ export function run(id: string) {
     undo: () => s.active !== null && void docUndo(s.active).then(() => clearMarks(s.active!)),
     "tab.new": openDialog,
     "tab.reopenClosed": () => s.reopenClosed(),
+    "session.restore": () => void restoreLastSession(),
     "tab.close": () => {
       const t = s.tabs.find((x) => x.id === s.active);
       if (t && !t.pinned) void closeDoc(t.id);

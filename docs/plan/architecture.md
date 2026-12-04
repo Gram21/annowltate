@@ -60,7 +60,7 @@ Command names use `snake_case` like SaiLoR. The frontend never sends a file path
 |---|---|---|
 | `doc_open` (no argument: the core shows the dialog) and `doc_unlock { doc, password }` return no value. If the file is already open, the core reuses its `DocId`. The core then emits `doc:opened` and `doc:focus`. The frontend reads the `DocId` from the event. | `OpenDocument` | VIW-10--80, LIV-10, TAB-10, TAB-30, TAB-210 |
 | `doc_close { doc }` (asks to save if dirty, then unloads the document), `tab_reopen`, `recent_list`, `recent_open`, `tab_load { doc }` (loads a deferred tab), `tab_relocate { doc }` (picks a new file for a deferred tab), `tab_detach { doc }` (opens the document in a new window), `tab_adopt { doc }` (reopens the document in the calling window and returns `DocInfo`) | `CloseDocument`, `OpenDocument` | PLT-120, TAB-40, TAB-120, TAB-130 |
-| `session_save { session }`, `session_restore_get`, `session_restore_set`, `app_ready` (returns the session to restore) | `ManageSession` | TAB-160--180 |
+| `session_save { session }`, `session_start_get`, `session_start_set { mode }`, `session_ask_pending`, `session_restore_last` (returns the last session to reopen), `app_ready` (returns the session to restore) | `ManageSession` | TAB-160--180 |
 | `doc_view`, `doc_set_view` (page and zoom of a document) | `ManageSession` | TAB-160--180 |
 | `doc_outline`, `doc_links`, `doc_metadata`, `doc_properties`, `doc_xmp`, `doc_signed` | `DescribeDocument` | VIW-100, VIW-220--300, MET-10--30, MET-70 |
 | `owl://localhost/tile/{doc}/{rev}/{page}/{scale}/{x}/{y}` | `RenderTile` | VIW-90, VIW-140, NFR-30 |

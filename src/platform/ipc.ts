@@ -17,8 +17,11 @@ export type SessionRestored = z.infer<typeof SessionRestored>;
 export type SessionSave = { tabs: { doc: number; group: string | null; pinned: boolean; page: number; zoom: number }[]; groups: { id: string; name: string; color: string; collapsed: boolean }[]; active: number | null };
 export const appReady = async () => SessionRestored.nullable().parse(await invoke("app_ready"));
 export const sessionSave = (session: SessionSave) => invoke<void>("session_save", { session });
-export const sessionRestoreGet = () => invoke<boolean>("session_restore_get");
-export const sessionRestoreSet = (enabled: boolean) => invoke<void>("session_restore_set", { enabled });
+export type SessionStart = "restore" | "ask" | "empty";
+export const sessionStartGet = () => invoke<SessionStart>("session_start_get");
+export const sessionStartSet = (mode: SessionStart) => invoke<void>("session_start_set", { mode });
+export const sessionRestoreLast = async () => SessionRestored.nullable().parse(await invoke("session_restore_last"));
+export const sessionAskPending = () => invoke<boolean>("session_ask_pending");
 export const docLinks = async (doc: number, page: number) => z.array(Link).parse(await invoke("doc_links", { doc, page }));
 export const docOutline = async (doc: number) => z.array(OutlineItem).parse(await invoke("doc_outline", { doc }));
 export const docMarkup = (doc: number, page: number, kind: string, region: number[], rgb: number[]) =>

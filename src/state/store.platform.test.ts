@@ -16,6 +16,7 @@ const ipc = vi.hoisted(() => ({
   windowLabel: vi.fn(() => "main"),
   windowClose: vi.fn(() => Promise.resolve()),
   tabAdopt: vi.fn((_doc: number) => Promise.resolve<unknown>(null)),
+  sessionRestoreLast: vi.fn(() => Promise.resolve<unknown>(null)),
 }));
 const handlers = vi.hoisted(() => new Map<string, (e: { payload: unknown }) => void>());
 vi.mock("../platform/ipc", async (orig) => ({ ...(await orig<object>()), ...ipc }));
@@ -151,6 +152,21 @@ test("REQ-TAB-130 a detached window adopts its document instead of restoring the
   await vi.waitFor(() => expect(store.useStore.getState().tabs.map((t) => t.id)).toContain(5));
   expect(ipc.tabAdopt).toHaveBeenCalledWith(5);
   expect(ipc.appReady).not.toHaveBeenCalled();
+});
+
+test("REQ-TAB-164 the restore last session command adds the saved tabs and keeps the open ones", async () => {
+  ipc.sessionRestoreLast.mockResolvedValueOnce({ tabs: [{ doc: 9, path: "/x/c.pdf", title: "c.pdf", status: "pending", group: null, pinned: false, page: 2, zoom: 1 }], groups: [], active: 9 });
+  store.useStore.setState({ sessionAsk: true });
+  store.run("session.restore");
+  await vi.waitFor(() => expect(store.useStore.getState().tabs.map((t) => t.id)).toContain(9));
+  expect(store.useStore.getState().tabs.map((t) => t.id)).toEqual([1, 2, 9]);
+  expect(store.useStore.getState()).toMatchObject({ active: 9, sessionAsk: false });
+});
+
+test("REQ-TAB-164 the restore last session command does nothing when no session was saved", async () => {
+  store.run("session.restore");
+  await vi.waitFor(() => expect(ipc.sessionRestoreLast).toHaveBeenCalled());
+  expect(store.useStore.getState().tabs.map((t) => t.id)).toEqual([1, 2]);
 });
 
 test("REQ-TAB-130 closing a detached window closes its document and window, not the application", async () => {

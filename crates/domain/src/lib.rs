@@ -278,8 +278,31 @@ pub struct Session {
     pub active: Option<usize>,
 }
 
-fn restore_default() -> bool {
-    true
+/// What the application does with the last session at start (REQ-TAB-160, REQ-TAB-161, REQ-TAB-162).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum SessionStart {
+    #[default]
+    Restore,
+    Ask,
+    Empty,
+}
+
+/// Reads the former `restore_session` flag: `true` restores, `false` starts empty.
+fn session_start_compat<'de, D: serde::Deserializer<'de>>(
+    d: D,
+) -> std::result::Result<SessionStart, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Compat {
+        Flag(bool),
+        Mode(SessionStart),
+    }
+    Ok(match Compat::deserialize(d)? {
+        Compat::Flag(true) => SessionStart::Restore,
+        Compat::Flag(false) => SessionStart::Empty,
+        Compat::Mode(mode) => mode,
+    })
 }
 
 pub const SETTLE_MIN_MS: u64 = 100;
@@ -303,8 +326,15 @@ pub struct Settings {
     /// Editor for inverse search: program, then arguments. `%f`, `%l`, `%c` are replaced.
     #[serde(default)]
     pub synctex_editor: Vec<String>,
-    #[serde(default = "restore_default")]
-    pub restore_session: bool,
+    #[serde(
+        alias = "restore_session",
+        default,
+        deserialize_with = "session_start_compat"
+    )]
+    pub session_start: SessionStart,
+    /// Session of the last launch or action that had tabs. Kept while `session_start` is not `Restore`.
+    #[serde(default)]
+    pub last_session: Session,
     #[serde(default = "settle_default")]
     pub settle_ms: u64,
     /// Last window position and size: x, y, width, height in physical pixels.
@@ -329,7 +359,8 @@ impl Default for Settings {
             allowed_domains: Vec::new(),
             signatures: Vec::new(),
             synctex_editor: Vec::new(),
-            restore_session: true,
+            session_start: SessionStart::Restore,
+            last_session: Session::default(),
             settle_ms: SETTLE_DEFAULT_MS,
             window: None,
             window_maximized: false,

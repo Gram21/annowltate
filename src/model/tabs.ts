@@ -89,7 +89,8 @@ export function placeTabs(s: TabsState, placed: Placement[], groups: TabGroup[])
   const order = new Map(placed.map((p, i) => [p.id, i]));
   const sorted = [...s.tabs, ...added].sort((a, b) => (order.get(a.id) ?? -1) - (order.get(b.id) ?? -1));
   const tabs = pinnedFirst(sorted.map((t) => (at.has(t.id) ? { ...t, groupId: at.get(t.id)!.groupId, pinned: at.get(t.id)!.pinned } : t)));
-  return { ...s, tabs, groups: groups.filter((g) => tabs.some((t) => t.groupId === g.id)) };
+  const all = [...s.groups, ...groups.filter((g) => !s.groups.some((x) => x.id === g.id))];
+  return { ...s, tabs, groups: all.filter((g) => tabs.some((t) => t.groupId === g.id)) };
 }
 
 export function groupTabIds(s: TabsState, groupId: string): number[] {

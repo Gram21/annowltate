@@ -2,7 +2,7 @@
 
 use annowltate_domain::{
     Bitmap, DocId, DocInfo, DomainError, MarkupKind, PageEdit, PdfEngine, Session, SessionGroup,
-    SessionTab, Settings, SettingsStore, SourceFiles, TextSpan, TextUnit,
+    SessionStart, SessionTab, Settings, SettingsStore, SourceFiles, TextSpan, TextUnit,
 };
 use annowltate_pdf::PdfiumEngine;
 use annowltate_watch::{path_exists, FileWatch, FsSource, JsonSettings};
@@ -171,6 +171,7 @@ fn is_authorized(session: &HashSet<PathBuf>, settings: &Settings, path: &Path) -
             .session
             .tabs
             .iter()
+            .chain(&settings.last_session.tabs)
             .any(|t| Path::new(&t.path) == path)
 }
 
@@ -463,8 +464,67 @@ fn app_ready(app: AppHandle) -> Option<SessionRestore> {
             None
         }
         None if forwarded => None,
-        None => restore_session(&app),
+        None => {
+            let (mode, session) = {
+                let state = app.state::<App>();
+                let settings = state.settings.lock().unwrap();
+                (settings.session_start, settings.session.clone())
+            };
+            match mode {
+                SessionStart::Restore => restore_session(&app, session),
+                SessionStart::Ask | SessionStart::Empty => None,
+            }
+        }
     }
+}
+
+fn offer_restore(mode: SessionStart, has_last: bool, no_file_open: bool) -> bool {
+    mode == SessionStart::Ask && has_last && no_file_open
+}
+
+#[tauri::command]
+fn session_ask_pending(app: AppHandle) -> bool {
+    let (mode, has_last) = {
+        let state = app.state::<App>();
+        let settings = state.settings.lock().unwrap();
+        (
+            settings.session_start,
+            !settings.last_session.tabs.is_empty(),
+        )
+    };
+    let no_file_open = app.state::<App>().docs.lock().unwrap().is_empty();
+    offer_restore(mode, has_last, no_file_open)
+}
+
+#[tauri::command]
+fn session_restore_last(app: AppHandle) -> Option<SessionRestore> {
+    let session = app
+        .state::<App>()
+        .settings
+        .lock()
+        .unwrap()
+        .last_session
+        .clone();
+    restore_session(&app, session)
+}
+
+fn remember_session(last: &mut Session, now: &Session) {
+    if !now.tabs.is_empty() {
+        *last = now.clone();
+    }
+}
+
+fn doc_is_open(app: &AppHandle, path: &Path) -> bool {
+    doc_for_path(
+        app.state::<App>()
+            .docs
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|(id, e)| (*id, e.path.as_path())),
+        path,
+    )
+    .is_some()
 }
 
 #[derive(Serialize, Clone, Copy, PartialEq, Debug)]
@@ -523,13 +583,8 @@ fn dedup_session_tabs(
     (kept, active)
 }
 
-fn restore_session(app: &AppHandle) -> Option<SessionRestore> {
-    let (enabled, session) = {
-        let state = app.state::<App>();
-        let settings = state.settings.lock().unwrap();
-        (settings.restore_session, settings.session.clone())
-    };
-    if !enabled || session.tabs.is_empty() {
+fn restore_session(app: &AppHandle, session: Session) -> Option<SessionRestore> {
+    if session.tabs.is_empty() {
         return None;
     }
     let (tabs, active) = dedup_session_tabs(session.tabs, session.active);
@@ -542,6 +597,9 @@ fn restore_session(app: &AppHandle) -> Option<SessionRestore> {
     };
     for (i, t) in tabs.iter().enumerate() {
         let path = PathBuf::from(&t.path);
+        if i != active && doc_is_open(app, &path) {
+            continue;
+        }
         let (id, opened) = if i == active {
             match open_path(app, path.clone()) {
                 Ok(id) => (id, Some(true)),
@@ -758,19 +816,21 @@ fn session_save(app: AppHandle, session: SessionIn) {
         groups: session.groups,
         active,
     };
+    let current = settings.session.clone();
+    remember_session(&mut settings.last_session, &current);
     let _ = state.store.save(&settings);
 }
 
 #[tauri::command]
-fn session_restore_get(app: AppHandle) -> bool {
-    app.state::<App>().settings.lock().unwrap().restore_session
+fn session_start_get(app: AppHandle) -> SessionStart {
+    app.state::<App>().settings.lock().unwrap().session_start
 }
 
 #[tauri::command]
-fn session_restore_set(app: AppHandle, enabled: bool) -> Result<(), IpcError> {
+fn session_start_set(app: AppHandle, mode: SessionStart) -> Result<(), IpcError> {
     let state = app.state::<App>();
     let mut settings = state.settings.lock().unwrap();
-    settings.restore_session = enabled;
+    settings.session_start = mode;
     Ok(state.store.save(&settings)?)
 }
 
@@ -2286,8 +2346,10 @@ fn main() {
             language_get,
             language_set,
             menu_language_set,
-            session_restore_get,
-            session_restore_set,
+            session_start_get,
+            session_start_set,
+            session_restore_last,
+            session_ask_pending,
             settle_get,
             settle_set,
             doc_live_set,
@@ -2454,12 +2516,13 @@ mod tests {
         write_new, App, Edits,
     };
     use super::{
-        dedup_session_tabs, doc_for_path, is_authorized, is_pdf, is_web_uri, link_host, pdf_filter,
-        redact_page, redact_pages, restore_status, saved_bytes, startup_path, RedactPage,
-        RestoreStatus,
+        dedup_session_tabs, doc_for_path, is_authorized, is_pdf, is_web_uri, link_host,
+        offer_restore, pdf_filter, redact_page, redact_pages, remember_session, restore_status,
+        saved_bytes, startup_path, RedactPage, RestoreStatus,
     };
     use annowltate_domain::{
-        Bitmap, DocId, DomainError, PageEdit, PdfEngine, SessionTab, Settings, SourceFiles,
+        Bitmap, DocId, DomainError, PageEdit, PdfEngine, Session, SessionStart, SessionTab,
+        Settings, SourceFiles,
     };
     use annowltate_pdf::PdfiumEngine;
     use annowltate_watch::FsSource;
@@ -2757,6 +2820,43 @@ mod tests {
         assert_eq!(kept, vec![tab("/a.pdf", 1), tab("/b.pdf", 2)]);
         assert_eq!(active, Some(0));
         assert_eq!(dedup_session_tabs(tabs, Some(9)).1, None);
+    }
+
+    /// REQ-TAB-161, REQ-TAB-162
+    #[test]
+    fn ask_is_offered_only_at_start_with_a_last_session_and_no_file() {
+        assert!(offer_restore(SessionStart::Ask, true, true));
+        assert!(!offer_restore(SessionStart::Restore, true, true));
+        assert!(!offer_restore(SessionStart::Empty, true, true));
+        assert!(!offer_restore(SessionStart::Ask, false, true));
+        assert!(!offer_restore(SessionStart::Ask, true, false));
+    }
+
+    /// REQ-TAB-166
+    #[test]
+    fn last_session_is_replaced_only_by_a_session_with_tabs() {
+        let tab = |p: &str| annowltate_domain::SessionTab {
+            path: p.into(),
+            group: None,
+            pinned: false,
+            page: 0,
+            zoom: 1.0,
+        };
+        let kept = Session {
+            tabs: vec![tab("/a.pdf")],
+            groups: vec![],
+            active: Some(0),
+        };
+        let mut last = kept.clone();
+        remember_session(&mut last, &Session::default());
+        assert_eq!(last, kept);
+        let next = Session {
+            tabs: vec![tab("/b.pdf")],
+            groups: vec![],
+            active: Some(0),
+        };
+        remember_session(&mut last, &next);
+        assert_eq!(last, next);
     }
 
     /// REQ-VIW-260
