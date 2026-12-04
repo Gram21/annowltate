@@ -1052,25 +1052,6 @@ fn app_quit(app: AppHandle) {
 }
 
 #[tauri::command]
-async fn app_print_ask(
-    app: AppHandle,
-    message: String,
-    labels: [String; 3],
-) -> Result<Option<bool>, IpcError> {
-    let answer = tauri::async_runtime::spawn_blocking(move || ask_unsaved(&app, message, labels))
-        .await
-        .map_err(|e| IpcError {
-            code: "print.failed",
-            detail: e.to_string(),
-        })?;
-    Ok(match answer {
-        MessageDialogResult::Yes => Some(true),
-        MessageDialogResult::No => Some(false),
-        _ => None,
-    })
-}
-
-#[tauri::command]
 fn app_print(window: tauri::WebviewWindow) -> Result<(), IpcError> {
     window.print().map_err(|e| IpcError {
         code: "print.failed",
@@ -2264,7 +2245,6 @@ fn main() {
             doc_markup_rects,
             doc_text_rects,
             app_print,
-            app_print_ask,
             app_quit,
             doc_page_edit,
             doc_pages_delete,
