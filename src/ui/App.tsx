@@ -32,10 +32,11 @@ import { GroupDialog } from "./GroupDialog";
 import { OcrComponents } from "./OcrComponents";
 import { Tip } from "./Tooltip";
 import { ViewModeMenu } from "./ViewModeMenu";
+import { Presentation } from "./Presentation";
 
 
 export function App() {
-  const { tool, active, docs, locale, zoom, stale, conflict, liveOff, theme, invertPages, settings, mode, current, sidebar, panel, findOpen, signNotice, signed, ocr, ocrAsk, synctexNotice, openError, placeholders, relocate, openFromGrid, setCurrent, goPage, jumpTo, picked, pickPage, dropPages, ribbon, flattenAsk, pageAsk, redactAsk, redactNotice, redactError } = useStore();
+  const { tool, active, docs, locale, zoom, stale, conflict, liveOff, theme, invertPages, settings, mode, current, sidebar, panel, findOpen, signNotice, signed, ocr, ocrAsk, synctexNotice, openError, placeholders, relocate, openFromGrid, setCurrent, goPage, jumpTo, picked, pickPage, dropPages, ribbon, flattenAsk, pageAsk, redactAsk, redactNotice, redactError, presentation } = useStore();
   const t = (k: Key) => translate(locale, k);
   const mac = isMac();
   const shortcuts = (id: string) => shortcutLabels(activeProfile(settings), id, mac);
@@ -152,9 +153,10 @@ export function App() {
     );
 
   return (
-    <div className="app">
+    <div className={presentation ? "app presenting" : "app"}>
       <h1 className="sr-only">{t("app.name")}</h1>
       <Print />
+      <Presentation />
       <Meta />
       <Xmp />
       <About />
@@ -306,7 +308,7 @@ export function App() {
           aria-label={t("view.document")}
           onScroll={onScroll}
           onWheel={(e) => {
-            if (mode !== "single" || !doc) return;
+            if (mode !== "single" || !doc || presentation) return;
             const el = e.currentTarget;
             const step = edgeStep(e.deltaY, el.scrollTop <= 0, el.scrollTop + el.clientHeight >= el.scrollHeight - 1, current, count);
             if (!step) return;

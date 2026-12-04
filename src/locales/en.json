@@ -351,6 +351,8 @@
   "cmd.lastPage": "Last page",
   "cmd.fitWidth": "Fit width",
   "cmd.fitPage": "Fit page",
+  "cmd.presentation": "Presentation mode",
+  "presentation.page": "Page {} of {}",
   "cmd.sidebar": "Toggle page thumbnails",
   "outline.none": "No outline",
   "empty.open": "Open PDF",

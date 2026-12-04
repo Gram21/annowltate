@@ -18,6 +18,7 @@ import { docAnnotations, docAnnotationDelete, docAnnotationContents, docAnnotati
 import { settingsExport, markdownExport, onSynctexTarget, onSynctexError, synctexInverse, synctexEditorGet, synctexEditorSet, type SyncTarget } from "../platform/ipc";
 import { adjacentTab, addTab, closeTab, detachedDoc, editGroup, emptyTabs, groupTabIds, moveTab, moveToGroup, newGroup, pinTab, placeTabs, reopenTab, toggleGroup, updateTab, type TabsState } from "../model/tabs";
 import { updateCheck, updateInstall, updateRelaunch } from "../platform/updater";
+import { isFullscreen, keepDisplayAwake, setFullscreen } from "../platform/display";
 
 export type UpdateState = { phase: "idle" | "checking" | "available" | "upToDate" | "downloading" | "error"; version: string; notes: string; progress: number | null };
 
@@ -53,6 +54,7 @@ type Store = TabsState & {
   pickPage: (page: number, mods: { toggle: boolean; range: boolean }) => void;
   dropPages: (before: number) => void;
   sidebar: boolean;
+  presentation: { doc: number; mode: ViewMode; returnMode: ViewMode; zoom: number; current: number; fullscreen: boolean } | null;
   setCurrent: (page: number) => void;
   setMode: (m: ViewMode) => void;
   openFromGrid: (page: number) => void;
@@ -167,6 +169,7 @@ export const useStore = create<Store>((set, get) => ({
     void movePages(s.active, moving, dropSlot(moving, before));
   },
   sidebar: true,
+  presentation: null,
   setCurrent: (current) => set((s) => ({ current, annotSel: current === s.current ? s.annotSel : null })),
   setMode: (mode) => set((s) => ({ mode, returnMode: mode === "grid" ? s.returnMode : mode })),
   openFromGrid: (page) => set((s) => ({ mode: s.returnMode, current: page })),
@@ -837,6 +840,30 @@ function fit(whole: boolean) {
   s.setZoom(whole ? fitPage(width, height, page.width, page.height) : fitWidth(width, page.width));
 }
 
+export const fitPresentation = () => fit(true);
+
+export async function enterPresentation() {
+  if (useStore.getState().active === null || useStore.getState().presentation) return;
+  const fullscreen = await isFullscreen().catch(() => false);
+  const now = useStore.getState();
+  if (now.active === null || now.presentation) return;
+  useStore.setState({ presentation: { doc: now.active, mode: now.mode, returnMode: now.returnMode, zoom: now.zoom, current: now.current, fullscreen }, mode: "single" });
+  await keepDisplayAwake(true).catch(() => undefined);
+  await setFullscreen(true).catch(() => undefined);
+}
+
+export async function leavePresentation() {
+  const p = useStore.getState().presentation;
+  if (!p) return;
+  useStore.setState({ presentation: null, mode: p.mode, returnMode: p.returnMode, zoom: p.zoom });
+  setTimeout(() => {
+    const st = useStore.getState();
+    if (st.active === p.doc) st.goPage(p.current);
+  }, 0);
+  await keepDisplayAwake(false).catch(() => undefined);
+  await setFullscreen(p.fullscreen).catch(() => undefined);
+}
+
 export function run(id: string) {
   const s = useStore.getState();
   const go = (d: 1 | -1) => {
@@ -946,6 +973,7 @@ export function run(id: string) {
     lastPage: () => s.goPage((s.active === null ? 0 : (s.docs[s.active]?.pages.length ?? 0)) - 1),
     fitWidth: () => fit(false),
     fitPage: () => fit(true),
+    presentation: () => void (s.presentation ? leavePresentation() : enterPresentation()),
     settings: () => useStore.setState({ settingsOpen: true }),
     "settings.reset": () => commitSettings(() => defaultSettings()),
     "synctex.setEditor": () => useStore.setState({ settingsOpen: true, settingsFocus: "synctex" }),
