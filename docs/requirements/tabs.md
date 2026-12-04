@@ -122,11 +122,39 @@ The per-window tab model is in the [architecture](../plan/architecture.md#14-tab
 ## Session
 
 ### REQ-TAB-160: Restore session
-- **Description:** When the application starts without a file argument and the session restore setting is on, the application shall restore all windows, tabs, groups, pinned tabs, and view states of the last session.
+- **Description:** When the application starts without a file argument and the session start setting is `restore`, the application shall restore all windows, tabs, groups, pinned tabs, and view states of the last session.
 - **Type:** Functional (ISO 25010: Usability)
 - **Priority:** MUST
 - **Status:** Implemented
 - **Verification:** E2E. `multipage.pdf`, `mixed-pages.pdf`.
+
+### REQ-TAB-161: Start empty
+- **Description:** When the application starts without a file argument and the session start setting is `empty`, the application shall start with no tabs.
+- **Type:** Functional (ISO 25010: Usability)
+- **Priority:** MUST
+- **Status:** Implemented
+- **Verification:** Unit on the settings store and the settings dialog. No fixture.
+
+### REQ-TAB-162: Ask at start
+- **Description:** When the application starts without a file argument and the session start setting is `ask`, the application shall show a notice that asks whether to restore the tabs of the last session.
+- **Type:** Functional (ISO 25010: Usability)
+- **Priority:** MUST
+- **Status:** Implemented
+- **Verification:** Unit on the start gate and the settings dialog. No fixture.
+
+### REQ-TAB-164: Restore last session on demand
+- **Description:** When the user runs the restore last session command, the application shall open the tabs, groups, and view states of the last session next to the open tabs and skip files that are already open.
+- **Type:** Functional (ISO 25010: Usability)
+- **Priority:** MUST
+- **Status:** Implemented
+- **Verification:** Unit on the tab placement and the command. No fixture.
+
+### REQ-TAB-166: Keep the last session
+- **Description:** When the application saves a session that has tabs, the application shall keep it as the last session. A session without tabs shall not replace the last session.
+- **Type:** Functional (ISO 25010: Reliability)
+- **Priority:** MUST
+- **Status:** Implemented
+- **Verification:** Unit on the session store. No fixture.
 
 ### REQ-TAB-170: Missing files on restore
 - **Description:** If a file of the restored session no longer exists, then the application shall show the tab with a notice and the path and shall not stop the restore. The tab shall offer the actions to relocate the file and to close the tab.

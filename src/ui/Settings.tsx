@@ -3,7 +3,7 @@ import { languages, translate, type Key } from "../model/i18n";
 import { commands, defaultMenu, ribbonTabs, separator } from "../model/commands";
 import { activeProfile, addIn, allProfiles, copyProfile, defaultRibbon, deleteProfile, importProfile, isBuiltin, moveIn, removeIn, saveProfile, setActive, shortcutConflicts, shortcutOf, validateProfile, type Groups, type Profile } from "../model/profiles";
 import { editorPresets, parseEditor, presetOf, type EditorPreset } from "../model/synctex";
-import { checkForUpdates, commitSettings, exportProfileFile, loadAuthor, loadEditorCommand, loadLanguage, loadRestoreSession, loadSettle, run, saveAuthor, saveLanguage, saveEditorCommand, saveRestoreSession, saveSettle, useStore } from "../state/store";
+import { checkForUpdates, commitSettings, exportProfileFile, loadAuthor, loadEditorCommand, loadLanguage, loadSessionStart, loadSettle, run, saveAuthor, saveLanguage, saveEditorCommand, saveSessionStart, saveSettle, useStore, type SessionStart } from "../state/store";
 import { useDialog } from "./useDialog";
 import { Tip } from "./Tooltip";
 
@@ -129,7 +129,7 @@ export function Settings() {
   const [error, setError] = useState<string | null>(null);
   const [editorText, setEditorText] = useState("");
   const [preset, setPreset] = useState<EditorPreset>("custom");
-  const [restore, setRestore] = useState(true);
+  const [sessionStart, setSessionStart] = useState<SessionStart>("restore");
   const [settle, setSettle] = useState(300);
   const [author, setAuthor] = useState("");
   const [language, setLanguage] = useState("");
@@ -141,7 +141,7 @@ export function Settings() {
         setPreset(presetOf(argv));
       })
       .catch(() => undefined);
-    void loadRestoreSession().then(setRestore, () => undefined);
+    void loadSessionStart().then(setSessionStart, () => undefined);
     void loadSettle().then(setSettle, () => undefined);
     void loadAuthor().then(setAuthor, () => undefined);
     void loadLanguage().then(setLanguage, () => undefined);
@@ -210,19 +210,21 @@ export function Settings() {
         </div>
         <p>{t("settings.hint")}</p>
         <label>
-          <input
-            type="checkbox"
-            checked={restore}
+          {t("settings.sessionStart")}
+          <select
+            value={sessionStart}
             onChange={(e) => {
-              const next = e.target.checked;
-              setRestore(next);
-              void saveRestoreSession(next).then(() => setError(null), () => {
-                setRestore(!next);
-                setError(t("settings.restoreSaveFailed"));
-              });
+              const next = e.target.value as SessionStart;
+              void saveSessionStart(next).then(() => {
+                setSessionStart(next);
+                setError(null);
+              }, () => setError(t("settings.restoreSaveFailed")));
             }}
-          />
-          {t("settings.restoreSession")}
+          >
+            <option value="restore">{t("settings.sessionStart.restore")}</option>
+            <option value="ask">{t("settings.sessionStart.ask")}</option>
+            <option value="empty">{t("settings.sessionStart.empty")}</option>
+          </select>
         </label>
         <label>
           {t("settings.settle")}

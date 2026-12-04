@@ -3,15 +3,15 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { translate } from "../model/i18n";
 import { defaultSettings } from "../model/profiles";
-import { saveAuthor, saveRestoreSession, saveSettle, useStore } from "../state/store";
+import { saveAuthor, saveSessionStart, saveSettle, useStore } from "../state/store";
 import { Settings } from "./Settings";
 
 vi.mock("../state/store", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../state/store")>()),
   loadEditorCommand: vi.fn(async () => []),
   saveEditorCommand: vi.fn(async () => undefined),
-  loadRestoreSession: vi.fn(async () => true),
-  saveRestoreSession: vi.fn(async () => undefined),
+  loadSessionStart: vi.fn(async () => "restore"),
+  saveSessionStart: vi.fn(async () => undefined),
   loadSettle: vi.fn(async () => 300),
   saveSettle: vi.fn(async () => undefined),
   loadAuthor: vi.fn(async () => "Ada"),
@@ -40,14 +40,14 @@ beforeEach(() => {
 });
 
 describe("Settings dialog", () => {
-  it("REQ-TAB-160 shows the session restore checkbox on and saves a change", async () => {
+  it("REQ-TAB-160 REQ-TAB-161 REQ-TAB-162 shows the session start mode restore and saves a change", async () => {
     render(<Settings />);
     openSettings();
-    const box = (await screen.findByRole("checkbox", { name: t("settings.restoreSession") })) as HTMLInputElement;
-    expect(box.checked).toBe(true);
+    const select = (await screen.findByDisplayValue(t("settings.sessionStart.restore"))) as HTMLSelectElement;
+    expect(select.value).toBe("restore");
 
-    fireEvent.click(box);
-    expect(saveRestoreSession).toHaveBeenCalledWith(false);
+    fireEvent.change(select, { target: { value: "ask" } });
+    expect(saveSessionStart).toHaveBeenCalledWith("ask");
   });
 
   it("REQ-PLT-60 shows the update check on and stores an opt-out", () => {

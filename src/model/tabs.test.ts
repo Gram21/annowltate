@@ -94,6 +94,14 @@ describe("groups", () => {
   });
 });
 
+test("REQ-TAB-164 placed groups keep the groups of the tabs already open", () => {
+  const open = newGroup(three(), [1], { id: "a", name: "A", color: "red" });
+  const s = placeTabs(open, [{ id: 9, groupId: "b", pinned: false, title: "x.pdf" }], [{ id: "b", name: "B", color: "blue", collapsed: false }]);
+  expect(s.groups.map((g) => g.id)).toEqual(["a", "b"]);
+  expect(groupTabIds(s, "a")).toEqual([1]);
+  expect(groupTabIds(s, "b")).toEqual([9]);
+});
+
 test("REQ-TAB-170 placeTabs adds titled tabs in session order", () => {
   const s = placeTabs(three(), [{ id: 3, pinned: false }, { id: 9, pinned: false, title: "gone.pdf" }, { id: 2, pinned: false }], []);
   expect(ids(s)).toEqual([1, 3, 9, 2]);

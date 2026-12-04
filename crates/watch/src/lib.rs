@@ -534,7 +534,7 @@ mod tests {
 #[cfg(test)]
 mod settings_tests {
     use super::*;
-    use annowltate_domain::{Session, SessionGroup, SessionTab};
+    use annowltate_domain::{Session, SessionGroup, SessionStart, SessionTab};
 
     /// REQ-VIW-340
     #[test]
@@ -632,19 +632,21 @@ mod settings_tests {
         assert_eq!(mode(&store.0), 0o600);
     }
 
-    /// REQ-TAB-160
+    /// REQ-TAB-160, REQ-TAB-161, REQ-TAB-162
     #[test]
-    fn restore_setting_defaults_on_and_persists_off() {
+    fn session_start_defaults_to_restore_and_reads_the_old_flag() {
         let dir = tempfile::tempdir().unwrap();
         let store = JsonSettings(dir.path().join("settings.json"));
         atomic_write(&store.0, br#"{"recent":[]}"#).unwrap();
-        assert!(store.load().restore_session);
+        assert_eq!(store.load().session_start, SessionStart::Restore);
+        atomic_write(&store.0, br#"{"recent":[],"restore_session":false}"#).unwrap();
+        assert_eq!(store.load().session_start, SessionStart::Empty);
         let s = Settings {
-            restore_session: false,
+            session_start: SessionStart::Ask,
             ..Settings::default()
         };
         store.save(&s).unwrap();
-        assert!(!store.load().restore_session);
+        assert_eq!(store.load().session_start, SessionStart::Ask);
     }
 
     /// REQ-PLT-140

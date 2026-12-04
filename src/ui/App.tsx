@@ -4,7 +4,7 @@ import { commands, defaultToolbar, ribbonStep, ribbonTabs } from "../model/comma
 import { commandFor, isMac, shortcutLabels } from "../model/shortcuts";
 import { activeProfile, bindingsOf } from "../model/profiles";
 import { formatNumber, translate, type Key } from "../model/i18n";
-import { allPages, keepEdits, reloadFromDisk, cancelOcr, applyPageAsk, runOcr, openComponents, cancelRedact, confirmRedact, closeDoc, flattenForm, initLanguage, setRedactSanitize, setRedactFill, loadRecent, openRecent, run, setTitle, subscribeDocs, subscribeMenu, useStore, checkForUpdates } from "../state/store";
+import { allPages, keepEdits, reloadFromDisk, cancelOcr, applyPageAsk, runOcr, openComponents, cancelRedact, confirmRedact, closeDoc, flattenForm, initLanguage, setRedactSanitize, setRedactFill, loadRecent, openRecent, run, setTitle, subscribeDocs, subscribeMenu, useStore, checkForUpdates, restoreLastSession } from "../state/store";
 import { edgeStep, rows } from "../model/views";
 import { pageText, resolvePage } from "../model/labels";
 import { noticeKey } from "../model/synctex";
@@ -36,7 +36,7 @@ import { Presentation } from "./Presentation";
 
 
 export function App() {
-  const { tool, active, docs, locale, zoom, stale, conflict, liveOff, theme, invertPages, settings, mode, current, sidebar, panel, findOpen, signNotice, signed, ocr, ocrAsk, synctexNotice, openError, placeholders, relocate, openFromGrid, setCurrent, goPage, jumpTo, picked, pickPage, dropPages, ribbon, flattenAsk, pageAsk, redactAsk, redactNotice, redactError, presentation } = useStore();
+  const { tool, active, docs, locale, zoom, stale, conflict, liveOff, theme, invertPages, settings, mode, current, sidebar, panel, findOpen, signNotice, signed, ocr, ocrAsk, synctexNotice, openError, placeholders, relocate, openFromGrid, setCurrent, goPage, jumpTo, picked, pickPage, dropPages, ribbon, flattenAsk, pageAsk, redactAsk, redactNotice, redactError, presentation, sessionAsk } = useStore();
   const t = (k: Key) => translate(locale, k);
   const mac = isMac();
   const shortcuts = (id: string) => shortcutLabels(activeProfile(settings), id, mac);
@@ -151,7 +151,7 @@ export function App() {
     ) : (
       <span key={id} className="zoom">{formatNumber(locale, Math.round(zoom * 100))}%</span>
     );
-
+  // REQ-VIW-213
   return (
     <div className={presentation ? "app presenting" : "app"}>
       <h1 className="sr-only">{t("app.name")}</h1>
@@ -259,6 +259,13 @@ export function App() {
           {picked.pages.length > 0 && <button disabled={ocrAsk.langs.length === 0} onClick={() => runOcr(ocrAsk.doc, [...picked.pages].sort((a, b) => a - b), ocrAsk.langs, ocrAsk.force)}>{t("ocr.selected")}</button>}
           {ocrAsk.available.length === 0 && <button onClick={() => openComponents()}>{t("ocr.components.open")}</button>}
           <button onClick={() => useStore.setState({ ocrAsk: null })}>{t("unsaved.cancel")}</button>
+        </div>
+      )}
+      {sessionAsk && (
+        <div className="banner" role="status">
+          {t("session.ask")}
+          <button onClick={() => void restoreLastSession()}>{t("session.askRestore")}</button>
+          <button onClick={() => useStore.setState({ sessionAsk: false })}>{t("unsaved.cancel")}</button>
         </div>
       )}
       {ocr && <div className="banner" role="status">{t("ocr.running")} {ocr.done}/{ocr.total}<button onClick={cancelOcr}>{t("ocr.cancel")}</button></div>}
