@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { windowTitle, addTab,adjacentTab, closeTab, detachedDoc, editGroup, emptyTabs, groupTabIds, moveTab, moveToGroup, newGroup, pinTab, placeTabs, reopenTab, toggleGroup, type TabsState } from "./tabs";
+import { windowTitle, addTab,adjacentTab, closeTab, detachedDoc, dropTab, editGroup, emptyTabs, groupTabIds, moveTab, moveToGroup, newGroup, pinTab, placeTabs, reopenTab, toggleGroup, type TabsState } from "./tabs";
 
 const three = (): TabsState => [1, 2, 3].reduce((s, id) => addTab(s, { id, title: `t${id}` }), emptyTabs);
 const ids = (s: TabsState) => s.tabs.map((t) => t.id);
@@ -78,11 +78,11 @@ describe("groups", () => {
     expect(s.groups[0]).toMatchObject({ name: "X", color: "red" });
   });
 
-  test("REQ-TAB-100 collapse keeps active tab visible", () => {
-    let s = { ...grouped(), active: 1 };
-    expect(toggleGroup(s, "g").groups[0]!.collapsed).toBe(false);
-    s = { ...s, active: 3 };
-    expect(toggleGroup(s, "g").groups[0]!.collapsed).toBe(true);
+  test("REQ-TAB-100 collapse also works while the active tab is in the group, and expands again", () => {
+    const s = { ...grouped(), active: 1 };
+    const c = toggleGroup(s, "g");
+    expect(c.groups[0]!.collapsed).toBe(true);
+    expect(toggleGroup(c, "g").groups[0]!.collapsed).toBe(false);
   });
 
   test("REQ-TAB-110 move between groups, empty group disappears", () => {
@@ -112,4 +112,45 @@ test("REQ-TAB-130 a detached window label names its document", () => {
   expect(detachedDoc("doc-7")).toBe(7);
   expect(detachedDoc("main")).toBeNull();
   expect(detachedDoc("doc-x")).toBeNull();
+});
+
+describe("REQ-TAB-112 drop a tab next to a grouped tab", () => {
+  const grouped = () => newGroup(newGroup([1, 2, 3, 4].reduce((s, id) => addTab(s, { id, title: `t${id}` }), emptyTabs), [2, 3], { id: "g", name: "G", color: "#f00" }), [], { id: "h", name: "H", color: "#0f0" });
+  const gid = (s: TabsState, id: number) => s.tabs.find((t) => t.id === id)?.groupId;
+
+  test("dropping next to a grouped tab joins the group", () => {
+    const s = dropTab(grouped(), 4, 2, false);
+    expect(ids(s)).toEqual([1, 4, 2, 3]);
+    expect(gid(s, 4)).toBe("g");
+    expect(ids(dropTab(grouped(), 1, 3, true))).toEqual([2, 3, 1, 4]);
+    expect(gid(dropTab(grouped(), 1, 3, true), 1)).toBe("g");
+  });
+
+  test("outside at the group edge leaves the group and stays adjacent", () => {
+    const s = dropTab(grouped(), 4, 3, true, true);
+    expect(ids(s)).toEqual([1, 2, 3, 4]);
+    expect(gid(s, 4)).toBeUndefined();
+    const b = dropTab(grouped(), 1, 2, false, true);
+    expect(ids(b)).toEqual([1, 2, 3, 4]);
+    expect(gid(b, 1)).toBeUndefined();
+  });
+
+  test("outside in the middle of a group still joins it", () => {
+    expect(gid(dropTab(grouped(), 4, 2, true, true), 4)).toBe("g");
+  });
+
+  test("moving the last member out removes the emptied group", () => {
+    const s = dropTab(grouped(), 2, 1, true);
+    expect(gid(s, 2)).toBeUndefined();
+    expect(dropTab(s, 3, 1, true).groups).toEqual([]);
+  });
+
+  test("dropping ungrouped next to ungrouped tab leaves the group", () => {
+    expect(gid(dropTab(grouped(), 2, 4, false), 2)).toBeUndefined();
+  });
+});
+
+test("REQ-TAB-110 moving a tab to a group keeps the group contiguous", () => {
+  const s = newGroup([1, 2, 3, 4].reduce((acc, id) => addTab(acc, { id, title: `t${id}` }), emptyTabs), [1, 2], { id: "g", name: "G", color: "#f00" });
+  expect(moveToGroup(s, 4, "g").tabs.map((t) => t.id)).toEqual([1, 2, 4, 3]);
 });

@@ -1,14 +1,20 @@
+import { useEffect, useState } from "react";
+import { labelInk } from "../model/contrast";
 import { translate, type Key } from "../model/i18n";
-import { COLORS, useStore } from "../state/store";
+import { COLORS, deleteSavedGroup, listSavedGroups, openSavedGroup, useStore, type SavedGroup } from "../state/store";
 import { useDialog } from "./useDialog";
-import { Tip } from "./Tooltip";
 
-const titles = { rename: "cmd.groupRename", color: "cmd.groupSetColor", move: "cmd.tabMoveToGroup" } as const;
+const titles = { rename: "cmd.groupRename", color: "cmd.groupSetColor", move: "cmd.tabMoveToGroup", saved: "group.saved" } as const;
 
 export function GroupDialog() {
   const { groupEdit, tabs, groups, locale, rename, recolor, setGroup } = useStore();
   const close = () => useStore.setState({ groupEdit: null });
   const root = useDialog(groupEdit !== null, close);
+  const [saved, setSaved] = useState<SavedGroup[]>([]);
+  const savedMode = groupEdit?.mode === "saved";
+  useEffect(() => {
+    if (savedMode) void listSavedGroups().then(setSaved, () => setSaved([]));
+  }, [savedMode]);
   if (!groupEdit) return null;
   const t = (k: Key) => translate(locale, k);
   const tab = tabs.find((x) => x.id === groupEdit.tab);
@@ -38,11 +44,27 @@ export function GroupDialog() {
         {groupEdit.mode === "color" && group && (
           <div>
             <p>{t("group.color")}</p>
-            <div className="actions">
+            <div className="swatches">
               {COLORS.map((c) => (
-                <Tip key={c} label={c}><button type="button" aria-label={c} aria-pressed={group.color === c} style={{ background: c }} onClick={() => (recolor(group.id, c), close())} /></Tip>
+                <button key={c} type="button" aria-label={c} title={c} aria-pressed={group.color.toLowerCase() === c.toLowerCase()} style={{ background: c }} onClick={() => (recolor(group.id, c), close())}>{group.color.toLowerCase() === c.toLowerCase() ? "✓" : ""}</button>
               ))}
             </div>
+            <label className="color-custom">
+              {t("group.colorCustom")}
+              <input type="color" aria-label={t("group.colorCustom")} value={/^#[0-9a-f]{6}$/i.test(group.color) ? group.color : "#4285f4"} onChange={(e) => recolor(group.id, e.target.value)} />
+            </label>
+          </div>
+        )}
+        {groupEdit.mode === "saved" && (
+          <div>
+            {saved.length === 0 && <p>{t("group.savedNone")}</p>}
+            {saved.map((g) => (
+              <div key={g.id} className="actions">
+                <span style={{ background: g.color, color: labelInk(g.color) }} className="group-label">{g.name} ({g.count})</span>
+                <button type="button" onClick={() => (void openSavedGroup(g.id), close())}>{t("group.savedOpen")}</button>
+                <button type="button" onClick={() => void deleteSavedGroup(g.id).then(() => setSaved((l) => l.filter((x) => x.id !== g.id)))}>{t("group.savedDelete")}</button>
+              </div>
+            ))}
           </div>
         )}
         {groupEdit.mode === "move" && tab && (

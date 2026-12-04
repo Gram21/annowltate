@@ -1,12 +1,12 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { act, createEvent, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { translate } from "../model/i18n";
 import { useStore } from "../state/store";
 import { TabBar } from "./TabBar";
 
-const ipc = vi.hoisted(() => ({ tabDetach: vi.fn(() => Promise.resolve()) }));
-vi.mock("../platform/ipc", async (importOriginal) => ({ ...(await importOriginal<typeof import("../platform/ipc")>()), tabDetach: ipc.tabDetach }));
+const ipc = vi.hoisted(() => ({ tabDetach: vi.fn(() => Promise.resolve()), groupSave: vi.fn(() => Promise.resolve()), groupSavedDelete: vi.fn(() => Promise.resolve()), docClose: vi.fn(() => Promise.resolve(true)) }));
+vi.mock("../platform/ipc", async (importOriginal) => ({ ...(await importOriginal<typeof import("../platform/ipc")>()), ...ipc }));
 
 const t =(key: Parameters<typeof translate>[1]) => translate("en", key);
 const initial = useStore.getState();
@@ -120,27 +120,134 @@ describe("TabBar group rename", () => {
   });
 });
 
+const fire = (type: string, x: number, y: number, altKey = false) => {
+  const e = new Event(type, { bubbles: true });
+  Object.defineProperties(e, { clientX: { value: x }, clientY: { value: y }, altKey: { value: altKey } });
+  act(() => void window.dispatchEvent(e));
+};
+const rect = (left: number, top: number, w: number, h: number) => ({ left, top, width: w, height: h, right: left + w, bottom: top + h, x: left, y: top, toJSON: () => ({}) });
+const drag = (title: string, over: Element | null, x: number, y: number, altKey = false) => {
+  const el = screen.getByRole("button", { name: title }).closest(".tab")!;
+  const down = new Event("pointerdown", { bubbles: true });
+  Object.defineProperties(down, { clientX: { value: 0 }, clientY: { value: 0 }, button: { value: 0 } });
+  fireEvent(el, down);
+  document.elementFromPoint = () => over;
+  fire("pointermove", x, y, altKey);
+  fire("pointerup", x, y, altKey);
+};
+
 describe("TabBar detach by drag", () => {
   const tabElement = (title: string) => tabSelect(title).closest(".tab")!;
-  const dragEndAt = (el: Element, clientX: number, clientY: number, dropEffect: string) => {
-    const event = createEvent.dragEnd(el, { dataTransfer: { dropEffect } });
-    Object.defineProperties(event, { clientX: { value: clientX }, clientY: { value: clientY } });
-    fireEvent(el, event);
-  };
 
   it("REQ-TAB-130 dropping a tab outside the tab bar detaches it", async () => {
     ipc.tabDetach.mockClear();
-    dragEndAt(tabElement("b.pdf"), 500, 500, "none");
-
+    screen.getByRole("navigation").getBoundingClientRect = () => rect(0, 0, 300, 30);
+    drag("b.pdf", null, 500, 500);
     await vi.waitFor(() => expect(ipc.tabDetach).toHaveBeenCalledWith(2));
     await vi.waitFor(() => expect(useStore.getState().tabs.map((x) => x.id)).toEqual([1]));
   });
 
-  it("REQ-TAB-130 a drop that another tab accepts keeps the tab", () => {
+  it("REQ-TAB-50 dropping on another tab reorders without detaching", () => {
     ipc.tabDetach.mockClear();
-    dragEndAt(tabElement("b.pdf"), 500, 500, "move");
-
+    const a = tabElement("a.pdf");
+    a.getBoundingClientRect = () => rect(0, 0, 100, 10);
+    drag("b.pdf", a, 20, 5);
     expect(ipc.tabDetach).not.toHaveBeenCalled();
-    expect(useStore.getState().tabs.map((x) => x.id)).toEqual([1, 2]);
+    expect(useStore.getState().tabs.map((x) => x.id)).toEqual([2, 1]);
+  });
+});
+
+describe("TabBar group menu and drop", () => {
+  const withGroup = () =>
+    act(() => {
+      useStore.setState({
+        groups: [{ id: "g", name: "Work", color: "#c00000", collapsed: false }],
+        tabs: [{ id: 1, title: "a.pdf", groupId: "g" }, { id: 2, title: "b.pdf", groupId: "g" }, { id: 3, title: "c.pdf" }],
+        active: 1,
+      });
+    });
+  const dropOn = (title: string, clientX: number, altKey = false) => {
+    const el = screen.getByRole("button", { name: title }).closest(".tab")!;
+    el.getBoundingClientRect = () => rect(0, 0, 100, 10);
+    drag("c.pdf", el, clientX, 5, altKey);
+  };
+
+  it("REQ-TAB-113 right click on the group name opens the group menu", () => {
+    withGroup();
+    fireEvent.contextMenu(screen.getByText("Work"));
+    expect(screen.getByRole("menu", { name: t("group.menu") })).not.toBeNull();
+    expect(items().map((i) => i.textContent)).toEqual([t("group.rename"), t("group.menuColor"), t("group.collapse"), t("group.ungroupAll"), t("group.saveClose"), t("tab.closeGroup")]);
+  });
+
+  it("REQ-TAB-113 rename, color and ungroup actions work from the group menu", () => {
+    withGroup();
+    fireEvent.contextMenu(screen.getByText("Work"));
+    fireEvent.click(items()[0]!);
+    expect(useStore.getState().groupEdit).toEqual({ mode: "rename", tab: 1 });
+    fireEvent.contextMenu(screen.getByText("Work"));
+    fireEvent.click(items()[1]!);
+    expect(useStore.getState().groupEdit).toEqual({ mode: "color", tab: 1 });
+    fireEvent.contextMenu(screen.getByText("Work"));
+    fireEvent.click(items()[3]!);
+    expect(useStore.getState().tabs.every((x) => x.groupId === undefined)).toBe(true);
+  });
+
+  it("REQ-TAB-114 save and close stores only the tabs of the group", async () => {
+    withGroup();
+    fireEvent.contextMenu(screen.getByText("Work"));
+    fireEvent.click(items()[4]!);
+    await vi.waitFor(() => expect(ipc.groupSave).toHaveBeenCalled());
+    const arg = (ipc.groupSave.mock.calls[0] as unknown as [{ tabs: { doc: number }[]; groups: { id: string }[] }])[0];
+    expect(arg.tabs.map((x) => x.doc)).toEqual([1, 2]);
+    expect(arg.groups.map((g) => g.id)).toEqual(["g"]);
+  });
+
+  it("REQ-TAB-112 dropping on the right half of a grouped last tab joins the group", () => {
+    withGroup();
+    dropOn("b.pdf", 60);
+    const s = useStore.getState();
+    expect(s.tabs.map((x) => [x.id, x.groupId])).toEqual([[1, "g"], [2, "g"], [3, "g"]]);
+  });
+
+  it("REQ-TAB-112 dropping on the outer rim of the last grouped tab stays outside without Alt", () => {
+    withGroup();
+    dropOn("b.pdf", 90);
+    expect(useStore.getState().tabs.map((x) => [x.id, x.groupId])).toEqual([[1, "g"], [2, "g"], [3, undefined]]);
+  });
+
+  it("REQ-TAB-112 Alt drop at the group edge stays outside the group", () => {
+    withGroup();
+    dropOn("b.pdf", 80, true);
+    expect(useStore.getState().tabs.map((x) => [x.id, x.groupId])).toEqual([[1, "g"], [2, "g"], [3, undefined]]);
+  });
+
+  it("REQ-TAB-100 a collapsed group keeps its label while its tabs hide", () => {
+    withGroup();
+    act(() => {
+      useStore.setState({ active: 3, groups: [{ id: "g", name: "Work", color: "#c00000", collapsed: true }] });
+    });
+    expect(screen.getByText("Work")).not.toBeNull();
+    expect(screen.queryByRole("button", { name: "a.pdf" })).toBeNull();
+    fireEvent.click(screen.getByText("Work"));
+    expect(useStore.getState().groups[0]!.collapsed).toBe(false);
+  });
+
+  it("REQ-TAB-112 dropping on the left half of the group name places the tab outside before the group", () => {
+    withGroup();
+    const label = screen.getByText("Work");
+    label.getBoundingClientRect = () => rect(0, 0, 100, 10);
+    drag("c.pdf", label, 10, 5);
+    expect(useStore.getState().tabs.map((x) => [x.id, x.groupId])).toEqual([[3, undefined], [1, "g"], [2, "g"]]);
+  });
+
+  it("REQ-TAB-100 collapsing keeps the open tab until another tab is activated", () => {
+    withGroup();
+    fireEvent.click(screen.getByText("Work"));
+    expect(screen.queryByRole("button", { name: "b.pdf" })).toBeNull();
+    expect(screen.getByRole("button", { name: "a.pdf" })).not.toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "c.pdf" }));
+    expect(screen.queryByRole("button", { name: "a.pdf" })).toBeNull();
+    fireEvent.click(screen.getByText("Work"));
+    expect(screen.getByRole("button", { name: "b.pdf" })).not.toBeNull();
   });
 });

@@ -52,6 +52,20 @@ export function moveTab(s: TabsState, id: number, to: number): TabsState {
   return { ...s, tabs: pinnedFirst(tabs) };
 }
 
+// REQ-TAB-112
+export function dropTab(s: TabsState, id: number, targetId: number, after: boolean, outside = false): TabsState {
+  const target = s.tabs.find((t) => t.id === targetId);
+  if (!target || id === targetId || !s.tabs.some((t) => t.id === id)) return s;
+  const rest = s.tabs.filter((t) => t.id !== id);
+  const at = rest.findIndex((t) => t.id === targetId) + (after ? 1 : 0);
+  const members = rest.filter((t) => t.groupId !== undefined && t.groupId === target.groupId);
+  const atEdge = after ? target.id === members.at(-1)?.id : target.id === members[0]?.id;
+  const groupId = outside && atEdge ? undefined : target.groupId;
+  const moved = s.tabs.find((t) => t.id === id)!;
+  const tabs = [...rest.slice(0, at), { ...moved, groupId }, ...rest.slice(at)];
+  return { ...s, tabs: pinnedFirst(tabs), groups: s.groups.filter((g) => tabs.some((t) => t.groupId === g.id)) };
+}
+
 export function pinTab(s: TabsState, id: number, pinned: boolean): TabsState {
   return { ...patch(s, id, { pinned }), tabs: pinnedFirst(patch(s, id, { pinned }).tabs) };
 }
@@ -63,7 +77,9 @@ export function newGroup(s: TabsState, ids: number[], group: Omit<TabGroup, "col
 
 export function moveToGroup(s: TabsState, id: number, groupId: string | undefined): TabsState {
   if (groupId !== undefined && !s.groups.some((g) => g.id === groupId)) return s;
-  const moved = patch(s, id, { groupId });
+  const last = groupId === undefined ? undefined : s.tabs.filter((t) => t.groupId === groupId && t.id !== id).at(-1);
+  const placed = last && s.tabs.find((t) => t.id === id)?.groupId !== groupId ? dropTab(s, id, last.id, true) : s;
+  const moved = patch(placed, id, { groupId });
   return { ...moved, groups: moved.groups.filter((g) => moved.tabs.some((t) => t.groupId === g.id)) };
 }
 
@@ -74,10 +90,7 @@ export function editGroup(s: TabsState, groupId: string, p: Partial<Pick<TabGrou
 export function toggleGroup(s: TabsState, groupId: string): TabsState {
   const g = s.groups.find((x) => x.id === groupId);
   if (!g) return s;
-  const collapsed = !g.collapsed;
-  const activeInGroup = s.tabs.find((t) => t.id === s.active)?.groupId === groupId;
-  if (collapsed && activeInGroup) return s;
-  return { ...s, groups: s.groups.map((x) => (x.id === groupId ? { ...x, collapsed } : x)) };
+  return { ...s, groups: s.groups.map((x) => (x.id === groupId ? { ...x, collapsed: !g.collapsed } : x)) };
 }
 
 export type Placement = { id: number; groupId?: string; pinned: boolean; title?: string };

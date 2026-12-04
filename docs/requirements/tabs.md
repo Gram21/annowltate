@@ -74,7 +74,7 @@ The per-window tab model is in the [architecture](../plan/architecture.md#14-tab
 - **Verification:** Unit on the tab bar component. No fixture.
 
 ### REQ-TAB-100: Collapse group
-- **Description:** When the user runs `group.collapse` or clicks the group label, the application shall hide or show the tabs of that group and keep the active tab visible.
+- **Description:** When the user runs `group.collapse` or clicks the group label, the application shall hide or show the tabs of that group. While a tab of a collapsed group is active, the application shall keep that tab visible and shall hide it when another tab becomes active.
 - **Type:** Functional (ISO 25010: Usability)
 - **Priority:** MUST
 - **Status:** Implemented
@@ -86,6 +86,27 @@ The per-window tab model is in the [architecture](../plan/architecture.md#14-tab
 - **Priority:** MUST
 - **Status:** Implemented
 - **Verification:** E2E. No fixture.
+
+### REQ-TAB-112: Drop next to a grouped tab
+- **Description:** When the user drops a tab on the left or right half of a grouped tab, the application shall place the tab on that side and add it to the group. If the user drops the tab on the outer quarter of the first or last tab of the group, on the left half of the group name, or holds Alt on such a position, then the application shall place the tab next to the group and outside of it.
+- **Type:** Functional (ISO 25010: Usability)
+- **Priority:** MUST
+- **Status:** Implemented
+- **Verification:** Unit on the tab model and the tab bar. No fixture.
+
+### REQ-TAB-113: Group menu
+- **Description:** When the user opens the context menu of a group name, the application shall offer to rename the group, change its color, collapse or expand it, remove all tabs from it, save and close it, and close it.
+- **Type:** Functional (ISO 25010: Usability)
+- **Priority:** SHOULD
+- **Status:** Implemented
+- **Verification:** Unit on the tab bar. No fixture.
+
+### REQ-TAB-114: Save and reopen a group
+- **Description:** When the user saves and closes a group, the application shall close its tabs under the close guard and keep the group, its tabs, and their view states in the settings. When the user opens a saved group, the application shall restore its tabs as a group and remove it from the saved groups.
+- **Type:** Functional (ISO 25010: Usability)
+- **Priority:** SHOULD
+- **Status:** Implemented
+- **Verification:** Unit on the saved group store and the tab bar. No fixture.
 
 ### REQ-TAB-120: Close group
 - **Description:** When the user closes a group, the application shall close all tabs of the group under the close guard of [REQ-PLT-120](platform.md#req-plt-120-close-guard).

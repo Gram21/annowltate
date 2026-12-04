@@ -12,12 +12,12 @@ import { defaultSettings, exportProfile, hexToRgb, parseSettings, type Profile, 
 import { DocInfo, type AnnotationItem } from "../model/doc";
 import { dropSlot, emptyPick, moveSlot, pick, splitEvery, splitGroups, target, type Pick } from "../model/pages";
 import { defaultPrintOptions, printPages, printSequence, type PageSource, type PrintOptions } from "../model/print";
-import { docLiveSet, docReloadDisk, settleGet, settleSet, appQuit, docRedo, docSave, docSaveAs, onCloseRequested, onConflict, onDirty, appPrint, docAnnotate, docAnnotationRemove, docAnnotationMove, docAnnotationResize, docAnnotationStyle, docSigned, docOcr, ocrLanguages, ocrCancel, onOcrProgress, sigList, sigAdd, sigRemove, docPlaceSignature, setWindowTitle, docMetadata, docProperties, docXmp, type DocProps, docSetMetadata, docRedact, docTextRects, docFormFields, docFormSet, docFormReset, docFormFlatten, type AnnotationSpec, docPageEdit, docPagesDelete, docPagesMove, docPagesInsertBlank, docPagesInsertFiles, docPagesExtract, docPagesSplit, filesMerge, docCharAt, docTextSpan, docUnitBounds, docMarkupRects, type TextSpan, docUndo, docMarkup, tabReopen, recentList, recentOpen, appReady, docSetView, docView, docClose, docLinks, docOutline, docSearch, openUri, docOpen, docUnlock, tabLoad, tabRelocate, fetchTile, onDoc, onReloadFailed, onPasswordRequired, onOpenFailed, onFocusDoc, sessionSave, sessionStartGet, sessionStartSet, sessionRestoreLast, sessionAskPending, type SessionStart, type SessionRestored, type SessionSave, tabDetach, tabAdopt, windowLabel, windowClose, componentsStatus, componentsInstall, componentsRemove, componentsCancel, onComponentProgress } from "../platform/ipc";
+import { docLiveSet, docReloadDisk, settleGet, settleSet, appQuit, docRedo, docSave, docSaveAs, onCloseRequested, onConflict, onDirty, appPrint, docAnnotate, docAnnotationRemove, docAnnotationMove, docAnnotationResize, docAnnotationStyle, docSigned, docOcr, ocrLanguages, ocrCancel, onOcrProgress, sigList, sigAdd, sigRemove, docPlaceSignature, setWindowTitle, docMetadata, docProperties, docXmp, type DocProps, docSetMetadata, docRedact, docTextRects, docFormFields, docFormSet, docFormReset, docFormFlatten, type AnnotationSpec, docPageEdit, docPagesDelete, docPagesMove, docPagesInsertBlank, docPagesInsertFiles, docPagesExtract, docPagesSplit, filesMerge, docCharAt, docTextSpan, docUnitBounds, docMarkupRects, type TextSpan, docUndo, docMarkup, tabReopen, recentList, recentOpen, appReady, docSetView, docView, docClose, docLinks, docOutline, docSearch, openUri, docOpen, docUnlock, tabLoad, tabRelocate, fetchTile, onDoc, onReloadFailed, onPasswordRequired, onOpenFailed, onFocusDoc, sessionSave, sessionStartGet, sessionStartSet, sessionRestoreLast, sessionAskPending, groupSave, groupSavedDelete, groupSavedList, type SavedGroup, groupSavedOpen, type SessionStart, type SessionRestored, type SessionSave, tabDetach, tabAdopt, windowLabel, windowClose, componentsStatus, componentsInstall, componentsRemove, componentsCancel, onComponentProgress } from "../platform/ipc";
 import type { OcrStatus } from "../model/ocrComponents";
 import { docPdfaCheck, docPdfaConvert, type PdfaBlocker } from "../platform/ipc";
 import { docAnnotations, docAnnotationDelete, docAnnotationContents, docAnnotationReply, authorGet, authorSet, languageGet, languageSet, menuLanguageSet, onMenuCommand } from "../platform/ipc";
 import { settingsExport, markdownExport, onSynctexTarget, onSynctexError, synctexInverse, synctexEditorGet, synctexEditorSet, type SyncTarget } from "../platform/ipc";
-import { adjacentTab, addTab, closeTab, detachedDoc, editGroup, emptyTabs, groupTabIds, moveTab, moveToGroup, newGroup, pinTab, placeTabs, reopenTab, toggleGroup, updateTab, type TabsState } from "../model/tabs";
+import { adjacentTab, addTab, closeTab, detachedDoc, dropTab, editGroup, emptyTabs, groupTabIds, moveTab, moveToGroup, newGroup, pinTab, placeTabs, reopenTab, toggleGroup, updateTab, type TabsState } from "../model/tabs";
 import { updateCheck, updateInstall, updateRelaunch } from "../platform/updater";
 import { isFullscreen, keepDisplayAwake, setFullscreen } from "../platform/display";
 
@@ -111,6 +111,8 @@ type Store = TabsState & {
   activate: (id: number) => void;
   reorder: (id: number, to: number) => void;
   setGroup: (id: number, groupId: string | undefined) => void;
+  drop: (id: number, target: number, after: boolean, outside: boolean) => void;
+  ungroupAll: (groupId: string) => void;
   pin: (id: number, pinned: boolean) => void;
   groupTab: (id: number) => void;
   reopenClosed: () => void;
@@ -118,7 +120,7 @@ type Store = TabsState & {
   toggle: (groupId: string) => void;
   rename: (groupId: string, name: string) => void;
   recolor: (groupId: string, color: string) => void;
-  groupEdit: { mode: "rename" | "color" | "move"; tab: number } | null;
+  groupEdit: { mode: "rename" | "color" | "move" | "saved"; tab: number } | null;
 };
 
 export const COLORS = ["#3d7a9c", "#e8823f", "#6aa84f", "#a64d79", "#c9a227"];
@@ -280,6 +282,8 @@ export const useStore = create<Store>((set, get) => ({
   },
   reorder: (id, to) => set((s) => moveTab(s, id, to)),
   setGroup: (id, groupId) => set((s) => moveToGroup(s, id, groupId)),
+  drop: (id, target, after, outside) => set((s) => dropTab(s, id, target, after, outside)),
+  ungroupAll: (groupId) => set((s) => groupTabIds(s, groupId).reduce<TabsState>((acc, id) => moveToGroup(acc, id, undefined), s)),
   pin: (id, pinned) => set((s) => pinTab(s, id, pinned)),
   groupTab: (id) =>
     set((s) => {
@@ -747,6 +751,27 @@ function applySession(r: SessionRestored) {
   showCurrentLater();
 }
 
+// REQ-TAB-113, REQ-TAB-114
+export async function saveCloseGroup(groupId: string) {
+  const s = useStore.getState();
+  const group = s.groups.find((g) => g.id === groupId);
+  if (!group) return;
+  const layout = sessionLayout(s);
+  await groupSave({ tabs: layout.tabs.filter((t) => t.group === groupId), groups: [group], active: null });
+  await closeGroup(groupId);
+  if (groupTabIds(useStore.getState(), groupId).length > 0) await groupSavedDelete(groupId);
+}
+
+export type { SavedGroup };
+export const listSavedGroups = groupSavedList;
+export const deleteSavedGroup = groupSavedDelete;
+
+// REQ-TAB-114
+export async function openSavedGroup(id: string) {
+  const r = await groupSavedOpen(id).catch(() => null);
+  if (r) applySession(r);
+}
+
 // REQ-TAB-164
 export async function restoreLastSession() {
   useStore.setState({ sessionAsk: false });
@@ -951,6 +976,8 @@ export function run(id: string) {
     },
     "tab.pin": () => s.active !== null && s.pin(s.active, !s.tabs.find((x) => x.id === s.active)?.pinned),
     "tab.detach": () => s.active !== null && void detachTab(s.active),
+    "group.openSaved": () => useStore.setState({ groupEdit: { mode: "saved", tab: -1 } }),
+    "group.saveClose": () => activeGroup !== undefined && void saveCloseGroup(activeGroup),
     "group.new": () => s.active !== null && s.groupTab(s.active),
     "group.collapse": () => activeGroup !== undefined && s.toggle(activeGroup),
     "group.rename": () => activeGroup !== undefined && s.active !== null && useStore.setState({ groupEdit: { mode: "rename", tab: s.active } }),

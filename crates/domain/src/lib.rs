@@ -335,6 +335,9 @@ pub struct Settings {
     /// Session of the last launch or action that had tabs. Kept while `session_start` is not `Restore`.
     #[serde(default)]
     pub last_session: Session,
+    /// Groups saved and closed by the user. Each entry holds one group and its tabs (REQ-TAB-114).
+    #[serde(default)]
+    pub saved_groups: Vec<Session>,
     #[serde(default = "settle_default")]
     pub settle_ms: u64,
     /// Last window position and size: x, y, width, height in physical pixels.
@@ -361,6 +364,7 @@ impl Default for Settings {
             synctex_editor: Vec::new(),
             session_start: SessionStart::Restore,
             last_session: Session::default(),
+            saved_groups: Vec::new(),
             settle_ms: SETTLE_DEFAULT_MS,
             window: None,
             window_maximized: false,

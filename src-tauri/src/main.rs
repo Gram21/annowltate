@@ -172,6 +172,7 @@ fn is_authorized(session: &HashSet<PathBuf>, settings: &Settings, path: &Path) -
             .tabs
             .iter()
             .chain(&settings.last_session.tabs)
+            .chain(settings.saved_groups.iter().flat_map(|g| &g.tabs))
             .any(|t| Path::new(&t.path) == path)
 }
 
@@ -780,12 +781,12 @@ struct SessionIn {
     active: Option<u64>,
 }
 
-#[tauri::command]
-fn session_save(app: AppHandle, session: SessionIn) {
-    let state = app.state::<App>();
-    let docs = state.docs.lock().unwrap();
-    let deferred = state.deferred.lock().unwrap();
-    let mut settings = state.settings.lock().unwrap();
+fn session_from(
+    docs: &HashMap<DocId, DocEntry>,
+    deferred: &HashMap<DocId, PathBuf>,
+    settings: &mut Settings,
+    session: SessionIn,
+) -> Session {
     let mut tabs = Vec::new();
     let mut active = None;
     for t in session.tabs {
@@ -811,13 +812,100 @@ fn session_save(app: AppHandle, session: SessionIn) {
             zoom,
         });
     }
-    settings.session = Session {
+    Session {
         tabs,
         groups: session.groups,
         active,
-    };
+    }
+}
+
+#[tauri::command]
+fn session_save(app: AppHandle, session: SessionIn) {
+    let state = app.state::<App>();
+    let docs = state.docs.lock().unwrap();
+    let deferred = state.deferred.lock().unwrap();
+    let mut settings = state.settings.lock().unwrap();
+    settings.session = session_from(&docs, &deferred, &mut settings, session);
     let current = settings.session.clone();
     remember_session(&mut settings.last_session, &current);
+    let _ = state.store.save(&settings);
+}
+
+/// REQ-TAB-114
+fn store_saved_group(list: &mut Vec<Session>, group: Session) {
+    let Some(id) = group.groups.first().map(|g| g.id.clone()) else {
+        return;
+    };
+    if group.tabs.is_empty() {
+        return;
+    }
+    list.retain(|g| g.groups.first().map(|x| &x.id) != Some(&id));
+    list.push(group);
+}
+
+/// REQ-TAB-114
+fn take_saved_group(list: &mut Vec<Session>, id: &str) -> Option<Session> {
+    let i = list
+        .iter()
+        .position(|g| g.groups.first().is_some_and(|x| x.id == id))?;
+    Some(list.remove(i))
+}
+
+#[tauri::command]
+fn group_save(app: AppHandle, session: SessionIn) {
+    let state = app.state::<App>();
+    let docs = state.docs.lock().unwrap();
+    let deferred = state.deferred.lock().unwrap();
+    let mut settings = state.settings.lock().unwrap();
+    let group = session_from(&docs, &deferred, &mut settings, session);
+    store_saved_group(&mut settings.saved_groups, group);
+    let _ = state.store.save(&settings);
+}
+
+#[derive(Serialize)]
+struct SavedGroupInfo {
+    id: String,
+    name: String,
+    color: String,
+    count: usize,
+}
+
+#[tauri::command]
+fn group_saved_list(app: AppHandle) -> Vec<SavedGroupInfo> {
+    let state = app.state::<App>();
+    let settings = state.settings.lock().unwrap();
+    settings
+        .saved_groups
+        .iter()
+        .filter_map(|s| {
+            let g = s.groups.first()?;
+            Some(SavedGroupInfo {
+                id: g.id.clone(),
+                name: g.name.clone(),
+                color: g.color.clone(),
+                count: s.tabs.len(),
+            })
+        })
+        .collect()
+}
+
+#[tauri::command]
+fn group_saved_open(app: AppHandle, id: String) -> Option<SessionRestore> {
+    let state = app.state::<App>();
+    let session = {
+        let mut settings = state.settings.lock().unwrap();
+        let session = take_saved_group(&mut settings.saved_groups, &id)?;
+        let _ = state.store.save(&settings);
+        session
+    };
+    restore_session(&app, session)
+}
+
+#[tauri::command]
+fn group_saved_delete(app: AppHandle, id: String) {
+    let state = app.state::<App>();
+    let mut settings = state.settings.lock().unwrap();
+    take_saved_group(&mut settings.saved_groups, &id);
     let _ = state.store.save(&settings);
 }
 
@@ -2321,6 +2409,10 @@ fn main() {
             doc_set_view,
             doc_search,
             session_save,
+            group_save,
+            group_saved_list,
+            group_saved_open,
+            group_saved_delete,
             author_get,
             author_set,
             language_get,
@@ -2500,6 +2592,7 @@ mod tests {
         offer_restore, pdf_filter, redact_page, redact_pages, remember_session, restore_status,
         saved_bytes, startup_path, RedactPage, RestoreStatus,
     };
+    use super::{store_saved_group, take_saved_group};
     use annowltate_domain::{
         Bitmap, DocId, DomainError, PageEdit, PdfEngine, Session, SessionStart, SessionTab,
         Settings, SourceFiles,
@@ -2837,6 +2930,40 @@ mod tests {
         };
         remember_session(&mut last, &next);
         assert_eq!(last, next);
+    }
+
+    /// REQ-TAB-114
+    #[test]
+    fn saved_groups_are_replaced_by_id_and_taken_once() {
+        let saved = |id: &str, path: &str| Session {
+            tabs: vec![annowltate_domain::SessionTab {
+                path: path.into(),
+                group: Some(id.into()),
+                pinned: false,
+                page: 0,
+                zoom: 1.0,
+            }],
+            groups: vec![SessionGroup {
+                id: id.into(),
+                name: id.into(),
+                color: "#f00".into(),
+                collapsed: false,
+            }],
+            active: None,
+        };
+        let mut list = Vec::new();
+        use annowltate_domain::SessionGroup;
+        store_saved_group(&mut list, saved("g", "/a.pdf"));
+        store_saved_group(&mut list, saved("g", "/b.pdf"));
+        store_saved_group(&mut list, saved("h", "/c.pdf"));
+        store_saved_group(&mut list, Session::default());
+        assert_eq!(list.len(), 2);
+        assert_eq!(
+            take_saved_group(&mut list, "g").unwrap().tabs[0].path,
+            "/b.pdf"
+        );
+        assert!(take_saved_group(&mut list, "g").is_none());
+        assert_eq!(list.len(), 1);
     }
 
     /// REQ-VIW-260
