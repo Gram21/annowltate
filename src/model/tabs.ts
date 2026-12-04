@@ -115,3 +115,17 @@ export function adjacentTab(s: TabsState, d: 1 | -1): number | undefined {
   const i = s.tabs.findIndex((t) => t.id === s.active);
   return n ? s.tabs[(i + d + n) % n]!.id : undefined;
 }
+
+export type SortKey = "name" | "opened" | "pages";
+
+// REQ-TAB-115
+export function sortTabs(s: TabsState, key: SortKey, desc: boolean, pages: (id: number) => number): TabsState {
+  const cmp = (a: Tab, b: Tab) => {
+    const r = key === "name" ? a.title.localeCompare(b.title, undefined, { numeric: true, sensitivity: "base" }) : key === "pages" ? pages(a.id) - pages(b.id) : a.id - b.id;
+    return desc ? -r : r;
+  };
+  const units = new Map<string, Tab[]>();
+  for (const t of s.tabs.filter((x) => !x.pinned)) units.set(t.groupId ?? `#${t.id}`, [...(units.get(t.groupId ?? `#${t.id}`) ?? []), t]);
+  const sorted = [...units.values()].map((u) => u.sort(cmp)).sort((a, b) => cmp(a[0]!, b[0]!));
+  return { ...s, tabs: [...s.tabs.filter((x) => x.pinned), ...sorted.flat()] };
+}

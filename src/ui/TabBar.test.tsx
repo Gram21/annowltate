@@ -251,3 +251,24 @@ describe("TabBar group menu and drop", () => {
     expect(screen.getByRole("button", { name: "b.pdf" })).not.toBeNull();
   });
 });
+
+describe("tab bar area menu", () => {
+  it("REQ-TAB-115 empty area opens menu with sort submenu on hover", () => {
+    fireEvent.contextMenu(screen.getByRole("navigation"));
+    expect(screen.getByRole("menu", { name: t("tab.areaMenu") })).toBeTruthy();
+    fireEvent.mouseEnter(screen.getByRole("menuitem", { name: /Sort tabs/ }).parentElement!);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Name (Z–A)" }));
+    expect(useStore.getState().tabs.map((x) => x.id)).toEqual([2, 1]);
+    expect(screen.queryByRole("menu")).toBeNull();
+  });
+  it("REQ-TAB-115 right click on a tab keeps the tab menu", () => {
+    fireEvent.contextMenu(tabSelect("a.pdf"));
+    expect(menu()).toBeTruthy();
+    expect(screen.queryByRole("menu", { name: t("tab.areaMenu") })).toBeNull();
+  });
+  it("REQ-TAB-115 open saved item opens the saved dialog", () => {
+    fireEvent.contextMenu(screen.getByRole("navigation"));
+    fireEvent.click(screen.getByRole("menuitem", { name: t("cmd.groupOpenSaved") }));
+    expect(useStore.getState().groupEdit?.mode).toBe("saved");
+  });
+});

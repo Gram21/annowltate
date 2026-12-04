@@ -6,10 +6,11 @@ import { Icon } from "./icons";
 import { Tip } from "./Tooltip";
 
 export function TabBar() {
-  const { dirty, reloaded, tabs, groups, active, locale, activate, pin, groupTab, ungroupTab, ungroupAll, toggle, drop } = useStore();
+  const { dirty, reloaded, tabs, groups, active, locale, activate, pin, groupTab, ungroupTab, ungroupAll, toggle, drop, sortTabs } = useStore();
   const t = (k: Parameters<typeof translate>[1]) => translate(locale, k);
   const visible = tabs.filter((x) => !groups.find((g) => g.id === x.groupId)?.collapsed || x.id === active);
-  const [menu, setMenu] = useState<{ tabId: number; x: number; y: number; group?: string } | null>(null);
+  const [menu, setMenu] = useState<{ tabId: number; x: number; y: number; group?: string; bg?: boolean } | null>(null);
+  const [sub, setSub] = useState(false);
   const [mark, setMark] = useState<{ id: number; after: boolean; outside: boolean } | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const navRef = useRef<HTMLElement>(null);
@@ -33,6 +34,11 @@ export function TabBar() {
     const r = el.getBoundingClientRect();
     opener.current = group ? el : el.querySelector<HTMLElement>(".tab-select");
     setMenu({ tabId, x: r.left, y: r.bottom, group });
+  };
+  const openAreaMenu = (e: { clientX: number; clientY: number }) => {
+    opener.current = null;
+    setSub(false);
+    setMenu({ tabId: -1, x: e.clientX, y: e.clientY, bg: true });
   };
   const suppressClick = useRef(false);
   const targetAt = (x: number, y: number, outside: boolean): { id: number; after: boolean; outside: boolean } | null => {
@@ -98,14 +104,30 @@ export function TabBar() {
     else if (e.key === "ArrowUp") move(i - 1);
     else if (e.key === "Home") move(0);
     else if (e.key === "End") move(items.length - 1);
-    else if (e.key === "Escape" || e.key === "Tab") {
+    else if (e.key === "ArrowRight" && menu?.bg && i === items.findIndex((x) => x.hasAttribute("aria-haspopup"))) {
+      e.preventDefault();
+      setSub(true);
+    } else if (e.key === "ArrowLeft" && sub) {
+      e.preventDefault();
+      setSub(false);
+      items.find((x) => x.hasAttribute("aria-haspopup"))?.focus();
+    } else if (e.key === "Escape" || e.key === "Tab") {
       e.preventDefault();
       dismiss(true);
     }
   };
 
   return (
-    <nav className="tabs" ref={navRef} aria-label={t("tab.list")}>
+    <nav
+      className="tabs"
+      ref={navRef}
+      aria-label={t("tab.list")}
+      onContextMenu={(e) => {
+        if ((e.target as HTMLElement).closest("[data-tab],[data-group]")) return;
+        e.preventDefault();
+        openAreaMenu(e);
+      }}
+    >
       {tabs.map((tab, i) => {
         const group = groups.find((g) => g.id === tab.groupId);
         const startsGroup = group && tabs[i - 1]?.groupId !== group.id;
@@ -163,6 +185,27 @@ export function TabBar() {
           </span>
         );
       })}
+      {menu?.bg && (
+        <div ref={menuRef} role="menu" aria-label={t("tab.areaMenu")} className="tab-menu" style={{ left: menu.x, top: menu.y }} onKeyDown={onMenuKey}>
+          <button type="button" role="menuitem" onClick={() => choose(() => useStore.setState({ groupEdit: { mode: "saved", tab: -1 } }))}>{t("cmd.groupOpenSaved")}</button>
+          <div className="tab-submenu-host" onMouseEnter={() => setSub(true)} onMouseLeave={() => setSub(false)}>
+            <button type="button" role="menuitem" aria-haspopup="menu" aria-expanded={sub} onClick={() => setSub(true)}>
+              {t("tab.sort")} ▸
+            </button>
+            {sub && (
+              <div role="menu" aria-label={t("tab.sort")} className="tab-menu tab-submenu">
+                {(["name", "opened", "pages"] as const).flatMap((k) =>
+                  ([false, true] as const).map((desc) => (
+                    <button key={`${k}${desc}`} type="button" role="menuitem" onClick={() => choose(() => sortTabs(k, desc))}>
+                      {t(`sort.${k}${desc ? "Desc" : "Asc"}` as Parameters<typeof translate>[1])}
+                    </button>
+                  )),
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
       {menu && menuGroup && (
         <div ref={menuRef} role="menu" aria-label={t("group.menu")} className="tab-menu" style={{ left: menu.x, top: menu.y }} onKeyDown={onMenuKey}>
           <button type="button" role="menuitem" onClick={() => choose(() => groupEdit("rename"))}>{t("group.rename")}</button>

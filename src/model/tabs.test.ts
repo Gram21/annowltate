@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { windowTitle, addTab,adjacentTab, closeTab, detachedDoc, dropTab, editGroup, emptyTabs, groupTabIds, moveTab, moveToGroup, newGroup, pinTab, placeTabs, reopenTab, toggleGroup, type TabsState } from "./tabs";
+import { windowTitle, addTab,adjacentTab, closeTab, detachedDoc, dropTab, editGroup, emptyTabs, groupTabIds, moveTab, moveToGroup, newGroup, pinTab, placeTabs, reopenTab, sortTabs, toggleGroup, type TabsState } from "./tabs";
 
 const three = (): TabsState => [1, 2, 3].reduce((s, id) => addTab(s, { id, title: `t${id}` }), emptyTabs);
 const ids = (s: TabsState) => s.tabs.map((t) => t.id);
@@ -153,4 +153,28 @@ describe("REQ-TAB-112 drop a tab next to a grouped tab", () => {
 test("REQ-TAB-110 moving a tab to a group keeps the group contiguous", () => {
   const s = newGroup([1, 2, 3, 4].reduce((acc, id) => addTab(acc, { id, title: `t${id}` }), emptyTabs), [1, 2], { id: "g", name: "G", color: "#f00" });
   expect(moveToGroup(s, 4, "g").tabs.map((t) => t.id)).toEqual([1, 2, 4, 3]);
+});
+
+describe("sortTabs", () => {
+  const base: TabsState = {
+    tabs: [
+      { id: 1, title: "b.pdf" },
+      { id: 2, title: "a.pdf", groupId: "g" },
+      { id: 3, title: "c.pdf", groupId: "g" },
+      { id: 4, title: "A2.pdf", pinned: true },
+      { id: 5, title: "0.pdf" },
+    ],
+    groups: [{ id: "g", name: "G", color: "#000", collapsed: false }],
+    active: 1,
+    closed: [],
+  };
+  const ids = (s: TabsState) => s.tabs.map((t) => t.id);
+  test("sorts by name keeping pinned first and groups contiguous (REQ-TAB-115)", () => {
+    expect(ids(sortTabs(base, "name", false, () => 0))).toEqual([4, 5, 2, 3, 1]);
+    expect(ids(sortTabs(base, "name", true, () => 0))).toEqual([4, 3, 2, 1, 5]);
+  });
+  test("sorts by opening order and page count", () => {
+    expect(ids(sortTabs(base, "opened", true, () => 0))).toEqual([4, 5, 3, 2, 1]);
+    expect(ids(sortTabs(base, "pages", false, (id) => 10 - id))).toEqual([4, 5, 3, 2, 1]);
+  });
 });

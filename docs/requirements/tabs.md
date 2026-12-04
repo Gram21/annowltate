@@ -108,6 +108,13 @@ The per-window tab model is in the [architecture](../plan/architecture.md#14-tab
 - **Status:** Implemented
 - **Verification:** Unit on the saved group store and the tab bar. No fixture.
 
+### REQ-TAB-115: Tab bar menu and sorting
+- **Description:** When the user opens the context menu on an empty part of the tab bar, the application shall show the actions "Open saved tab group" and "Sort tabs". When the user points at "Sort tabs", the application shall show a submenu to sort ascending or descending by name, opening order, or page count. Pinned tabs shall stay first and groups shall stay contiguous.
+- **Type:** Functional (ISO 25010: Usability)
+- **Priority:** SHOULD
+- **Status:** Implemented
+- **Verification:** Unit on `sortTabs` and the tab bar menu. No fixture.
+
 ### REQ-TAB-120: Close group
 - **Description:** When the user closes a group, the application shall close all tabs of the group under the close guard of [REQ-PLT-120](platform.md#req-plt-120-close-guard).
 - **Type:** Functional (ISO 25010: Usability)

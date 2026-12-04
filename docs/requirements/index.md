@@ -127,7 +127,7 @@ Verification names a file from the fixture corpus in `fixtures/`. [testing.md](.
 |---|---|
 | Viewing (VIW) | 60 (1 dropped: VIW-60) |
 | Live reload (LIV) | 13 |
-| Tabs (TAB) | 28 |
+| Tabs (TAB) | 29 |
 | SyncTeX (SYN) | 13 |
 | Annotations (ANN) | 29 |
 | Forms and drawing (FRM) | 20 |
@@ -139,6 +139,6 @@ Verification names a file from the fixture corpus in `fixtures/`. [testing.md](.
 | UI customization (CFG) | 20 |
 | Platform (PLT) | 14 |
 | Non-functional (NFR) | 38 |
-| **Total** | **304 (303 active)** |
+| **Total** | **305 (304 active)** |
 
 Recount with `grep -c '^### REQ-' docs/requirements/*.md` and update this table in the same commit.
