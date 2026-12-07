@@ -101,7 +101,8 @@ Trigger: tag `v*` or `workflow_dispatch`. Steps follow SaiLoR without the `zenod
 | Job | Work |
 |---|---|
 | `release` | Check that the tag equals `v` plus the `package.json` version. Check the updater public key. Find or create a draft release. Stop if the release is already published. |
-| `build` | 5-target matrix. Builds run one at a time (`max-parallel: 1`). Parallel builds overwrite each other's platforms in `latest.json`. Install Tesseract, run `scripts/tesseract/vendor.sh` and `scripts/pdfium/fetch.sh`. Upload the Tesseract archive, run `scripts/ocr/make-manifest.mjs`, then `tauri-action` with the release config and the signing secrets. Upload bundles and `latest.json` to the draft release. |
+| `build` | 5-target matrix. Builds run in parallel. Install Tesseract, run `scripts/tesseract/vendor.sh` and `scripts/pdfium/fetch.sh`. Upload the Tesseract archive, run `scripts/ocr/make-manifest.mjs`, then `tauri-action` with the release config, the signing secrets and `uploadUpdaterJson: 'false'`. Upload bundles to the draft release. Write the platform's updater entry with `scripts/ci/updater-json.mjs fragment` and upload it as the `updater-<platform>` workflow artifact. |
+| `merge-updater-json` | Run after all `build` jobs pass. Download the `updater-*` artifacts. Run `scripts/ci/updater-json.mjs merge`. Fail when a platform is missing or a URL names no release asset. Upload `latest.json` to the draft release with `--clobber` (REQ-NFR-160). |
 | `checksums` | Run the `check-release` step: fail if the draft lacks a `.dmg`, `-setup.exe`, `.AppImage`, `.deb`, or `.rpm` asset (REQ-PLT-40). Run `scripts/ci/sbom.sh`. Write `SHA256SUMS.txt`. Upload the SBOMs and `SHA256SUMS.txt`. Run `actions/attest-build-provenance` over `release-assets/*` (REQ-NFR-160). |
 | `check-updater-json` | Download `latest.json` from the draft. Run `check-updater.mjs feed`. Fail when a platform has no URL or no minisign signature (REQ-NFR-160). |
 
@@ -122,14 +123,14 @@ Built:
 | Public key gate | `release.yml`, job `release`, step `Check updater public key` |
 | Signing secrets and release config | `release.yml`, job `build` |
 | Signature check on `latest.json` | `release.yml`, job `check-updater-json` |
-| Gate logic and tests | `scripts/ci/check-updater.mjs`, `scripts/ci/release.test.mjs` |
+| Gate logic and tests | `scripts/ci/check-updater.mjs`, `scripts/ci/updater-json.mjs`, `scripts/ci/release.test.mjs`, `scripts/ci/updater-json.test.mjs` |
 
 The app behaves as follows:
 
 - At start, the app checks for a release only when `update_check` is on. A failed check stays silent.
 - The Help menu and the Settings dialog run a manual check. A failed manual check shows an error.
 - The app downloads and installs an update only after the user selects Install.
-- The Windows entry in `latest.json` uses the NSIS installer (`updaterJsonPreferNsis`).
+- The Windows entry in `latest.json` uses the NSIS installer when a NSIS signature exists (`scripts/ci/updater-json.mjs`).
 
 The maintainer must do these steps before a release can pass:
 

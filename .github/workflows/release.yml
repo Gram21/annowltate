@@ -57,14 +57,13 @@ jobs:
     environment: release
     strategy:
       fail-fast: false
-      max-parallel: 1
       matrix:
         include:
-          - { os: macos-15, target: aarch64-apple-darwin, pdfium: mac-arm64 }
-          - { os: macos-15-intel, target: x86_64-apple-darwin, pdfium: mac-x64 }
-          - { os: windows-latest, target: x86_64-pc-windows-msvc, pdfium: win-x64 }
-          - { os: ubuntu-22.04, target: x86_64-unknown-linux-gnu, pdfium: linux-x64 }
-          - { os: ubuntu-22.04-arm, target: aarch64-unknown-linux-gnu, pdfium: linux-arm64 }
+          - { os: macos-15, target: aarch64-apple-darwin, pdfium: mac-arm64, updater: darwin-aarch64 }
+          - { os: macos-15-intel, target: x86_64-apple-darwin, pdfium: mac-x64, updater: darwin-x86_64 }
+          - { os: windows-latest, target: x86_64-pc-windows-msvc, pdfium: win-x64, updater: windows-x86_64 }
+          - { os: ubuntu-22.04, target: x86_64-unknown-linux-gnu, pdfium: linux-x64, updater: linux-x86_64 }
+          - { os: ubuntu-22.04-arm, target: aarch64-unknown-linux-gnu, pdfium: linux-arm64, updater: linux-aarch64 }
     runs-on: ${{ matrix.os }}
     defaults:
       run:
@@ -119,10 +118,39 @@ jobs:
           releaseId: ${{ needs.release.outputs.id }}
           tauriScript: npx tauri
           args: --target ${{ matrix.target }} --config src-tauri/tauri.release.conf.json
-          updaterJsonPreferNsis: true
+          uploadUpdaterJson: 'false'
+      - name: Write updater fragment
+        env:
+          TAG: ${{ needs.release.outputs.tag }}
+        run: node scripts/ci/updater-json.mjs fragment "${{ matrix.updater }}" "target/${{ matrix.target }}/release/bundle" "$TAG" updater-fragment.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: updater-${{ matrix.updater }}
+          path: updater-fragment.json
+          if-no-files-found: error
+
+  merge-updater-json:
+    needs: [release, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: updater-*
+          path: updater-fragments
+      - name: Merge and upload latest.json
+        env:
+          TAG: ${{ needs.release.outputs.tag }}
+        run: |
+          gh release view "$TAG" --json assets --jq '.assets[].name' > "$RUNNER_TEMP/assets.txt"
+          node scripts/ci/updater-json.mjs merge updater-fragments "${TAG#v}" "$RUNNER_TEMP/assets.txt" latest.json
+          gh release upload "$TAG" latest.json --clobber
 
   check-updater-json:
-    needs: [release, build]
+    needs: [release, build, merge-updater-json]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -137,7 +165,7 @@ jobs:
           node scripts/ci/check-updater.mjs feed "$RUNNER_TEMP/latest.json" "${TAG#v}"
 
   checksums:
-    needs: [release, build]
+    needs: [release, build, merge-updater-json]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
