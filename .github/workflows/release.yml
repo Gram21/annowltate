@@ -54,6 +54,7 @@ jobs:
 
   build:
     needs: release
+    environment: release
     strategy:
       fail-fast: false
       matrix:
