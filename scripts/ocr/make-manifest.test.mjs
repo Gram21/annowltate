@@ -1,7 +1,9 @@
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { expect, test } from "vitest";
-import { buildManifest, manifestFile } from "./make-manifest.mjs";
+import { archivesIn, buildManifest, manifestFile } from "./make-manifest.mjs";
 
 const manifest = {
   engine: {
@@ -41,4 +43,13 @@ test("REQ-OCR-120 the committed manifest has an engine entry for every supported
   for (const c of [...Object.values(shipped.engine), ...shipped.languages]) {
     expect(c.licence).toBe("Apache-2.0");
   }
+});
+
+test("REQ-OCR-120 archivesIn finds archives for keys with an underscore", () => {
+  const dir = mkdtempSync(join(tmpdir(), "tess-"));
+  for (const key of ["linux-x86_64", "macos-aarch64"]) {
+    writeFileSync(join(dir, `tesseract-${key}.tar.gz`), "x");
+    writeFileSync(join(dir, `tesseract-${key}.version`), "4.1.1\n");
+  }
+  expect(archivesIn(dir).map((a) => a.key).sort()).toEqual(["linux-x86_64", "macos-aarch64"]);
 });

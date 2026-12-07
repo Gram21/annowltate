@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..");
 export const manifestFile = join(root, "src-tauri/ocr-components.json");
 export const repo = "Gram21/annowltate";
-const archiveName = /^tesseract-([a-z0-9-]+)\.tar\.gz$/;
+const archiveName = /^tesseract-([a-z0-9_-]+)\.tar\.gz$/;
 const tagPattern = /^v[0-9][0-9A-Za-z.+-]*$/;
 
 export function buildManifest(manifest, archives, tag) {
