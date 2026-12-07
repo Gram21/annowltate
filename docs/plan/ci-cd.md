@@ -101,8 +101,8 @@ Trigger: tag `v*` or `workflow_dispatch`. Steps follow SaiLoR without the `zenod
 | Job | Work |
 |---|---|
 | `release` | Check that the tag equals `v` plus the `package.json` version. Check the updater public key. Find or create a draft release. Stop if the release is already published. |
-| `build` | 5-target matrix. Install Tesseract, run `scripts/tesseract/vendor.sh` and `scripts/pdfium/fetch.sh`. Upload the Tesseract archive, run `scripts/ocr/make-manifest.mjs`, then `tauri-action` with the release config and the signing secrets. Upload bundles and `latest.json` to the draft release. |
-| `checksums` | Run the `check-release` step: fail if the draft lacks a `.dmg`, `-setup.exe`, `.AppImage`, `.deb`, or `.rpm` asset (REQ-PLT-40). Run `scripts/ci/sbom.sh`. Write `SHA256SUMS.txt`. Upload the SBOMs and `SHA256SUMS.txt`. Run `actions/attest-build-provenance` over `assets/*` (REQ-NFR-160). |
+| `build` | 5-target matrix. Builds run one at a time (`max-parallel: 1`). Parallel builds overwrite each other's platforms in `latest.json`. Install Tesseract, run `scripts/tesseract/vendor.sh` and `scripts/pdfium/fetch.sh`. Upload the Tesseract archive, run `scripts/ocr/make-manifest.mjs`, then `tauri-action` with the release config and the signing secrets. Upload bundles and `latest.json` to the draft release. |
+| `checksums` | Run the `check-release` step: fail if the draft lacks a `.dmg`, `-setup.exe`, `.AppImage`, `.deb`, or `.rpm` asset (REQ-PLT-40). Run `scripts/ci/sbom.sh`. Write `SHA256SUMS.txt`. Upload the SBOMs and `SHA256SUMS.txt`. Run `actions/attest-build-provenance` over `release-assets/*` (REQ-NFR-160). |
 | `check-updater-json` | Download `latest.json` from the draft. Run `check-updater.mjs feed`. Fail when a platform has no URL or no minisign signature (REQ-NFR-160). |
 
 The draft release stays a draft. A person publishes it.

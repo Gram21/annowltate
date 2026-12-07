@@ -78,3 +78,7 @@ test("REQ-NFR-160 the check-updater-json job rejects a latest.json without a sig
   expect(feedErrors(missing, "1.2.3")).toEqual(["darwin-aarch64: no entry"]);
   expect(feedErrors(feed("1.2.2"), "1.2.3")).toEqual(["latest.json version 1.2.2 is not 1.2.3"]);
 });
+
+test("REQ-PLT-40 release builds run one at a time so each build keeps its platform in latest.json", () => {
+  expect(yml).toMatch(/strategy:\n\s+fail-fast: false\n\s+max-parallel: 1\n/);
+});
