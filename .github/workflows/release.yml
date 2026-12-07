@@ -124,7 +124,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
-      contents: read
+      contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: Check latest.json
@@ -168,14 +168,14 @@ jobs:
         env:
           TAG: ${{ needs.release.outputs.tag }}
         run: |
-          mkdir assets
-          gh release download "$TAG" --dir assets --pattern '*' --skip-existing
-          scripts/ci/sbom.sh assets
-          cd assets
+          mkdir release-assets
+          gh release download "$TAG" --dir release-assets --pattern '*' --skip-existing
+          scripts/ci/sbom.sh release-assets
+          cd release-assets
           rm -f SHA256SUMS.txt
           sha256sum -- * > SHA256SUMS.txt
           gh release upload "$TAG" SHA256SUMS.txt sbom-npm.cdx.json sbom-rust.cdx.json --clobber
       - name: Attest build provenance
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
-          subject-path: assets/*
+          subject-path: release-assets/*
