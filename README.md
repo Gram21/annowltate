@@ -33,6 +33,18 @@ Planned but not built: SyncTeX links to LaTeX editors, move and resize of placed
 | [Assumptions](ASSUMPTIONS.md) | Open decisions and their status |
 | [Architecture diagrams](docs/architecture/c4.md) | Generated from code. Do not edit by hand. |
 
+## Install on macOS
+
+The app has no Apple notarization. macOS blocks the first start.
+
+1. Open the downloaded DMG. Drag annowltate to Applications.
+2. Start annowltate. Click Done when macOS shows the warning.
+3. Open System Settings > Privacy & Security.
+4. Scroll down. Click Open Anyway next to annowltate.
+5. Confirm with your password.
+
+If macOS reports that the app is damaged, run `xattr -dr com.apple.quarantine /Applications/annowltate.app`.
+
 ## Build from source
 
 Requirements: Rust (stable), Node.js 24, and the [Tauri 2 prerequisites](https://v2.tauri.app/start/prerequisites/).
