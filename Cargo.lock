@@ -69,7 +69,7 @@ dependencies = [
 
 [[package]]
 name = "annowltate"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "annowltate-domain",
  "annowltate-ocr",
@@ -93,7 +93,7 @@ dependencies = [
 
 [[package]]
 name = "annowltate-domain"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "regex",
  "serde",
@@ -102,7 +102,7 @@ dependencies = [
 
 [[package]]
 name = "annowltate-ocr"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "annowltate-domain",
  "annowltate-watch",
@@ -112,7 +112,7 @@ dependencies = [
 
 [[package]]
 name = "annowltate-pdf"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "annowltate-domain",
  "annowltate-ocr",
@@ -125,7 +125,7 @@ dependencies = [
 
 [[package]]
 name = "annowltate-synctex"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "annowltate-domain",
  "annowltate-watch",
@@ -134,7 +134,7 @@ dependencies = [
 
 [[package]]
 name = "annowltate-watch"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "annowltate-domain",
  "blake3",
