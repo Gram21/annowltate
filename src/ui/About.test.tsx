@@ -22,7 +22,7 @@ describe("About", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
     act(() => run("help.about"));
     expect(screen.getByRole("dialog")).toBeTruthy();
-    expect(screen.getByText(/0\.0\.1/)).toBeTruthy();
+    expect(screen.getByText(new RegExp(pkg.version.replace(/\./g, "\\.")))).toBeTruthy();
     expect(screen.getByText(/GPL-3\.0-only/)).toBeTruthy();
   });
 
