@@ -1,10 +1,12 @@
 import { readFileSync } from "node:fs";
+import { parse } from "yaml";
 import { expect, test } from "vitest";
 import { PLATFORMS, configErrors, feedErrors } from "./check-updater.mjs";
 
 const conf = JSON.parse(readFileSync("src-tauri/tauri.conf.json", "utf8"));
 const release = JSON.parse(readFileSync("src-tauri/tauri.release.conf.json", "utf8"));
 const yml = readFileSync(".github/workflows/release.yml", "utf8");
+const workflow = parse(yml);
 const signature = Buffer.from("untrusted comment: signature from minisign\nRUQ...").toString("base64");
 const feed = (version = "1.2.3") => ({
   version,
@@ -79,6 +81,18 @@ test("REQ-NFR-160 the check-updater-json job rejects a latest.json without a sig
   expect(feedErrors(feed("1.2.2"), "1.2.3")).toEqual(["latest.json version 1.2.2 is not 1.2.3"]);
 });
 
-test("REQ-PLT-40 release builds run one at a time so each build keeps its platform in latest.json", () => {
-  expect(yml).toMatch(/strategy:\n\s+fail-fast: false\n\s+max-parallel: 1\n/);
+test("REQ-PLT-40 release builds run in parallel and each one uploads an updater fragment", () => {
+  const build = workflow.jobs.build;
+  expect(build.strategy["fail-fast"]).toBe(false);
+  expect(build.strategy).not.toHaveProperty("max-parallel");
+  expect(build.strategy.matrix.include.map((entry) => entry.updater).sort()).toEqual([...PLATFORMS].sort());
+  expect(yml).toContain("uploadUpdaterJson: 'false'");
+  expect(build.steps.some((step) => step.uses?.startsWith("actions/upload-artifact@"))).toBe(true);
+});
+
+test("REQ-NFR-160 one merge job writes latest.json after every build and gates the checks", () => {
+  expect(workflow.jobs["merge-updater-json"].needs.sort()).toEqual(["build", "release"]);
+  expect(workflow.jobs["check-updater-json"].needs).toContain("merge-updater-json");
+  expect(workflow.jobs.checksums.needs).toContain("merge-updater-json");
+  expect(yml).toContain('gh release upload "$TAG" latest.json --clobber');
 });
