@@ -57,7 +57,10 @@ jobs:
         run: |
           VERSION=$(jq -r .version package.json)
           TAG="v$VERSION"
-          if [ "$GITHUB_REF_TYPE" = tag ] && [ "$GITHUB_REF_NAME" != "$TAG" ]; then
+          if [ "$GITHUB_REF_TYPE" != tag ]; then
+            echo "::error::Run this workflow on a v* tag, not on $GITHUB_REF_NAME"; exit 1
+          fi
+          if [ "$GITHUB_REF_NAME" != "$TAG" ]; then
             echo "::error::Tag $GITHUB_REF_NAME does not match package.json version (expected $TAG)"; exit 1
           fi
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"

@@ -123,7 +123,7 @@ Planned:
 
 ## `release.yml`
 
-Triggers: tag `v*` and `workflow_dispatch`.
+Triggers: tag `v*` and `workflow_dispatch`. The `Check version` step fails when the ref is not a tag. Start a manual run on a `v*` tag, not on a branch.
 
 Permissions: `contents: write` at top level. Jobs `check` and `ci` narrow this (see below).
 
