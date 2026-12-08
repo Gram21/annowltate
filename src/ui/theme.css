@@ -85,6 +85,7 @@ button.icon:disabled, button.icon[aria-disabled="true"] { color: var(--muted); o
 .outline button { display: block; background: none; border: 0; font: inherit; font-size: 0.8125rem; cursor: pointer; width: 100%; text-align: left; padding: 4px 8px; border-radius: 6px; color: var(--fg); }
 .outline button:hover:not(:disabled) { background: var(--hover); }
 .outline button:disabled { color: var(--muted); }
+.outline button[aria-current] { background: var(--hover); font-weight: 600; }
 .muted { color: var(--muted); padding: 8px; }
 .sidebar.outline-panel { width: 240px; }
 .annots { list-style: none; margin: 0; padding: 0; font-size: 0.8125rem; }

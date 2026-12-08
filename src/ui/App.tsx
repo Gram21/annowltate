@@ -11,6 +11,7 @@ import { noticeKey } from "../model/synctex";
 import { openReasonKey } from "../model/open";
 import { FindBar } from "./FindBar";
 import { Outline } from "./Outline";
+import { useRevealCurrent } from "./useRevealCurrent";
 import { Annotations } from "./Annotations";
 import { Page } from "./Page";
 import { SignPanel, SignAdd } from "./Signatures";
@@ -102,6 +103,8 @@ export function App() {
   const count = doc?.pages.length ?? 0;
   const [draft, setDraft] = useState<string | null>(null);
   const view = useRef<HTMLElement>(null);
+  const sidebarEl = useRef<HTMLElement>(null);
+  useRevealCurrent(sidebarEl, panel === "thumbs" && doc ? current : null);
   const edge = useRef<"top" | "bottom" | null>(null);
   useEffect(() => {
     if (mode !== "single" || !view.current) return;
@@ -286,7 +289,7 @@ export function App() {
       {doc && stale[doc.id] && <div className="banner" role="status">{t("error.reload")}</div>}
       <div className="body">
         {doc && sidebar && (
-          <aside className={panel === "thumbs" ? "sidebar" : "sidebar outline-panel"} aria-label={t(panel === "thumbs" ? "panel.thumbs" : panel === "outline" ? "cmd.outline" : "cmd.annotations")}>
+          <aside ref={sidebarEl} className={panel === "thumbs" ? "sidebar" : "sidebar outline-panel"} aria-label={t(panel === "thumbs" ? "panel.thumbs" : panel === "outline" ? "cmd.outline" : "cmd.annotations")}>
             {panel === "outline" ? <Outline doc={doc.id} rev={doc.rev} empty={t("outline.none")} /> : panel === "annotations" ? <Annotations doc={doc.id} rev={doc.rev} t={t} /> : (
               <>
                 {doc.pages.map((p, i) => (
