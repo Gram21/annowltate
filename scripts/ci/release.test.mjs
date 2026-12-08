@@ -96,3 +96,23 @@ test("REQ-NFR-160 one merge job writes latest.json after every build and gates t
   expect(workflow.jobs.checksums.needs).toContain("merge-updater-json");
   expect(yml).toContain('gh release upload "$TAG" latest.json --clobber');
 });
+
+test("release reuses a passed CI run for the tagged commit and runs CI only when none passed", () => {
+  expect(workflow.jobs.check.permissions).toEqual({ actions: "read" });
+  expect(workflow.jobs.check.outputs).toHaveProperty("passed");
+  expect(yml).toContain('gh run list --workflow ci.yml --commit "$GITHUB_SHA" --status success');
+  expect(workflow.jobs.ci.needs).toBe("check");
+  expect(workflow.jobs.ci.if).toBe("needs.check.outputs.passed != 'true'");
+  expect(workflow.jobs.ci.uses).toBe("./.github/workflows/ci.yml");
+});
+
+test("release starts only after check passes and CI passed or was skipped for a passed run", () => {
+  const { release, build } = workflow.jobs;
+  expect(release.needs.sort()).toEqual(["check", "ci"]);
+  expect(release.if).toContain("always()");
+  expect(release.if).toContain("needs.check.result == 'success'");
+  expect(release.if).toContain("needs.ci.result == 'success'");
+  expect(release.if).toContain("needs.ci.result == 'skipped'");
+  expect(build.needs).toBe("release");
+  expect(build.environment).toBe("release");
+});
