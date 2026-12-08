@@ -1,6 +1,6 @@
 name: CI
 
-# Workflow only provisions toolchains and calls scripts in scripts/ci, so each job runs locally too.
+# Workflow only provisions toolchains and calls scripts in scripts/ci or scripts/conformance, so each job runs locally too.
 # release.yml calls this workflow (workflow_call) as a gate before a tagged release starts.
 #
 # Jobs:
@@ -13,7 +13,7 @@ name: CI
 
 on:
   push:
-    branches: [main, 'release/**']
+    branches: [main, dev, 'release/**']
   pull_request:
   workflow_dispatch:
   workflow_call:

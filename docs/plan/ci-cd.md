@@ -20,12 +20,14 @@ Workflows:
 | Pin every action by commit SHA. Comment with the tag, for example `# v7`. | Built. The `actionlint` download is pinned by SHA-256. |
 | Top-level `permissions: contents: read`. Jobs add only what they need. | Built in `ci.yml`. `release.yml` and `deps.yml` set write permissions at top level. |
 | Cancel stale runs with `concurrency`. | Built in `ci.yml`. `release.yml` and `deps.yml` do not cancel runs. |
-| Triggers: `push` to `main` and `release/**`, every `pull_request`, `workflow_dispatch`, `workflow_call` (used by `release.yml`). | Built. `paths-ignore` for docs-only changes is planned. |
+| Triggers: `push` to `main`, `dev`, and `release/**`, every `pull_request`, `workflow_dispatch`, `workflow_call` (used by `release.yml`). | Built. `paths-ignore` for docs-only changes is planned. |
 | The header comment lists every job. | Built. The `ci.yml` header lists all six jobs. |
 
 ## `ci.yml`
 
-Triggers: `push` to `main` and `release/**`, `pull_request`, `workflow_dispatch`, and `workflow_call`.
+Triggers: `push` to `main`, `dev`, and `release/**`, `pull_request`, `workflow_dispatch`, and `workflow_call`.
+
+A push to `dev` and a pull request from `dev` each start a run. The two runs use different concurrency groups, so neither cancels the other. The same applies to `main` today.
 
 Permissions: `contents: read`.
 
@@ -41,7 +43,7 @@ Job names are the job IDs in the table.
 | `test` | `macos-15`, `windows-latest`, `ubuntu-22.04`, `ubuntu-24.04-arm` | 45 min per leg | `scripts/ci/test.sh` | Node 24 with npm cache. Runs `npm ci && npm run build`. On Linux, runs `scripts/ci/linux-deps.sh` (5 min limit). Installs Rust stable with clippy and rustfmt, and a Rust cache. On `ubuntu-22.04` only, runs `scripts/ci/rust.sh` (`cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`). Then runs `scripts/ci/test.sh`. The script runs `scripts/pdfium/fetch.sh` and `cargo test --workspace`. |
 | `arch` | `ubuntu-latest` | 10 min | `scripts/ci/arch.sh` | Node 24 and Rust stable. The script runs `npm ci`, `node scripts/arch/c4.mjs`, and `git diff --exit-code -- docs/architecture`. |
 | `conformance` | `ubuntu-latest` | 30 min | `scripts/conformance/run.sh` | Rust stable with a Rust cache. Temurin Java 17 with `setup-java`. Installs qpdf, mupdf-tools, and poppler-utils with apt. Sets `CI: true`. The script writes the save-path outputs, then runs `qpdf --check`, `mutool info`, `pdftoppm`, and veraPDF on `pdfa-*.pdf`. It runs `scripts/conformance/install-verapdf.sh` for veraPDF. The veraPDF version is pinned in `scripts/conformance/verapdf.env`. |
-| `lint` | `ubuntu-latest` | 10 min | `scripts/ci/lint.sh` | Installs `actionlint` 1.7.7 and checks its SHA-256. The script runs `actionlint` and `shellcheck -x`. |
+| `lint` | `ubuntu-latest` | 10 min | `scripts/ci/lint.sh` | Installs `actionlint` 1.7.7 and checks its SHA-256. The script runs `actionlint` on the workflows and `shellcheck -x` on every `*.sh` under `scripts/`, at any depth. |
 | `audit` | `ubuntu-latest` | 15 min | `scripts/ci/audit.sh npm`, `scripts/ci/audit.sh cargo`, `scripts/ci/sbom.sh` | Node 24 and Rust stable. Installs `cargo-audit`, `cargo-deny`, and `cargo-cyclonedx`. Writes SBOMs to `$RUNNER_TEMP/sbom`. |
 
 The `test` matrix has no `x86_64-apple-darwin` leg.
@@ -219,11 +221,11 @@ The maintainer must do these steps before a release can pass:
 1. Generate a key pair outside the repository: `npx tauri signer generate -w <path-outside-repo>`.
 2. Set the secret `TAURI_SIGNING_PRIVATE_KEY` to the content of the private key file.
 3. If the key has a password, set the secret `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`.
-4. Check that `plugins.updater.pubkey` in `src-tauri/tauri.conf.json` is not `REPLACE_WITH_PUBLIC_KEY`. If it is, replace it with the content of the public key file.
+4. Run `node scripts/ci/check-updater.mjs config src-tauri/tauri.conf.json`. Expect exit code 0. The `release` job runs the same check in the step `Check updater public key`.
 
 Warning: Do not commit the private key file. Store it outside the repository.
 
-Caution: The `release` job fails while `REPLACE_WITH_PUBLIC_KEY` remains in `tauri.conf.json`. This stops a release without update signatures.
+Caution: The step `Check updater public key` in job `release` fails while `plugins.updater.pubkey` holds `REPLACE_WITH_PUBLIC_KEY`. The gate stops a release without update signatures. Set `plugins.updater.pubkey` to the content of the public key file to pass it.
 
 Caution: The `latest` URL serves only published releases. Publish the draft to make the new `latest.json` visible to the app.
 
