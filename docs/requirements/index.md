@@ -18,8 +18,8 @@ The format adds the fields `Priority` and `Verification`.
 | [page-ops.md](page-ops.md) | REQ-PGE | Reorder, delete, insert, merge, split, extract, rotate, redact |
 | [ocr.md](ocr.md) | REQ-OCR | Text recognition for scanned pages |
 | [metadata-and-pdfa.md](metadata-and-pdfa.md) | REQ-MET, REQ-PDA | Metadata display and edit, PDF/A check and conversion |
-| [ui-customization.md](ui-customization.md) | REQ-CFG | Theme, language, toolbar, menu, shortcuts, profiles |
-| [platform.md](platform.md) | REQ-PLT | Supported systems, installers, save, close guard, update, about |
+| [ui-customization.md](ui-customization.md) | REQ-CFG | Theme, language, toolbar, menu, shortcuts, profiles, settings dialog |
+| [platform.md](platform.md) | REQ-PLT | Supported systems, macOS menu, installers, save, close guard, update, about |
 | [non-functional.md](non-functional.md) | REQ-NFR | Performance, reliability, security, maintainability, accessibility, privacy, interoperability |
 
 ## ID scheme
@@ -39,7 +39,7 @@ The format adds the fields `Priority` and `Verification`.
 | Description | One EARS sentence with `shall` | Patterns below. One behavior per requirement. |
 | Type | `Functional` or `Non-functional`, plus the ISO 25010 characteristic | Same labels as SaiLoR |
 | Priority | `MUST`, `SHOULD`, `COULD` | MoSCoW without `WON'T`. Out-of-scope items go to [ASSUMPTIONS.md](../../ASSUMPTIONS.md). |
-| Status | `Planned`, `Implemented`, `Dropped` | New entries start as `Planned`. Counts: 280 `Implemented`, 25 `Planned`, 1 `Dropped`. |
+| Status | `Planned`, `Implemented`, `Dropped` | New entries start as `Planned`. Counts: 286 `Implemented`, 24 `Planned`, 1 `Dropped`. |
 | Verification | Method plus fixture | Methods below |
 
 EARS patterns:
@@ -127,7 +127,7 @@ Verification names a file from the fixture corpus in `fixtures/`. [testing.md](.
 |---|---|
 | Viewing (VIW) | 61 (1 dropped: VIW-60) |
 | Live reload (LIV) | 13 |
-| Tabs (TAB) | 29 |
+| Tabs (TAB) | 31 |
 | SyncTeX (SYN) | 13 |
 | Annotations (ANN) | 29 |
 | Forms and drawing (FRM) | 20 |
@@ -136,9 +136,9 @@ Verification names a file from the fixture corpus in `fixtures/`. [testing.md](.
 | OCR (OCR) | 15 |
 | Metadata (MET) | 7 |
 | PDF/A (PDA) | 7 |
-| UI customization (CFG) | 20 |
-| Platform (PLT) | 14 |
+| UI customization (CFG) | 22 |
+| Platform (PLT) | 15 |
 | Non-functional (NFR) | 38 |
-| **Total** | **305 (304 active)** |
+| **Total** | **311 (310 active)** |
 
-Recount with `grep -c '^### REQ-' docs/requirements/*.md` and update this table in the same commit.
+Recount with `grep -h '^### REQ-' docs/requirements/*.md | wc -l` and `grep -h '^- \*\*Status:' docs/requirements/*.md | sort | uniq -c`. Update this table and the Counts line in the same commit.

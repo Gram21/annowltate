@@ -85,7 +85,7 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Type:** Functional (ISO 25010: Usability)
 - **Priority:** MUST
 - **Status:** Implemented
-- **Verification:** E2E. No fixture.
+- **Verification:** Unit. No fixture. `src/model/profiles.test.ts` covers `menuOf`, `moveIn`, `removeIn`, and `addIn` (tests `REQ-CFG-110`). `src/model/commands.test.ts` covers the default menu. `src/ui/MenuBar.test.tsx` covers the menu bar. Gap: no E2E test. Manual: hide one command in Settings > Menu and confirm that the menu entry is gone.
 
 ### REQ-CFG-120: Configure shortcuts
 - **Description:** The application shall let the user assign a keyboard shortcut to any command and reject a shortcut that another command in the same profile uses.
@@ -157,4 +157,11 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Type:** Functional (ISO 25010: Usability)
 - **Priority:** SHOULD
 - **Status:** Implemented
-- **Verification:** Unit. No fixture. Tests in `src/ui/DialogHeader.test.tsx`, which check the close button of each dialog, its Escape and focus behavior, and the sticky header and 28 px target in `src/ui/theme.css`.
+- **Verification:** Unit. No fixture. `src/ui/DialogHeader.test.tsx` covers the close button, Escape, the focus order, and the German name of the close button. The sticky header and the 28 px close target are CSS rules in `src/ui/theme.css`, checked by inspection. The other dialogs that use `DialogHeader` have no individual test. Manual: open each dialog and scroll it.
+
+### REQ-CFG-210: Settings dialog sections
+- **Description:** When the user opens the settings dialog, the application shall group the settings in the sections profile, general, updates, and SyncTeX. A checkbox shall save its value when the user changes it.
+- **Type:** Functional (ISO 25010: Usability)
+- **Priority:** SHOULD
+- **Status:** Implemented
+- **Verification:** Unit. No fixture. `src/ui/Settings.test.tsx` checks the four section headings (`REQ-CFG-210`) and the update check checkbox (`REQ-PLT-60`). The same file covers the session start choice, the settle interval, and the author name. `src/ui/MenuBar.test.tsx` checks that Settings has its own menu. Gap: no test changes the cover page or minimap checkbox in the dialog. `src/model/profiles.test.ts` covers their stored defaults.
