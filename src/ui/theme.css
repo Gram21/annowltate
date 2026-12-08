@@ -205,3 +205,5 @@ html[data-pointer-hidden] .app.presenting, html[data-pointer-hidden] .app.presen
 .metabox .color-custom input[type="color"] { width: 44px; height: 32px; padding: 0; border: 1px solid var(--control); background: none; cursor: pointer; }
 .tab-submenu-host { position: relative; }
 .tab-submenu { position: absolute; left: 100%; top: 0; }
+
+.tab-rename { width: 12em; min-width: 0; font: inherit; color: var(--fg); background: var(--control); border: 1px solid var(--accent); border-radius: 4px; padding: 0 4px; }

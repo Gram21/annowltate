@@ -13,6 +13,8 @@
   "tab.loading": "Loading the file.",
   "tab.pin": "Pin tab",
   "tab.unpin": "Unpin tab",
+  "tab.rename": "Rename tab",
+  "tab.name": "Tab name",
   "tab.areaMenu": "Tab bar actions",
   "tab.sort": "Sort tabs",
   "sort.nameAsc": "Name (A–Z)",

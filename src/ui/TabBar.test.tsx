@@ -32,7 +32,7 @@ describe("TabBar keyboard menu", () => {
     fireEvent.keyDown(tabSelect("a.pdf"), { key: "F10", shiftKey: true });
 
     expect(menu()).not.toBeNull();
-    expect(items().map((i) => i.textContent)).toEqual([t("tab.pin"), t("tab.group")]);
+    expect(items().map((i) => i.textContent)).toEqual([t("tab.pin"), t("tab.rename"), t("tab.group")]);
     expect(document.activeElement).toBe(items()[0]);
   });
 
@@ -46,17 +46,20 @@ describe("TabBar keyboard menu", () => {
   it("REQ-NFR-210 moves focus with arrow, Home, and End keys and wraps at both ends", () => {
     fireEvent.keyDown(tabSelect("a.pdf"), { key: "F10", shiftKey: true });
     const [first, second] = items();
+    const last = items().at(-1)!;
 
     fireEvent.keyDown(first!, { key: "ArrowDown" });
     expect(document.activeElement).toBe(second);
-    fireEvent.keyDown(second!, { key: "ArrowDown" });
+    fireEvent.keyDown(second!, { key: "ArrowUp" });
     expect(document.activeElement).toBe(first);
     fireEvent.keyDown(first!, { key: "ArrowUp" });
-    expect(document.activeElement).toBe(second);
-    fireEvent.keyDown(second!, { key: "Home" });
+    expect(document.activeElement).toBe(last);
+    fireEvent.keyDown(last, { key: "ArrowDown" });
     expect(document.activeElement).toBe(first);
     fireEvent.keyDown(first!, { key: "End" });
-    expect(document.activeElement).toBe(second);
+    expect(document.activeElement).toBe(last);
+    fireEvent.keyDown(last, { key: "Home" });
+    expect(document.activeElement).toBe(first);
   });
 
   it.each(["Escape", "Tab"])("REQ-NFR-210 closes on %s and returns focus to the tab", (key) => {
@@ -116,7 +119,7 @@ describe("TabBar group rename", () => {
       useStore.setState({ groups: [{ id: "g", name: "Work", color: "#c00000", collapsed: false }], tabs: [{ id: 1, title: "a.pdf", groupId: "g" }, { id: 2, title: "b.pdf" }] });
     });
     fireEvent.keyDown(tabSelect("a.pdf"), { key: "F10", shiftKey: true });
-    expect(items().map((i) => i.textContent)).toEqual([t("tab.pin"), t("tab.ungroup"), t("tab.closeGroup")]);
+    expect(items().map((i) => i.textContent)).toEqual([t("tab.pin"), t("tab.rename"), t("tab.ungroup"), t("tab.closeGroup")]);
   });
 });
 
@@ -270,5 +273,54 @@ describe("tab bar area menu", () => {
     fireEvent.contextMenu(screen.getByRole("navigation"));
     fireEvent.click(screen.getByRole("menuitem", { name: t("cmd.groupOpenSaved") }));
     expect(useStore.getState().groupEdit?.mode).toBe("saved");
+  });
+});
+
+describe("TabBar tab rename", () => {
+  const nameInput = () => screen.getByRole("textbox", { name: t("tab.name") });
+
+  it("REQ-TAB-75 renames a tab on double-click and commits on Enter", () => {
+    fireEvent.doubleClick(tabSelect("a.pdf"));
+    fireEvent.change(nameInput(), { target: { value: "Intro" } });
+    fireEvent.keyDown(nameInput(), { key: "Enter" });
+
+    expect(useStore.getState().tabs[0]).toMatchObject({ id: 1, title: "a.pdf", name: "Intro" });
+    expect(screen.getByRole("button", { name: "Intro" })).not.toBeNull();
+    expect(screen.queryByRole("textbox", { name: t("tab.name") })).toBeNull();
+  });
+
+  it("REQ-TAB-75 starts the rename with F2 and cancels on Escape", () => {
+    fireEvent.keyDown(tabSelect("a.pdf"), { key: "F2" });
+    fireEvent.change(nameInput(), { target: { value: "Intro" } });
+    fireEvent.keyDown(nameInput(), { key: "Escape" });
+
+    expect(useStore.getState().tabs[0]!.name).toBeUndefined();
+    expect(screen.getByRole("button", { name: "a.pdf" })).not.toBeNull();
+  });
+
+  it("REQ-TAB-75 commits on blur", () => {
+    fireEvent.keyDown(tabSelect("a.pdf"), { key: "F2" });
+    fireEvent.change(nameInput(), { target: { value: "Intro" } });
+    fireEvent.blur(nameInput());
+
+    expect(useStore.getState().tabs[0]!.name).toBe("Intro");
+  });
+
+  it("REQ-TAB-75 resets to the file name when the new name is empty", () => {
+    act(() => useStore.getState().renameTab(1, "Intro"));
+    fireEvent.keyDown(screen.getByRole("button", { name: "Intro" }), { key: "F2" });
+    fireEvent.change(nameInput(), { target: { value: "   " } });
+    fireEvent.keyDown(nameInput(), { key: "Enter" });
+
+    expect(useStore.getState().tabs[0]!.name).toBeUndefined();
+    expect(screen.getByRole("button", { name: "a.pdf" })).not.toBeNull();
+  });
+
+  it("REQ-TAB-75 starts the rename from the tab menu", () => {
+    fireEvent.keyDown(tabSelect("a.pdf"), { key: "F10", shiftKey: true });
+    fireEvent.click(items()[1]!);
+
+    expect(nameInput()).not.toBeNull();
+    expect(menu()).toBeNull();
   });
 });

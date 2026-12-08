@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { windowTitle, addTab,adjacentTab, closeTab, detachedDoc, dropTab, editGroup, emptyTabs, groupTabIds, moveTab, moveToGroup, newGroup, pinTab, placeTabs, reopenTab, sortTabs, toggleGroup, type TabsState } from "./tabs";
+import { windowTitle, addTab,adjacentTab, closeTab, detachedDoc, dropTab, editGroup, emptyTabs, groupTabIds, moveTab, moveToGroup, newGroup, pinTab, placeTabs, renameTab, reopenTab, sortTabs, tabLabel, toggleGroup, type TabsState } from "./tabs";
 
 const three = (): TabsState => [1, 2, 3].reduce((s, id) => addTab(s, { id, title: `t${id}` }), emptyTabs);
 const ids = (s: TabsState) => s.tabs.map((t) => t.id);
@@ -155,6 +155,15 @@ test("REQ-TAB-110 moving a tab to a group keeps the group contiguous", () => {
   expect(moveToGroup(s, 4, "g").tabs.map((t) => t.id)).toEqual([1, 2, 4, 3]);
 });
 
+test("REQ-TAB-75 renames a tab for display and resets it on an empty name", () => {
+  const s = addTab(emptyTabs, { id: 1, title: "a.pdf" });
+  const named = renameTab(s, 1, "  Intro ");
+  expect(named.tabs[0]).toMatchObject({ title: "a.pdf", name: "Intro" });
+  expect(tabLabel(named.tabs[0]!)).toBe("Intro");
+  expect(renameTab(named, 1, "   ").tabs[0]!.name).toBeUndefined();
+  expect(tabLabel(renameTab(named, 1, "").tabs[0]!)).toBe("a.pdf");
+});
+
 describe("sortTabs", () => {
   const base: TabsState = {
     tabs: [
@@ -169,6 +178,11 @@ describe("sortTabs", () => {
     closed: [],
   };
   const ids = (s: TabsState) => s.tabs.map((t) => t.id);
+  test("sorts by the shown name of a renamed tab (REQ-TAB-75)", () => {
+    const s = renameTab(addTab(addTab(emptyTabs, { id: 1, title: "b.pdf" }), { id: 2, title: "c.pdf" }), 1, "z");
+    expect(ids(sortTabs(s, "name", false, () => 0))).toEqual([2, 1]);
+  });
+
   test("sorts by name keeping pinned first and groups contiguous (REQ-TAB-115)", () => {
     expect(ids(sortTabs(base, "name", false, () => 0))).toEqual([4, 5, 2, 3, 1]);
     expect(ids(sortTabs(base, "name", true, () => 0))).toEqual([4, 3, 2, 1, 5]);

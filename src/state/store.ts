@@ -17,7 +17,7 @@ import type { OcrStatus } from "../model/ocrComponents";
 import { docPdfaCheck, docPdfaConvert, type PdfaBlocker } from "../platform/ipc";
 import { docAnnotations, docAnnotationDelete, docAnnotationContents, docAnnotationReply, authorGet, authorSet, languageGet, languageSet, menuLanguageSet, onMenuCommand } from "../platform/ipc";
 import { settingsExport, markdownExport, onSynctexTarget, onSynctexError, synctexInverse, synctexEditorGet, synctexEditorSet, type SyncTarget } from "../platform/ipc";
-import { adjacentTab, addTab, closeTab, detachedDoc, dropTab, editGroup, emptyTabs, groupTabIds, moveTab, moveToGroup, newGroup, pinTab, placeTabs, reopenTab, sortTabs, toggleGroup, updateTab, type SortKey, type TabsState } from "../model/tabs";
+import { adjacentTab, addTab, closeTab, detachedDoc, dropTab, editGroup, emptyTabs, groupTabIds, moveTab, moveToGroup, newGroup, pinTab, placeTabs, renameTab, reopenTab, sortTabs, toggleGroup, updateTab, type SortKey, type TabsState } from "../model/tabs";
 import { updateCheck, updateInstall, updateRelaunch } from "../platform/updater";
 import { isFullscreen, keepDisplayAwake, setFullscreen } from "../platform/display";
 
@@ -111,6 +111,7 @@ type Store = TabsState & {
   activate: (id: number) => void;
   reorder: (id: number, to: number) => void;
   sortTabs: (key: SortKey, desc: boolean) => void;
+  renameTab: (id: number, name: string) => void;
   setGroup: (id: number, groupId: string | undefined) => void;
   drop: (id: number, target: number, after: boolean, outside: boolean) => void;
   ungroupAll: (groupId: string) => void;
@@ -283,6 +284,7 @@ export const useStore = create<Store>((set, get) => ({
   },
   reorder: (id, to) => set((s) => moveTab(s, id, to)),
   sortTabs: (key, desc) => set((s) => sortTabs(s, key, desc, (id) => s.docs[id]?.pages.length ?? 0)),
+  renameTab: (id, name) => set((s) => renameTab(s, id, name)),
   setGroup: (id, groupId) => set((s) => moveToGroup(s, id, groupId)),
   drop: (id, target, after, outside) => set((s) => dropTab(s, id, target, after, outside)),
   ungroupAll: (groupId) => set((s) => groupTabIds(s, groupId).reduce<TabsState>((acc, id) => moveToGroup(acc, id, undefined), s)),

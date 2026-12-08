@@ -59,6 +59,14 @@ The per-window tab model is in the [architecture](../plan/architecture.md#14-tab
 
 ## Tab groups
 
+### REQ-TAB-75: Rename tab
+- **Description:** When the user double-clicks a tab, presses F2 on a focused tab, or runs "Rename tab" from the tab menu, the application shall show an inline text field with the tab name. When the user presses Enter or leaves the field, the application shall set the tab name. When the user presses Escape, the application shall keep the old name. When the new name is empty, the application shall show the file name again. The rename shall not change the file on disk.
+- **Type:** Functional (ISO 25010: Usability)
+- **Priority:** SHOULD
+- **Status:** Implemented
+- **Gap:** The tab name is not part of the saved session. A restored tab shows the file name.
+- **Verification:** Unit on `renameTab` and `sortTabs` in the tab model and on the tab bar. No fixture.
+
 ### REQ-TAB-80: Create group
 - **Description:** When the user runs `group.new` on one or more tabs, the application shall create a tab group with a name and a color and put the tabs into it.
 - **Type:** Functional (ISO 25010: Usability)
