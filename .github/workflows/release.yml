@@ -1,7 +1,8 @@
 name: Release
 
 # A v* tag builds installers on every OS and attaches them to a DRAFT release.
-# Job ci runs the CI workflow on the tagged commit first. Job release waits for it.
+# Job check waits for the CI run on the tagged commit. Job ci runs CI only when no CI run appears.
+# Job release waits for check and ci. It does not start when CI failed.
 
 on:
   push:
@@ -20,11 +21,31 @@ env:
   GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
 jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      passed: ${{ steps.wait.outputs.passed }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          sparse-checkout: scripts/ci/wait-ci.sh
+          persist-credentials: false
+      - name: Wait for CI on the commit
+        id: wait
+        run: bash scripts/ci/wait-ci.sh "$GITHUB_SHA"
+
   ci:
+    needs: check
+    if: needs.check.outputs.passed != 'true'
     uses: ./.github/workflows/ci.yml
 
   release:
-    needs: ci
+    needs: [check, ci]
+    if: ${{ always() && needs.check.result == 'success' && ((needs.check.outputs.passed == 'true' && needs.ci.result == 'skipped') || needs.ci.result == 'success') }}
     runs-on: ubuntu-latest
     outputs:
       id: ${{ steps.draft.outputs.id }}
