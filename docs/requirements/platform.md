@@ -12,7 +12,7 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Type:** Non-functional (ISO 25010: Portability)
 - **Priority:** MUST
 - **Status:** Planned
-- **Verification:** E2E smoke run on `macos-15` for both architectures. `multipage.pdf`.
+- **Verification:** E2E smoke run on `macos-15` for both architectures, not run yet. `multipage.pdf`. Gap: no E2E smoke run exists. The `test` job in `ci.yml` runs on `macos-15` (arm64) only. `release.yml` builds arm64 on `macos-15` and x64 on `macos-15-intel`. The minimum version comes from `bundle.macOS.minimumSystemVersion` in `src-tauri/tauri.conf.json`. Status stays Planned until the requirement has a test citation and a source citation (`REQ-NFR-190`, checked by `make trace`).
 
 ### REQ-PLT-15: macOS application menu hide items
 - **Description:** Where the application runs on macOS, the application shall show the items Hide, Hide Others, and Show All in the application menu, between Settings and Quit, with labels in the active language.
@@ -26,14 +26,14 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Type:** Non-functional (ISO 25010: Portability)
 - **Priority:** MUST
 - **Status:** Planned
-- **Verification:** E2E on `windows-latest`. `multipage.pdf`.
+- **Verification:** E2E on `windows-latest`, not run yet. `multipage.pdf`. Gap: no E2E run exists. The `test` job in `ci.yml` runs on `windows-latest`, and `release.yml` builds `x86_64-pc-windows-msvc` there. No config key sets the Windows 10 1809 minimum. Status stays Planned until the requirement has a test citation and a source citation (`REQ-NFR-190`, checked by `make trace`).
 
 ### REQ-PLT-30: Linux
 - **Description:** The application shall run on Linux x64 and arm64 with glibc 2.35 or later and WebKitGTK 4.1.
 - **Type:** Non-functional (ISO 25010: Portability)
 - **Priority:** MUST
 - **Status:** Planned
-- **Verification:** Integration on `ubuntu-22.04` and `ubuntu-24.04-arm`. E2E on `ubuntu-24.04`. `multipage.pdf`.
+- **Verification:** Integration on `ubuntu-22.04` and `ubuntu-24.04-arm` (`test` job in `ci.yml`). E2E on `ubuntu-24.04`, not run yet. `multipage.pdf`. Gap: no E2E run exists. Release builds for x64 and arm64 run on `ubuntu-22.04` and `ubuntu-22.04-arm` (`release.yml`). Status stays Planned until the requirement has a test citation and a source citation (`REQ-NFR-190`, checked by `make trace`).
 
 ### REQ-PLT-40: Installers
 - **Description:** Each release shall provide a DMG for macOS, an NSIS installer for Windows, and AppImage, deb, and rpm packages for Linux.
