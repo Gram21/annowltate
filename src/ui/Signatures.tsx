@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { hexRgb, cropBounds, recolor, removeBackground } from "../model/signature";
 import { translate, type Key } from "../model/i18n";
 import { addSignature, pickSignature, removeSignature, useStore } from "../state/store";
+import { DialogHeader } from "./DialogHeader";
 import { useDialog } from "./useDialog";
 import { Tip } from "./Tooltip";
 
@@ -159,6 +160,7 @@ export function SignAdd() {
   const t = (k: Key) => translate(locale, k);
   return (
     <div ref={root} className="metabox" role="dialog" aria-modal="true" aria-label={t("sign.add")}>
+      <DialogHeader title={t("sign.add")} onClose={close} />
       <form
         onSubmit={(e) => {
           e.preventDefault();

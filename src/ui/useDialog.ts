@@ -10,7 +10,7 @@ export function useDialog(open: boolean, onClose: () => void) {
     const el = root.current;
     if (!open || !el) return;
     const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    el.querySelector<HTMLElement>(FOCUSABLE)?.focus();
+    [...el.querySelectorAll<HTMLElement>(FOCUSABLE)].find((item) => !item.closest(".dialog-header"))?.focus();
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         e.preventDefault();

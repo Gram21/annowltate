@@ -4,6 +4,7 @@ import { commands, defaultMenu, ribbonTabs, separator } from "../model/commands"
 import { activeProfile, addIn, allProfiles, copyProfile, defaultRibbon, deleteProfile, importProfile, isBuiltin, moveIn, removeIn, saveProfile, setActive, shortcutConflicts, shortcutOf, validateProfile, type Groups, type Profile } from "../model/profiles";
 import { editorPresets, parseEditor, presetOf, type EditorPreset } from "../model/synctex";
 import { checkForUpdates, commitSettings, exportProfileFile, loadAuthor, loadEditorCommand, loadLanguage, loadSessionStart, loadSettle, run, saveAuthor, saveLanguage, saveEditorCommand, saveSessionStart, saveSettle, useStore, type SessionStart } from "../state/store";
+import { DialogHeader } from "./DialogHeader";
 import { useDialog } from "./useDialog";
 import { Tip } from "./Tooltip";
 
@@ -180,6 +181,7 @@ export function Settings() {
   return (
     <div ref={root} className="metabox" role="dialog" aria-label={t("cmd.settings")}>
       <div>
+        <DialogHeader title={t("cmd.settings")} onClose={close} />
         <h2>{t("settings.sectionProfile")}</h2>
         <label>
           {t("settings.profile")}

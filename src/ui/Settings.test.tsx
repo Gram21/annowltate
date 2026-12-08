@@ -102,7 +102,7 @@ describe("Settings dialog", () => {
     openSettings();
     expect(screen.getByRole("dialog", { name: t("cmd.settings") })).toBeTruthy();
 
-    fireEvent.click(screen.getByRole("button", { name: t("settings.close") }));
+    fireEvent.click(screen.getAllByRole("button", { name: t("settings.close") }).at(-1)!);
     expect(useStore.getState().settingsOpen).toBe(false);
     expect(screen.queryByRole("dialog")).toBeNull();
   });
@@ -133,8 +133,8 @@ describe("Settings dialog", () => {
       </>,
     );
     openSettings();
-    const first = screen.getByRole("dialog").querySelector("select")!;
-    const last = screen.getByRole("button", { name: t("settings.close") });
+    const first = screen.getByRole("dialog").querySelector(".dialog-close")!;
+    const last = screen.getAllByRole("button", { name: t("settings.close") }).at(-1)!;
 
     last.focus();
     fireEvent.keyDown(last, { key: "Tab" });

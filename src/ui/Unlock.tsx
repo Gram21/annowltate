@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { translate } from "../model/i18n";
 import { unlockDoc, useStore } from "../state/store";
+import { DialogHeader } from "./DialogHeader";
 import { useDialog } from "./useDialog";
 
 export function Unlock() {
@@ -8,7 +9,8 @@ export function Unlock() {
   const locale = useStore((s) => s.locale);
   const [password, setPassword] = useState("");
   useEffect(() => setPassword(""), [unlock?.doc, unlock?.wrong]);
-  const root = useDialog(!!unlock, () => useStore.setState({ unlock: null }));
+  const close = () => useStore.setState({ unlock: null });
+  const root = useDialog(!!unlock, close);
   if (!unlock) return null;
   const t = (k: Parameters<typeof translate>[1]) => translate(locale, k);
   return (
@@ -19,6 +21,7 @@ export function Unlock() {
           void unlockDoc(unlock.doc, password);
         }}
       >
+        <DialogHeader title={t("unlock.title")} onClose={close} />
         <p>{t("unlock.hint").replace("{}", unlock.name)}</p>
         {unlock.wrong && <p role="alert">{t("unlock.wrong")}</p>}
         <label>

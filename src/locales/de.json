@@ -1,5 +1,6 @@
 {
   "app.name": "annowltate",
+  "dialog.close": "Schließen",
   "cmd.open": "Öffnen",
   "minimap.label": "Seiten-Minimap",
   "panel.thumbs": "Seitenminiaturansichten",

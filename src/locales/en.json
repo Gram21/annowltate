@@ -1,5 +1,6 @@
 {
   "app.name": "annowltate",
+  "dialog.close": "Close",
   "cmd.open": "Open",
   "minimap.label": "Page minimap",
   "panel.thumbs": "Page thumbnails",

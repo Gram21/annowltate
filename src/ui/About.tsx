@@ -1,6 +1,7 @@
 import { lazy, Suspense } from "react";
 import { translate } from "../model/i18n";
 import { openLink, useStore } from "../state/store";
+import { DialogHeader } from "./DialogHeader";
 import { useDialog } from "./useDialog";
 import pkg from "../../package.json";
 
@@ -16,6 +17,7 @@ export function About() {
   return (
     <div ref={root} className="metabox" role="dialog" aria-modal="true" aria-label={t("cmd.about")}>
       <form onSubmit={(e) => { e.preventDefault(); close(); }}>
+        <DialogHeader title={t("cmd.about")} onClose={close} />
         <img src="/logo-mark.svg" alt="" width="64" height="64" />
         <h3>annowltate</h3>
         <p>{t("about.version")} {pkg.version}</p>

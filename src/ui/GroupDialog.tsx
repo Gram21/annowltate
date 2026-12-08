@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { labelInk } from "../model/contrast";
 import { translate, type Key } from "../model/i18n";
 import { COLORS, deleteSavedGroup, listSavedGroups, openSavedGroup, useStore, type SavedGroup } from "../state/store";
+import { DialogHeader } from "./DialogHeader";
 import { useDialog } from "./useDialog";
 
 const titles = { rename: "cmd.groupRename", color: "cmd.groupSetColor", move: "cmd.tabMoveToGroup", saved: "group.saved" } as const;
@@ -22,6 +23,7 @@ export function GroupDialog() {
   return (
     <div ref={root} className="metabox" role="dialog" aria-label={t(titles[groupEdit.mode])}>
       <div>
+        <DialogHeader title={t(titles[groupEdit.mode])} onClose={close} />
         {groupEdit.mode === "rename" && group && (
           <form
             onSubmit={(e) => {

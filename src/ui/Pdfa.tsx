@@ -1,5 +1,6 @@
 import { translate, type Key } from "../model/i18n";
 import { convertPdfa, setPdfaLevel, useStore } from "../state/store";
+import { DialogHeader } from "./DialogHeader";
 import { useDialog } from "./useDialog";
 
 export function Pdfa() {
@@ -33,6 +34,7 @@ export function Pdfa() {
           void convertPdfa(hard.length > 0, pdfa.error === "signature.rewrite");
         }}
       >
+        <DialogHeader title={t("cmd.pdfaCheck")} onClose={close} />
         {pdfa.removed ? (
           <>
             <p>{named("pdfa.done")}</p>

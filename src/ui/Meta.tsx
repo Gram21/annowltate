@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useState } from "react";
 import { formatDate, formatNumber, translate } from "../model/i18n";
 import { saveMeta, useStore } from "../state/store";
+import { DialogHeader } from "./DialogHeader";
 import { useDialog } from "./useDialog";
 
 const fields = ["title", "author", "subject", "keywords"] as const;
@@ -12,7 +13,8 @@ export function Meta() {
   const locale = useStore((s) => s.locale);
   const [draft, setDraft] = useState<string[]>([]);
   useEffect(() => setDraft(meta?.slice(0, 4) ?? []), [meta]);
-  const root = useDialog(!!meta, () => useStore.setState({ meta: null, props: null }));
+  const close = () => useStore.setState({ meta: null, props: null });
+  const root = useDialog(!!meta, close);
   if (!meta) return null;
   const t = (k: Parameters<typeof translate>[1]) => translate(locale, k);
   return (
@@ -23,6 +25,7 @@ export function Meta() {
           saveMeta(draft);
         }}
       >
+        <DialogHeader title={t("cmd.metadata")} onClose={close} />
         {fields.map((f, i) => (
           <label key={f}>
             {t(`meta.${f}`)}

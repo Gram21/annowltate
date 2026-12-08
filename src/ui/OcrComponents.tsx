@@ -3,6 +3,7 @@ import { translate, type Key } from "../model/i18n";
 import { allComponents, componentErrorKey, defaultSelection, downloadBytes, formatMegabytes, languageKey, missingIds, type OcrStatus } from "../model/ocrComponents";
 import { cancelComponents, closeComponents, installComponents, removeComponents, useStore } from "../state/store";
 import { Tip } from "./Tooltip";
+import { DialogHeader } from "./DialogHeader";
 import { useDialog } from "./useDialog";
 
 export function OcrComponents() {
@@ -13,6 +14,7 @@ export function OcrComponents() {
   return (
     <div ref={root} className="metabox" role="dialog" aria-modal="true" aria-label={translate(locale, "ocr.components.title")}>
       <div className="ocr-components">
+        <DialogHeader title={translate(locale, "ocr.components.title")} onClose={closeComponents} />
         <ComponentList />
       </div>
     </div>
@@ -28,7 +30,6 @@ function ComponentList() {
 
   return (
     <>
-      <h2>{t("ocr.components.title")}</h2>
       <p>{t("ocr.components.intro")}</p>
       {componentsNotice && <p role="alert">{t(componentErrorKey(componentsNotice))}</p>}
       {componentsError && <p role="alert">{t(componentErrorKey(componentsError))}</p>}
