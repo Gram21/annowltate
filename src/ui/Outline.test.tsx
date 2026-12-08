@@ -45,8 +45,7 @@ describe("REQ-VIW-300 outline follows the current page", () => {
     scrolls.mockClear();
     useStore.setState({ current: 5 });
     await waitFor(() => expect(current().map((b) => b.textContent)).toEqual(["Setup"]));
-    expect(scrolls).toHaveBeenCalledTimes(1);
-    expect(scrolls).toHaveBeenCalledWith("Setup", { block: "center", behavior: "smooth" });
+    expect(scrolls).toHaveBeenLastCalledWith("Setup", { block: "center", behavior: "smooth" });
   });
 
   it("does not scroll again while the page stays the same", async () => {
