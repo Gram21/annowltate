@@ -744,7 +744,7 @@ function applySession(r: SessionRestored) {
     const view = target === null ? undefined : views[target];
     if (target !== null) delete views[target];
     return {
-      ...placeTabs(s, r.tabs.map((t) => ({ id: t.doc, groupId: t.group ?? undefined, pinned: t.pinned, title: t.status === "open" ? undefined : t.title })), r.groups),
+      ...placeTabs(s, r.tabs.map((t) => ({ id: t.doc, groupId: t.group ?? undefined, pinned: t.pinned, title: t.status === "open" ? undefined : t.title, name: t.name })), r.groups),
       active: target ?? s.active,
       current: view?.page ?? s.current,
       zoom: view?.zoom ?? s.zoom,
@@ -787,7 +787,7 @@ function sessionLayout(s: Store): SessionSave {
   return {
     tabs: s.tabs.map((t) => {
       const view = t.id === s.active ? { page: s.current, zoom: s.zoom } : s.views[t.id];
-      return { doc: t.id, group: t.groupId ?? null, pinned: t.pinned ?? false, page: view?.page ?? 0, zoom: view?.zoom ?? s.zoom };
+      return { doc: t.id, group: t.groupId ?? null, pinned: t.pinned ?? false, page: view?.page ?? 0, zoom: view?.zoom ?? s.zoom, name: t.name };
     }),
     groups: s.groups,
     active: s.active,

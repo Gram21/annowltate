@@ -64,8 +64,8 @@ The per-window tab model is in the [architecture](../plan/architecture.md#14-tab
 - **Type:** Functional (ISO 25010: Usability)
 - **Priority:** SHOULD
 - **Status:** Implemented
-- **Gap:** The tab name is not part of the saved session. A restored tab shows the file name.
-- **Verification:** Unit on `renameTab` and `sortTabs` in the tab model and on the tab bar. No fixture.
+- **Gap:** The name is saved with the session and with saved groups. A file that the user opens again with File > Open shows its file name, not the saved name.
+- **Verification:** Unit on `renameTab`, `sortTabs`, and `placeTabs` in the tab model, on the tab bar, and on the session IPC round trip. Rust unit `session_tab_without_name_loads_and_name_round_trips` in `src-tauri/src/main.rs`. No fixture.
 
 ### REQ-TAB-80: Create group
 - **Description:** When the user runs `group.new` on one or more tabs, the application shall create a tab group with a name and a color and put the tabs into it.

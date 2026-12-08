@@ -164,6 +164,11 @@ test("REQ-TAB-75 renames a tab for display and resets it on an empty name", () =
   expect(tabLabel(renameTab(named, 1, "").tabs[0]!)).toBe("a.pdf");
 });
 
+test("REQ-TAB-75 placing a restored tab keeps its saved name", () => {
+  const s = placeTabs(emptyTabs, [{ id: 1, pinned: false, title: "a.pdf", name: "Intro" }], []);
+  expect(s.tabs[0]).toMatchObject({ title: "a.pdf", name: "Intro" });
+});
+
 describe("sortTabs", () => {
   const base: TabsState = {
     tabs: [

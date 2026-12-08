@@ -258,6 +258,8 @@ pub struct SessionTab {
     pub pinned: bool,
     pub page: u32,
     pub zoom: f32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

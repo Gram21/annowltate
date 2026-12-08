@@ -677,6 +677,7 @@ mod settings_tests {
                     pinned: true,
                     page: 4,
                     zoom: 1.5,
+                    name: None,
                 }],
                 groups: vec![SessionGroup {
                     id: "g".into(),
