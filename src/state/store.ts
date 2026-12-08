@@ -290,7 +290,7 @@ export const useStore = create<Store>((set, get) => ({
   groupTab: (id) =>
     set((s) => {
       const gid = crypto.randomUUID();
-      return newGroup(s, [id], { id: gid, name: `Group ${s.groups.length + 1}`, color: COLORS[s.groups.length % COLORS.length]! });
+      return newGroup(s, [id], { id: gid, name: translate(s.locale, "group.defaultName").replace("{}", String(s.groups.length + 1)), color: COLORS[s.groups.length % COLORS.length]! });
     }),
   reopenClosed: () => {
     if (get().closed.length === 0) return;

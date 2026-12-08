@@ -51,6 +51,7 @@
   "unlock.cancel": "Cancel",
   "group.rename": "Rename group",
   "group.name": "Group name",
+  "group.defaultName": "Group {}",
   "group.save": "Save",
   "group.color": "Color",
   "cmd.closeTab": "Close tab",
