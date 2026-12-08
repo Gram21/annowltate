@@ -2,6 +2,7 @@ import { useState } from "react";
 import { translate, type Key } from "../model/i18n";
 import { parseRanges, perSheetChoices, printPages, printSequence, type Duplex, type Margins, type Orientation, type PageSource, type Parity, type PerSheet, type PrintOptions } from "../model/print";
 import { startPrint, useStore } from "../state/store";
+import { DialogHeader } from "./DialogHeader";
 import { useDialog } from "./useDialog";
 
 type Ask = { doc: number; opts: PrintOptions; picked: number[]; current: number };
@@ -31,6 +32,7 @@ function PrintForm({ ask }: { ask: Ask }) {
   );
   return (
     <div ref={root} className="metabox" role="dialog" aria-label={t("print.title")}>
+      <DialogHeader title={t("print.title")} onClose={close} />
       <form
         onSubmit={(e) => {
           e.preventDefault();

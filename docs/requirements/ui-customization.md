@@ -151,3 +151,10 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Priority:** SHOULD
 - **Status:** Implemented
 - **Verification:** Unit. No fixture. Tests in `src/ui/Tooltip.test.tsx` and `src/model/shortcuts.test.ts`.
+
+### REQ-CFG-200: Close button on every dialog
+- **Description:** While a dialog is open, the application shall show a close button in a header at the top of the dialog, and the header shall stay visible while the dialog content scrolls.
+- **Type:** Functional (ISO 25010: Usability)
+- **Priority:** SHOULD
+- **Status:** Implemented
+- **Verification:** Unit. No fixture. Tests in `src/ui/DialogHeader.test.tsx`, which check the close button of each dialog, its Escape and focus behavior, and the sticky header and 28 px target in `src/ui/theme.css`.

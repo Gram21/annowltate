@@ -1,5 +1,6 @@
 {
   "app.name": "annowltate",
+  "dialog.close": "Close",
   "cmd.open": "Open",
   "panel.thumbs": "Page thumbnails",
   "tab.list": "Open documents",

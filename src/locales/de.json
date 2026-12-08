@@ -1,5 +1,6 @@
 {
   "app.name": "annowltate",
+  "dialog.close": "Schließen",
   "cmd.open": "Öffnen",
   "panel.thumbs": "Seitenminiaturansichten",
   "tab.list": "Geöffnete Dokumente",

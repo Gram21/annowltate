@@ -1,5 +1,6 @@
 import { translate, type Key } from "../model/i18n";
 import { useStore } from "../state/store";
+import { DialogHeader } from "./DialogHeader";
 import { useDialog } from "./useDialog";
 
 export function Xmp() {
@@ -12,6 +13,7 @@ export function Xmp() {
   return (
     <div ref={root} className="metabox" role="dialog" aria-modal="true" aria-label={t("cmd.showXmp")}>
       <form>
+        <DialogHeader title={t("cmd.showXmp")} onClose={close} />
         <textarea className="xmp" readOnly rows={24} aria-label={t("cmd.showXmp")} value={xmp || t("props.none")} />
         <div className="actions">
           <button type="button" autoFocus onClick={close}>{t("xmp.close")}</button>

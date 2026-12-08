@@ -36,7 +36,7 @@ describe("Xmp", () => {
   it("REQ-MET-70 closes on the close button and on Escape", () => {
     act(() => useStore.setState({ xmp: "<x:xmpmeta/>" }));
     render(<Xmp />);
-    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    fireEvent.click(screen.getAllByRole("button", { name: "Close" })[0]!);
     expect(useStore.getState().xmp).toBeNull();
     act(() => useStore.setState({ xmp: "<x:xmpmeta/>" }));
     fireEvent.keyDown(document, { key: "Escape" });

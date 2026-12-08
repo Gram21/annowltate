@@ -130,3 +130,13 @@ test.each([".tab .x", ".annot-delete", ".textmenu button", ".ribbon-tabs button"
     expect(body).toContain("min-height: 24px");
   },
 );
+
+test("REQ-CFG-200 the dialog header stays at the top of a scrolling dialog and the close button is a 28 px target", () => {
+  expect(declarations(".metabox > *")).toContain("max-height: 90vh");
+  expect(declarations(".metabox > *")).toContain("overflow: auto");
+  expect(declarations(".dialog-header")).toContain("position: sticky");
+  expect(declarations(".dialog-header")).toContain("top: 0");
+  expect(declarations(".dialog-close")).toContain("width: 28px");
+  expect(declarations(".dialog-close")).toContain("height: 28px");
+  expect(declarations(".dialog-close:focus-visible")).toContain("outline: 2px solid var(--accent)");
+});

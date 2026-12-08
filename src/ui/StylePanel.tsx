@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { setMarkColor, useStore } from "../state/store";
 import { translate, type Key } from "../model/i18n";
 import { hexToRgb, isMarkup, markupColor, styleColors, withColor, type AnnotationStyle, type MarkupKind, type Tool } from "../model/markup";
+import { DialogHeader } from "./DialogHeader";
 import { useDialog } from "./useDialog";
 import { Tip } from "./Tooltip";
 import "./StylePanel.css";
@@ -165,6 +166,7 @@ function StyleDialog({ fields, t, onClose }: { fields: Field[]; t: (k: Key) => s
   return (
     <div ref={root} className="metabox" role="dialog" aria-modal="true" aria-label={t("style.options")}>
       <div className="stylepanel stylepanel-dialog">
+        <DialogHeader title={t("style.options")} onClose={onClose} />
         {fields.map((f) => (
           <Row key={f} field={f} full t={t} />
         ))}
