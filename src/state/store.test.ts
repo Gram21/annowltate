@@ -157,6 +157,14 @@ test("REQ-TAB-90 group.rename and group.setColor edit the group of the active ta
   expect(useStore.getState().groups[0]).toMatchObject({ name: "Read", color: "#6aa84f" });
 });
 
+test("REQ-CFG-80 a new group is named in the active language", () => {
+  const { useStore } = store;
+  open(1);
+  useStore.setState({ locale: "de" });
+  useStore.getState().groupTab(1);
+  expect(useStore.getState().groups[0]!.name).toBe("Gruppe 1");
+});
+
 test("REQ-TAB-110 tab.moveToGroup opens the move dialog and group commands need a group", () => {
   const { useStore } = store;
   open(1);
