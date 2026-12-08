@@ -125,7 +125,7 @@ Verification names a file from the fixture corpus in `fixtures/`. [testing.md](.
 
 | Area | Requirements |
 |---|---|
-| Viewing (VIW) | 60 (1 dropped: VIW-60) |
+| Viewing (VIW) | 61 (1 dropped: VIW-60) |
 | Live reload (LIV) | 13 |
 | Tabs (TAB) | 29 |
 | SyncTeX (SYN) | 13 |

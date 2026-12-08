@@ -444,6 +444,13 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Status:** Implemented
 - **Verification:** Unit. Test `PrintDialog.test.tsx` covers that the hint appears and the choice is stored. Manual: confirm that the system print dialog still offers duplex.
 
+### REQ-VIW-390: Page minimap
+- **Description:** Where the user turns on the page minimap, the application shall show a narrow strip at the right edge of the document view with a scaled-down render of the current page. The strip shall mark the visible part of the page. A drag on the strip shall scroll the document view. The minimap shall be off by default.
+- **Type:** Functional (ISO 25010: Functional Suitability)
+- **Priority:** COULD
+- **Status:** Implemented
+- **Verification:** Unit. Tests `minimap.test.ts` cover the viewport box and the drag-to-scroll mapping. `profiles.test.ts` covers the default and the saved setting. Manual: scroll with the wheel and confirm that the marked part moves.
+
 ## Live reload
 
 ### REQ-LIV-10: No held handle
