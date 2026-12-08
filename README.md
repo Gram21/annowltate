@@ -86,6 +86,7 @@ Run OCR after the download finishes. OCR then works without a network connection
 
 Read [DEVELOPMENT.md](DEVELOPMENT.md) to build, test, and change the app.
 Read [CONTRIBUTING.md](CONTRIBUTING.md) to report issues and send changes.
+Read [SECURITY.md](SECURITY.md) to report a security problem.
 
 ## Documents
 

@@ -12,6 +12,8 @@ For build and test commands, read [DEVELOPMENT.md](DEVELOPMENT.md).
 
 Warning: Do not attach private PDF files to an issue. Make a small sample file that shows the problem.
 
+Warning: Do not report a security problem in a public issue. Follow [SECURITY.md](SECURITY.md).
+
 ## Branch model
 
 1. Create your branch from `dev`.
