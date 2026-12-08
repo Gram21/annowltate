@@ -10,9 +10,9 @@ This file defines how annowltate uses it. Facts below were checked against graph
 | Install the pinned CLI | `uv tool install graphifyy==0.9.105` | Version pin in `Makefile` |
 | Install git hooks | `graphify hook install` | No. Hooks live in `.git/hooks/`. |
 | First build | `graphify update .` | No |
-| Agent integration | `graphify claude install` | Yes: the `CLAUDE.md` section and the hook config file |
+| Agent integration | `graphify claude install` | Yes: the `CLAUDE.md` section. No project-level hook config file is committed. |
 
-`make setup` runs the last 3 steps if `graphify` is on `PATH`. Otherwise it prints the install command and continues.
+`make setup` runs `graphify hook install` if `graphify` is on `PATH`. Otherwise it prints the install command. It does not run the other steps in the table.
 
 ## Hook behavior (verified in SaiLoR `.git/hooks/post-commit`)
 
@@ -28,7 +28,7 @@ UNVERIFIED: which settings file `graphify claude install` writes (`.claude/setti
 
 ## Output policy
 
-Decision: ignore `graphify-out/` completely. Add it to `.gitignore`.
+Decision: ignore `graphify-out/` completely. `.gitignore` lists `graphify-out/`.
 
 | Option | Verdict | Reason |
 |---|---|---|
@@ -41,7 +41,7 @@ Consequence: a fresh clone has no graph until `make setup` or `make graph` runs.
 
 | File | Content |
 |---|---|
-| `.graphifyignore` | `fixtures/`, `target/`, `node_modules/`, `dist/`, `src-tauri/resources/`, `docs/benchmarks/` |
+| `.graphifyignore` | `fixtures/`, `target/`, `node_modules/`, `dist/`, `vendor/`, `src-tauri/gen/`, `docs/benchmarks/` |
 | `Makefile` | `setup` and `graph` targets |
 | `CLAUDE.md` | Section written by `graphify claude install` |
 

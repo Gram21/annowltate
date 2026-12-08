@@ -143,9 +143,8 @@ The per-window tab model is in the [architecture](../plan/architecture.md#14-tab
 - **Description:** When the user runs `tab.detach` or drags a tab out of the tab bar, the application shall move the tab to a new window and keep its document, edits, undo history, and view state.
 - **Type:** Functional (ISO 25010: Usability)
 - **Priority:** MUST
-- **Status:** Planned
-- **Gap:** `tab.detach` opens the document in a new window. Dragging a tab out of the tab bar calls the same detach in `TabBar.tsx`, but no real WebView run confirms the drop event. No E2E run covers the detach. Detached windows are not in the saved session. A file that a detached window shows does not raise that window. Quit and main-window close wait while a detached window has unsaved changes.
-- **Verification:** E2E. `annotated-foreign.pdf`. Partial: `detached_document_keeps_its_id_edits_and_path_lookup` in `src-tauri/src/main.rs`, `detachTab` tests in `src/state/store.test.ts`. `TabBar detach by drag` tests in `src/ui/TabBar.test.tsx`.
+- **Status:** Implemented
+- **Verification:** E2E on `annotated-foreign.pdf`, not run yet. Partial: `detached_document_keeps_its_id_edits_and_path_lookup` in `src-tauri/src/main.rs`, `detachTab` tests in `src/state/store.test.ts`. `TabBar detach by drag` tests in `src/ui/TabBar.test.tsx`. Gap: `tab.detach` opens the document in a new window. Dragging a tab out of the tab bar calls the same detach in `TabBar.tsx`, but no real WebView run confirms the drop event. No E2E run covers the detach. Detached windows are not in the saved session. A file that a detached window shows does not raise that window. Quit and main-window close wait while a detached window has unsaved changes.
 
 ### REQ-TAB-140: Move tab to another window
 - **Description:** When the user drops a tab on the tab bar of another window, the application shall move the tab to that window at the drop position.
