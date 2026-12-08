@@ -42,6 +42,7 @@ export function MenuBar() {
             <div role="menu" aria-label={t(`menu.${m}` as Key)} className="menu-items">
               {items.map((id, i) => {
                 if (id === separator) return <hr key={`sep-${i}`} role="separator" />;
+                const shortcuts = shortcutLabels(activeProfile(settings), id, isMac());
                 const item = (
                   <button
                     key={id}
@@ -53,9 +54,9 @@ export function MenuBar() {
                     }}
                   >
                     {t(commands[id]!.label)}
+                    {shortcuts.length > 0 && <span className="shortcut" aria-hidden="true">{shortcuts.join(", ")}</span>}
                   </button>
                 );
-                const shortcuts = shortcutLabels(activeProfile(settings), id, isMac());
                 return shortcuts.length > 0 ? <Tip key={id} label={t(commands[id]!.label)} shortcuts={shortcuts}>{item}</Tip> : item;
               })}
             </div>
