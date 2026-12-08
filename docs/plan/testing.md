@@ -6,9 +6,9 @@ Test levels, fixtures, and benchmarks. Requirement `Verification` fields name a 
 
 | Method | Tool | Where | Runs in |
 |---|---|---|---|
-| Unit (Rust) | `cargo test` | `#[cfg(test)]` modules, domain use cases with in-memory fakes | `test` job |
+| Unit (Rust) | `cargo test` | `#[cfg(test)]` modules in each crate and in `src-tauri`. Port tests use fakes, for example `FakeStore` in `crates/domain/src/components.rs`. | `test` job |
 | Unit (TS) | `vitest` | `src/**/*.test.ts` and `*.test.tsx` for `model`, `state`, and `ui`. Also `scripts/**/*.test.mjs`. | `web` job |
-| Property | `proptest` (license MIT OR Apache-2.0, UNVERIFIED) | Domain crate | `test` job |
+| Property | `proptest` (planned, not installed; license MIT OR Apache-2.0, UNVERIFIED) | Domain crate | Planned `test` job |
 | Integration | `cargo test --test '*'` against the real pdfium binary and real files | `crates/*/tests/` | `test` job on all 4 runners. Planned: `integration` job on all 5 targets. |
 | Golden | Integration test with image compare | `crates/pdf/tests/golden/` (planned) | Planned. Linux x64 only. |
 | E2E | WebdriverIO 10.2.0 plus `tauri-driver` 2.2.0 | `e2e/` (planned) | Planned `e2e` job on Linux and Windows |
@@ -50,13 +50,15 @@ To bump veraPDF, complete these steps:
 
 ## Property tests
 
+Planned. No property test exists, and `proptest` is not a dependency.
+
 | Property | Crate |
 |---|---|
 | Page operations: any sequence followed by its inverse sequence gives the original page list | `annowltate-domain` |
 | Annotation round trip: write with lopdf, read back, compare model | `annowltate-pdf` |
 | Save then reload gives the same model and the same text per page | `annowltate-pdf` |
 | Path authorization: no path outside the session set passes, including `..`, symlinks, and case variants | `src-tauri` |
-| Undo log: `apply` then `invert` restores the document for every edit type | `annowltate-domain` |
+| Undo log: `apply` then `invert` restores the document for every edit type. Depends on the planned `EditLog` ([architecture.md](architecture.md#9-undo-and-redo)). | `annowltate-domain` |
 
 ## Live reload tests
 
@@ -139,14 +141,16 @@ Someone made them once with `pdflatex -synctex=1`. No script exists. CI does not
 
 | Test | Method | Requirements |
 |---|---|---|
-| Forward query for 10 known lines gives the expected page and box | Unit on `SourceMap` | SYN-10, SYN-40 |
-| Inverse query for the same boxes gives the same lines | Unit on `SourceMap` | SYN-50 |
-| `chapter.tex` resolves from `./chapter.tex` and `sub/../chapter.tex` | Unit | SYN-100 |
-| Plain `.synctex` and `.synctex.gz` give the same results | Integration | SYN-90 |
-| A truncated copy gives a notice, not a crash | Unit | SYN-130 |
-| An editor stub writes its arguments to a file. A file name with `;`, `$()`, and spaces stays one argument. | E2E | SYN-50, SYN-80 |
+| Forward query gives the expected page and box for known lines (`forward_gives_the_first_box_of_the_line`) | Unit on `SourceMap` | SYN-10, SYN-40 |
+| Inverse query finds the innermost box at a point (`inverse_finds_the_innermost_box_at_a_point`) | Unit on `SourceMap` | SYN-50 |
+| Source paths resolve against the PDF folder and normalize `.` and `..` (`source_paths_are_resolved_against_the_pdf_folder`, `source_comparison_normalizes_dot_segments`) | Unit | SYN-100 |
+| Plain `.synctex` and `.synctex.gz` give the same results (`plain_and_gzip_files_give_the_same_answer`) | Unit | SYN-90 |
+| A truncated copy gives a notice, not a crash (`truncated_file_is_reported_as_damaged`) | Unit | SYN-130 |
+| The editor runs with file and line (`inverse_hit_on_the_fixture_runs_the_editor_with_file_and_line`, `src-tauri/src/synctex.rs`). Planned: an editor stub with a file name that contains `;`, `$()`, and spaces, which must stay one argument. | Unit, planned E2E | SYN-50, SYN-80 |
 
 ## Print tests
+
+Planned. The print file and the native dialog are not implemented. Print uses the WebView path ([architecture.md](architecture.md#15-print)).
 
 | Test | Method | Requirements |
 |---|---|---|
@@ -157,7 +161,7 @@ Someone made them once with `pdflatex -synctex=1`. No script exists. CI does not
 ## Tab tests
 
 `model/tabs.ts` has unit tests for open, close, reorder, pin, groups, collapse, move, and reopen (REQ-TAB-30--120).
-E2E covers drag and session restore on Linux and Windows.
+Planned: E2E tests for drag and session restore on Linux and Windows.
 Planned, REQ-TAB-190: no tile cache and no cache limit exist. No test exists yet. The planned test fills the tile budget with a background tab and checks that its tiles drop first.
 
 ## Fuzzing
@@ -271,5 +275,5 @@ Each timed test drops one warm-up run and reports the median. Each test asserts 
 
 Warning: other processes on the host change the timings. Check the load average before you record a result.
 Warning: `ru_maxrss` is a process high-water mark. Run `perf_memory_1000_pages` alone for a figure without earlier tests: `-- --ignored perf_memory`.
-The OCR tests need an installed Tesseract. Set `ANNOWLTATE_OCR_DIR` to the OCR folder. Without it, the tests skip.
+The OCR tests need an installed Tesseract. Set `ANNOWLTATE_OCR_DIR` to the OCR folder. Without it, the `scanned_en_de` test in `crates/ocr/tests` skips. `perf_viewing_during_ocr` fails.
 The CI workflow does not run these tests yet.
