@@ -6,6 +6,8 @@ SaiLoR (`slr-helper`) and annowltate share the stack: Tauri 2, React 19, zustand
 
 Start the shared code as a workspace package inside annowltate. Extract it to its own repository when SaiLoR adopts it.
 
+Status: not started. This repository has no `packages/` folder, and `package.json` has no workspace entry.
+
 | Option | Verdict | Reason |
 |---|---|---|
 | Workspace package `packages/owl-ui` in annowltate | **Chosen** | No publish step while the API changes. One commit changes package and app. |
@@ -31,7 +33,7 @@ Planned: a check that the root export never imports `@tauri-apps/*`. `dependency
 
 ## Content
 
-Line counts are from SaiLoR `main` on 2026-11-28 (`wc -l`).
+Line counts are from SaiLoR `main` on 2026-11-28 (`wc -l`). SaiLoR is not in this repository, so these counts were not re-checked here.
 
 | Part | SaiLoR source | LOC today | Change |
 |---|---|---|---|
