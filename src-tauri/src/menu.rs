@@ -5,6 +5,7 @@ use tauri::{AppHandle, Emitter, Manager};
 const EN: &str = include_str!("../../src/locales/en.json");
 const DE: &str = include_str!("../../src/locales/de.json");
 pub const COMMAND_EVENT: &str = "menu:command";
+const WINDOW_CLOSE: &str = "window.close";
 const COMMANDS: [&str; 5] = [
     "help.about",
     "settings",
@@ -53,15 +54,9 @@ pub fn build(app: &AppHandle, locale: &str) -> tauri::Result<Menu<tauri::Wry>> {
             &PredefinedMenuItem::select_all(app, Some(t("menu.selectAll").as_str()))?,
         ],
     )?;
-    let window = Submenu::with_items(
-        app,
-        t("menu.window"),
-        true,
-        &[
-            &PredefinedMenuItem::minimize(app, Some(t("menu.minimize").as_str()))?,
-            &PredefinedMenuItem::close_window(app, Some(t("menu.closeWindow").as_str()))?,
-        ],
-    )?;
+    let minimize = PredefinedMenuItem::minimize(app, Some(t("menu.minimize").as_str()))?;
+    let close = item(WINDOW_CLOSE, "menu.closeWindow")?;
+    let window = Submenu::with_items(app, t("menu.window"), true, &[&minimize, &close])?;
     let check = item(COMMANDS[4], "cmd.checkUpdates")?;
     let help = Submenu::with_items(app, t("menu.help"), true, &[&check])?;
     Menu::with_items(app, &[&app_menu, &edit, &window, &help])
@@ -74,21 +69,44 @@ pub fn set_language(app: &AppHandle, locale: &str) -> tauri::Result<()> {
 
 pub fn on_event(app: &AppHandle, event: MenuEvent) {
     let id = event.id().as_ref();
+    if id == WINDOW_CLOSE {
+        if let Some(window) = focused_window(app) {
+            let _ = window.close();
+        }
+        return;
+    }
     if !COMMANDS.contains(&id) {
         return;
     }
-    if let Some(window) = app
-        .webview_windows()
-        .into_values()
-        .find(|w| w.is_focused().unwrap_or(false))
-    {
+    if let Some(window) = focused_window(app) {
         let _ = window.emit(COMMAND_EVENT, id);
     }
+}
+
+fn focused_window(app: &AppHandle) -> Option<tauri::WebviewWindow> {
+    app.webview_windows()
+        .into_values()
+        .find(|w| w.is_focused().unwrap_or(false))
 }
 
 #[cfg(test)]
 mod tests {
     use super::labels;
+
+    /// Accelerators of the predefined items in `build`. macOS resolves them before the WebView sees the key.
+    const NATIVE_ACCELERATORS: [&str; 6] = ["mod+c", "mod+x", "mod+v", "mod+a", "mod+m", "mod+q"];
+
+    #[test]
+    fn native_accelerators_leave_frontend_shortcuts_alone() {
+        let frontend: Vec<&str> = include_str!("../../src/model/commands.ts")
+            .split('"')
+            .filter(|s| s.starts_with("mod+"))
+            .collect();
+        assert!(frontend.contains(&"mod+w"));
+        for key in NATIVE_ACCELERATORS {
+            assert!(!frontend.contains(&key), "{key}");
+        }
+    }
 
     /// REQ-CFG-60: the menu labels follow the active language and fall back to English.
     #[test]

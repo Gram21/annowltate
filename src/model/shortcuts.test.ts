@@ -23,6 +23,10 @@ describe("commandFor", () => {
   it("ignores plain keys", () => {
     expect(commandFor(ev("o"), false)).toBeUndefined();
   });
+  it("maps Cmd+W to tab.close on mac and Ctrl+W elsewhere", () => {
+    expect(commandFor(ev("w", { metaKey: true }), true)).toBe("tab.close");
+    expect(commandFor(ev("w", { ctrlKey: true }), false)).toBe("tab.close");
+  });
   it("REQ-TAB-70 mod+shift+t reopens the last closed tab", () => {
     expect(commandFor(ev("T", { metaKey: true, shiftKey: true }), true)).toBe("tab.reopenClosed");
   });
