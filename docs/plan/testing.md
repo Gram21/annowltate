@@ -115,7 +115,7 @@ Rules:
 
 1. The render compare uses the golden thresholds above at 96 dpi.
 2. The test for REQ-ANN-250 copies the saved file alone into an empty folder before the render.
-3. Tool versions come from the pinned CI image. The job prints them in its log.
+3. qpdf, `mutool`, and `pdftoppm` come from apt on `ubuntu-latest`. The job does not pin them. veraPDF is pinned in `verapdf.env`.
 
 ### Acrobat checklist
 
