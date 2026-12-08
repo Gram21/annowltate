@@ -156,6 +156,23 @@ Planned, not in `release.yml`:
 
 OS code signing (Apple notarization, Windows Authenticode) starts in M8. Until then the release notes explain the first-start warnings.
 
+## `deps.yml`
+
+Trigger: weekly `schedule` (Monday 05:17 UTC) or `workflow_dispatch`. The job `update` runs `scripts/ci/deps.sh`.
+
+| Step | Work |
+|---|---|
+| Baseline audit | Save `npm audit --omit=dev` and `cargo audit` JSON. The step does not fail the run. |
+| npm update | Run `npm update`, `scripts/ci/web.sh`, and `scripts/ci/audit.sh npm`. Restore `package-lock.json` if any step fails. |
+| cargo update | Run `cargo update`, `cargo check --workspace`, and `scripts/ci/audit.sh cargo`. Restore `Cargo.lock` if any step fails. |
+| PR | `scripts/ci/deps-summary.mjs` writes the PR body. `peter-evans/create-pull-request` updates branch `chore/weekly-deps`. |
+
+Warning: A PR made with the default `GITHUB_TOKEN` does not start CI. Set the secret `DEPS_PR_TOKEN` to a token with contents and pull-requests write. Then CI runs on the PR.
+
+Caution: `npm update` keeps the version ranges in `package.json`. Fixes outside a range need a manual edit.
+
+Caution: If `npm audit` still fails after the update, the npm update is dropped. Fix that advisory by hand.
+
 ## Makefile
 
 `make help` lists all targets.
