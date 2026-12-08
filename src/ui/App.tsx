@@ -369,7 +369,7 @@ export function App() {
             </div>
           )}
         </main>
-        {doc && settings.minimap && <Minimap doc={doc} view={view} />}
+        {doc && settings.minimap && mode === "continuous" && !presentation && <Minimap doc={doc} view={view} />}
       </div>
     </div>
   );
