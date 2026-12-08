@@ -100,15 +100,21 @@ Trigger: tag `v*` or `workflow_dispatch`. Steps follow SaiLoR without the `zenod
 
 | Job | Work |
 |---|---|
-| `check` | Find a successful `ci.yml` run for `$GITHUB_SHA` with `gh run list`. Output `passed` is `true` or `false`. Needs `actions: read`. |
-| `ci` | Call `ci.yml` (`workflow_call`) on the tagged commit. Runs only when `check` does not find a passed run. |
+| `check` | Check out `scripts/ci/wait-ci.sh` only. Run it with `$GITHUB_SHA`. It waits for the newest non-cancelled `ci.yml` run on the commit. It waits up to 45 minutes. Output `passed` is `true` when that run succeeded. Output `passed` is `false` when no run appears within 2 minutes. Needs `actions: read`. |
+| `ci` | Call `ci.yml` (`workflow_call`) on the tagged commit. Runs only when `check` outputs `passed=false`. |
 | `release` | Runs only when `check` passed and `ci` succeeded or was skipped. Does not run when `ci` failed. Check that the tag equals `v` plus the `package.json` version. Check the updater public key. Find or create a draft release. Stop if the release is already published. |
 | `build` | 5-target matrix. Builds run in parallel. Install Tesseract, run `scripts/tesseract/vendor.sh` and `scripts/pdfium/fetch.sh`. Upload the Tesseract archive, run `scripts/ocr/make-manifest.mjs`, then `tauri-action` with the release config, the signing secrets and `uploadUpdaterJson: 'false'`. Upload bundles to the draft release. Write the platform's updater entry with `scripts/ci/updater-json.mjs fragment` and upload it as the `updater-<platform>` workflow artifact. |
 | `merge-updater-json` | Run after all `build` jobs pass. Download the `updater-*` artifacts. Run `scripts/ci/updater-json.mjs merge`. Fail when a platform is missing or a URL names no release asset. Upload `latest.json` to the draft release with `--clobber` (REQ-NFR-160). |
 | `checksums` | Run the `check-release` step: fail if the draft lacks a `.dmg`, `-setup.exe`, `.AppImage`, `.deb`, or `.rpm` asset (REQ-PLT-40). Run `scripts/ci/sbom.sh`. Write `SHA256SUMS.txt`. Upload the SBOMs and `SHA256SUMS.txt`. Run `actions/attest-build-provenance` over `release-assets/*` (REQ-NFR-160). |
 | `check-updater-json` | Download `latest.json` from the draft. Run `check-updater.mjs feed`. Fail when a platform has no URL or no minisign signature (REQ-NFR-160). |
 
-Caution: `check` looks only for a run that already passed. If CI for the commit is still running, `check` does not pass. The `ci` job then runs again. This is a second run, not a failure.
+Warning: `check` fails the release when the CI run on the commit ends with `failure`, `cancelled`, or `timed_out`. Fix CI, then push a new tag.
+
+Caution: If CI for the commit is still running, `check` waits for it. It does not start a second CI run.
+
+Caution: `check` runs CI only when no run appears within 2 minutes.
+
+To test the wait step locally, run `scripts/ci/wait-ci.sh <sha>`. Set `GH_TOKEN` and `GH_REPO` first.
 
 The draft release stays a draft. A person publishes it.
 

@@ -19,8 +19,10 @@ Warning: Do not commit the signing key or its password.
 
 1. Push a tag `v<version>` that matches `package.json`. The `release` job fails on a mismatch.
 2. Wait for the `Release` workflow to finish.
-   If CI already passed on the tagged commit, the workflow skips the CI run.
-   If CI did not pass, the workflow runs CI. The `release` environment prompt appears only after CI passes.
+   If CI for the tagged commit passed, the workflow skips the CI run.
+   If CI for the tagged commit is running, the workflow waits for it.
+   If no CI run appears, the workflow runs CI.
+   The `release` environment prompt appears only after CI passes.
 3. Check the `check-updater-json` job. It must pass.
 4. Open the draft release. Replace the default release notes.
 5. Check that the release has `latest.json`, installers for each OS, `SHA256SUMS.txt`, and the SBOM files.

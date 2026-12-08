@@ -1,7 +1,7 @@
 name: Release
 
 # A v* tag builds installers on every OS and attaches them to a DRAFT release.
-# Job check looks for a passed CI run on the tagged commit. Job ci runs CI only when none exists.
+# Job check waits for the CI run on the tagged commit. Job ci runs CI only when no CI run appears.
 # Job release waits for check and ci. It does not start when CI failed.
 
 on:
@@ -23,16 +23,20 @@ env:
 jobs:
   check:
     runs-on: ubuntu-latest
+    timeout-minutes: 50
     permissions:
       actions: read
+      contents: read
     outputs:
-      passed: ${{ steps.ci.outputs.passed }}
+      passed: ${{ steps.wait.outputs.passed }}
     steps:
-      - name: Find passed CI run for the commit
-        id: ci
-        run: |
-          runs=$(gh run list --workflow ci.yml --commit "$GITHUB_SHA" --status success --json conclusion,databaseId)
-          echo "passed=$(jq -r 'any(.conclusion == "success")' <<<"$runs")" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          sparse-checkout: scripts/ci/wait-ci.sh
+          persist-credentials: false
+      - name: Wait for CI on the commit
+        id: wait
+        run: bash scripts/ci/wait-ci.sh "$GITHUB_SHA"
 
   ci:
     needs: check
