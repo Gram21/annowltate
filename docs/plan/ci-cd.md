@@ -12,7 +12,7 @@ Items marked "planned" do not exist yet.
 | Pin every action by commit SHA. Comment with the tag, for example `# v7`. | Built. The `actionlint` download is pinned by SHA-256. |
 | Top-level `permissions: contents: read`. Jobs add only what they need. | Built in `ci.yml`. |
 | Cancel stale runs with `concurrency`. | Built in `ci.yml`. `release.yml` does not cancel runs. |
-| Triggers: `push` to `main` and `release/**`, every `pull_request`, `workflow_dispatch`. | Built. `paths-ignore` for docs-only changes is planned. |
+| Triggers: `push` to `main` and `release/**`, every `pull_request`, `workflow_dispatch`, `workflow_call` (used by `release.yml`). | Built. `paths-ignore` for docs-only changes is planned. |
 | The header comment lists every job. | Built. The `ci.yml` header lists all seven jobs. |
 
 ## `ci.yml` jobs
@@ -100,6 +100,7 @@ Trigger: tag `v*` or `workflow_dispatch`. Steps follow SaiLoR without the `zenod
 
 | Job | Work |
 |---|---|
+| `ci` | Call `ci.yml` (`workflow_call`) on the tagged commit. Later jobs wait for it. A failed CI run stops the release before the `release` environment prompt. |
 | `release` | Check that the tag equals `v` plus the `package.json` version. Check the updater public key. Find or create a draft release. Stop if the release is already published. |
 | `build` | 5-target matrix. Builds run in parallel. Install Tesseract, run `scripts/tesseract/vendor.sh` and `scripts/pdfium/fetch.sh`. Upload the Tesseract archive, run `scripts/ocr/make-manifest.mjs`, then `tauri-action` with the release config, the signing secrets and `uploadUpdaterJson: 'false'`. Upload bundles to the draft release. Write the platform's updater entry with `scripts/ci/updater-json.mjs fragment` and upload it as the `updater-<platform>` workflow artifact. |
 | `merge-updater-json` | Run after all `build` jobs pass. Download the `updater-*` artifacts. Run `scripts/ci/updater-json.mjs merge`. Fail when a platform is missing or a URL names no release asset. Upload `latest.json` to the draft release with `--clobber` (REQ-NFR-160). |
