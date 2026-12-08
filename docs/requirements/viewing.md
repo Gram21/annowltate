@@ -445,11 +445,11 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Verification:** Unit. Test `PrintDialog.test.tsx` covers that the hint appears and the choice is stored. Manual: confirm that the system print dialog still offers duplex.
 
 ### REQ-VIW-390: Page minimap
-- **Description:** Where the user turns on the page minimap, the application shall show an overlay in the top-right corner of the continuous document view. The overlay shall show a scaled-down column of the pages around the reading position. The reading position shall stay at a fixed marker in the overlay, and the pages shall scroll under the marker. The overlay shall show at least one full A4 page when the view height allows it. A click or drag on the overlay shall scroll the document view. The minimap shall be off by default.
+- **Description:** Where the user turns on the page minimap, the application shall show a small overlay in the top-right corner of the continuous document view, inset 12 px. The overlay shall be 100 px wide and at most 170 px high, or 25% of the view height if that is lower. The overlay shall be hidden when the view is shorter than 240 px. The overlay shall show a scaled-down column of the pages around the reading position. The page width in the overlay shall equal the overlay width. The reading position shall stay at a fixed marker in the overlay, and the pages shall scroll under the marker. When the page is wider than the view, the viewport box shall show only the visible part of the page width. When the whole page width is visible, the viewport box shall span the full width. A click or drag on the overlay shall scroll the document view horizontally and vertically. The minimap shall be off by default.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** COULD
 - **Status:** Implemented
-- **Verification:** Unit. Tests `minimap.test.ts` cover the overlay height, the marker mapping, the page span, the viewport box and the scroll mapping. `profiles.test.ts` covers the default and the saved setting. Manual: scroll with the wheel and confirm that the pages move under the marker.
+- **Verification:** Unit. Tests `minimap.test.ts` cover the overlay size and hide threshold, the zoom-aligned page tops, the marker mapping, the page span, the horizontal viewport box (narrow at zoom, clamped at page edges, full width at fit zoom) and the horizontal and vertical scroll mapping. `profiles.test.ts` covers the default and the saved setting. Manual: scroll with the wheel and confirm that the pages move under the marker.
 
 ## Live reload
 

@@ -1,9 +1,15 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import type { DocInfo } from "../model/doc";
 import { translate } from "../model/i18n";
-import { MINIMAP_INSET, MINIMAP_MARKER, MINIMAP_WIDTH, minimapHeight, minimapScale, pageTops, pagesIn, scrollTopAfter, stripOffset, viewportBox, visibleSpan } from "../model/minimap";
+import { MINIMAP_INSET, MINIMAP_MARKER, MINIMAP_WIDTH, minimapHeight, minimapScale, pageTops, pagesIn, scrollLeftAfter, scrollTopAfter, stripOffset, viewportBox, visibleSpan, type Viewport } from "../model/minimap";
 import { useStore } from "../state/store";
 import { Page } from "./Page";
+
+function frameOf(v: HTMLElement, pageWidth: number): Viewport {
+  const page = v.querySelector<HTMLElement>("#page-0");
+  const pageLeft = page ? page.getBoundingClientRect().left - v.getBoundingClientRect().left - v.clientLeft + v.scrollLeft : 0;
+  return { scrollTop: v.scrollTop, clientHeight: v.clientHeight, scrollLeft: v.scrollLeft, clientWidth: v.clientWidth, pageLeft, pageWidth };
+}
 
 export function Minimap({ doc, view }: { doc: DocInfo; view: RefObject<HTMLElement | null> }) {
   const locale = useStore((s) => s.locale);
@@ -13,15 +19,16 @@ export function Minimap({ doc, view }: { doc: DocInfo; view: RefObject<HTMLEleme
   const self = useRef<HTMLDivElement>(null);
   const strip = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLDivElement>(null);
-  const last = useRef<number | null>(null);
+  const last = useRef<{ x: number; y: number } | null>(null);
   const ref = doc.pages[0];
   const heights = useMemo(() => doc.pages.map((p) => p.height * zoom), [doc.pages, zoom]);
   const tops = useMemo(() => pageTops(heights), [heights]);
-  const height = ref ? minimapHeight(viewH, ref.height / ref.width) : 0;
+  const height = minimapHeight(viewH);
   const scale = ref ? minimapScale(ref.width * zoom) : 1;
   const markerY = MINIMAP_MARKER * height;
-  const geo = useRef({ scale, markerY, height, tops, heights });
-  geo.current = { scale, markerY, height, tops, heights };
+  const pageWidth = ref ? ref.width * zoom : 0;
+  const geo = useRef({ scale, markerY, height, tops, heights, pageWidth });
+  geo.current = { scale, markerY, height, tops, heights, pageWidth };
 
   const sync = () => {
     const v = view.current;
@@ -30,12 +37,15 @@ export function Minimap({ doc, view }: { doc: DocInfo; view: RefObject<HTMLEleme
     const me = self.current;
     if (!v || !s || !b || !me) return;
     const g = geo.current;
-    s.style.transform = `translateY(${stripOffset(v, g.scale, g.markerY)}px)`;
-    const vb = viewportBox(v, g.scale, g.markerY);
+    const f = frameOf(v, g.pageWidth);
+    s.style.transform = `translateY(${stripOffset(f, g.scale, g.markerY)}px)`;
+    const vb = viewportBox(f, g.scale, g.markerY);
     b.style.top = `${vb.top}px`;
     b.style.height = `${vb.height}px`;
+    b.style.left = `${vb.left}px`;
+    b.style.width = `${vb.width}px`;
     me.style.right = `${MINIMAP_INSET + v.offsetWidth - v.clientWidth}px`;
-    const next = pagesIn(g.tops, g.heights, visibleSpan(v, g.scale, g.markerY, g.height));
+    const next = pagesIn(g.tops, g.heights, visibleSpan(f, g.scale, g.markerY, g.height));
     setRange((prev) => (prev[0] === next[0] && prev[1] === next[1] ? prev : next));
   };
 
@@ -66,11 +76,13 @@ export function Minimap({ doc, view }: { doc: DocInfo; view: RefObject<HTMLEleme
     };
   }, []);
 
-  if (!ref) return null;
+  if (!ref || !height) return null;
 
-  const seek = (dy: number) => {
+  const seek = (dx: number, dy: number) => {
     const v = view.current;
-    if (v) v.scrollTop = scrollTopAfter(v, dy / geo.current.scale);
+    if (!v) return;
+    v.scrollTop = scrollTopAfter(v, dy / geo.current.scale);
+    v.scrollLeft = scrollLeftAfter(v, dx / geo.current.scale);
   };
 
   const miniZoom = MINIMAP_WIDTH / ref.width;
@@ -86,13 +98,16 @@ export function Minimap({ doc, view }: { doc: DocInfo; view: RefObject<HTMLEleme
       onPointerDown={(e) => {
         if (e.button !== 0) return;
         e.currentTarget.setPointerCapture?.(e.pointerId);
-        last.current = e.clientY;
-        seek(e.clientY - e.currentTarget.getBoundingClientRect().top - markerY);
+        last.current = { x: e.clientX, y: e.clientY };
+        const r = e.currentTarget.getBoundingClientRect();
+        const v = view.current;
+        const vb = v ? viewportBox(frameOf(v, geo.current.pageWidth), geo.current.scale, markerY) : undefined;
+        seek(vb ? e.clientX - r.left - (vb.left + vb.width / 2) : 0, e.clientY - r.top - markerY);
       }}
       onPointerMove={(e) => {
         if (last.current === null) return;
-        seek(last.current - e.clientY);
-        last.current = e.clientY;
+        seek(last.current.x - e.clientX, last.current.y - e.clientY);
+        last.current = { x: e.clientX, y: e.clientY };
       }}
       onPointerUp={() => {
         last.current = null;
