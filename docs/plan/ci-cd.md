@@ -3,40 +3,65 @@
 GitHub Actions, modeled on SaiLoR `.github/workflows/ci.yml` and `release.yml`. No Zenodo job.
 Items marked "planned" do not exist yet.
 
+Workflows:
+
+| File | Runs on | Purpose |
+|---|---|---|
+| `.github/workflows/ci.yml` | Push, pull request, manual run, and a call from `release.yml` | Checks code, architecture, licences, and output files |
+| `.github/workflows/release.yml` | Tag `v*` and manual run | Builds installers and a draft release |
+| `.github/workflows/deps.yml` | Weekly schedule and manual run | Updates npm and Cargo dependencies in a pull request |
+
 ## Principles (from SaiLoR)
 
 | Rule | Status |
 |---|---|
-| Workflows only provision tools and call scripts. Each job runs `scripts/ci/<job>.sh`. | Built. `ci.yml` installs `actionlint` inline in `lint`. `rust` and `test` run `npm ci && npm run build` inline. |
-| Developers run the same checks locally. | Partly built. `make ci` runs `web.sh`, `rust.sh`, and `test.sh`. `make lint` runs `rust.sh`. `lint.sh`, `audit.sh`, and `arch.sh` have no `make ci-<job>` target (planned). |
+| Workflows only provision tools and call scripts. Each job runs a script from `scripts/ci/` or `scripts/conformance/`. | Built. Exceptions: `lint` installs `actionlint` inline. `test` runs `npm ci && npm run build` inline. |
+| Developers run the same checks locally. | Partly built. `make ci` runs `web.sh`, `rust.sh`, and `test.sh`. `make lint` runs `rust.sh`. `lint.sh`, `audit.sh`, `sbom.sh`, and `arch.sh` have no `make` target (planned). |
 | Pin every action by commit SHA. Comment with the tag, for example `# v7`. | Built. The `actionlint` download is pinned by SHA-256. |
-| Top-level `permissions: contents: read`. Jobs add only what they need. | Built in `ci.yml`. |
-| Cancel stale runs with `concurrency`. | Built in `ci.yml`. `release.yml` does not cancel runs. |
+| Top-level `permissions: contents: read`. Jobs add only what they need. | Built in `ci.yml`. `release.yml` and `deps.yml` set write permissions at top level. |
+| Cancel stale runs with `concurrency`. | Built in `ci.yml`. `release.yml` and `deps.yml` do not cancel runs. |
 | Triggers: `push` to `main` and `release/**`, every `pull_request`, `workflow_dispatch`, `workflow_call` (used by `release.yml`). | Built. `paths-ignore` for docs-only changes is planned. |
-| The header comment lists every job. | Built. The `ci.yml` header lists all seven jobs. |
+| The header comment lists every job. | Built. The `ci.yml` header lists all six jobs. |
 
-## `ci.yml` jobs
+## `ci.yml`
 
-| Job | Runner | Script | Checks |
-|---|---|---|---|
-| `web` | `ubuntu-latest` | `scripts/ci/web.sh` | `npm ci`, `npm run typecheck`, `npm test` (`vitest run`), `npm run build` |
-| `rust` | `ubuntu-latest` | `scripts/ci/rust.sh` | `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`. Runs after `npm ci && npm run build`. |
-| `test` | `macos-15`, `windows-latest`, `ubuntu-22.04`, `ubuntu-24.04-arm` | `scripts/ci/test.sh` | `scripts/pdfium/fetch.sh`, then `cargo test --workspace` |
-| `arch` | `ubuntu-latest` | `scripts/ci/arch.sh` | `npm ci`, `node scripts/arch/c4.mjs`, then `git diff --exit-code -- docs/architecture` |
-| `lint` | `ubuntu-latest` | `scripts/ci/lint.sh` | `actionlint`, `shellcheck` |
-| `audit` | `ubuntu-latest` | `scripts/ci/audit.sh` and `scripts/ci/sbom.sh` | `npm audit --omit=dev --audit-level=high`, `cargo audit && cargo deny check`, CycloneDX SBOMs written to a temporary folder |
-| `conformance` | `ubuntu-latest` | `scripts/conformance/run.sh` | Writes the save-path outputs, then runs `qpdf --check`, `mutool info`, `pdftoppm`, and veraPDF on `pdfa-*.pdf`. The job installs qpdf, mupdf-tools, and poppler-utils with apt and Java 17 with `setup-java`. veraPDF is the version pinned in `scripts/conformance/verapdf.env`. |
+Triggers: `push` to `main` and `release/**`, `pull_request`, `workflow_dispatch`, and `workflow_call`.
 
-The `test` job does not cover `x86_64-apple-darwin`. `c4.mjs` fails on any edge that `architecture/model.yaml` does not allow. This covers crate edges and `src/` folder edges. It also checks the `@tauri-apps/*` rule. The `arch` job fails when the diagram files are not current. `dependency-cruiser` and ESLint are not installed (planned).
+Permissions: `contents: read`.
+
+Concurrency: one group per ref. A new run cancels the older run.
+
+Secrets: none.
+
+Job names are the job IDs in the table.
+
+| Job | Runner | Timeout | Script | Work |
+|---|---|---|---|---|
+| `web` | `ubuntu-latest` | 15 min | `scripts/ci/web.sh` | Node 24 with npm cache. The script runs `npm ci`, `npm run typecheck`, `npm test` (`vitest run`), and `npm run build`. |
+| `test` | `macos-15`, `windows-latest`, `ubuntu-22.04`, `ubuntu-24.04-arm` | 45 min per leg | `scripts/ci/test.sh` | Node 24 with npm cache. Runs `npm ci && npm run build`. On Linux, runs `scripts/ci/linux-deps.sh` (5 min limit). Installs Rust stable with clippy and rustfmt, and a Rust cache. On `ubuntu-22.04` only, runs `scripts/ci/rust.sh` (`cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`). Then runs `scripts/ci/test.sh`. The script runs `scripts/pdfium/fetch.sh` and `cargo test --workspace`. |
+| `arch` | `ubuntu-latest` | 10 min | `scripts/ci/arch.sh` | Node 24 and Rust stable. The script runs `npm ci`, `node scripts/arch/c4.mjs`, and `git diff --exit-code -- docs/architecture`. |
+| `conformance` | `ubuntu-latest` | 30 min | `scripts/conformance/run.sh` | Rust stable with a Rust cache. Temurin Java 17 with `setup-java`. Installs qpdf, mupdf-tools, and poppler-utils with apt. Sets `CI: true`. The script writes the save-path outputs, then runs `qpdf --check`, `mutool info`, `pdftoppm`, and veraPDF on `pdfa-*.pdf`. It runs `scripts/conformance/install-verapdf.sh` for veraPDF. The veraPDF version is pinned in `scripts/conformance/verapdf.env`. |
+| `lint` | `ubuntu-latest` | 10 min | `scripts/ci/lint.sh` | Installs `actionlint` 1.7.7 and checks its SHA-256. The script runs `actionlint` and `shellcheck -x`. |
+| `audit` | `ubuntu-latest` | 15 min | `scripts/ci/audit.sh npm`, `scripts/ci/audit.sh cargo`, `scripts/ci/sbom.sh` | Node 24 and Rust stable. Installs `cargo-audit`, `cargo-deny`, and `cargo-cyclonedx`. Writes SBOMs to `$RUNNER_TEMP/sbom`. |
+
+The `test` matrix has no `x86_64-apple-darwin` leg.
+
+### Architecture check
+
+`c4.mjs` fails on any edge that `architecture/model.yaml` does not allow. It checks crate edges and `src/` folder edges. It also checks the `@tauri-apps/*` rule. It writes `docs/architecture/c4.md`.
+
+The `arch` job fails when `docs/architecture/` changes after the run.
+
+`dependency-cruiser` and ESLint are not installed (planned).
 
 ### `make ci` and the CI jobs
 
-`make ci` runs `web.sh`, `rust.sh`, and `test.sh`. These scripts match the `web`, `rust`, and `test` jobs.
-`make ci` runs `test.sh` on the local host only. The `test` job runs it on 4 operating systems.
+`make ci` runs `web.sh`, `rust.sh`, and `test.sh`. `web.sh` matches the `web` job. `rust.sh` and `test.sh` match the `test` job.
+`make ci` runs `test.sh` on the local host only. The `test` job runs it on four operating systems.
 `make ci` does not run `arch.sh`, `lint.sh`, `audit.sh`, `sbom.sh`, or the `conformance` job.
-`make test` runs `test.sh` and then `npm test`. `make lint` runs `rust.sh` only.
-`make arch` checks the crate and frontend layer rules, then writes the diagram files. It does not compare the files with Git.
-`scripts/ci/arch.sh` runs `make arch` steps after `npm ci`. It then fails if the diagram files differ from the committed copies.
+`make test` runs `pdfium`, then `test.sh`, then `npm test`.
+`make lint` runs `rust.sh` only.
+`make arch` runs `node scripts/arch/c4.mjs`. It does not compare the files with Git.
 
 Planned jobs:
 
@@ -52,27 +77,29 @@ Planned jobs:
 | `fuzz` | Weekly `schedule`, 5 minutes `cargo fuzz` |
 | `npm` license check | Check npm licenses against the same allow list as `deny.toml` |
 
-5-target matrix, used by `release.yml`:
+## Release build matrix
 
-| Target | Runner |
-|---|---|
-| `aarch64-apple-darwin` | `macos-15` |
-| `x86_64-apple-darwin` | `macos-15` (cross build) |
-| `x86_64-pc-windows-msvc` | `windows-latest` |
-| `x86_64-unknown-linux-gnu` | `ubuntu-22.04` |
-| `aarch64-unknown-linux-gnu` | `ubuntu-22.04-arm` |
+`release.yml` builds five targets:
+
+| Target | Runner | `pdfium` platform |
+|---|---|---|
+| `aarch64-apple-darwin` | `macos-15` | `mac-arm64` |
+| `x86_64-apple-darwin` | `macos-15-intel` | `mac-x64` |
+| `x86_64-pc-windows-msvc` | `windows-latest` | `win-x64` |
+| `x86_64-unknown-linux-gnu` | `ubuntu-22.04` | `linux-x64` |
+| `aarch64-unknown-linux-gnu` | `ubuntu-22.04-arm` | `linux-arm64` |
 
 Linux release builds use Ubuntu 22.04 for the glibc 2.35 floor (REQ-PLT-30).
 
 ## pdfium supply
 
-1. `pdfium.lock` lists release tag, asset name, and SHA-256 per target.
-2. `scripts/pdfium/fetch.sh [target]` downloads the asset. Without `target`, the script detects the host platform.
+1. `pdfium.lock` lists the release tag and the SHA-256 for each platform.
+2. `scripts/pdfium/fetch.sh [platform]` downloads `pdfium-<platform>.tgz`. Platforms: `mac-arm64`, `mac-x64`, `linux-x64`, `linux-arm64`, `win-x64`. Without an argument, the script detects the host platform.
 3. The script checks the SHA-256 from `pdfium.lock`. On mismatch it stops with exit code 1.
-4. The script runs `gh attestation verify --repo bblanchon/pdfium-binaries` if `gh` is present. CI always has `gh`.
+4. The script does not verify an attestation.
 5. A `make pdfium-update TAG=chromium/NNNN` target that rewrites `pdfium.lock` is planned. Today, edit `pdfium.lock` by hand after a manual review.
 
-The same pattern applies to OCR components. Their pins are in `src-tauri/ocr-components.json`.
+OCR engine archives follow a similar path. The committed `src-tauri/ocr-components.json` has no engine hash. The `build` job runs `scripts/ocr/make-manifest.mjs`, which writes the engine SHA-256 into that file before the app build.
 
 ## License gate
 
@@ -96,27 +123,72 @@ Planned:
 
 ## `release.yml`
 
-Trigger: tag `v*` or `workflow_dispatch`. Steps follow SaiLoR without the `zenodo` job.
+Triggers: tag `v*` and `workflow_dispatch`.
 
-| Job | Work |
-|---|---|
-| `check` | Check out `scripts/ci/wait-ci.sh` only. Run it with `$GITHUB_SHA`. It waits for the newest non-cancelled `ci.yml` run on the commit. It waits up to 45 minutes. Output `passed` is `true` when that run succeeded. Output `passed` is `false` when no run appears within 2 minutes. Needs `actions: read`. |
-| `ci` | Call `ci.yml` (`workflow_call`) on the tagged commit. Runs only when `check` outputs `passed=false`. |
-| `release` | Runs only when `check` passed and `ci` succeeded or was skipped. Does not run when `ci` failed. Check that the tag equals `v` plus the `package.json` version. Check the updater public key. Find or create a draft release. Stop if the release is already published. |
-| `build` | 5-target matrix. Builds run in parallel. Install Tesseract, run `scripts/tesseract/vendor.sh` and `scripts/pdfium/fetch.sh`. Upload the Tesseract archive, run `scripts/ocr/make-manifest.mjs`, then `tauri-action` with the release config, the signing secrets and `uploadUpdaterJson: 'false'`. Upload bundles to the draft release. Write the platform's updater entry with `scripts/ci/updater-json.mjs fragment` and upload it as the `updater-<platform>` workflow artifact. |
-| `merge-updater-json` | Run after all `build` jobs pass. Download the `updater-*` artifacts. Run `scripts/ci/updater-json.mjs merge`. Fail when a platform is missing or a URL names no release asset. Upload `latest.json` to the draft release with `--clobber` (REQ-NFR-160). |
-| `checksums` | Run the `check-release` step: fail if the draft lacks a `.dmg`, `-setup.exe`, `.AppImage`, `.deb`, or `.rpm` asset (REQ-PLT-40). Run `scripts/ci/sbom.sh`. Write `SHA256SUMS.txt`. Upload the SBOMs and `SHA256SUMS.txt`. Run `actions/attest-build-provenance` over `release-assets/*` (REQ-NFR-160). |
-| `check-updater-json` | Download `latest.json` from the draft. Run `check-updater.mjs feed`. Fail when a platform has no URL or no minisign signature (REQ-NFR-160). |
+Permissions: `contents: write` at top level. Jobs `check` and `ci` narrow this (see below).
 
-Warning: `check` fails the release when the CI run on the commit ends with `failure`, `cancelled`, or `timed_out`. Fix CI, then push a new tag.
+Concurrency: one group per workflow and ref. Runs are not cancelled.
 
-Caution: If CI for the commit is still running, `check` waits for it. It does not start a second CI run.
+Environment: `release`. Only the `build` job uses it.
 
-Caution: `check` runs CI only when no run appears within 2 minutes.
+Secrets: see [Secrets and environment](#secrets-and-environment).
 
-To test the wait step locally, run `scripts/ci/wait-ci.sh <sha>`. Set `GH_TOKEN` and `GH_REPO` first.
+| Job | Needs | Runner | Timeout | Work |
+|---|---|---|---|---|
+| `check` | none | `ubuntu-latest` | 50 min | Permissions `actions: read`, `contents: read`. Checks out `scripts/ci/wait-ci.sh` only. Runs `scripts/ci/wait-ci.sh "$GITHUB_SHA"`. Sets output `passed`. |
+| `ci` | `check` | `ubuntu-latest` | Called workflow | Runs only when `check` output `passed` is not `true`. Calls `ci.yml` (`workflow_call`) on the tagged commit. |
+| `release` | `check`, `ci` | `ubuntu-latest` | Default | Runs only when `check` succeeded and either `passed` is `true` and `ci` was skipped, or `ci` succeeded. Checks that the tag equals `v` plus the `package.json` version. Checks the updater public key. Finds or creates a draft release at `$GITHUB_SHA`. Stops if the release is already published. |
+| `build` | `release` | 5-target matrix | Default | Runs in the `release` environment. Builds each target. See the steps below. |
+| `merge-updater-json` | `release`, `build` | `ubuntu-latest` | 5 min | Permissions `contents: write`. Merges the updater fragments into `latest.json` and uploads it. |
+| `check-updater-json` | `release`, `build`, `merge-updater-json` | `ubuntu-latest` | 5 min | Permissions `contents: write`. Checks `latest.json` with `check-updater.mjs feed`. |
+| `checksums` | `release`, `build`, `merge-updater-json` | `ubuntu-latest` | 10 min | Permissions `contents`, `id-token`, and `attestations` `write`. Runs the checks and uploads SBOMs, `SHA256SUMS.txt`, and build provenance. |
+
+The `build` job runs these steps for each target:
+
+1. Install Linux dependencies with `scripts/ci/linux-deps.sh` on Linux.
+2. Install Rust stable for the target, with a Rust cache.
+3. Run `npm ci`.
+4. Install Tesseract with Homebrew, apt, or Chocolatey.
+5. Run `scripts/tesseract/vendor.sh`.
+6. Upload `vendor/tesseract/tesseract-*.tar.gz` to the draft release.
+7. Run `node scripts/ocr/make-manifest.mjs`.
+8. Run `scripts/pdfium/fetch.sh <platform>`.
+9. Run `tauri-apps/tauri-action` with `src-tauri/tauri.release.conf.json` and `uploadUpdaterJson: 'false'`. The action uploads the bundles to the draft release.
+10. Run `node scripts/ci/updater-json.mjs fragment` and upload the result as the `updater-<platform>` artifact.
+
+The `merge-updater-json` job fails when a platform is missing or a URL names no release asset. It uploads `latest.json` with `--clobber` (REQ-NFR-160).
+
+The `checksums` job runs the `check-release` step first. The step fails when the draft lacks a `.dmg`, `-setup.exe`, `.AppImage`, `.deb`, or `.rpm` asset (REQ-PLT-40). It also fails when a `tesseract-<key>.tar.gz` asset is missing for `macos-aarch64`, `macos-x86_64`, `windows-x86_64`, `linux-x86_64`, or `linux-aarch64`.
+Then it runs `scripts/ci/sbom.sh release-assets`, writes `SHA256SUMS.txt`, uploads the SBOMs and checksums, and runs `actions/attest-build-provenance` over `release-assets/*` (REQ-NFR-160).
+
+The `check-updater-json` job fails when a platform has no URL or no minisign signature (REQ-NFR-160).
+
+Warning: `check` fails the release when the newest CI run on the commit ends with any conclusion except `success`. Examples are `failure` and `timed_out`. Fix CI, then push a new tag.
+
+Caution: `check` ignores runs that ended with `cancelled`.
+
+Caution: If CI for the commit is still running, `check` waits up to 45 minutes for it. It does not start a second CI run.
+
+Caution: `check` starts CI through `ci` only when no CI run appears within 2 minutes.
+
+Caution: A manual run on a branch creates the tag `v<version>` at that commit. The version check runs only for tag runs. Run the workflow from a `v*` tag.
+
+To test the wait step locally, run `scripts/ci/wait-ci.sh <sha>`. Set `GH_TOKEN` and `GH_REPO` first. The script also needs `gh` and `jq`.
 
 The draft release stays a draft. A person publishes it.
+
+### Secrets and environment
+
+| Name | Kind | Used by | Required |
+|---|---|---|---|
+| `GITHUB_TOKEN` | Automatic | `release.yml` jobs, `ci.yml` | Automatic |
+| `TAURI_SIGNING_PRIVATE_KEY` | Secret | `build` in `release.yml` | Yes, for a release |
+| `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` | Secret | `build` in `release.yml` | Yes, if the key has a password |
+| `DEPS_PR_TOKEN` | Secret | `update` in `deps.yml` | Optional. Without it, CI does not run on the weekly PR. |
+
+Environment `release` is used by the `build` job. Add the signing secrets to the repository, or to the `release` environment.
+
+Caution: If the `release` environment has required reviewers, approve the `build` jobs when they wait.
 
 ### Updater
 
@@ -145,9 +217,9 @@ The app behaves as follows:
 The maintainer must do these steps before a release can pass:
 
 1. Generate a key pair outside the repository: `npx tauri signer generate -w <path-outside-repo>`.
-2. Set the repository secret `TAURI_SIGNING_PRIVATE_KEY` to the content of the private key file.
-3. If the key has a password, set the repository secret `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`.
-4. Replace `REPLACE_WITH_PUBLIC_KEY` in `src-tauri/tauri.conf.json` with the content of the public key file.
+2. Set the secret `TAURI_SIGNING_PRIVATE_KEY` to the content of the private key file.
+3. If the key has a password, set the secret `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`.
+4. Check that `plugins.updater.pubkey` in `src-tauri/tauri.conf.json` is not `REPLACE_WITH_PUBLIC_KEY`. If it is, replace it with the content of the public key file.
 
 Warning: Do not commit the private key file. Store it outside the repository.
 
@@ -167,20 +239,32 @@ OS code signing (Apple notarization, Windows Authenticode) starts in M8. Until t
 
 ## `deps.yml`
 
-Trigger: weekly `schedule` (Monday 05:17 UTC) or `workflow_dispatch`. The job `update` runs `scripts/ci/deps.sh`.
+Triggers: weekly `schedule` (cron `17 5 * * 1`, Monday 05:17 UTC) and `workflow_dispatch`.
+
+Permissions: `contents: write` and `pull-requests: write`.
+
+Concurrency: one group per workflow and ref. Runs are not cancelled.
+
+Secrets: `DEPS_PR_TOKEN` (optional). See [Secrets and environment](#secrets-and-environment).
+
+Job `update` runs on `ubuntu-latest` with a 60 min timeout. It installs Linux dependencies (5 min limit), Rust stable with a Rust cache, `cargo-audit`, and `cargo-deny`. Then it runs `scripts/ci/deps.sh` and opens a PR.
+
+`scripts/ci/deps.sh` does these steps:
 
 | Step | Work |
 |---|---|
-| Baseline audit | Save `npm audit --omit=dev` and `cargo audit` JSON. The step does not fail the run. |
-| npm update | Run `npm update`, `scripts/ci/web.sh`, and `scripts/ci/audit.sh npm`. Restore `package-lock.json` if any step fails. |
-| cargo update | Run `cargo update`, `cargo check --workspace`, and `scripts/ci/audit.sh cargo`. Restore `Cargo.lock` if any step fails. |
-| PR | `scripts/ci/deps-summary.mjs` writes the PR body. `peter-evans/create-pull-request` updates branch `chore/weekly-deps`. |
+| Baseline | Save `package-lock.json` and `Cargo.lock`. Save `npm audit --omit=dev` and `cargo audit` JSON. Failed audits do not stop the run. |
+| npm update | Run `npm update`, `scripts/ci/web.sh`, and `scripts/ci/audit.sh npm`. If any step fails, restore `package-lock.json`, run `npm ci`, and record the drop. |
+| cargo update | Run `cargo update`, `scripts/pdfium/fetch.sh`, `cargo check --workspace`, and `scripts/ci/audit.sh cargo`. If any step fails, restore `Cargo.lock` and record the drop. |
+| Summary | Save the updated lock files and audit JSON. `scripts/ci/deps-summary.mjs` writes `pr-body.md`. |
 
-Warning: A PR made with the default `GITHUB_TOKEN` does not start CI. Set the secret `DEPS_PR_TOKEN` to a token with contents and pull-requests write. Then CI runs on the PR.
+Then `peter-evans/create-pull-request` commits `package-lock.json` and `Cargo.lock` to branch `chore/weekly-deps`. The commit message and PR title are `chore: update npm and cargo dependencies`. The branch is kept after merge (`delete-branch: false`).
+
+Warning: A PR made with the default `GITHUB_TOKEN` does not start CI. Set the secret `DEPS_PR_TOKEN` to start CI on the PR.
 
 Caution: `npm update` keeps the version ranges in `package.json`. Fixes outside a range need a manual edit.
 
-Caution: If `npm audit` still fails after the update, the npm update is dropped. Fix that advisory by hand.
+Caution: If typecheck, tests, build, or `npm audit` fails after the npm update, the npm update is dropped. Fix that advisory by hand.
 
 ## Makefile
 
@@ -195,9 +279,11 @@ Caution: If `npm audit` still fails after the update, the npm update is dropped.
 | `build` | `pdfium`, then `npx tauri build` |
 | `test` | `pdfium`, `scripts/ci/test.sh`, `npm test` |
 | `lint` | `scripts/ci/rust.sh` (rustfmt and clippy) |
-| `ci` | `scripts/ci/web.sh`, `scripts/ci/rust.sh`, `scripts/ci/test.sh`. It does not run `lint.sh`, `audit.sh`, or `arch.sh`. |
-| `arch` | `node scripts/arch/c4.mjs` (regenerate `docs/architecture/c4.md`). It checks crate edges, not frontend layers. |
-| `fixtures-check` | `shasum -a 256 -c fixtures/SHA256SUMS` |
+| `ci` | `scripts/ci/web.sh`, `scripts/ci/rust.sh`, `scripts/ci/test.sh`. It does not run `lint.sh`, `audit.sh`, `arch.sh`, or the conformance checks. |
+| `arch` | `node scripts/arch/c4.mjs`. It checks crate edges, frontend folder edges, and the `@tauri-apps/*` rule. It regenerates `docs/architecture/c4.md`. |
+| `fixtures-check` | `cd fixtures && shasum -a 256 -c SHA256SUMS` |
+| `notices` | `node scripts/notices/generate.mjs` (regenerate the third-party notices) |
+| `trace` | `node scripts/ci/req-trace.mjs` (list Implemented requirements without a citation) |
 | `setup` | Install graphify hooks if `graphify` is on `PATH` |
 | `graph` | `graphify update .` |
 
