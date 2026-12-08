@@ -1,6 +1,7 @@
 name: CI
 
 # Workflow only provisions toolchains and calls scripts in scripts/ci, so each job runs locally too.
+# release.yml calls this workflow (workflow_call) as a gate before a tagged release starts.
 #
 # Jobs:
 #   web    - frontend install, typecheck, unit tests, build (scripts/ci/web.sh)
@@ -15,9 +16,10 @@ on:
     branches: [main, 'release/**']
   pull_request:
   workflow_dispatch:
+  workflow_call:
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ci-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:

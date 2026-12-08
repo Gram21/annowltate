@@ -12,7 +12,7 @@ Items marked "planned" do not exist yet.
 | Pin every action by commit SHA. Comment with the tag, for example `# v7`. | Built. The `actionlint` download is pinned by SHA-256. |
 | Top-level `permissions: contents: read`. Jobs add only what they need. | Built in `ci.yml`. |
 | Cancel stale runs with `concurrency`. | Built in `ci.yml`. `release.yml` does not cancel runs. |
-| Triggers: `push` to `main` and `release/**`, every `pull_request`, `workflow_dispatch`. | Built. `paths-ignore` for docs-only changes is planned. |
+| Triggers: `push` to `main` and `release/**`, every `pull_request`, `workflow_dispatch`, `workflow_call` (used by `release.yml`). | Built. `paths-ignore` for docs-only changes is planned. |
 | The header comment lists every job. | Built. The `ci.yml` header lists all seven jobs. |
 
 ## `ci.yml` jobs
@@ -100,6 +100,7 @@ Trigger: tag `v*` or `workflow_dispatch`. Steps follow SaiLoR without the `zenod
 
 | Job | Work |
 |---|---|
+| `ci` | Call `ci.yml` (`workflow_call`) on the tagged commit. Later jobs wait for it. A failed CI run stops the release before the `release` environment prompt. |
 | `release` | Check that the tag equals `v` plus the `package.json` version. Check the updater public key. Find or create a draft release. Stop if the release is already published. |
 | `build` | 5-target matrix. Builds run in parallel. Install Tesseract, run `scripts/tesseract/vendor.sh` and `scripts/pdfium/fetch.sh`. Upload the Tesseract archive, run `scripts/ocr/make-manifest.mjs`, then `tauri-action` with the release config, the signing secrets and `uploadUpdaterJson: 'false'`. Upload bundles to the draft release. Write the platform's updater entry with `scripts/ci/updater-json.mjs fragment` and upload it as the `updater-<platform>` workflow artifact. |
 | `merge-updater-json` | Run after all `build` jobs pass. Download the `updater-*` artifacts. Run `scripts/ci/updater-json.mjs merge`. Fail when a platform is missing or a URL names no release asset. Upload `latest.json` to the draft release with `--clobber` (REQ-NFR-160). |
@@ -154,6 +155,23 @@ Planned, not in `release.yml`:
 - Automatic publish of the draft release.
 
 OS code signing (Apple notarization, Windows Authenticode) starts in M8. Until then the release notes explain the first-start warnings.
+
+## `deps.yml`
+
+Trigger: weekly `schedule` (Monday 05:17 UTC) or `workflow_dispatch`. The job `update` runs `scripts/ci/deps.sh`.
+
+| Step | Work |
+|---|---|
+| Baseline audit | Save `npm audit --omit=dev` and `cargo audit` JSON. The step does not fail the run. |
+| npm update | Run `npm update`, `scripts/ci/web.sh`, and `scripts/ci/audit.sh npm`. Restore `package-lock.json` if any step fails. |
+| cargo update | Run `cargo update`, `cargo check --workspace`, and `scripts/ci/audit.sh cargo`. Restore `Cargo.lock` if any step fails. |
+| PR | `scripts/ci/deps-summary.mjs` writes the PR body. `peter-evans/create-pull-request` updates branch `chore/weekly-deps`. |
+
+Warning: A PR made with the default `GITHUB_TOKEN` does not start CI. Set the secret `DEPS_PR_TOKEN` to a token with contents and pull-requests write. Then CI runs on the PR.
+
+Caution: `npm update` keeps the version ranges in `package.json`. Fixes outside a range need a manual edit.
+
+Caution: If `npm audit` still fails after the update, the npm update is dropped. Fix that advisory by hand.
 
 ## Makefile
 
