@@ -1,5 +1,5 @@
 use std::collections::HashMap;
-use tauri::menu::{Menu, MenuEvent, MenuItem, PredefinedMenuItem, Submenu};
+use tauri::menu::{IsMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::{AppHandle, Emitter, Manager};
 
 const EN: &str = include_str!("../../src/locales/en.json");
@@ -22,6 +22,20 @@ fn labels(locale: &str) -> HashMap<String, String> {
     serde_json::from_str(json).unwrap_or_default()
 }
 
+#[cfg(target_os = "macos")]
+fn hide_items(app: &AppHandle) -> tauri::Result<Vec<PredefinedMenuItem<tauri::Wry>>> {
+    Ok(vec![
+        PredefinedMenuItem::hide(app, None)?,
+        PredefinedMenuItem::hide_others(app, None)?,
+        PredefinedMenuItem::show_all(app, None)?,
+    ])
+}
+
+#[cfg(not(target_os = "macos"))]
+fn hide_items(_: &AppHandle) -> tauri::Result<Vec<PredefinedMenuItem<tauri::Wry>>> {
+    Ok(Vec::new())
+}
+
 /// REQ-CFG-60
 pub fn build(app: &AppHandle, locale: &str) -> tauri::Result<Menu<tauri::Wry>> {
     let text = labels(locale);
@@ -31,12 +45,16 @@ pub fn build(app: &AppHandle, locale: &str) -> tauri::Result<Menu<tauri::Wry>> {
     let about = item(COMMANDS[0], "cmd.about")?;
     let settings = item(COMMANDS[1], "cmd.settings")?;
     let quit = PredefinedMenuItem::quit(app, Some(t("menu.quit").as_str()))?;
-    let app_menu = Submenu::with_items(
-        app,
-        app.package_info().name.clone(),
-        true,
-        &[&about, &sep()?, &settings, &sep()?, &quit],
-    )?;
+    let (sep_top, sep_hide, sep_quit) = (sep()?, sep()?, sep()?);
+    let hide = hide_items(app)?;
+    let mut app_items: Vec<&dyn IsMenuItem<tauri::Wry>> =
+        vec![&about, &sep_top, &settings, &sep_hide];
+    app_items.extend(hide.iter().map(|i| i as &dyn IsMenuItem<tauri::Wry>));
+    if !hide.is_empty() {
+        app_items.push(&sep_quit);
+    }
+    app_items.push(&quit);
+    let app_menu = Submenu::with_items(app, app.package_info().name.clone(), true, &app_items)?;
     let undo = item(COMMANDS[2], "cmd.undo")?;
     let redo = item(COMMANDS[3], "cmd.redo")?;
     let edit = Submenu::with_items(

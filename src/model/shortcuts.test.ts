@@ -20,6 +20,11 @@ describe("commandFor", () => {
     expect(commandFor(ev("Tab", { ctrlKey: true }), true)).toBe("tab.next");
     expect(commandFor(ev("Tab", { ctrlKey: true, shiftKey: true }), false)).toBe("tab.prev");
   });
+  it("leaves Cmd+H, Cmd+M and Cmd+Q to the native menu", () => {
+    for (const key of ["h", "m", "q"]) {
+      expect(commandFor(ev(key, { metaKey: true }), true)).toBeUndefined();
+    }
+  });
   it("ignores plain keys", () => {
     expect(commandFor(ev("o"), false)).toBeUndefined();
   });
