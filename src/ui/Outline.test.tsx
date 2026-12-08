@@ -46,7 +46,7 @@ describe("REQ-VIW-300 outline follows the current page", () => {
     useStore.setState({ current: 5 });
     await waitFor(() => expect(current().map((b) => b.textContent)).toEqual(["Setup"]));
     expect(scrolls).toHaveBeenCalledTimes(1);
-    expect(scrolls).toHaveBeenCalledWith("Setup", { block: "nearest", behavior: "smooth" });
+    expect(scrolls).toHaveBeenCalledWith("Setup", { block: "center", behavior: "smooth" });
   });
 
   it("does not scroll again while the page stays the same", async () => {
@@ -60,6 +60,6 @@ describe("REQ-VIW-300 outline follows the current page", () => {
   it("scrolls without animation when reduced motion is requested", async () => {
     vi.stubGlobal("matchMedia", (q: string) => ({ matches: q.includes("reduce"), media: q }));
     render(<Outline doc={1} rev={0} empty="none" />);
-    await waitFor(() => expect(scrolls).toHaveBeenCalledWith("Intro", { block: "nearest", behavior: "auto" }));
+    await waitFor(() => expect(scrolls).toHaveBeenCalledWith("Intro", { block: "center", behavior: "auto" }));
   });
 });

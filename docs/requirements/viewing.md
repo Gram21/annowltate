@@ -283,7 +283,7 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Verification:** Unit. No fixture.
 
 ### REQ-VIW-300: Outline panel
-- **Description:** Where the document has an outline, the application shall show the outline as a tree, mark the entry of the current page, and move the mark when the page changes. When the user selects an entry, the application shall show its destination.
+- **Description:** Where the document has an outline, the application shall show the outline as a tree, mark the entry of the current page, move the mark when the page changes, and scroll the panel so that the marked entry sits in the center. Near the start or end of the list, the entry sits as close to the center as the scroll range allows. When the user selects an entry, the application shall show its destination.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** SHOULD
 - **Status:** Implemented
