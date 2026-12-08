@@ -7,7 +7,7 @@ const german = de as Record<string, string>;
 
 const placeholders = (s: string) => (s.match(/\{\w*\}/g) ?? []).sort();
 
-const sameInGerman = new Set(["annowltate", "XMP", "OCR", "JavaScript", "PDF/A-2b", "Hindi", "Ellipse", "Polygon", "Version", "Tabs", "Name (A–Z)", "Name (Z–A)"]);
+const sameInGerman = new Set(["annowltate", "XMP", "OCR", "JavaScript", "PDF/A-2b", "Hindi", "Ellipse", "Polygon", "Version", "Tabs", "Name (A–Z)", "Name (Z–A)", "Updates"]);
 
 test("REQ-CFG-40 REQ-CFG-80 locales are complete and consistent with English", () => {
   expect(Object.keys(german).sort()).toEqual(Object.keys(english).sort());

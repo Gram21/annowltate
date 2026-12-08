@@ -24,16 +24,22 @@ fn labels(locale: &str) -> HashMap<String, String> {
 }
 
 #[cfg(target_os = "macos")]
-fn hide_items(app: &AppHandle) -> tauri::Result<Vec<PredefinedMenuItem<tauri::Wry>>> {
+fn hide_items(
+    app: &AppHandle,
+    t: &dyn Fn(&str) -> String,
+) -> tauri::Result<Vec<PredefinedMenuItem<tauri::Wry>>> {
     Ok(vec![
-        PredefinedMenuItem::hide(app, None)?,
-        PredefinedMenuItem::hide_others(app, None)?,
-        PredefinedMenuItem::show_all(app, None)?,
+        PredefinedMenuItem::hide(app, Some(t("menu.hide").as_str()))?,
+        PredefinedMenuItem::hide_others(app, Some(t("menu.hideOthers").as_str()))?,
+        PredefinedMenuItem::show_all(app, Some(t("menu.showAll").as_str()))?,
     ])
 }
 
 #[cfg(not(target_os = "macos"))]
-fn hide_items(_: &AppHandle) -> tauri::Result<Vec<PredefinedMenuItem<tauri::Wry>>> {
+fn hide_items(
+    _: &AppHandle,
+    _: &dyn Fn(&str) -> String,
+) -> tauri::Result<Vec<PredefinedMenuItem<tauri::Wry>>> {
     Ok(Vec::new())
 }
 
@@ -47,7 +53,7 @@ pub fn build(app: &AppHandle, locale: &str) -> tauri::Result<Menu<tauri::Wry>> {
     let settings = item(COMMANDS[1], "cmd.settings")?;
     let quit = PredefinedMenuItem::quit(app, Some(t("menu.quit").as_str()))?;
     let (sep_top, sep_hide, sep_quit) = (sep()?, sep()?, sep()?);
-    let hide = hide_items(app)?;
+    let hide = hide_items(app, &t)?;
     let mut app_items: Vec<&dyn IsMenuItem<tauri::Wry>> =
         vec![&about, &sep_top, &settings, &sep_hide];
     app_items.extend(hide.iter().map(|i| i as &dyn IsMenuItem<tauri::Wry>));
