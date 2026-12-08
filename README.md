@@ -85,6 +85,7 @@ Run OCR after the download finishes. OCR then works without a network connection
 ## Developers
 
 Read [DEVELOPMENT.md](DEVELOPMENT.md) to build, test, and change the app.
+Read [CONTRIBUTING.md](CONTRIBUTING.md) to report issues and send changes.
 
 ## Documents
 
@@ -95,6 +96,7 @@ Read [DEVELOPMENT.md](DEVELOPMENT.md) to build, test, and change the app.
 | [Architecture diagrams](docs/architecture/c4.md) | Generated from code. Do not edit by hand. |
 | [Assumptions](ASSUMPTIONS.md) | Open decisions and their status |
 | [Development](DEVELOPMENT.md) | Build, test, and contribute |
+| [Changelog](CHANGELOG.md) | Changes in each version |
 
 ## Licence
 

@@ -2,6 +2,7 @@
 
 This file explains how to build, test, and change annowltate.
 For what the app does, read [README.md](README.md).
+For how to report issues and send changes, read [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Prerequisites
 
