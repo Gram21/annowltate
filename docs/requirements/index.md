@@ -39,8 +39,12 @@ The format adds the fields `Priority` and `Verification`.
 | Description | One EARS sentence with `shall` | Patterns below. One behavior per requirement. |
 | Type | `Functional` or `Non-functional`, plus the ISO 25010 characteristic | Same labels as SaiLoR |
 | Priority | `MUST`, `SHOULD`, `COULD` | MoSCoW without `WON'T`. Out-of-scope items go to [ASSUMPTIONS.md](../../ASSUMPTIONS.md). |
-| Status | `Planned`, `Implemented`, `Dropped` | New entries start as `Planned`. Counts: 286 `Implemented`, 24 `Planned`, 1 `Dropped`. |
-| Verification | Method plus fixture | Methods below |
+| Status | `Planned`, `Implemented`, `Dropped` | New entries start as `Planned`. Counts: 287 `Implemented`, 23 `Planned`, 1 `Dropped`. |
+| Verification | Method plus fixture, then any verification gap | Methods below |
+
+Status rule: `Status` says whether the code implements the requirement. Use `Implemented` when the feature exists in the code, even if a test or check is missing. Use `Planned` when the code does not implement the feature.
+Exception: REQ-NFR-190 (`make trace`, `scripts/ci/nfr.test.mjs`) fails for an `Implemented` MUST requirement that lacks a test citation or a source citation, and caps uncited MUST requirements. Keep such a requirement `Planned` until the citations exist.
+Verification gaps go in the `Verification` line. Write the method and fixture first, then `Gap:` with the missing checks. Older entries with a separate `Gap:` line move their text into `Verification` when the entry changes.
 
 EARS patterns:
 
