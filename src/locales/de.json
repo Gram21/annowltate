@@ -1,6 +1,7 @@
 {
   "app.name": "annowltate",
   "cmd.open": "Öffnen",
+  "minimap.label": "Seiten-Minimap",
   "panel.thumbs": "Seitenminiaturansichten",
   "tab.list": "Geöffnete Dokumente",
   "toolbar.main": "Werkzeugleiste",
@@ -309,6 +310,7 @@
   "settings.close": "Schließen",
   "settings.synctex": "SyncTeX-Editorbefehl",
   "settings.coverPage": "Erste Seite im Doppelseitenmodus allein zeigen",
+  "settings.minimap": "Minimap der aktuellen Seite anzeigen",
   "settings.updateCheck": "Beim Start auf neue Versionen prüfen",
   "settings.checkUpdates": "Jetzt nach Updates suchen",
   "settings.synctexPreset": "Editor-Vorlage",

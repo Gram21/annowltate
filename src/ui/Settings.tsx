@@ -247,6 +247,10 @@ export function Settings() {
           {t("settings.coverPage")}
         </label>
         <label>
+          <input type="checkbox" checked={!!settings.minimap} onChange={(e) => commitSettings((s) => ({ ...s, minimap: e.target.checked }))} />
+          {t("settings.minimap")}
+        </label>
+        <label>
           <input type="checkbox" checked={settings.update_check} onChange={(e) => commitSettings((s) => ({ ...s, update_check: e.target.checked }))} />
           {t("settings.updateCheck")}
         </label>

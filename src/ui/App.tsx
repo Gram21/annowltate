@@ -10,6 +10,7 @@ import { pageText, resolvePage } from "../model/labels";
 import { noticeKey } from "../model/synctex";
 import { openReasonKey } from "../model/open";
 import { FindBar } from "./FindBar";
+import { Minimap } from "./Minimap";
 import { Outline } from "./Outline";
 import { Annotations } from "./Annotations";
 import { Page } from "./Page";
@@ -365,6 +366,7 @@ export function App() {
             </div>
           )}
         </main>
+        {doc && settings.minimap && <Minimap doc={doc} view={view} />}
       </div>
     </div>
   );

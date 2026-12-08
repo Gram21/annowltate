@@ -8,7 +8,7 @@ export type Profile = {
   ribbon?: Record<string, string[][]>;
   menu?: Record<string, string[]>;
 };
-export type Settings = { active: string; custom: Profile[]; coverPage: boolean; update_check: boolean; redactFill: string; markColors?: Partial<Record<"highlight" | "underline" | "strikeout", [number, number, number]>> };
+export type Settings = { active: string; custom: Profile[]; coverPage: boolean; minimap?: boolean; update_check: boolean; redactFill: string; markColors?: Partial<Record<"highlight" | "underline" | "strikeout", [number, number, number]>> };
 export type Bindings = Record<string, string>;
 
 const widgets = ["@page", "@zoom"];
@@ -91,7 +91,7 @@ export const builtins: Profile[] = [
 
 export const hexToRgb = (hex: string): [number, number, number] => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)) as [number, number, number];
 
-export const defaultSettings = (): Settings => ({ active: "Reader", custom: [], coverPage: false, update_check: true, redactFill: "#000000", markColors: {} });
+export const defaultSettings = (): Settings => ({ active: "Reader", custom: [], coverPage: false, minimap: false, update_check: true, redactFill: "#000000", markColors: {} });
 
 export const isBuiltin = (name: string) => builtins.some((p) => p.name === name);
 
@@ -158,7 +158,7 @@ function migrate(c: unknown): unknown {
 export function parseSettings(raw: string | null): Settings {
   if (raw === null) return defaultSettings();
   try {
-    const data = z.object({ active: z.string(), custom: z.array(z.unknown()), coverPage: z.boolean().default(false), update_check: z.boolean().default(true), redactFill: z.string().regex(/^#[0-9a-f]{6}$/i).catch("#000000"), markColors: z.object({ highlight: rgb, underline: rgb, strikeout: rgb }).partial().catch({}) }).parse(JSON.parse(raw));
+    const data = z.object({ active: z.string(), custom: z.array(z.unknown()), coverPage: z.boolean().default(false), minimap: z.boolean().default(false), update_check: z.boolean().default(true), redactFill: z.string().regex(/^#[0-9a-f]{6}$/i).catch("#000000"), markColors: z.object({ highlight: rgb, underline: rgb, strikeout: rgb }).partial().catch({}) }).parse(JSON.parse(raw));
     const custom = data.custom.flatMap((c) => {
       try {
         const p = validateProfile(migrate(c));
@@ -167,7 +167,7 @@ export function parseSettings(raw: string | null): Settings {
         return [];
       }
     });
-    const s = { active: data.active, custom, coverPage: data.coverPage, update_check: data.update_check, redactFill: data.redactFill, markColors: data.markColors };
+    const s = { active: data.active, custom, coverPage: data.coverPage, minimap: data.minimap, update_check: data.update_check, redactFill: data.redactFill, markColors: data.markColors };
     return allProfiles(s).some((p) => p.name === s.active) ? s : { ...s, active: "Reader" };
   } catch {
     return defaultSettings();

@@ -59,6 +59,14 @@ test("REQ-PLT-60 update_check defaults on and persists when the user turns it of
   expect(deleteProfile(off, "Mine").update_check).toBe(false);
 });
 
+test("REQ-VIW-390 the page minimap defaults off and persists when the user turns it on", () => {
+  expect(defaultSettings().minimap).toBe(false);
+  expect(parseSettings(JSON.stringify({ active: "Reader", custom: [] })).minimap).toBe(false);
+  const on = { ...withCustom(), minimap: true };
+  expect(parseSettings(JSON.stringify(on)).minimap).toBe(true);
+  expect(deleteProfile(on, "Mine").minimap).toBe(true);
+});
+
 test("REQ-CFG-125stored profiles with renamed command ids keep their entries", () => {
   const legacy = { name: "Old", toolbar: [["print", "closeTab"]], shortcuts: { reopenTab: ["mod+shift+t"] } };
   const s = parseSettings(JSON.stringify({ active: "Old", custom: [legacy] }));
