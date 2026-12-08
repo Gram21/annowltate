@@ -5,8 +5,6 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
-## [0.0.4] - 2026-12-08
-
 ### Added
 
 - Add an optional page minimap beside the document view. The minimap works as a rolling overlay.
