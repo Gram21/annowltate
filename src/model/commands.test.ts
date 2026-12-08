@@ -25,6 +25,10 @@ test("every command has labels in all locales and a unique shortcut", () => {
   for (const id of defaultToolbar.flat().filter((i) => !i.startsWith("@"))) expect(commands[id]).toBeDefined();
 });
 
+test("REQ-TAB-45 mod+w is the shortcut for closing the active tab", () => {
+  expect(commands["tab.close"]?.keys).toContain("mod+w");
+});
+
 test("REQ-VIW-360 print has a toolbar button and mod+p", () => {
   expect(commands["file.print"]?.keys).toContain("mod+p");
   expect(defaultToolbar.flat()).toContain("file.print");

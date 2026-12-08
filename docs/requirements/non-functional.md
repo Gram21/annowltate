@@ -122,7 +122,7 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Type:** Non-functional (ISO 25010: Security)
 - **Priority:** MUST
 - **Status:** Planned
-- **Verification:** Inspection by the `checksums` release job. Checksums, SBOMs, and attestation exist in `release.yml` and are checked by `scripts/ci/nfr.test.mjs`. Gap: updater signatures. The public key is still `REPLACE_WITH_PUBLIC_KEY` and no signing secret is set. `scripts/ci/release.test.mjs` tests the release gate and the `latest.json` check. See `docs/plan/ci-cd.md`.
+- **Verification:** Inspection by the `checksums` release job. Checksums, SBOMs, and attestation exist in `release.yml` and are checked by `scripts/ci/nfr.test.mjs`. Gap: updater signatures. `tauri.conf.json` holds the public key. The release job needs the secret `TAURI_SIGNING_PRIVATE_KEY`, so check that it is set before a release. No signed update has passed a test in an installed app. `scripts/ci/release.test.mjs` tests the release gate and the `latest.json` check. See `docs/plan/ci-cd.md`.
 
 ## Maintainability
 

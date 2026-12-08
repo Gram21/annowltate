@@ -7,7 +7,7 @@ Test levels, fixtures, and benchmarks. Requirement `Verification` fields name a 
 | Method | Tool | Where | Runs in |
 |---|---|---|---|
 | Unit (Rust) | `cargo test` | `#[cfg(test)]` modules, domain use cases with in-memory fakes | `test` job |
-| Unit (TS) | `vitest` | `src/**/*.test.ts` for `model` and `state` | `web` job |
+| Unit (TS) | `vitest` | `src/**/*.test.ts` and `*.test.tsx` for `model`, `state`, and `ui`. Also `scripts/**/*.test.mjs`. | `web` job |
 | Property | `proptest` (license MIT OR Apache-2.0, UNVERIFIED) | Domain crate | `test` job |
 | Integration | `cargo test --test '*'` against the real pdfium binary and real files | `crates/*/tests/` | `test` job on all 4 runners. Planned: `integration` job on all 5 targets. |
 | Golden | Integration test with image compare | `crates/pdf/tests/golden/` (planned) | Planned. Linux x64 only. |

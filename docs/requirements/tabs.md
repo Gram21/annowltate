@@ -36,6 +36,13 @@ The per-window tab model is in the [architecture](../plan/architecture.md#14-tab
 - **Status:** Implemented
 - **Verification:** Unit on tab model. No fixture.
 
+### REQ-TAB-45: Close tab shortcut
+- **Description:** When the user presses Cmd+W on macOS or Ctrl+W on other systems, the application shall run `tab.close`.
+- **Type:** Functional (ISO 25010: Usability)
+- **Priority:** SHOULD
+- **Status:** Implemented
+- **Verification:** Unit. `src/model/commands.test.ts` checks that `tab.close` has the shortcut `mod+w`. The key format for each system is checked by `src/model/shortcuts.test.ts`. No fixture.
+
 ### REQ-TAB-50: Reorder by drag
 - **Description:** When the user drags a tab to a new position in the tab bar, the application shall move the tab to that position.
 - **Type:** Functional (ISO 25010: Usability)

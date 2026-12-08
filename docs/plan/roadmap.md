@@ -27,7 +27,7 @@ Requirement IDs refer to [docs/requirements](../requirements/index.md). A range 
 | `pdfium.lock` and `scripts/pdfium/fetch.sh` | Fetch verifies SHA-256 and attestation on all 5 runners. `pdfium-render` feature matches the binary API. |
 | Spike: `tesseract-rs` build on 5 runners | Builds, or the fallback decision is recorded in [ASSUMPTIONS.md](../../ASSUMPTIONS.md) |
 | Fixture corpus ([testing.md](testing.md#fixture-corpus)) | `make fixtures-check` passes. SHA-256 list committed in `fixtures/SHA256SUMS`. |
-| OFT converter and planned `trace` job ([ci-cd.md](ci-cd.md#ci-yml-jobs)) | Trace report runs. It may fail on missing tags until M1. |
+| OFT converter and planned `trace` job ([ci-cd.md](ci-cd.md#ciyml)) | Trace report runs. It may fail on missing tags until M1. |
 | `architecture/model.yaml`, `scripts/arch/c4.mjs` | NFR-170, NFR-180 |
 | i18n and theme skeleton | CFG-40, CFG-70, CFG-80. Theme tokens exist. |
 | License gate, SBOM, About text | NFR-200 |

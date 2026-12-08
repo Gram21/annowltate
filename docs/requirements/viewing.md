@@ -40,8 +40,8 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Description:** When a second instance starts with a PDF path, the application shall open the file in the running instance and end the second instance.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** SHOULD
-- **Status:** Planned
-- **Verification:** Unit. Test `forwarded_argument_is_the_startup_argument` checks the argument selection that the single-instance callback uses. E2E. `multipage.pdf`. Gap: no automated check starts a second process. Manual check: start a second instance with a path and confirm that the first window opens the file and the second process ends.
+- **Status:** Implemented
+- **Verification:** Unit. Test `forwarded_argument_is_the_startup_argument` checks the argument selection that the single-instance callback uses. Gap: no automated check starts a second process. Manual check: start a second instance with a path and confirm that the first window opens the file and the second process ends.
 
 ### REQ-VIW-60: One window per document
 - **Description:** The application shall show each open document in its own window.
@@ -283,11 +283,11 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Verification:** Unit. No fixture.
 
 ### REQ-VIW-300: Outline panel
-- **Description:** Where the document has an outline, the application shall show the outline as a tree and show the destination of a selected entry.
+- **Description:** Where the document has an outline, the application shall show the outline as a tree, mark the entry of the current page, and move the mark when the page changes. When the user selects an entry, the application shall show its destination.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** SHOULD
 - **Status:** Implemented
-- **Verification:** E2E. `outline.pdf`.
+- **Verification:** Unit. `src/ui/Outline.test.tsx` covers the current-entry mark, the move of the mark with the page, no repeated scroll on the same page, and reduced motion. `src/model/outline.test.ts` covers the entry for the current page. Gap: no automated test selects an entry and checks the destination. Manual: select an entry in `outline.pdf` and confirm that the page changes.
 
 ## Text
 
@@ -449,7 +449,7 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** COULD
 - **Status:** Implemented
-- **Verification:** Unit. Tests `minimap.test.ts` cover the overlay size and hide threshold, the zoom-aligned page tops, the marker mapping, the page span, the horizontal viewport box (narrow at zoom, clamped at page edges, full width at fit zoom) and the horizontal and vertical scroll mapping. `profiles.test.ts` covers the default and the saved setting. Manual: scroll with the wheel and confirm that the pages move under the marker.
+- **Verification:** Unit. Tests `src/model/minimap.test.ts` cover the overlay size and hide threshold, the zoom-aligned page tops, the marker mapping, the page span, the horizontal viewport box (narrow at zoom, clamped at page edges, full width at fit zoom) and the horizontal and vertical scroll mapping. `profiles.test.ts` covers the default and the saved setting. Manual: scroll with the wheel and confirm that the pages move under the marker.
 
 ## Live reload
 
