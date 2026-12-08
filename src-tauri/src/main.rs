@@ -555,6 +555,8 @@ struct RestoredTab {
     doc: u64,
     path: String,
     title: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    name: Option<String>,
     status: RestoreStatus,
     group: Option<String>,
     pinned: bool,
@@ -626,6 +628,7 @@ fn restore_session(app: &AppHandle, session: Session) -> Option<SessionRestore> 
             doc: id.0,
             path: t.path.clone(),
             title: file_name(&path),
+            name: t.name.clone(),
             status,
             group: t.group.clone(),
             pinned: t.pinned,
@@ -711,6 +714,7 @@ async fn tab_relocate(app: AppHandle, doc: u64) -> Result<bool, IpcError> {
 }
 
 const DETACHED_PREFIX: &str = "doc-";
+const TAB_NAME_MAX: usize = 200;
 
 fn detached_label(id: DocId) -> String {
     format!("{DETACHED_PREFIX}{}", id.0)
@@ -772,6 +776,8 @@ struct SessionTabIn {
     pinned: bool,
     page: u32,
     zoom: f32,
+    #[serde(default)]
+    name: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -800,6 +806,10 @@ fn session_from(
         };
         let path = path.to_string_lossy().into_owned();
         let zoom = t.zoom.clamp(0.05, 16.0);
+        let name = t
+            .name
+            .map(|n| n.trim().chars().take(TAB_NAME_MAX).collect::<String>())
+            .filter(|n| !n.is_empty());
         settings.set_view(&path, t.page, zoom);
         if session.active == Some(t.doc) {
             active = Some(tabs.len());
@@ -810,6 +820,7 @@ fn session_from(
             pinned: t.pinned,
             page: t.page,
             zoom,
+            name,
         });
     }
     Session {
@@ -2878,6 +2889,23 @@ mod tests {
         assert_eq!(st(2, None, false), RestoreStatus::Missing);
     }
 
+    /// REQ-TAB-75
+    #[test]
+    fn session_tab_without_name_loads_and_name_round_trips() {
+        let old: SessionTab = serde_json::from_str(
+            r#"{"path":"/a.pdf","group":null,"pinned":false,"page":2,"zoom":1.0}"#,
+        )
+        .unwrap();
+        assert_eq!(old.name, None);
+        assert!(!serde_json::to_string(&old).unwrap().contains("name"));
+        let named = SessionTab {
+            name: Some("Intro".into()),
+            ..old
+        };
+        let json = serde_json::to_string(&named).unwrap();
+        assert_eq!(serde_json::from_str::<SessionTab>(&json).unwrap(), named);
+    }
+
     /// REQ-TAB-160
     #[test]
     fn restore_drops_duplicate_paths_and_keeps_the_active_tab() {
@@ -2887,6 +2915,7 @@ mod tests {
             pinned: false,
             page,
             zoom: 1.0,
+            name: None,
         };
         let tabs = vec![tab("/a.pdf", 1), tab("/b.pdf", 2), tab("/a.pdf", 3)];
         let (kept, active) = dedup_session_tabs(tabs.clone(), Some(2));
@@ -2914,6 +2943,7 @@ mod tests {
             pinned: false,
             page: 0,
             zoom: 1.0,
+            name: None,
         };
         let kept = Session {
             tabs: vec![tab("/a.pdf")],
@@ -2942,6 +2972,7 @@ mod tests {
                 pinned: false,
                 page: 0,
                 zoom: 1.0,
+                name: None,
             }],
             groups: vec![SessionGroup {
                 id: id.into(),
@@ -3023,6 +3054,7 @@ mod tests {
             pinned: false,
             page: 0,
             zoom: 1.0,
+            name: None,
         });
         assert!(is_authorized(
             &session,

@@ -223,7 +223,12 @@ html[data-pointer-hidden] .app.presenting, html[data-pointer-hidden] .app.presen
 .metabox .color-custom input[type="color"] { width: 44px; height: 32px; padding: 0; border: 1px solid var(--control); background: none; cursor: pointer; }
 .tab-submenu-host { position: relative; }
 .tab-submenu { position: absolute; left: 100%; top: 0; }
+<<<<<<< HEAD
 .minimap { flex: none; overflow: hidden; background: var(--bar); border-left: 1px solid var(--line); cursor: pointer; touch-action: none; user-select: none; }
 .minimap-page { position: relative; }
 .minimap-page .page { box-shadow: none; }
 .minimap-viewport { position: absolute; left: 0; right: 0; background: var(--accent); opacity: 0.2; outline: 1px solid var(--accent); pointer-events: none; }
+=======
+
+.tab-rename { width: 12em; min-width: 0; font: inherit; color: var(--fg); background: var(--control); border: 1px solid var(--accent); border-radius: 4px; padding: 0 4px; }
+>>>>>>> worktree-agent-a5640d5f704a3f1cf

@@ -9,12 +9,12 @@ export const docOpen = () => invoke<void>("doc_open");
 export const docUnlock = (doc: number, password: string) => invoke<void>("doc_unlock", { doc, password });
 const TabGroupIn = z.object({ id: z.string(), name: z.string(), color: z.string(), collapsed: z.boolean() });
 const SessionRestored = z.object({
-  tabs: z.array(z.object({ doc: z.number(), path: z.string(), title: z.string(), status: z.enum(["open", "pending", "missing"]), group: z.string().nullable(), pinned: z.boolean(), page: z.number(), zoom: z.number() })),
+  tabs: z.array(z.object({ doc: z.number(), path: z.string(), title: z.string(), name: z.string().optional(), status: z.enum(["open", "pending", "missing"]), group: z.string().nullable(), pinned: z.boolean(), page: z.number(), zoom: z.number() })),
   groups: z.array(TabGroupIn),
   active: z.number().nullable(),
 });
 export type SessionRestored = z.infer<typeof SessionRestored>;
-export type SessionSave = { tabs: { doc: number; group: string | null; pinned: boolean; page: number; zoom: number }[]; groups: { id: string; name: string; color: string; collapsed: boolean }[]; active: number | null };
+export type SessionSave = { tabs: { doc: number; group: string | null; pinned: boolean; page: number; zoom: number; name?: string }[]; groups: { id: string; name: string; color: string; collapsed: boolean }[]; active: number | null };
 export const appReady = async () => SessionRestored.nullable().parse(await invoke("app_ready"));
 export const sessionSave = (session: SessionSave) => invoke<void>("session_save", { session });
 export type SessionStart = "restore" | "ask" | "empty";

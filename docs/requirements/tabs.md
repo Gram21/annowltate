@@ -59,6 +59,14 @@ The per-window tab model is in the [architecture](../plan/architecture.md#14-tab
 
 ## Tab groups
 
+### REQ-TAB-75: Rename tab
+- **Description:** When the user double-clicks a tab, presses F2 on a focused tab, or runs "Rename tab" from the tab menu, the application shall show an inline text field with the tab name. When the user presses Enter or leaves the field, the application shall set the tab name. When the user presses Escape, the application shall keep the old name. When the new name is empty, the application shall show the file name again. The rename shall not change the file on disk.
+- **Type:** Functional (ISO 25010: Usability)
+- **Priority:** SHOULD
+- **Status:** Implemented
+- **Gap:** The name is saved with the session and with saved groups. A file that the user opens again with File > Open shows its file name, not the saved name.
+- **Verification:** Unit on `renameTab`, `sortTabs`, and `placeTabs` in the tab model, on the tab bar, and on the session IPC round trip. Rust unit `session_tab_without_name_loads_and_name_round_trips` in `src-tauri/src/main.rs`. No fixture.
+
 ### REQ-TAB-80: Create group
 - **Description:** When the user runs `group.new` on one or more tabs, the application shall create a tab group with a name and a color and put the tabs into it.
 - **Type:** Functional (ISO 25010: Usability)

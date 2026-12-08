@@ -1,22 +1,31 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { labelInk } from "../model/contrast";
 import { translate } from "../model/i18n";
+import { tabLabel } from "../model/tabs";
 import { closeDoc, closeGroup, detachTab, saveCloseGroup, useStore } from "../state/store";
 import { Icon } from "./icons";
 import { Tip } from "./Tooltip";
 
 export function TabBar() {
-  const { dirty, reloaded, tabs, groups, active, locale, activate, pin, groupTab, ungroupTab, ungroupAll, toggle, drop, sortTabs } = useStore();
+  const { dirty, reloaded, tabs, groups, active, locale, activate, pin, groupTab, ungroupTab, ungroupAll, toggle, drop, sortTabs, renameTab } = useStore();
   const t = (k: Parameters<typeof translate>[1]) => translate(locale, k);
   const visible = tabs.filter((x) => !groups.find((g) => g.id === x.groupId)?.collapsed || x.id === active);
   const [menu, setMenu] = useState<{ tabId: number; x: number; y: number; group?: string; bg?: boolean } | null>(null);
   const [sub, setSub] = useState(false);
   const [mark, setMark] = useState<{ id: number; after: boolean; outside: boolean } | null>(null);
+  const [renaming, setRenaming] = useState<number | null>(null);
+  const renameId = useRef<number | null>(null);
+  const refocus = useRef<number | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const navRef = useRef<HTMLElement>(null);
   const opener = useRef<HTMLElement | null>(null);
   const menuTab = tabs.find((x) => x.id === menu?.tabId);
 
+  useEffect(() => {
+    if (renaming !== null || refocus.current === null) return;
+    document.querySelector<HTMLElement>(`[data-tab="${refocus.current}"] .tab-select`)?.focus();
+    refocus.current = null;
+  }, [renaming]);
   useEffect(() => {
     if (menu) menuRef.current?.querySelector<HTMLElement>("[role=menuitem]")?.focus();
   }, [menu]);
@@ -58,8 +67,18 @@ export function TabBar() {
     }
     return null;
   };
+  const startRename = (id: number) => {
+    renameId.current = id;
+    setRenaming(id);
+  };
+  const finishRename = (id: number, name: string | null) => {
+    if (renameId.current !== id) return;
+    renameId.current = null;
+    setRenaming(null);
+    if (name !== null) renameTab(id, name);
+  };
   const startDrag = (e: ReactPointerEvent<HTMLElement>, id: number) => {
-    if (e.button !== 0 || (e.target as HTMLElement).closest(".x")) return;
+    if (e.button !== 0 || (e.target as HTMLElement).closest(".x,.tab-rename")) return;
     const from = { x: e.clientX, y: e.clientY };
     let moving = false;
     const move = (ev: PointerEvent) => {
@@ -172,12 +191,34 @@ export function TabBar() {
                 if (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) {
                   e.preventDefault();
                   openMenu(e.currentTarget, tab.id);
+                } else if (e.key === "F2" && renaming === null) {
+                  e.preventDefault();
+                  startRename(tab.id);
                 }
               }}
             >
-              <button type="button" className="tab-select" aria-current={tab.id === active ? "true" : undefined} onClick={(e) => { e.stopPropagation(); if (!suppressClick.current) activate(tab.id); }}>
-                <span className="title">{tab.pinned ? "📌" : `${dirty[tab.id] ? "● " : ""}${reloaded[tab.id] ? "⟳ " : ""}${tab.title}`}</span>
+              {renaming === tab.id ? (
+                <input
+                  className="tab-rename"
+                  aria-label={t("tab.name")}
+                  defaultValue={tabLabel(tab)}
+                  autoFocus
+                  onFocus={(e) => e.currentTarget.select()}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === "Escape") {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      refocus.current = tab.id;
+                      finishRename(tab.id, e.key === "Enter" ? e.currentTarget.value : null);
+                    }
+                  }}
+                  onBlur={(e) => finishRename(tab.id, e.currentTarget.value)}
+                />
+              ) : (
+              <button type="button" className="tab-select" aria-current={tab.id === active ? "true" : undefined} onClick={(e) => { e.stopPropagation(); if (!suppressClick.current) activate(tab.id); }} onDoubleClick={() => startRename(tab.id)}>
+                <span className="title">{tab.pinned ? "📌" : `${dirty[tab.id] ? "● " : ""}${reloaded[tab.id] ? "⟳ " : ""}${tabLabel(tab)}`}</span>
               </button>
+              )}
               {!tab.pinned && (
                 <Tip label={t("tab.close")}><button className="x" aria-label={t("tab.close")} onClick={(e) => { e.stopPropagation(); closeDoc(tab.id); }}><Icon name="close" size={12} /></button></Tip>
               )}
@@ -221,6 +262,7 @@ export function TabBar() {
           <button type="button" role="menuitem" onClick={() => choose(() => pin(menuTab.id, !menuTab.pinned))}>
             {menuTab.pinned ? t("tab.unpin") : t("tab.pin")}
           </button>
+          <button type="button" role="menuitem" onClick={() => { dismiss(false); startRename(menuTab.id); }}>{t("tab.rename")}</button>
           {menuTab.groupId ? (
             <>
               <button type="button" role="menuitem" onClick={() => choose(() => ungroupTab(menuTab.id))}>{t("tab.ungroup")}</button>

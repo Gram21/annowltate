@@ -1,4 +1,4 @@
-export type Tab = { id: number; title: string; groupId?: string; pinned?: boolean };
+export type Tab = { id: number; title: string; name?: string; groupId?: string; pinned?: boolean };
 export type TabGroup = { id: string; name: string; color: string; collapsed: boolean };
 export type ClosedTab = { tab: Tab; index: number; group?: TabGroup };
 export type TabsState = { tabs: Tab[]; groups: TabGroup[]; active: number | null; closed: ClosedTab[] };
@@ -37,10 +37,18 @@ export function reopenTab(s: TabsState, id: number): TabsState {
   return { ...s, groups, tabs: pinnedFirst(tabs), active: id, closed: s.closed.slice(0, -1) };
 }
 
+export const tabLabel = (t: Tab) => t.name ?? t.title;
+
 export const windowTitle = (name: string | undefined, dirty: boolean) => (name === undefined ? "annowltate" : `${dirty ? "● " : ""}${name} - annowltate`);
 
 export function updateTab(s: TabsState, id: number, title: string): TabsState {
   return patch(s, id, { title });
+}
+
+// REQ-TAB-75
+export function renameTab(s: TabsState, id: number, name: string): TabsState {
+  const trimmed = name.trim();
+  return patch(s, id, { name: trimmed === "" ? undefined : trimmed });
 }
 
 export function moveTab(s: TabsState, id: number, to: number): TabsState {
@@ -93,7 +101,7 @@ export function toggleGroup(s: TabsState, groupId: string): TabsState {
   return { ...s, groups: s.groups.map((x) => (x.id === groupId ? { ...x, collapsed: !g.collapsed } : x)) };
 }
 
-export type Placement = { id: number; groupId?: string; pinned: boolean; title?: string };
+export type Placement = { id: number; groupId?: string; pinned: boolean; title?: string; name?: string };
 
 export function placeTabs(s: TabsState, placed: Placement[], groups: TabGroup[]): TabsState {
   const at = new Map(placed.map((p) => [p.id, p]));
@@ -101,7 +109,7 @@ export function placeTabs(s: TabsState, placed: Placement[], groups: TabGroup[])
   const added = placed.filter((p) => !known.has(p.id) && p.title !== undefined).map((p) => ({ id: p.id, title: p.title! }));
   const order = new Map(placed.map((p, i) => [p.id, i]));
   const sorted = [...s.tabs, ...added].sort((a, b) => (order.get(a.id) ?? -1) - (order.get(b.id) ?? -1));
-  const tabs = pinnedFirst(sorted.map((t) => (at.has(t.id) ? { ...t, groupId: at.get(t.id)!.groupId, pinned: at.get(t.id)!.pinned } : t)));
+  const tabs = pinnedFirst(sorted.map((t) => (at.has(t.id) ? { ...t, groupId: at.get(t.id)!.groupId, pinned: at.get(t.id)!.pinned, name: at.get(t.id)!.name } : t)));
   const all = [...s.groups, ...groups.filter((g) => !s.groups.some((x) => x.id === g.id))];
   return { ...s, tabs, groups: all.filter((g) => tabs.some((t) => t.groupId === g.id)) };
 }
@@ -121,7 +129,7 @@ export type SortKey = "name" | "opened" | "pages";
 // REQ-TAB-115
 export function sortTabs(s: TabsState, key: SortKey, desc: boolean, pages: (id: number) => number): TabsState {
   const cmp = (a: Tab, b: Tab) => {
-    const r = key === "name" ? a.title.localeCompare(b.title, undefined, { numeric: true, sensitivity: "base" }) : key === "pages" ? pages(a.id) - pages(b.id) : a.id - b.id;
+    const r = key === "name" ? tabLabel(a).localeCompare(tabLabel(b), undefined, { numeric: true, sensitivity: "base" }) : key === "pages" ? pages(a.id) - pages(b.id) : a.id - b.id;
     return desc ? -r : r;
   };
   const units = new Map<string, Tab[]>();
