@@ -27,7 +27,7 @@ Workflows:
 
 Triggers: `push` to `main`, `dev`, and `release/**`, `pull_request`, `workflow_dispatch`, and `workflow_call`.
 
-A push to `dev` and a pull request can each start a run for the same commit. The runs use different concurrency groups, so neither cancels the other. This matches `main`.
+A push to `dev` and a pull request from `dev` each start a run. The two runs use different concurrency groups, so neither cancels the other. The same applies to `main` today.
 
 Permissions: `contents: read`.
 
@@ -43,7 +43,7 @@ Job names are the job IDs in the table.
 | `test` | `macos-15`, `windows-latest`, `ubuntu-22.04`, `ubuntu-24.04-arm` | 45 min per leg | `scripts/ci/test.sh` | Node 24 with npm cache. Runs `npm ci && npm run build`. On Linux, runs `scripts/ci/linux-deps.sh` (5 min limit). Installs Rust stable with clippy and rustfmt, and a Rust cache. On `ubuntu-22.04` only, runs `scripts/ci/rust.sh` (`cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`). Then runs `scripts/ci/test.sh`. The script runs `scripts/pdfium/fetch.sh` and `cargo test --workspace`. |
 | `arch` | `ubuntu-latest` | 10 min | `scripts/ci/arch.sh` | Node 24 and Rust stable. The script runs `npm ci`, `node scripts/arch/c4.mjs`, and `git diff --exit-code -- docs/architecture`. |
 | `conformance` | `ubuntu-latest` | 30 min | `scripts/conformance/run.sh` | Rust stable with a Rust cache. Temurin Java 17 with `setup-java`. Installs qpdf, mupdf-tools, and poppler-utils with apt. Sets `CI: true`. The script writes the save-path outputs, then runs `qpdf --check`, `mutool info`, `pdftoppm`, and veraPDF on `pdfa-*.pdf`. It runs `scripts/conformance/install-verapdf.sh` for veraPDF. The veraPDF version is pinned in `scripts/conformance/verapdf.env`. |
-| `lint` | `ubuntu-latest` | 10 min | `scripts/ci/lint.sh` | Installs `actionlint` 1.7.7 and checks its SHA-256. The script runs `actionlint` and `shellcheck -x`. |
+| `lint` | `ubuntu-latest` | 10 min | `scripts/ci/lint.sh` | Installs `actionlint` 1.7.7 and checks its SHA-256. The script runs `actionlint` on the workflows and `shellcheck -x` on every `*.sh` under `scripts/`, at any depth. |
 | `audit` | `ubuntu-latest` | 15 min | `scripts/ci/audit.sh npm`, `scripts/ci/audit.sh cargo`, `scripts/ci/sbom.sh` | Node 24 and Rust stable. Installs `cargo-audit`, `cargo-deny`, and `cargo-cyclonedx`. Writes SBOMs to `$RUNNER_TEMP/sbom`. |
 
 The `test` matrix has no `x86_64-apple-darwin` leg.
