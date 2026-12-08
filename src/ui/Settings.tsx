@@ -248,6 +248,10 @@ export function Settings() {
           {t("settings.coverPage")}
           <input type="checkbox" checked={settings.coverPage} onChange={(e) => commitSettings((s) => ({ ...s, coverPage: e.target.checked }))} />
         </label>
+        <label className="toggle">
+          {t("settings.minimap")}
+          <input type="checkbox" checked={!!settings.minimap} onChange={(e) => commitSettings((s) => ({ ...s, minimap: e.target.checked }))} />
+        </label>
         <label>
           {t("settings.language")}
           <select

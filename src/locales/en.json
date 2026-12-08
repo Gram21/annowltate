@@ -1,6 +1,7 @@
 {
   "app.name": "annowltate",
   "cmd.open": "Open",
+  "minimap.label": "Page minimap",
   "panel.thumbs": "Page thumbnails",
   "tab.list": "Open documents",
   "toolbar.main": "Main toolbar",
@@ -314,6 +315,7 @@
   "settings.close": "Close",
   "settings.synctex": "SyncTeX editor command",
   "settings.coverPage": "Show the first page alone in side-by-side mode",
+  "settings.minimap": "Show a minimap of the current page",
   "settings.updateCheck": "Check for new releases at start",
   "settings.checkUpdates": "Check for updates now",
   "settings.synctexPreset": "Editor preset",
