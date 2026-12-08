@@ -24,9 +24,9 @@ Use these checks to repeat the audit.
 
 | Criterion | Level | Status | Evidence or test | Gap |
 |---|---|---|---|---|
-| 1.1.1 Non-text content | A | Partly | Icon buttons have names (`REQ-NFR-230`). The logo has `alt=""`. | Page content has no text alternative ([REQ-NFR-310](requirements/non-functional.md#req-nfr-310-text-alternatives-for-page-content)). |
+| 1.1.1 Non-text content | A | Partly | Icon buttons have names (`REQ-NFR-230`). The logo has `alt=""`. Page text reaches a visually hidden element ([REQ-NFR-310](requirements/non-functional.md#req-nfr-310-text-alternatives-for-page-content)). | Scanned pages have no text unless OCR ran ([REQ-OCR](requirements/ocr.md)). Grid thumbnails expose no text. No screen reader run. |
 | 1.2.x Time-based media | A | n/a | The app has no audio or video. | None. |
-| 1.3.1 Info and relationships | A | Partly | Landmarks `header`, `nav`, `main`, `aside`. Ribbon uses `tablist`. Dialogs have names. | Heading order and the unnamed `aside` ([REQ-NFR-370](requirements/non-functional.md#req-nfr-370-structure-names-and-heading-order)). |
+| 1.3.1 Info and relationships | A | Partly | Landmarks `header`, `nav`, `main`, `aside`. Ribbon uses `tablist`. Dialogs have names. | Heading order is tested in the main window and the settings dialog only ([REQ-NFR-370](requirements/non-functional.md#req-nfr-370-structure-names-and-heading-order)). |
 | 1.3.2 Meaningful sequence | A | Partly | DOM order matches the toolbar order. | Not tested. |
 | 1.3.3 Sensory characteristics | A | Met | Labels name controls by text. | Inspection only. |
 | 1.3.4 Orientation | AA | Met | The code has no orientation lock. | Inspection only. |
@@ -34,13 +34,13 @@ Use these checks to repeat the audit.
 | 1.4.1 Use of colour | A | Met | Selected pages use an outline and a background. Redaction marks use an outline. Banners use text. | Inspection only. |
 | 1.4.2 Audio control | A | n/a | The app has no audio. | None. |
 | 1.4.3 Contrast minimum | AA | Met | `REQ-NFR-220` in `src/model/contrast.test.ts` checks text pairs in all six themes. | Disabled controls are exempt. Banner and sticky-note colours are not in the test. |
-| 1.4.4 Resize text | AA | Partly | Browser zoom scales the pixel font sizes. | No interface text-size setting. Not tested at 200 percent ([REQ-NFR-330](requirements/non-functional.md#req-nfr-330-text-resize)). |
+| 1.4.4 Resize text | AA | Partly | Interface font sizes use `rem`. `src/ui/textsize.test.ts` checks that no stylesheet sets a px font size ([REQ-NFR-330](requirements/non-functional.md#req-nfr-330-text-resize)). | No interface text-size setting. Not tested at 200 percent. |
 | 1.4.5 Images of text | AA | Met | The app uses no text images except the logo. | None. |
 | 1.4.6 Contrast enhanced | AAA | Partly | With `prefers-contrast: more`, muted text reaches 7:1 (`REQ-NFR-300`). | Default muted text is 5.6:1 in the light theme. The label on the accent colour is 4.7:1. |
-| 1.4.10 Reflow | AA | Not met | None. | Toolbar and ribbon do not wrap ([REQ-NFR-320](requirements/non-functional.md#req-nfr-320-reflow)). |
+| 1.4.10 Reflow | AA | Partly | `.toolbar` and `.ribbon-tabs` use `flex-wrap: wrap` (`REQ-NFR-320`). | Not measured at 320 CSS pixels. Dialogs and the outline panel are not checked ([REQ-NFR-320](requirements/non-functional.md#req-nfr-320-reflow)). |
 | 1.4.11 Non-text contrast | AA | Met | Control borders, the accent, and the focus ring reach 3:1 on every surface (`REQ-NFR-220`). | The decorative separator colour is not tested. It does not identify a control. |
 | 1.4.12 Text spacing | AA | Partly | Long tab titles use ellipsis. | Not tested. Tab and toolbar heights are fixed. |
-| 1.4.13 Content on hover or focus | AA | n/a | No custom hover content exists. | Check again with [REQ-NFR-360](requirements/non-functional.md#req-nfr-360-hover-and-focus-content). |
+| 1.4.13 Content on hover or focus | AA | Partly | Tooltips stay while hovered or focused, and Escape dismisses them (`REQ-NFR-360`, `src/ui/Tooltip.test.tsx`). | Controls without a `Tip` wrapper show no tooltip. Touch input is not tested ([REQ-NFR-360](requirements/non-functional.md#req-nfr-360-hover-and-focus-content)). |
 | 2.1.1 Keyboard | A | Partly | Every command has a shortcut or a control (`REQ-NFR-210`). | No end-to-end test. |
 | 2.1.2 No keyboard trap | A | Met | Dialogs close with Escape and return focus to the opener (`src/ui/useDialog.ts`). | Inspection only. |
 | 2.1.4 Character key shortcuts | A | Partly | Command shortcuts use a modifier key (`mod+`). | Single-key shortcuts are not checked. |
@@ -77,15 +77,17 @@ Use these checks to repeat the audit.
 | 4.1.2 Name, role, value | A | Partly | Names (`REQ-NFR-230`). Thumbnail state (`REQ-NFR-340`). | Not checked in a real assistive technology. |
 | 4.1.3 Status messages | AA | Met | Banners use `role=status` or `role=alert`. Find count (`REQ-NFR-350`). The page live region announces changes. | No screen reader run. |
 
-## Requirements for open gaps
+## Requirements that track gaps
+
+The status column shows the requirement status, as defined in [index.md](requirements/index.md#fields).
 
 | Requirement | Criterion | Status |
 |---|---|---|
-| [REQ-NFR-310](requirements/non-functional.md#req-nfr-310-text-alternatives-for-page-content) | 1.1.1 | Planned |
-| [REQ-NFR-320](requirements/non-functional.md#req-nfr-320-reflow) | 1.4.10 | Planned |
+| [REQ-NFR-310](requirements/non-functional.md#req-nfr-310-text-alternatives-for-page-content) | 1.1.1 | Implemented |
+| [REQ-NFR-320](requirements/non-functional.md#req-nfr-320-reflow) | 1.4.10 | Implemented |
 | [REQ-NFR-330](requirements/non-functional.md#req-nfr-330-text-resize) | 1.4.4 | Planned |
-| [REQ-NFR-360](requirements/non-functional.md#req-nfr-360-hover-and-focus-content) | 1.4.13 | Planned |
-| [REQ-NFR-370](requirements/non-functional.md#req-nfr-370-structure-names-and-heading-order) | 1.3.1, 2.4.6 | Planned |
+| [REQ-NFR-360](requirements/non-functional.md#req-nfr-360-hover-and-focus-content) | 1.4.13 | Implemented |
+| [REQ-NFR-370](requirements/non-functional.md#req-nfr-370-structure-names-and-heading-order) | 1.3.1, 2.4.6 | Implemented |
 
 ## Checks not run
 
