@@ -96,6 +96,7 @@ Read [CONTRIBUTING.md](CONTRIBUTING.md) to report issues and send changes.
 | [Architecture diagrams](docs/architecture/c4.md) | Generated from code. Do not edit by hand. |
 | [Assumptions](ASSUMPTIONS.md) | Open decisions and their status |
 | [Development](DEVELOPMENT.md) | Build, test, and contribute |
+| [Changelog](CHANGELOG.md) | Changes in each version |
 
 ## Licence
 
