@@ -180,6 +180,7 @@ export function Settings() {
   return (
     <div ref={root} className="metabox" role="dialog" aria-label={t("cmd.settings")}>
       <div>
+        <h2>{t("settings.sectionProfile")}</h2>
         <label>
           {t("settings.profile")}
           <select value={active.name} onChange={(e) => attempt(() => commitSettings((s) => setActive(s, e.target.value)))}>
@@ -208,7 +209,8 @@ export function Settings() {
             />
           </label>
         </div>
-        <p>{t("settings.hint")}</p>
+        <p className="hint">{t("settings.hint")}</p>
+        <h2>{t("settings.sectionGeneral")}</h2>
         <label>
           {t("settings.sessionStart")}
           <select
@@ -242,15 +244,10 @@ export function Settings() {
             }}
           />
         </label>
-        <label>
-          <input type="checkbox" checked={settings.coverPage} onChange={(e) => commitSettings((s) => ({ ...s, coverPage: e.target.checked }))} />
+        <label className="toggle">
           {t("settings.coverPage")}
+          <input type="checkbox" checked={settings.coverPage} onChange={(e) => commitSettings((s) => ({ ...s, coverPage: e.target.checked }))} />
         </label>
-        <label>
-          <input type="checkbox" checked={settings.update_check} onChange={(e) => commitSettings((s) => ({ ...s, update_check: e.target.checked }))} />
-          {t("settings.updateCheck")}
-        </label>
-        <button type="button" onClick={() => void checkForUpdates(true)}>{t("settings.checkUpdates")}</button>
         <label>
           {t("settings.language")}
           <select
@@ -273,8 +270,18 @@ export function Settings() {
           {t("settings.author")}
           <input value={author} onChange={(e) => setAuthor(e.target.value)} />
         </label>
+        <p className="hint">{t("settings.authorHint")}</p>
         <div className="actions">
           <button type="button" onClick={() => void saveAuthor(author).then(() => setError(null), () => setError(t("settings.authorSaveFailed")))}>{t("settings.authorSave")}</button>
+        </div>
+        <h2>{t("settings.sectionUpdates")}</h2>
+        <label className="toggle">
+          {t("settings.updateCheck")}
+          <input type="checkbox" checked={settings.update_check} onChange={(e) => commitSettings((s) => ({ ...s, update_check: e.target.checked }))} />
+        </label>
+        <p className="hint">{t("settings.updateCheckHint")}</p>
+        <div className="actions">
+          <button type="button" onClick={() => void checkForUpdates(true)}>{t("settings.checkUpdates")}</button>
         </div>
         <h2>{t("settings.synctex")}</h2>
         <label>
