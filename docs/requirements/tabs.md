@@ -30,7 +30,7 @@ The per-window tab model is in the [architecture](../plan/architecture.md#14-tab
 - **Verification:** Unit on `doc_for_path` in `src-tauri/src/main.rs`. No fixture.
 
 ### REQ-TAB-40: Close tab
-- **Description:** When the user runs `tab.close`, the application shall close the active tab and activate the tab to its right, or else the tab to its left.
+- **Description:** When the user runs `tab.close`, the application shall close the active tab and activate the tab to its right, or else the tab to its left. When no tab is open, the application shall close the window.
 - **Type:** Functional (ISO 25010: Usability)
 - **Priority:** MUST
 - **Status:** Implemented

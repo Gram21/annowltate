@@ -976,7 +976,8 @@ export function run(id: string) {
     "session.restore": () => void restoreLastSession(),
     "tab.close": () => {
       const t = s.tabs.find((x) => x.id === s.active);
-      if (t && !t.pinned) void closeDoc(t.id);
+      if (!t) void windowClose();
+      else if (!t.pinned) void closeDoc(t.id);
     },
     "tab.pin": () => s.active !== null && s.pin(s.active, !s.tabs.find((x) => x.id === s.active)?.pinned),
     "tab.detach": () => s.active !== null && void detachTab(s.active),
