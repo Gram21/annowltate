@@ -8,58 +8,11 @@ The Mermaid flowchart diagrams come from code plus one small hand-written model.
 |---|---|---|
 | `architecture/model.yaml` | Hand-written | System, people, external systems, containers, component mapping, allowed edges, extra relations |
 | `cargo metadata --format-version 1 --no-deps` | Derived | Workspace crates and their path dependencies |
-| `npx depcruise src --output-type json` | Derived | Frontend modules and imports, folded to the 4 layers |
+| Text scan of `src/` imports (`scripts/arch/c4.mjs`) | Derived | Frontend modules and imports, folded to the 4 layers. `dependency-cruiser` is planned, not installed. |
 
 The model holds only facts that code cannot show: people, external systems, and runtime relations such as IPC.
 
-```yaml
-system: { id: annowltate, name: annowltate, description: PDF reader and editor }
-people:
-  - { id: user, name: User, description: Reads, annotates, and edits PDFs }
-external:
-  - { id: fs, name: File system, description: Source PDFs, settings }
-  - { id: latex, name: LaTeX toolchain, description: Rewrites source PDFs }
-  - { id: github, name: GitHub Releases, description: Update manifest and installers }
-  - { id: browser, name: Web browser, description: Opens web links }
-  - { id: editor, name: Text editor, description: Inverse search target and forward search caller }
-  - { id: printer, name: OS print system, description: Native print dialog and printers }
-containers:
-  - { id: webview, name: WebView UI, tech: React 19, TypeScript }
-  - { id: core, name: Rust core, tech: Tauri 2, pdfium, lopdf }
-components:
-  webview:
-    - { id: ui, source: src/ui }
-    - { id: state, source: src/state }
-    - { id: platform, source: src/platform }
-    - { id: model, source: src/model }
-  core:
-    - { id: app, source: crate:annowltate }
-    - { id: domain, source: crate:annowltate-domain }
-    - { id: pdf, source: crate:annowltate-pdf }
-    - { id: watch, source: crate:annowltate-watch }
-    - { id: ocr, source: crate:annowltate-ocr }
-    - { id: synctex, source: crate:annowltate-synctex }
-allowed:
-  - [ui, state]
-  - [ui, model]
-  - [state, platform]
-  - [state, model]
-  - [platform, model]
-  - [app, "*"]
-  - [pdf, domain]
-  - [watch, domain]
-  - [ocr, domain]
-  - [synctex, domain]
-relations:
-  - [user, webview, Uses]
-  - [platform, app, "IPC and owl:// protocol"]
-  - [watch, fs, "Reads, writes, watches"]
-  - [latex, fs, Writes PDFs]
-  - [app, github, Checks for updates, HTTPS]
-  - [app, browser, Opens web links]
-  - [app, editor, Starts for inverse search]
-  - [editor, app, Forward search via CLI]
-```
+The current model is `architecture/model.yaml`. It lists the people, external systems, containers, component sources, allowed edges, and extra relations. Read that file for the exact content.
 
 ## Generator
 
