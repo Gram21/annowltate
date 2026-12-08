@@ -20,12 +20,14 @@ Workflows:
 | Pin every action by commit SHA. Comment with the tag, for example `# v7`. | Built. The `actionlint` download is pinned by SHA-256. |
 | Top-level `permissions: contents: read`. Jobs add only what they need. | Built in `ci.yml`. `release.yml` and `deps.yml` set write permissions at top level. |
 | Cancel stale runs with `concurrency`. | Built in `ci.yml`. `release.yml` and `deps.yml` do not cancel runs. |
-| Triggers: `push` to `main` and `release/**`, every `pull_request`, `workflow_dispatch`, `workflow_call` (used by `release.yml`). | Built. `paths-ignore` for docs-only changes is planned. |
+| Triggers: `push` to `main`, `dev`, and `release/**`, every `pull_request`, `workflow_dispatch`, `workflow_call` (used by `release.yml`). | Built. `paths-ignore` for docs-only changes is planned. |
 | The header comment lists every job. | Built. The `ci.yml` header lists all six jobs. |
 
 ## `ci.yml`
 
-Triggers: `push` to `main` and `release/**`, `pull_request`, `workflow_dispatch`, and `workflow_call`.
+Triggers: `push` to `main`, `dev`, and `release/**`, `pull_request`, `workflow_dispatch`, and `workflow_call`.
+
+A push to `dev` and a pull request can each start a run for the same commit. The runs use different concurrency groups, so neither cancels the other. This matches `main`.
 
 Permissions: `contents: read`.
 
