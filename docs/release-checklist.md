@@ -8,7 +8,8 @@ The release workflow is `.github/workflows/release.yml`. It runs when you push a
 1. Set the version in `package.json`. Use the same version in the tag.
 2. Set the secret `TAURI_SIGNING_PRIVATE_KEY`. Use the repository secrets or the `release` environment secrets.
 3. If the signing key has a password, set the secret `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`.
-4. Check that `plugins.updater.pubkey` in `src-tauri/tauri.conf.json` is not `REPLACE_WITH_PUBLIC_KEY`.
+4. Run `node scripts/ci/check-updater.mjs config src-tauri/tauri.conf.json`. Expect exit code 0.
+   - The command exits 1 while `plugins.updater.pubkey` holds `REPLACE_WITH_PUBLIC_KEY`.
 5. Check that `scripts/conformance/verapdf.env` pins a stable veraPDF release.
 6. Run `make ci`. Expect no errors.
 7. Run `make arch`. Then run `git status`. Expect no changed files under `docs/architecture/`.

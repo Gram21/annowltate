@@ -221,11 +221,11 @@ The maintainer must do these steps before a release can pass:
 1. Generate a key pair outside the repository: `npx tauri signer generate -w <path-outside-repo>`.
 2. Set the secret `TAURI_SIGNING_PRIVATE_KEY` to the content of the private key file.
 3. If the key has a password, set the secret `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`.
-4. Check that `plugins.updater.pubkey` in `src-tauri/tauri.conf.json` is not `REPLACE_WITH_PUBLIC_KEY`. If it is, replace it with the content of the public key file.
+4. Run `node scripts/ci/check-updater.mjs config src-tauri/tauri.conf.json`. Expect exit code 0. The `release` job runs the same check in the step `Check updater public key`.
 
 Warning: Do not commit the private key file. Store it outside the repository.
 
-Caution: The `release` job fails while `REPLACE_WITH_PUBLIC_KEY` remains in `tauri.conf.json`. This stops a release without update signatures.
+Caution: The step `Check updater public key` in job `release` fails while `plugins.updater.pubkey` holds `REPLACE_WITH_PUBLIC_KEY`. The gate stops a release without update signatures. Set `plugins.updater.pubkey` to the content of the public key file to pass it.
 
 Caution: The `latest` URL serves only published releases. Publish the draft to make the new `latest.json` visible to the app.
 
