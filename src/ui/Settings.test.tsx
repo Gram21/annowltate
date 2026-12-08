@@ -40,6 +40,14 @@ beforeEach(() => {
 });
 
 describe("Settings dialog", () => {
+  it("REQ-CFG-210 groups the settings in profile, general, updates, and SyncTeX sections", async () => {
+    render(<Settings />);
+    openSettings();
+    for (const key of ["settings.sectionProfile", "settings.sectionGeneral", "settings.sectionUpdates", "settings.synctex"] as const) {
+      expect(await screen.findByRole("heading", { level: 2, name: t(key) })).toBeTruthy();
+    }
+  });
+
   it("REQ-TAB-160 REQ-TAB-161 REQ-TAB-162 shows the session start mode restore and saves a change", async () => {
     render(<Settings />);
     openSettings();
