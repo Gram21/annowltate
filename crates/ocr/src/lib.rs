@@ -50,6 +50,7 @@ pub fn parse_tsv(tsv: &str) -> Vec<OcrWord> {
 
 pub type PageWords = (u32, Vec<OcrWord>);
 
+/// REQ-OCR-10, REQ-OCR-70
 pub fn recognize_pages(
     pages: &[u32],
     force: bool,
@@ -71,6 +72,7 @@ pub fn recognize_pages(
     Ok(layers)
 }
 
+/// REQ-OCR-40, REQ-OCR-150
 pub fn check_languages(requested: &[String], available: &[String]) -> Result<()> {
     if !requested.is_empty() && requested.iter().all(|l| available.contains(l)) {
         Ok(())

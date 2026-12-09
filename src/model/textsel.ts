@@ -31,4 +31,5 @@ export function stepFocus(sel: Pick<TextSel, "focus">, dir: 1 | -1, count: (page
   return { page: other, index: dir > 0 ? 0 : Math.max(count(other) - 1, 0) };
 }
 
+// REQ-VIW-310
 export const joinText = (parts: string[]) => parts.filter((p) => p.length > 0).join("\n");

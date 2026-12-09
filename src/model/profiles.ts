@@ -35,6 +35,7 @@ export function shortcutConflicts(p: Profile): { key: string; ids: string[] }[] 
   return [...owners].filter(([, ids]) => ids.length > 1).map(([key, ids]) => ({ key, ids }));
 }
 
+// REQ-CFG-160
 export function validateProfile(input: unknown): Profile {
   const p = Schema.parse(input);
   const unknownCommand = [...p.toolbar.flat(), ...Object.values(p.ribbon ?? {}).flat(2), ...Object.values(p.menu ?? {}).flat(), ...Object.keys(p.shortcuts)].find((id) => !known(id));
@@ -54,6 +55,7 @@ export function shortcutOf(e: { key: string; ctrlKey: boolean; metaKey: boolean;
 }
 
 export type Groups = string[][];
+// REQ-CFG-100
 export const moveIn = (groups: Groups, g: number, i: number, delta: number): Groups =>
   groups.map((row, k) => {
     const j = i + delta;
@@ -62,7 +64,9 @@ export const moveIn = (groups: Groups, g: number, i: number, delta: number): Gro
     [next[i], next[j]] = [next[j]!, next[i]!];
     return next;
   });
+// REQ-CFG-100
 export const removeIn = (groups: Groups, g: number, i: number): Groups => groups.map((row, k) => (k === g ? row.filter((_, n) => n !== i) : row));
+// REQ-CFG-100
 export const addIn = (groups: Groups, g: number, id: string): Groups => groups.map((row, k) => (k === g ? [...row, id] : row));
 
 const annotateToolbar = [
@@ -121,6 +125,7 @@ export function deleteProfile(s: Settings, name: string): Settings {
   return { ...s, active: s.active === name ? "Reader" : s.active, custom: s.custom.filter((c) => c.name !== name) };
 }
 
+// REQ-CFG-130
 export function setActive(s: Settings, name: string): Settings {
   if (!allProfiles(s).some((p) => p.name === name)) throw new Error("unknown profile");
   return { ...s, active: name };
@@ -130,6 +135,7 @@ export const exportProfile = (p: Profile) => JSON.stringify(p, null, 2);
 
 const tidy = (ids: string[]) => ids.filter((id, i, all) => id !== separator || (i > 0 && all[i - 1] !== separator && i < all.length - 1));
 
+// REQ-CFG-110
 export const menuOf = (p: Profile): [string, string[]][] =>
   Object.keys(defaultMenu)
     .map((m) => [m, tidy((p.menu?.[m] ?? defaultMenu[m]!).filter((id) => id === separator || Object.hasOwn(commands, id)))] as [string, string[]])

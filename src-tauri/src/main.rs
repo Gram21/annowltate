@@ -157,6 +157,7 @@ fn is_pdf(path: &Path) -> bool {
         .is_some_and(|e| e.eq_ignore_ascii_case("pdf"))
 }
 
+/// REQ-VIW-30
 fn startup_path(args: &[String]) -> Option<PathBuf> {
     args.get(1)
         .filter(|a| a.as_str() != "--synctex-forward")
@@ -325,6 +326,7 @@ fn doc_for_path<'a>(
     open.into_iter().find(|(_, p)| *p == path).map(|(id, _)| id)
 }
 
+/// REQ-VIW-70
 #[tauri::command]
 fn doc_unlock(app: AppHandle, doc: u64, password: String) -> Result<(), IpcError> {
     let id = DocId(doc);
@@ -434,6 +436,7 @@ fn reload<R: Runtime>(app: &AppHandle<R>, id: DocId, bytes: Vec<u8>) {
     }
 }
 
+/// REQ-VIW-10
 #[tauri::command]
 async fn doc_open(app: AppHandle) -> Result<(), IpcError> {
     let picked = tauri::async_runtime::spawn_blocking({
@@ -1074,6 +1077,7 @@ fn link_host(uri: &str) -> String {
         .to_owned()
 }
 
+/// REQ-VIW-260, REQ-VIW-270
 #[tauri::command]
 async fn open_uri(
     app: AppHandle,
@@ -1210,6 +1214,7 @@ fn app_quit(app: AppHandle) {
     }
 }
 
+/// REQ-VIW-360
 #[tauri::command]
 fn app_print(window: tauri::WebviewWindow) -> Result<(), IpcError> {
     window.print().map_err(|e| IpcError {
@@ -1232,6 +1237,7 @@ fn emit_dirty<R: Runtime>(app: &AppHandle<R>, id: DocId) {
     );
 }
 
+/// REQ-ANN-190, REQ-FRM-180, REQ-PGE-140
 fn step(app: &AppHandle, doc: u64, undo: bool) -> Result<(), IpcError> {
     let state = app.state::<App>();
     let id = DocId(doc);
@@ -1272,6 +1278,7 @@ fn saved_bytes(engine: &PdfiumEngine, id: DocId, source: &Path) -> Result<Vec<u8
     Ok(annowltate_pdf::append_update(&base, &edited)?)
 }
 
+/// REQ-PLT-70
 fn save_doc(app: &AppHandle, id: DocId) -> Result<(), IpcError> {
     let state = app.state::<App>();
     let path = state
@@ -1299,6 +1306,7 @@ fn doc_save(app: AppHandle, doc: u64) -> Result<(), IpcError> {
     save_doc(&app, DocId(doc))
 }
 
+/// REQ-PLT-80
 #[tauri::command]
 async fn doc_save_as(app: AppHandle, doc: u64, suffix: Option<String>) -> Result<bool, IpcError> {
     let name = suffix.and_then(|suffix| {

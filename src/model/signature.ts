@@ -30,6 +30,7 @@ export function opaqueBounds(rgba: Uint8ClampedArray, width: number, height: num
   return x1 < 0 ? null : [x0, y0, x1 - x0 + 1, y1 - y0 + 1];
 }
 
+// REQ-SIG-40
 export function cropBounds(rgba: Uint8ClampedArray, width: number, height: number): [number, number, number, number] | null {
   const b = opaqueBounds(rgba, width, height);
   if (!b) return null;
@@ -44,10 +45,12 @@ export function hexRgb(hex: string): [number, number, number] {
   return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
 }
 
+// REQ-SIG-100
 export function resizeKeepingAspect(width: number, dx: number, min = 30): number {
   return Math.max(min, width + dx);
 }
 
+// REQ-SIG-90
 export function signatureRect(cx: number, cy: number, width: number, aspect: number): [number, number, number, number] {
   const h = width / aspect;
   return [Math.max(0, cx - width / 2), Math.max(0, cy - h / 2), width, h];

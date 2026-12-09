@@ -46,6 +46,7 @@ fn redirect_ok(url: &str, hops: usize) -> bool {
 struct Https;
 
 impl Downloader for Https {
+    /// REQ-OCR-120
     fn fetch(
         &self,
         url: &str,

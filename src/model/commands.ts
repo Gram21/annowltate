@@ -99,6 +99,7 @@ const list: Command[] = [
   { id: "settings.reset", label: "cmd.settingsReset" },
 ];
 
+// REQ-CFG-125
 export const commands: Record<string, Command> = Object.fromEntries(list.map((c) => [c.id, c]));
 
 export const defaultToolbar: string[][] = [

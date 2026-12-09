@@ -2,6 +2,7 @@ export type Pick = { pages: number[]; anchor: number };
 
 export const emptyPick: Pick = { pages: [], anchor: 0 };
 
+// REQ-PGE-10
 export function pick(s: Pick, page: number, mods: { toggle: boolean; range: boolean }): Pick {
   if (mods.range) {
     const [a, b] = [Math.min(s.anchor, page), Math.max(s.anchor, page)];

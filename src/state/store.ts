@@ -347,6 +347,7 @@ export async function copySelection() {
   await navigator.clipboard.writeText(text).catch(() => undefined);
   announceText("text.copied", { n: text.length });
 }
+// REQ-ANN-10
 export async function markSelection(kind: MarkupKind) {
   const sel = useStore.getState().textSel;
   if (!sel) return;
@@ -434,7 +435,9 @@ function rotatePages(doc: number, pages: number[], edit: "rotateCw" | "rotateCcw
 function insertBlankPage(doc: number, at: number) {
   return docPagesInsertBlank(doc, at).then(() => remapMarks(doc, (p) => (p >= at ? p + 1 : p))).catch(() => undefined);
 }
+// REQ-PGE-200
 export const markArea = (doc: number, page: number, rect: RedactMark["rect"]) => addMarks(doc, [{ page, rect }]);
+// REQ-PGE-210
 export const markText = (doc: number, page: number, region: number[]) =>
   docTextRects(doc, page, region).then((rects) => addMarks(doc, rects.map((rect) => ({ page, rect }))), () => undefined);
 export function markMatches() {
@@ -443,9 +446,12 @@ export function markMatches() {
   if (!find || find.doc !== active || !find.hits.length) return useStore.setState({ findOpen: true });
   addMarks(active, find.hits.flatMap((h) => h.rects.map((rect) => ({ page: h.page, rect }))));
 }
+// REQ-PGE-230
 export const removeMark = (doc: number, index: number) =>
   useStore.setState((s) => ({ redactMarks: { ...s.redactMarks, [doc]: (s.redactMarks[doc] ?? []).filter((_, i) => i !== index) } }));
+// REQ-PGE-230
 export const clearMarks = (doc: number) => useStore.setState((s) => ({ redactMarks: withoutKey(s.redactMarks, doc) }));
+// REQ-PGE-240
 export function askRedact() {
   const { active, redactMarks } = useStore.getState();
   if (active !== null && redactMarks[active]?.length) useStore.setState({ redactAsk: { doc: active, sanitize: false }, redactNotice: null, redactError: null });
@@ -460,6 +466,7 @@ export const setRedactSanitize = (sanitize: boolean) => useStore.setState((st) =
 export function cancelRedact() {
   useStore.setState({ redactAsk: null });
 }
+// REQ-PGE-240
 export async function confirmRedact() {
   const ask = useStore.getState().redactAsk;
   if (!ask) return;
@@ -544,6 +551,7 @@ export const openOcrAsk = (doc: number) =>
     .then((available) => useStore.setState({ ocrAsk: { doc, available, langs: available.filter((l) => l === "eng" || l === "deu"), force: false } }))
     .catch(() => undefined);
 export const allPages = (count: number) => Array.from({ length: count }, (_, i) => i);
+// REQ-OCR-140
 export function runOcr(doc: number, pages: number[], langs: string[], force: boolean) {
   useStore.setState({ ocr: { done: 0, total: pages.length }, ocrAsk: null });
   void docOcr(doc, pages, langs, force)
@@ -654,6 +662,7 @@ async function closeDetached(id: number) {
   if (await closeDoc(id)) await windowClose();
 }
 
+// REQ-PLT-120
 export async function closeDoc(id: number): Promise<boolean> {
   const l = useStore.getState().locale;
   const t = (k: Key) => translate(l, k);
@@ -851,6 +860,7 @@ export function commitSettings(change: (s: Settings) => Settings) {
 }
 
 const setUpdate = (update: Partial<UpdateState>) => useStore.setState((s) => ({ update: { ...s.update, ...update } }));
+// REQ-PLT-60
 export async function checkForUpdates(manual: boolean) {
   const { settings, update } = useStore.getState();
   if (!manual && !settings.update_check) return;

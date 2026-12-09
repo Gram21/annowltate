@@ -272,6 +272,7 @@ fn repair(
     }
 }
 
+/// REQ-PDA-50
 fn fix(doc: &mut Document, unicode: bool) -> Vec<PdfaBlocker> {
     let mut found = Found::new();
     if doc.is_encrypted() {
@@ -361,6 +362,7 @@ pub fn check(bytes: &[u8], unicode: bool) -> Result<Vec<PdfaBlocker>> {
     Ok(fix(&mut doc, unicode))
 }
 
+/// REQ-PDA-40
 /// Converts to PDF/A-2b, or PDF/A-2u when `unicode` is set, and returns the new file with the codes of removed items.
 /// Fails with [`DomainError::PdfaBlocked`] while an item cannot be removed.
 pub fn convert(bytes: &[u8], unicode: bool) -> Result<(Vec<u8>, Vec<String>)> {

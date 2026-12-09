@@ -419,6 +419,7 @@ fn set_text_appearance(
     Ok(())
 }
 
+/// REQ-FRM-10, REQ-FRM-20, REQ-FRM-30, REQ-FRM-50
 fn set_value(doc: &mut Document, widget: ObjectId, value: &str) -> Result<()> {
     let chain = ancestors(doc, widget);
     let kind = kind_of(doc, &chain).ok_or_else(|| bad("unsupported field"))?;
@@ -595,6 +596,7 @@ fn build_appearances(doc: &mut Document) -> Result<()> {
     build_button_appearances(doc)
 }
 
+/// REQ-FRM-190
 /// Writes appearances for all fields and removes `/NeedAppearances`, when the AcroForm sets it.
 pub(crate) fn settle(doc: &mut Document) -> Result<()> {
     if !need_appearances(doc) {
@@ -627,6 +629,7 @@ pub(crate) fn settle(doc: &mut Document) -> Result<()> {
     Ok(())
 }
 
+/// REQ-FRM-190
 /// Returns the document with text and choice appearances built, when the AcroForm sets `/NeedAppearances`.
 pub fn display_appearances(bytes: &[u8]) -> Option<Vec<u8>> {
     let mut doc = Document::load_mem(bytes).ok()?;

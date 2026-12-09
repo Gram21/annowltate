@@ -7,6 +7,7 @@ export const nextMode = (m: ViewMode): ViewMode => order[(order.indexOf(m) + 1) 
 
 export const clampPage = (page: number, count: number) => Math.max(0, Math.min(page, count - 1));
 
+// REQ-VIW-150, REQ-VIW-160, REQ-VIW-180
 /** Rows of page indexes shown for a mode. Single shows only the current page. */
 export function rows(mode: ViewMode, count: number, current: number, cover: boolean): number[][] {
   const all = Array.from({ length: count }, (_, i) => i);
@@ -27,6 +28,7 @@ export function rows(mode: ViewMode, count: number, current: number, cover: bool
   }
 }
 
+// REQ-VIW-170, REQ-VIW-175
 /** Page and edge to show after a wheel step at the edge of the single page, or undefined. */
 export function edgeStep(deltaY: number, atTop: boolean, atBottom: boolean, current: number, count: number): { page: number; edge: "top" | "bottom" } | undefined {
   if (deltaY > 0 && atBottom && current < count - 1) return { page: current + 1, edge: "top" };

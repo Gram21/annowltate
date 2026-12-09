@@ -3,6 +3,7 @@ import de from "../locales/de.json";
 
 export type Key = keyof typeof en;
 export type Catalogs = Record<string, Record<string, string>>;
+// REQ-CFG-40
 export const catalogs: Catalogs = { en, de };
 export const languages = Object.keys(catalogs);
 
