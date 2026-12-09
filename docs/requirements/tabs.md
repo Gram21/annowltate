@@ -151,7 +151,7 @@ The per-window tab model is in the [architecture](../plan/architecture.md#14-tab
 - **Type:** Functional (ISO 25010: Usability)
 - **Priority:** SHOULD
 - **Status:** Planned
-- **Gap:** No drop target on a tab bar moves a tab to another window. Only `tab.detach` creates windows. Manual verification has not run.
+- **Gap:** No drop target on a tab bar moves a tab to another window. The tab menu of a detached window offers `tab.moveToMain`, which moves the tab to the main window. It has no drop position. Manual verification in a real window has not run.
 - **Verification:** Manual. `multipage.pdf`.
 
 ### REQ-TAB-150: Tab indicators
