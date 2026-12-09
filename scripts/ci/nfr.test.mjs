@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { expect, test } from "vitest";
 import { traceRequirements } from "./req-trace.mjs";
 
-const MUST_WITHOUT_SOURCE_CITATION_MAX = 154;
+const MUST_WITHOUT_SOURCE_CITATION_MAX = 61;
 
 const tracked = (...paths) => execFileSync("git", ["ls-files", ...paths], { encoding: "utf8" }).split("\n").filter(Boolean);
 const read = (f) => readFileSync(f, "utf8");
