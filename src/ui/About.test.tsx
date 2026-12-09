@@ -32,7 +32,7 @@ describe("About", () => {
     fireEvent.click(screen.getByRole("button", { name: pkg.repository }));
     expect(ipc.openUri).toHaveBeenCalledWith(pkg.repository, expect.any(String), expect.any(Array));
     expect(screen.getByText("Third-party notices")).toBeTruthy();
-    expect(await screen.findByText(/Tesseract OCR 5\.5\.5 · Apache-2\.0/)).toBeTruthy();
+    expect(await screen.findByText(/Tesseract OCR \(macOS\) 5\.5\.5 · Apache-2\.0/)).toBeTruthy();
     expect(screen.getByText(/PDFium chromium\/8179 · BSD-3-Clause/)).toBeTruthy();
     expect(screen.getByText(/^react 19\.3\.1 · MIT$/)).toBeTruthy();
   });
