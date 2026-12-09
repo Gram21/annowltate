@@ -27,6 +27,7 @@
   "sort.pagesDesc": "Pages (most first)",
   "tab.group": "Add to new group",
   "tab.ungroup": "Remove from group",
+  "tab.moveToMain": "Move to main window",
   "tab.closeGroup": "Close group",
   "group.menu": "Tab group actions",
   "group.menuColor": "Change color",

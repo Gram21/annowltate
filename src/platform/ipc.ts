@@ -67,6 +67,9 @@ export const windowLabel = () => getCurrentWindow().label;
 export const windowClose = () => getCurrentWindow().close();
 export const tabDetach = (doc: number) => invoke<void>("tab_detach", { doc });
 export const tabAdopt = async (doc: number) => DocInfo.parse(await invoke("tab_adopt", { doc }));
+// REQ-TAB-140
+export const tabMove = (doc: number) => invoke<void>("tab_move", { doc });
+export const onTabIncoming = (cb: (doc: number) => void) => listen<number>("tab:incoming", (e) => cb(e.payload));
 export const docSetMetadata = (doc: number, values: string[]) => invoke<void>("doc_set_metadata", { doc, values });
 export type PdfaBlocker = { page: number | null; code: string; detail: string; removable: boolean };
 export const docPdfaCheck = (doc: number, unicode: boolean) => invoke<{ blockers: PdfaBlocker[]; ghostscript: boolean }>("doc_pdfa_check", { doc, unicode });

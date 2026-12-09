@@ -43,6 +43,7 @@ struct App {
     authorized: Mutex<HashSet<PathBuf>>,
     edits: Mutex<HashMap<DocId, Edits>>,
     own_writes: Mutex<HashMap<DocId, u64>>,
+    handed_off: Mutex<HashSet<DocId>>,
     opening: Mutex<()>,
     store: JsonSettings,
     ocr_cancel: AtomicBool,
@@ -749,6 +750,37 @@ fn detach_window<R: Runtime>(app: &AppHandle<R>, id: DocId) -> Result<(), IpcErr
 #[tauri::command]
 async fn tab_detach(app: AppHandle, doc: u64) -> Result<(), IpcError> {
     detach_window(&app, DocId(doc))
+}
+
+/// REQ-TAB-140
+fn move_to_main<R: Runtime>(app: &AppHandle<R>, source: &str, id: DocId) -> Result<(), IpcError> {
+    let failed = |detail: &str| IpcError {
+        code: "window.failed",
+        detail: detail.into(),
+    };
+    if detached_doc(source) != Some(id)
+        || !app.state::<App>().docs.lock().unwrap().contains_key(&id)
+    {
+        return Err(DomainError::UnknownDoc.into());
+    }
+    let (Some(window), Some(_)) = (
+        app.get_webview_window(source),
+        app.get_webview_window("main"),
+    ) else {
+        return Err(failed("main window missing"));
+    };
+    app.state::<App>().handed_off.lock().unwrap().insert(id);
+    let _ = app.emit_to("main", "tab:incoming", id.0);
+    if let Err(e) = window.destroy() {
+        app.state::<App>().handed_off.lock().unwrap().remove(&id);
+        return Err(failed(&e.to_string()));
+    }
+    Ok(())
+}
+
+#[tauri::command]
+fn tab_move(window: tauri::WebviewWindow, app: AppHandle, doc: u64) -> Result<(), IpcError> {
+    move_to_main(&app, window.label(), DocId(doc))
 }
 
 fn adopt<R: Runtime>(app: &AppHandle<R>, id: DocId) -> Result<DocInfo, IpcError> {
@@ -2453,7 +2485,8 @@ fn main() {
             tab_load,
             tab_relocate,
             tab_detach,
-            tab_adopt
+            tab_adopt,
+            tab_move
         ])
         .on_window_event(|window, event| {
             remember_window(window, event);
@@ -2475,7 +2508,9 @@ fn main() {
             }
             if let WindowEvent::Destroyed = event {
                 if let Some(id) = detached_doc(window.label()) {
-                    discard_doc(window.app_handle(), id);
+                    if !window.state::<App>().handed_off.lock().unwrap().remove(&id) {
+                        discard_doc(window.app_handle(), id);
+                    }
                 }
             }
             if let WindowEvent::DragDrop(DragDropEvent::Drop { paths, .. }) = event {
@@ -2505,6 +2540,7 @@ fn main() {
                 authorized: Mutex::new(HashSet::new()),
                 edits: Mutex::new(HashMap::new()),
                 own_writes: Mutex::new(HashMap::new()),
+                handed_off: Mutex::new(HashSet::new()),
                 opening: Mutex::new(()),
                 store,
                 ocr_cancel: AtomicBool::new(false),
@@ -2603,8 +2639,8 @@ fn fit_window(saved: [i32; 4], monitors: &[[i32; 4]]) -> Option<[i32; 4]> {
 #[cfg(test)]
 mod tests {
     use super::{
-        adopt, authorize, detach_window, detached_doc, detached_label, open_path, pdfium_dir,
-        write_new, App, Edits,
+        adopt, authorize, detach_window, detached_doc, detached_label, move_to_main, open_path,
+        pdfium_dir, write_new, App, Edits,
     };
     use super::{
         dedup_session_tabs, doc_for_path, is_authorized, is_pdf, is_web_uri, link_host,
@@ -2780,6 +2816,7 @@ mod tests {
             authorized: Mutex::new(HashSet::new()),
             edits: Mutex::new(HashMap::new()),
             own_writes: Mutex::new(HashMap::new()),
+            handed_off: Mutex::new(HashSet::new()),
             store: annowltate_watch::JsonSettings(dir.join("settings.json")),
             ocr_cancel: AtomicBool::new(false),
             opening: Mutex::new(()),
@@ -2843,6 +2880,37 @@ mod tests {
         let id = open_path(&handle, path).unwrap();
         detach_window(&handle, id).unwrap();
         assert!(handle.get_webview_window(&detached_label(id)).is_some());
+    }
+
+    /// REQ-TAB-140
+    #[test]
+    fn move_hands_a_detached_document_to_the_main_window() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("a.pdf");
+        annowltate_watch::atomic_write(&path, include_bytes!("../../fixtures/multipage.pdf"))
+            .unwrap();
+        let app = mock_app_with_state(dir.path());
+        let handle = app.handle().clone();
+        let id = open_path(&handle, path).unwrap();
+        detach_window(&handle, id).unwrap();
+        assert!(move_to_main(&handle, &detached_label(id), id).is_err());
+        tauri::WebviewWindowBuilder::new(
+            &handle,
+            "main",
+            tauri::WebviewUrl::App("index.html".into()),
+        )
+        .build()
+        .unwrap();
+        assert!(move_to_main(&handle, "main", id).is_err());
+        assert!(move_to_main(&handle, &detached_label(DocId(999)), DocId(999)).is_err());
+        move_to_main(&handle, &detached_label(id), id).unwrap();
+        assert!(handle
+            .state::<App>()
+            .handed_off
+            .lock()
+            .unwrap()
+            .contains(&id));
+        assert!(handle.state::<App>().docs.lock().unwrap().contains_key(&id));
     }
 
     /// REQ-TAB-130, REQ-TAB-210
