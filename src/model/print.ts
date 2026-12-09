@@ -59,6 +59,7 @@ export function parseRanges(text: string, count: number): number[] | null {
   return pages.size === 0 ? null : [...pages].sort((a, b) => a - b);
 }
 
+// REQ-VIW-380
 /** REQ-VIW-383 */
 export function printPages(opts: PrintOptions, count: number, selected: number[], current: number): number[] {
   const clamp = (p: number) => Math.max(0, Math.min(count - 1, p));

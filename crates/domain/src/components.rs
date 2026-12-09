@@ -69,6 +69,7 @@ pub trait Downloader: Send + Sync {
     ) -> Result<Vec<u8>>;
 }
 
+/// REQ-OCR-120
 /// Only `https` URLs on the allow-listed hosts. The host must match exactly, so user info and ports fail.
 pub fn check_url(url: &str) -> Result<()> {
     match url
@@ -115,6 +116,7 @@ fn resolve<'a>(
         .ok_or(DomainError::ComponentUnavailable)
 }
 
+/// REQ-OCR-110, REQ-OCR-120
 pub fn install(
     store: &dyn ComponentStore,
     downloader: &dyn Downloader,

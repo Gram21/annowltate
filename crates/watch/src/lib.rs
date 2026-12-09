@@ -118,6 +118,7 @@ fn owner_only(path: &Path) -> std::io::Result<()> {
     std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600))
 }
 
+/// REQ-PLT-90
 /// Write via temp file in the same folder, fsync, then rename over the target.
 #[allow(clippy::disallowed_methods)]
 pub fn atomic_write(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
@@ -169,6 +170,7 @@ impl FileWatch {
         Self::start_with(path, initial, settle, on_change, false)
     }
 
+    /// REQ-LIV-30, REQ-LIV-80
     fn start_with(
         path: PathBuf,
         initial: &[u8],

@@ -17,6 +17,7 @@ fn load(bytes: &[u8]) -> Result<Document> {
     Ok(doc)
 }
 
+/// REQ-PGE-50
 fn blank_like(doc: &mut Document, model: ObjectId) -> Result<ObjectId> {
     let size = inherited(doc, model, b"MediaBox").ok_or_else(|| bad("no page size"))?;
     Ok(doc.add_object(dictionary! {
@@ -40,6 +41,7 @@ fn finish(mut doc: Document, keep: &[ObjectId]) -> Result<Vec<u8>> {
     Ok(out)
 }
 
+/// REQ-PGE-40, REQ-PGE-120
 /// Keep the pages `order(page_count)` returns (0-based, in that order) and drop links and outline
 /// entries that pointed at removed pages. An empty `order` leaves one blank page,
 /// because a PDF needs at least one.
@@ -63,6 +65,7 @@ pub fn rebuild(bytes: &[u8], order: impl FnOnce(u32) -> Vec<u32>) -> Result<Vec<
     finish(doc, &keep)
 }
 
+/// REQ-PGE-80
 /// One document per group of 0-based pages, in the order of `groups`.
 pub fn split(bytes: &[u8], groups: &[Vec<u32>]) -> Result<Vec<Vec<u8>>> {
     groups
@@ -71,6 +74,7 @@ pub fn split(bytes: &[u8], groups: &[Vec<u32>]) -> Result<Vec<Vec<u8>>> {
         .collect()
 }
 
+/// REQ-PGE-50, REQ-PGE-60
 /// Insert pages `pages` of `other` (all pages if empty) before page `at`; `other: None` inserts one blank page.
 pub fn insert(bytes: &[u8], at: u32, other: Option<(&[u8], &[u32])>) -> Result<Vec<u8>> {
     let mut doc = load(bytes)?;
@@ -115,6 +119,7 @@ pub fn insert(bytes: &[u8], at: u32, other: Option<(&[u8], &[u32])>) -> Result<V
     finish(doc, &keep)
 }
 
+/// REQ-PGE-70
 /// One document with the pages of all `files` in order.
 pub fn merge(files: &[&[u8]]) -> Result<Vec<u8>> {
     let (first, rest) = files.split_first().ok_or(DomainError::PageOutOfRange)?;
@@ -140,6 +145,7 @@ fn root_field(doc: &Document, mut id: ObjectId) -> ObjectId {
     id
 }
 
+/// REQ-PGE-120
 fn adopt_fields(doc: &mut Document, form: &Object, added: &[ObjectId]) -> Result<()> {
     let mut roots: Vec<ObjectId> = Vec::new();
     for &page in added {
@@ -225,6 +231,7 @@ pub fn page_count(bytes: &[u8]) -> Result<u32> {
     Ok(load(bytes)?.get_pages().len() as u32)
 }
 
+/// REQ-PGE-20
 /// Page order after moving `pages` so that they start at slot `to` among the pages that stay.
 pub fn moved_order(count: u32, pages: &[u32], to: u32) -> Vec<u32> {
     let moving: Vec<u32> = (0..count).filter(|p| pages.contains(p)).collect();
@@ -352,6 +359,7 @@ fn dead(doc: &Document, d: &Dictionary, live: &HashSet<ObjectId>) -> bool {
     item_target(doc, d).is_some_and(|t| !live.contains(&t))
 }
 
+/// REQ-PGE-130
 fn drop_dead_links(doc: &mut Document, keep: &[ObjectId], live: &HashSet<ObjectId>) -> Result<()> {
     for &page in keep {
         let Ok(annots) = doc.get_dictionary(page).and_then(|d| d.get(b"Annots")) else {
@@ -483,6 +491,7 @@ fn prune(
     Ok(total)
 }
 
+/// REQ-PGE-130
 fn drop_dead_outline(doc: &mut Document, live: &HashSet<ObjectId>) -> Result<()> {
     let Some(root) = doc
         .catalog()

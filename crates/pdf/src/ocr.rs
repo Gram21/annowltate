@@ -12,6 +12,7 @@ fn win_ansi(text: &str) -> Vec<u8> {
         .collect()
 }
 
+/// REQ-OCR-20, REQ-OCR-30
 /// Adds the words as invisible text (render mode 3). `scale` is bitmap pixels per PDF point.
 pub fn add_text_layer(bytes: &[u8], page: u32, words: &[OcrWord], scale: f32) -> Result<Vec<u8>> {
     let mut doc = Document::load_mem(bytes).map_err(bad)?;

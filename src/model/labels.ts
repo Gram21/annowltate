@@ -1,5 +1,6 @@
 export const pageText = (labels: string[], index: number) => labels[index] || String(index + 1);
 
+// REQ-VIW-230
 export function resolvePage(input: string, labels: string[], count: number): number | undefined {
   const text = input.trim();
   const byLabel = labels.indexOf(text);

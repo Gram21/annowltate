@@ -128,6 +128,7 @@ fn nums(v: &[f32]) -> Vec<Object> {
     v.iter().map(|&x| x.into()).collect()
 }
 
+/// REQ-FRM-110
 pub(crate) fn pdf_string(s: &str) -> Vec<u8> {
     s.chars()
         .map(|c| if (c as u32) < 256 { c as u8 } else { b'?' })
@@ -398,6 +399,7 @@ fn old_ap_matrix(doc: &Document, d: &Dictionary) -> Option<[f32; 6]> {
     dnums(&st.dict, b"Matrix").try_into().ok()
 }
 
+/// REQ-ANN-220, REQ-FRM-170
 /// Builds the normal appearance stream `/AP /N` of a shape or line from its dictionary. `None` for other subtypes.
 fn appearance(doc: &mut Document, d: &Dictionary) -> Result<Option<Object>> {
     let sub = d
@@ -536,6 +538,7 @@ fn appearance(doc: &mut Document, d: &Dictionary) -> Result<Option<Object>> {
     )))))
 }
 
+/// REQ-ANN-80, REQ-FRM-120, REQ-FRM-130
 /// Adds an annotation with the standard keys and an appearance stream (REQ-ANN-150, REQ-ANN-200). `rect` is `[x, y, w, h]` from the top-left of the displayed page, in points.
 #[allow(clippy::too_many_arguments)]
 pub fn add(
@@ -753,6 +756,7 @@ fn is_popup_of(doc: &Document, o: &Object, parent: ObjectId) -> bool {
         })
 }
 
+/// REQ-ANN-100
 /// Removes the annotation at `index` of the page's `Annots` array together with its popups.
 fn drop_annot(doc: &mut Document, page_id: ObjectId, index: usize) -> Result<()> {
     let mut rest = annots_of(doc, page_id)?;
@@ -847,6 +851,7 @@ fn push_annots(doc: &mut Document, page_id: ObjectId, ids: &[ObjectId]) -> Resul
     Ok(())
 }
 
+/// REQ-ANN-230
 fn add_popup(doc: &mut Document, page_id: ObjectId, parent: ObjectId, author: &str) -> Result<()> {
     let r = floats(doc.get_dictionary(parent).map_err(bad)?, b"Rect");
     let [_, _, x1, y1] = r[..] else {
@@ -914,6 +919,7 @@ fn color(d: &Dictionary) -> Option<[u8; 3]> {
     }
 }
 
+/// REQ-ANN-160
 /// Lists every annotation except links, form widgets and popups. Pages are 0-based.
 pub fn list(bytes: &[u8]) -> Result<Vec<Annot>> {
     let doc = Document::load_mem(bytes).map_err(bad)?;
@@ -969,6 +975,7 @@ pub fn remove_index(bytes: &[u8], page: u32, index: u32) -> Result<Vec<u8>> {
     Ok(out)
 }
 
+/// REQ-ANN-70
 /// Sets the `Contents` of an editable annotation. A free text appearance is redrawn with the new text.
 pub fn set_contents(bytes: &[u8], page: u32, index: u32, contents: &str) -> Result<Vec<u8>> {
     let (mut doc, page_id) = open_page(bytes, page)?;
@@ -1047,6 +1054,7 @@ pub fn set_contents(bytes: &[u8], page: u32, index: u32, contents: &str) -> Resu
     Ok(out)
 }
 
+/// REQ-ANN-240
 /// Adds a reply note to the annotation at `index` of the page's `Annots` array. The reply points at its parent with `/IRT` and `/RT /R`.
 pub fn reply(bytes: &[u8], page: u32, index: u32, contents: &str, author: &str) -> Result<Vec<u8>> {
     let (mut doc, page_id) = open_page(bytes, page)?;
@@ -1190,6 +1198,7 @@ fn edit_at(
     Ok(Some(out))
 }
 
+/// REQ-FRM-150
 /// Moves the topmost annotation under `(u, v)` by `(du, dv)` displayed-page points. Returns `None` if none is hit.
 pub fn move_at(
     bytes: &[u8],
@@ -1206,6 +1215,7 @@ pub fn move_at(
     })
 }
 
+/// REQ-FRM-150
 /// Drags the bottom-right corner of the annotation under `(u, v)` by `(du, dv)`. The top-left corner stays. Stamps keep their aspect ratio.
 pub fn resize_at(
     bytes: &[u8],
@@ -1268,6 +1278,7 @@ pub fn resize_at(
     })
 }
 
+/// REQ-FRM-100
 /// Sets color, opacity, for free text also the font size `font_size_pt` and the border color `border`, and for shapes also stroke width and fill of the topmost annotation under `(u, v)`. `rgb` `None` keeps the color. `fill` `None` keeps the fill, `Some(None)` removes the fill of a Square or Circle, `Some(Some(c))` sets it. `border` works the same for the border of a free text, which `width` sizes. Returns `None` if no supported annotation is hit.
 #[allow(clippy::too_many_arguments)]
 pub fn restyle_at(
@@ -1474,6 +1485,7 @@ pub(crate) fn page_resources(doc: &Document, page_id: ObjectId) -> Result<Dictio
     })
 }
 
+/// REQ-SIG-110
 fn embed_form(doc: &mut Document, page_id: ObjectId, form: ObjectId) -> Result<()> {
     let mut resources = page_resources(doc, page_id)?;
     let mut xobjects = match resources.get(b"XObject") {

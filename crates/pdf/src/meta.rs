@@ -188,6 +188,7 @@ pub fn metadata(bytes: &[u8]) -> Result<[String; 4]> {
     }))
 }
 
+/// REQ-MET-40, REQ-MET-50
 /// Sets Title, Author, Subject and Keywords in the Info dictionary and the XMP packet; an empty value removes the entry.
 pub fn set_metadata(bytes: &[u8], values: &[String; 4]) -> Result<Vec<u8>> {
     let mut doc = Document::load_mem(bytes).map_err(bad)?;

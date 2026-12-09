@@ -17,6 +17,7 @@ pub const ALL_FIELDS: [&str; 8] = [
     "ModDate",
 ];
 
+/// REQ-MET-10
 pub fn metadata_all(bytes: &[u8]) -> Result<[String; 8]> {
     let doc = Document::load_mem(bytes).map_err(bad)?;
     let info = info_id(&doc).and_then(|id| doc.get_dictionary(id).ok());
@@ -232,6 +233,7 @@ fn xmp_fragment(name: &str, shape: Shape, value: &str) -> String {
     }
 }
 
+/// REQ-MET-50
 /// Replaces the four fields with `values` (an empty value removes the element) and sets ModifyDate.
 /// Elements missing from the packet are added to the first rdf:Description.
 pub(crate) fn sync_xmp(packet: &str, values: &[String; 4], modified: &str) -> Result<String> {
@@ -334,6 +336,7 @@ fn write_missing(
     }
 }
 
+/// REQ-MET-20
 pub fn properties(bytes: &[u8]) -> Result<Properties> {
     let doc = Document::load_mem(bytes).map_err(bad)?;
     let pages = doc.get_pages();

@@ -10,6 +10,7 @@ fn bad(e: impl ToString) -> DomainError {
     DomainError::PdfInvalid(e.to_string())
 }
 
+/// REQ-PGE-250, REQ-PGE-260, REQ-PGE-270, REQ-PGE-290
 /// Removes the glyphs, paths, images and annotations under `rects` from one page, keeping the rest.
 /// `rects` are `[x, y, w, h]` in points from the top left of the crop box, as the page is displayed.
 /// Returns `None` when some content under a mark cannot be removed exactly. The caller then
