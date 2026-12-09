@@ -220,11 +220,11 @@ The code has no tile, thumbnail, or text cache. The rows marked Planned are not 
 
 | Cache | Status | Where | Budget | Key |
 |---|---|---|---|---|
-| Open documents | Built | Render actor, `HashMap<DocId, PdfDocument>` | No limit is enforced. | `DocId` |
+| Open documents | Built | Render actor, `HashMap<DocId, PdfDocument>` | Clean handles: 8 (see below). Documents with unsaved page rotation are not counted. | `DocId` |
 | Tile bitmaps | Planned | Frontend LRU of `ImageBitmap` | 256 MB per window. Background tabs drop first (REQ-TAB-190). | URL (contains `rev`) |
 | Thumbnails | Planned | Frontend LRU | 64 MB | `doc`, `rev`, `page` |
 | Text layers | Planned | Rust, per document | Unbounded per `rev`, dropped on reload | `page` |
-| Background document handles | Planned | Render actor | Pdfium handles of the 8 least recently used background documents close. Their bytes stay. | `DocId` |
+| Background document handles | Built | Render actor | Pdfium handles of clean documents beyond the 8 most recently used close (REQ-TAB-190). Their bytes stay. Documents with unsaved page rotation never close. | `DocId` |
 
 No Rust tile cache. pdfium renders one tile in tens of milliseconds (estimate, UNVERIFIED). Add a cache only if benchmarks miss REQ-NFR-30.
 
