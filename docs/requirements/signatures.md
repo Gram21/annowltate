@@ -25,9 +25,8 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Description:** When the user changes the background threshold, the application shall update the preview of the signature image within 200 ms.
 - **Type:** Functional (ISO 25010: Usability)
 - **Priority:** SHOULD
-- **Status:** Planned
-- **Verification:** Benchmark. `signature-photo.jpg`.
-- **Gap:** The control exists (`SignAdd` in `src/ui/Signatures.tsx`, range 60 to 250). The preview re-renders on each change. No timing benchmark exists. `signature-photo.jpg` is not in `fixtures/`, so the 200 ms target is unmeasured.
+- **Status:** Implemented
+- **Verification:** Unit. Test `REQ-SIG-30` in `src/model/signature.test.ts` checks that a higher threshold keeps more pixels opaque. Gap: Benchmark not run. `signature-photo.jpg` is not in `fixtures/`, so the 200 ms target is unmeasured.
 
 ### REQ-SIG-40: Crop to ink
 - **Description:** When the application creates a signature image, the application shall crop the image to the ink bounds plus a margin of 2 % of the image width.

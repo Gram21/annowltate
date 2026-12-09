@@ -39,7 +39,7 @@ The format adds the fields `Priority` and `Verification`.
 | Description | One EARS sentence with `shall` | Patterns below. One behavior per requirement. |
 | Type | `Functional` or `Non-functional`, plus the ISO 25010 characteristic | Same labels as SaiLoR |
 | Priority | `MUST`, `SHOULD`, `COULD` | MoSCoW without `WON'T`. Out-of-scope items go to [ASSUMPTIONS.md](../../ASSUMPTIONS.md). |
-| Status | `Planned`, `Implemented`, `Dropped` | New entries start as `Planned`. Counts: 287 `Implemented`, 23 `Planned`, 1 `Dropped`. |
+| Status | `Planned`, `Implemented`, `Dropped` | New entries start as `Planned`. Counts: 288 `Implemented`, 22 `Planned`, 1 `Dropped`. |
 | Verification | Method plus fixture, then any verification gap | Methods below |
 
 Status rule: `Status` says whether the code implements the requirement. Use `Implemented` when the feature exists in the code, even if a test or check is missing. Use `Planned` when the code does not implement the feature.
