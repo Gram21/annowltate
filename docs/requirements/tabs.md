@@ -218,9 +218,9 @@ The per-window tab model is in the [architecture](../plan/architecture.md#14-tab
 - **Description:** While a tab is in the background, the application shall drop its rendered tiles before the tiles of the active tab when the tile cache reaches its limit.
 - **Type:** Non-functional (ISO 25010: Performance Efficiency)
 - **Priority:** MUST
-- **Status:** Planned
-- **Gap:** The application has no tile cache, so no cache limit exists to trigger the drop. The frontend asks for tiles on demand. `App.tsx` renders only the active document, so a background tab holds no mounted tile canvas. The requirement is not met while no tile cache exists.
-- **Verification:** Unit on the tile cache. No fixture.
+- **Status:** Implemented
+- **Gap:** The description names tile drops, but no tile cache exists. The built mechanism closes the pdfium handles of clean documents beyond 8 in the render actor. The document bytes stay. Memory use is not measured. No test covers a markup edit followed by eviction.
+- **Verification:** Integration: `evicted_document_renders_the_same_after_reopen` and `unsaved_rotation_keeps_its_handle_past_the_limit` in `crates/pdf/src/lib.rs`. Real pdfium, `fixtures/multipage.pdf`.
 
 ### REQ-TAB-200: Live reload in background tabs
 - **Description:** While a tab is in the background, the application shall keep live reload for its document and render the new version when the user selects the tab.

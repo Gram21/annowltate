@@ -162,7 +162,7 @@ Planned. The print file and the native dialog are not implemented. Print uses th
 
 `model/tabs.ts` has unit tests for open, close, reorder, pin, groups, collapse, move, and reopen (REQ-TAB-30--120).
 Planned: E2E tests for drag and session restore on Linux and Windows.
-Planned, REQ-TAB-190: no tile cache and no cache limit exist. No test exists yet. The planned test fills the tile budget with a background tab and checks that its tiles drop first.
+REQ-TAB-190: the render actor tests cover the handle limit and the unsaved-rotation exception. No tile cache exists, so the planned tile-budget test is not written.
 
 ## Fuzzing
 

@@ -32,13 +32,55 @@ pub use pages::{insert, merge, moved_order, page_count, rebuild, split};
 pub use pdfa::{check as pdfa_check, claims_pdfa, convert as pdfa_convert, srgb_icc};
 pub use props::{metadata_all, properties, touch_mod_date, xmp_packet, Conflict, Properties};
 pub use redact::{burn, flatten_page, remove_under_marks, sanitize};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::sync::mpsc::{channel, Sender};
 use std::sync::{Arc, Mutex};
 use std::thread;
 
 type Reply<T> = Sender<Result<T>>;
+
+/// REQ-TAB-190: clean documents beyond this count close their pdfium handle. Their bytes stay.
+const OPEN_HANDLES: usize = 8;
+
+/// REQ-TAB-190: the source bytes of each open document. A pdfium handle is rebuilt from them.
+#[derive(Default)]
+struct Sources {
+    bytes: HashMap<DocId, (Arc<[u8]>, Option<String>)>,
+    /// Least recently used first.
+    recent: Vec<DocId>,
+    /// Edits that exist only in the pdfium document. Such a handle never closes.
+    dirty: HashSet<DocId>,
+}
+
+impl Sources {
+    fn touch(&mut self, id: DocId) {
+        if self.bytes.contains_key(&id) {
+            self.recent.retain(|d| *d != id);
+            self.recent.push(id);
+        }
+    }
+
+    fn forget(&mut self, id: DocId) {
+        self.bytes.remove(&id);
+        self.dirty.remove(&id);
+        self.recent.retain(|d| *d != id);
+    }
+
+    fn evict<T>(&self, docs: &mut HashMap<DocId, T>) {
+        let stale: Vec<DocId> = self
+            .recent
+            .iter()
+            .rev()
+            .copied()
+            .filter(|id| docs.contains_key(id) && !self.dirty.contains(id))
+            .skip(OPEN_HANDLES)
+            .collect();
+        for id in stale {
+            docs.remove(&id);
+        }
+    }
+}
 
 enum Msg {
     Open {
@@ -126,6 +168,33 @@ enum Msg {
     Close {
         id: DocId,
     },
+    #[cfg(test)]
+    Handle {
+        id: DocId,
+        reply: Reply<bool>,
+    },
+}
+
+impl Msg {
+    fn doc(&self) -> Option<DocId> {
+        match self {
+            Msg::Render { id, .. }
+            | Msg::Links { id, .. }
+            | Msg::Outline { id, .. }
+            | Msg::Search { id, .. }
+            | Msg::EditPage { id, .. }
+            | Msg::Markup { id, .. }
+            | Msg::Snap { id, .. }
+            | Msg::Text { id, .. }
+            | Msg::CharAt { id, .. }
+            | Msg::Span { id, .. }
+            | Msg::Unit { id, .. }
+            | Msg::Save { id, .. } => Some(*id),
+            Msg::Open { .. } | Msg::Close { .. } => None,
+            #[cfg(test)]
+            Msg::Handle { .. } => None,
+        }
+    }
 }
 
 pub struct PdfiumEngine {
@@ -147,7 +216,12 @@ impl PdfiumEngine {
             .spawn(move || {
                 let pdfium = bindings.map_or_else(Pdfium::default, Pdfium::new);
                 let mut docs: HashMap<DocId, PdfDocument<'_>> = HashMap::new();
+                let mut sources = Sources::default();
                 for msg in rx {
+                    if let Some(id) = msg.doc() {
+                        sources.touch(id);
+                        ensure(&pdfium, &mut docs, &sources, id);
+                    }
                     match msg {
                         Msg::Open {
                             id,
@@ -157,15 +231,21 @@ impl PdfiumEngine {
                             password,
                             reply,
                         } => {
-                            let _ = reply.send(open(
+                            let result = open(
                                 &pdfium,
                                 &mut docs,
                                 id,
                                 rev,
                                 &name,
-                                bytes,
+                                bytes.clone(),
                                 password.as_deref(),
-                            ));
+                            );
+                            if result.is_ok() {
+                                sources.bytes.insert(id, (bytes, password));
+                                sources.dirty.remove(&id);
+                                sources.touch(id);
+                            }
+                            let _ = reply.send(result);
                         }
                         Msg::Render {
                             id,
@@ -197,6 +277,7 @@ impl PdfiumEngine {
                             edit,
                             reply,
                         } => {
+                            sources.dirty.insert(id);
                             let _ = reply.send(edit_page(&docs, id, page, edit));
                         }
                         Msg::Markup {
@@ -208,8 +289,17 @@ impl PdfiumEngine {
                             author,
                             reply,
                         } => {
+                            sources.dirty.insert(id);
                             let _ = reply.send(markup(
-                                &pdfium, &mut docs, id, page, kind, &rects, rgb, &author,
+                                &pdfium,
+                                &mut docs,
+                                &mut sources,
+                                id,
+                                page,
+                                kind,
+                                &rects,
+                                rgb,
+                                &author,
                             ));
                         }
                         Msg::Snap {
@@ -264,8 +354,14 @@ impl PdfiumEngine {
                         }
                         Msg::Close { id } => {
                             docs.remove(&id);
+                            sources.forget(id);
+                        }
+                        #[cfg(test)]
+                        Msg::Handle { id, reply } => {
+                            let _ = reply.send(Ok(docs.contains_key(&id)));
                         }
                     }
+                    sources.evict(&mut docs);
                 }
             })
             .map_err(|e| e.to_string())?;
@@ -284,6 +380,35 @@ impl PdfiumEngine {
     }
 }
 
+fn load<'a>(pdfium: &'a Pdfium, bytes: &[u8], password: Option<&str>) -> Result<PdfDocument<'a>> {
+    let shown = forms::display_appearances(bytes);
+    pdfium
+        .load_pdf_from_byte_vec(shown.unwrap_or_else(|| bytes.to_vec()), password)
+        .map_err(|e| match e {
+            PdfiumError::PdfiumLibraryInternalError(PdfiumInternalError::PasswordError) => {
+                DomainError::PasswordRequired
+            }
+            e => DomainError::PdfInvalid(e.to_string()),
+        })
+}
+
+/// REQ-TAB-190: rebuilds an evicted handle from its source bytes. A failed rebuild leaves the handle closed.
+fn ensure<'a>(
+    pdfium: &'a Pdfium,
+    docs: &mut HashMap<DocId, PdfDocument<'a>>,
+    sources: &Sources,
+    id: DocId,
+) {
+    if docs.contains_key(&id) {
+        return;
+    }
+    if let Some((bytes, password)) = sources.bytes.get(&id) {
+        if let Ok(doc) = load(pdfium, bytes, password.as_deref()) {
+            docs.insert(id, doc);
+        }
+    }
+}
+
 fn open<'a>(
     pdfium: &'a Pdfium,
     docs: &mut HashMap<DocId, PdfDocument<'a>>,
@@ -294,15 +419,7 @@ fn open<'a>(
     password: Option<&str>,
 ) -> Result<DocInfo> {
     let xfa = forms::has_xfa(&bytes);
-    let shown = forms::display_appearances(&bytes);
-    let doc = pdfium
-        .load_pdf_from_byte_vec(shown.unwrap_or_else(|| bytes.to_vec()), password)
-        .map_err(|e| match e {
-            PdfiumError::PdfiumLibraryInternalError(PdfiumInternalError::PasswordError) => {
-                DomainError::PasswordRequired
-            }
-            e => DomainError::PdfInvalid(e.to_string()),
-        })?;
+    let doc = load(pdfium, &bytes, password)?;
     let pages = doc
         .pages()
         .iter()
@@ -578,6 +695,7 @@ fn edit_page(
 fn markup<'a>(
     pdfium: &'a Pdfium,
     docs: &mut HashMap<DocId, PdfDocument<'a>>,
+    sources: &mut Sources,
     id: DocId,
     page: u32,
     kind: MarkupKind,
@@ -631,9 +749,9 @@ fn markup<'a>(
             .map_err(|e| DomainError::PdfInvalid(e.to_string()))?
     };
     let stamped = annots::stamp_last(&bytes, page, author)?;
-    let reloaded = pdfium
-        .load_pdf_from_byte_vec(stamped, None)
-        .map_err(|e| DomainError::PdfInvalid(e.to_string()))?;
+    let reloaded = load(pdfium, &stamped, None)?;
+    sources.bytes.insert(id, (stamped.into(), None));
+    sources.dirty.remove(&id);
     docs.insert(id, reloaded);
     Ok(())
 }
@@ -916,6 +1034,60 @@ mod tests {
         let info = engine.open(DocId(2), 0, "b.pdf", out.into()).unwrap();
         assert_eq!(info.labels[0], "i");
         assert_eq!(info.labels[1], "A-1");
+    }
+
+    impl PdfiumEngine {
+        fn handle_open(&self, id: DocId) -> bool {
+            self.call(|reply| Msg::Handle { id, reply })
+                .unwrap_or(false)
+        }
+    }
+
+    fn multipage_bytes() -> Arc<[u8]> {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        std::fs::read(root.join("fixtures/multipage.pdf"))
+            .unwrap()
+            .into()
+    }
+
+    /// REQ-TAB-190: a background document loses its pdfium handle past the limit, and renders the same after reopening.
+    #[test]
+    fn evicted_document_renders_the_same_after_reopen() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let engine = PdfiumEngine::new(&root.join("vendor/pdfium/current")).unwrap();
+        let bytes = multipage_bytes();
+        engine.open(DocId(1), 0, "a.pdf", bytes.clone()).unwrap();
+        let before = engine.render(DocId(1), 0, 1.0).unwrap();
+        for id in 2..=9 {
+            engine.open(DocId(id), 0, "a.pdf", bytes.clone()).unwrap();
+        }
+        assert!(!engine.handle_open(DocId(1)));
+        assert!(engine.handle_open(DocId(9)));
+        let after = engine.render(DocId(1), 0, 1.0).unwrap();
+        assert!(engine.handle_open(DocId(1)));
+        assert_eq!((before.width, before.height), (after.width, after.height));
+        assert!(before.rgba == after.rgba, "render differs after reopen");
+    }
+
+    /// REQ-TAB-190: a document with an unsaved page rotation keeps its handle, so the rotation survives the limit.
+    #[test]
+    fn unsaved_rotation_keeps_its_handle_past_the_limit() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let engine = PdfiumEngine::new(&root.join("vendor/pdfium/current")).unwrap();
+        let bytes = multipage_bytes();
+        engine.open(DocId(1), 0, "a.pdf", bytes.clone()).unwrap();
+        let plain = engine.render(DocId(1), 0, 1.0).unwrap();
+        engine.edit_page(DocId(1), 0, PageEdit::RotateCw).unwrap();
+        let rotated = engine.render(DocId(1), 0, 1.0).unwrap();
+        assert_ne!((plain.width, plain.height), (rotated.width, rotated.height));
+        for id in 2..=10 {
+            engine.open(DocId(id), 0, "a.pdf", bytes.clone()).unwrap();
+        }
+        assert!(engine.handle_open(DocId(1)));
+        assert!(!engine.handle_open(DocId(2)));
+        let after = engine.render(DocId(1), 0, 1.0).unwrap();
+        assert_eq!((rotated.width, rotated.height), (after.width, after.height));
+        assert!(rotated.rgba == after.rgba, "rotation lost after eviction");
     }
 
     #[test]
