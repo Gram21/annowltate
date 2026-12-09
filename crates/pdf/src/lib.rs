@@ -12,8 +12,6 @@ mod pages;
 mod pdfa;
 mod props;
 mod redact;
-#[cfg(test)]
-mod robust;
 mod select;
 pub use annots::{
     add as add_annotation, add_image, embed_image, list as list_annotations,
@@ -986,6 +984,9 @@ impl PdfEngine for PdfiumEngine {
         let _ = self.tx.lock().unwrap().send(Msg::Close { id });
     }
 }
+
+#[cfg(test)]
+mod robust;
 
 #[cfg(test)]
 #[allow(clippy::disallowed_methods)]
