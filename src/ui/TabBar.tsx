@@ -2,12 +2,12 @@ import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent as R
 import { labelInk } from "../model/contrast";
 import { translate } from "../model/i18n";
 import { tabLabel } from "../model/tabs";
-import { closeDoc, closeGroup, detachTab, saveCloseGroup, useStore } from "../state/store";
+import { closeDoc, closeGroup, detachTab, moveTabToMain, saveCloseGroup, useStore } from "../state/store";
 import { Icon } from "./icons";
 import { Tip } from "./Tooltip";
 
 export function TabBar() {
-  const { dirty, reloaded, tabs, groups, active, locale, activate, pin, groupTab, ungroupTab, ungroupAll, toggle, drop, sortTabs, renameTab } = useStore();
+  const { dirty, reloaded, tabs, groups, active, locale, activate, pin, groupTab, ungroupTab, ungroupAll, toggle, drop, sortTabs, renameTab, detachedWindow } = useStore();
   const t = (k: Parameters<typeof translate>[1]) => translate(locale, k);
   const visible = tabs.filter((x) => !groups.find((g) => g.id === x.groupId)?.collapsed || x.id === active);
   const [menu, setMenu] = useState<{ tabId: number; x: number; y: number; group?: string; bg?: boolean } | null>(null);
@@ -271,6 +271,7 @@ export function TabBar() {
           ) : (
             <button type="button" role="menuitem" onClick={() => choose(() => groupTab(menuTab.id))}>{t("tab.group")}</button>
           )}
+          {detachedWindow && <button type="button" role="menuitem" onClick={() => choose(() => void moveTabToMain(menuTab.id))}>{t("tab.moveToMain")}</button>}
         </div>
       )}
     </nav>

@@ -1,6 +1,6 @@
 import { beforeAll, beforeEach, expect, test, vi } from "vitest";
 
-const ipc = vi.hoisted(() => ({ docLiveSet: vi.fn(), docReloadDisk: vi.fn(), docSearch: vi.fn(), docClose: vi.fn(), docSetView: vi.fn(() => Promise.resolve()), settingsExport: vi.fn(), synctexInverse: vi.fn(), tabReopen: vi.fn(), tabLoad: vi.fn(), tabRelocate: vi.fn(), tabDetach: vi.fn(() => Promise.resolve()), docTextSpan: vi.fn(async () => ({ text: "alpha beta", rects: [], count: 10 })) }));
+const ipc = vi.hoisted(() => ({ docLiveSet: vi.fn(), docReloadDisk: vi.fn(), docSearch: vi.fn(), docClose: vi.fn(), docSetView: vi.fn(() => Promise.resolve()), settingsExport: vi.fn(), synctexInverse: vi.fn(), tabReopen: vi.fn(), tabLoad: vi.fn(), tabRelocate: vi.fn(), tabDetach: vi.fn(() => Promise.resolve()), tabMove: vi.fn(() => Promise.resolve()), docTextSpan: vi.fn(async () => ({ text: "alpha beta", rects: [], count: 10 })) }));
 vi.mock("../platform/ipc", async (orig) => ({ ...(await orig<object>()), ...ipc }));
 
 type Store = typeof import("./store");
@@ -341,6 +341,22 @@ test("REQ-TAB-130 a failed detach keeps the tab in this window", async () => {
   open(1);
   ipc.tabDetach.mockRejectedValueOnce(new Error("window"));
   expect(await detachTab(1)).toBe(false);
+  expect(useStore.getState().tabs.map((t) => t.id)).toEqual([1]);
+});
+
+test("REQ-TAB-140 moving a tab to the main window hands over its id and keeps the document open", async () => {
+  const { useStore, moveTabToMain } = store;
+  open(1);
+  expect(await moveTabToMain(1)).toBe(true);
+  expect(ipc.tabMove).toHaveBeenCalledWith(1);
+  expect(ipc.docClose).not.toHaveBeenCalled();
+});
+
+test("REQ-TAB-140 a failed move leaves the tab in this window", async () => {
+  const { useStore, moveTabToMain } = store;
+  open(1);
+  ipc.tabMove.mockRejectedValueOnce(new Error("window"));
+  expect(await moveTabToMain(1)).toBe(false);
   expect(useStore.getState().tabs.map((t) => t.id)).toEqual([1]);
 });
 

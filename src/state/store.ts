@@ -12,7 +12,7 @@ import { defaultSettings, exportProfile, hexToRgb, parseSettings, type Profile, 
 import { DocInfo, type AnnotationItem } from "../model/doc";
 import { dropSlot, emptyPick, moveSlot, pick, splitEvery, splitGroups, target, type Pick } from "../model/pages";
 import { defaultPrintOptions, printPages, printSequence, type PageSource, type PrintOptions } from "../model/print";
-import { docLiveSet, docReloadDisk, settleGet, settleSet, appQuit, docRedo, docSave, docSaveAs, onCloseRequested, onConflict, onDirty, appPrint, docAnnotate, docAnnotationRemove, docAnnotationMove, docAnnotationResize, docAnnotationStyle, docSigned, docOcr, ocrLanguages, ocrCancel, onOcrProgress, sigList, sigAdd, sigRemove, docPlaceSignature, setWindowTitle, docMetadata, docProperties, docXmp, type DocProps, docSetMetadata, docRedact, docTextRects, docFormFields, docFormSet, docFormReset, docFormFlatten, type AnnotationSpec, docPageEdit, docPagesDelete, docPagesMove, docPagesInsertBlank, docPagesInsertFiles, docPagesExtract, docPagesSplit, filesMerge, docCharAt, docTextSpan, docUnitBounds, docMarkupRects, type TextSpan, docUndo, docMarkup, tabReopen, recentList, recentOpen, appReady, docSetView, docView, docClose, docLinks, docOutline, docSearch, openUri, docOpen, docUnlock, tabLoad, tabRelocate, fetchTile, onDoc, onReloadFailed, onPasswordRequired, onOpenFailed, onFocusDoc, sessionSave, sessionStartGet, sessionStartSet, sessionRestoreLast, sessionAskPending, groupSave, groupSavedDelete, groupSavedList, type SavedGroup, groupSavedOpen, type SessionStart, type SessionRestored, type SessionSave, tabDetach, tabAdopt, windowLabel, windowClose, componentsStatus, componentsInstall, componentsRemove, componentsCancel, onComponentProgress } from "../platform/ipc";
+import { docLiveSet, docReloadDisk, settleGet, settleSet, appQuit, docRedo, docSave, docSaveAs, onCloseRequested, onConflict, onDirty, appPrint, docAnnotate, docAnnotationRemove, docAnnotationMove, docAnnotationResize, docAnnotationStyle, docSigned, docOcr, ocrLanguages, ocrCancel, onOcrProgress, sigList, sigAdd, sigRemove, docPlaceSignature, setWindowTitle, docMetadata, docProperties, docXmp, type DocProps, docSetMetadata, docRedact, docTextRects, docFormFields, docFormSet, docFormReset, docFormFlatten, type AnnotationSpec, docPageEdit, docPagesDelete, docPagesMove, docPagesInsertBlank, docPagesInsertFiles, docPagesExtract, docPagesSplit, filesMerge, docCharAt, docTextSpan, docUnitBounds, docMarkupRects, type TextSpan, docUndo, docMarkup, tabReopen, recentList, recentOpen, appReady, docSetView, docView, docClose, docLinks, docOutline, docSearch, openUri, docOpen, docUnlock, tabLoad, tabRelocate, fetchTile, onDoc, onReloadFailed, onPasswordRequired, onOpenFailed, onFocusDoc, sessionSave, sessionStartGet, sessionStartSet, sessionRestoreLast, sessionAskPending, groupSave, groupSavedDelete, groupSavedList, type SavedGroup, groupSavedOpen, type SessionStart, type SessionRestored, type SessionSave, tabDetach, tabAdopt, tabMove, onTabIncoming, windowLabel, windowClose, componentsStatus, componentsInstall, componentsRemove, componentsCancel, onComponentProgress } from "../platform/ipc";
 import type { OcrStatus } from "../model/ocrComponents";
 import { docPdfaCheck, docPdfaConvert, type PdfaBlocker } from "../platform/ipc";
 import { docAnnotations, docAnnotationDelete, docAnnotationContents, docAnnotationReply, authorGet, authorSet, languageGet, languageSet, menuLanguageSet, onMenuCommand } from "../platform/ipc";
@@ -123,6 +123,7 @@ type Store = TabsState & {
   rename: (groupId: string, name: string) => void;
   recolor: (groupId: string, color: string) => void;
   groupEdit: { mode: "rename" | "color" | "move" | "saved"; tab: number } | null;
+  detachedWindow: boolean;
 };
 
 export const COLORS = ["#3d7a9c", "#e8823f", "#6aa84f", "#a64d79", "#c9a227"];
@@ -153,6 +154,7 @@ export const useStore = create<Store>((set, get) => ({
   synctex: null,
   synctexNotice: null,
   groupEdit: null,
+  detachedWindow: false,
   openError: null,
   unlock: null,
   markStale: (id) => set((s) => ({ stale: { ...s.stale, [id]: true } })),
@@ -650,6 +652,14 @@ export async function detachTab(id: number): Promise<boolean> {
   return ok;
 }
 
+// REQ-TAB-140
+export async function moveTabToMain(id: number): Promise<boolean> {
+  const s = useStore.getState();
+  const view = id === s.active ? { page: s.current, zoom: s.zoom } : s.views[id];
+  if (view) await docSetView(id, view.page, view.zoom).catch(() => undefined);
+  return tabMove(id).then(() => true, () => false);
+}
+
 async function closeDetached(id: number) {
   if (await closeDoc(id)) await windowClose();
 }
@@ -700,6 +710,7 @@ export function subscribeDocs(): () => void {
   subs.push(onDirty((d) => { flag("dirty", d.doc, d.dirty); if (!d.dirty) flag("conflict", d.doc, false); }));
   subs.push(onConflict((doc) => flag("conflict", doc, true)));
   subs.push(onFocusDoc((doc) => useStore.getState().activate(doc)));
+  subs.push(onTabIncoming((doc) => void tabAdopt(doc).then(opened, () => undefined)));
   subs.push(onCloseRequested(() => void (detached === null ? closeAll() : closeDetached(detached))));
   subs.push(onReloadFailed((d) => useStore.getState().markStale(d.doc)));
   subs.push(onSynctexTarget((t) => {
@@ -713,6 +724,7 @@ export function subscribeDocs(): () => void {
   subs.push(onOpenFailed((e) => useStore.setState({ openError: e })));
   subs.push(onOcrProgress((p) => useStore.setState({ ocr: { done: p.done, total: p.total } })));
   subs.push(onComponentProgress((p) => useStore.setState((s) => ({ componentsJob: s.componentsJob && { ...s.componentsJob, id: p.id, done: p.done, total: p.total } }))));
+  useStore.setState({ detachedWindow: detached !== null });
   void sigList().then((signatures) => useStore.setState({ signatures }));
   let stopped = false;
   let unsession = () => {};

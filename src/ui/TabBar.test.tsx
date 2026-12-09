@@ -5,7 +5,7 @@ import { translate } from "../model/i18n";
 import { useStore } from "../state/store";
 import { TabBar } from "./TabBar";
 
-const ipc = vi.hoisted(() => ({ tabDetach: vi.fn(() => Promise.resolve()), groupSave: vi.fn(() => Promise.resolve()), groupSavedDelete: vi.fn(() => Promise.resolve()), docClose: vi.fn(() => Promise.resolve(true)) }));
+const ipc = vi.hoisted(() => ({ tabDetach: vi.fn(() => Promise.resolve()), tabMove: vi.fn(() => Promise.resolve()), docSetView: vi.fn(() => Promise.resolve()), groupSave: vi.fn(() => Promise.resolve()), groupSavedDelete: vi.fn(() => Promise.resolve()), docClose: vi.fn(() => Promise.resolve(true)) }));
 vi.mock("../platform/ipc", async (importOriginal) => ({ ...(await importOriginal<typeof import("../platform/ipc")>()), ...ipc }));
 
 const t =(key: Parameters<typeof translate>[1]) => translate("en", key);
@@ -157,6 +157,18 @@ describe("TabBar detach by drag", () => {
     drag("b.pdf", a, 20, 5);
     expect(ipc.tabDetach).not.toHaveBeenCalled();
     expect(useStore.getState().tabs.map((x) => x.id)).toEqual([2, 1]);
+  });
+});
+
+describe("TabBar move to main window", () => {
+  it("REQ-TAB-140 offers the move only in a detached window", async () => {
+    fireEvent.contextMenu(tabSelect("a.pdf"));
+    expect(screen.queryByRole("menuitem", { name: t("tab.moveToMain") })).toBeNull();
+    fireEvent.keyDown(tabSelect("a.pdf"), { key: "Escape" });
+    act(() => useStore.setState({ detachedWindow: true }));
+    fireEvent.contextMenu(tabSelect("a.pdf"));
+    fireEvent.click(screen.getByRole("menuitem", { name: t("tab.moveToMain") }));
+    await vi.waitFor(() => expect(ipc.tabMove).toHaveBeenCalledWith(1));
   });
 });
 
