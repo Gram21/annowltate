@@ -114,7 +114,7 @@ No UI component library. No i18n library. SaiLoR works without both.
 | Which `pdfium_NNNN` feature of `pdfium-render` matches an available bblanchon release? | M0 |
 | Does `pdfium-render` expose annotation flag setters and form field setters? | M1, M4 |
 | Does the non-V8 bblanchon build include XFA? (No XFA is wanted.) | M0 |
-| Does `tesseract-rs` build on `macos-15` for x86_64 and on `ubuntu-22.04-arm`? | M0 |
+| Does the Tesseract CLI run on `macos-15` for x86_64 and on `ubuntu-22.04-arm`? | M0 |
 | Does GitHub render the Mermaid `flowchart` diagrams in `docs/architecture/c4.md`? | M0 |
 | Which sRGB ICC profile has a GPL-compatible license? | M7 |
 | Which Ghostscript versions does the external option support? | M7 |

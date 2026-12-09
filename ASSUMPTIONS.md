@@ -39,7 +39,7 @@ Record spike results here and update the affected entry.
 | A18 | `pdfium-render` 0.9.6 has a `pdfium_NNNN` feature that matches an available bblanchon release. | Default `pdfium_latest` binds API 8125. Release `chromium/8179` is newer. | Crashes or missing symbols at run time | Pin the matching pair in M0 |
 | A19 | `pdfium-render` exposes form field setters. | Needed for REQ-FRM-10--30 | More lopdf code | Fallback: lopdf writes `/V` and appearance streams |
 | A20 | Editable annotations can be hidden in pdfium without changing the saved file. | Overlay design ([architecture.md](docs/plan/architecture.md#annotations-during-editing)) | Double drawing or a slower overlay | Fallback: set `/F` with lopdf on a copy before pdfium loads it |
-| A21 | `tesseract-rs` 0.4.2 builds on all 5 targets. | It builds Tesseract and Leptonica from source. | No OCR on some targets | Spike in M0. Fallback: `leptess` with static libraries. |
+| A21 | The Tesseract CLI runs on all 5 targets. | The app runs the engine as a process (`TesseractCli`). No Rust binding is used. | No OCR on some targets | Decision: CLI instead of `tesseract-rs`. Fallback: `leptess` with vendored static libraries. |
 | A22 | Downloaded OCR data (`tessdata_fast` eng and deu, about 5.6 MB) is accurate enough for REQ-OCR-50 (95 % of words). | Fast models trade accuracy for size. | Accuracy target fails | Measure in M6. Fallback: `tessdata_best` (bigger). |
 | A23 | A lopdf fix-up converts typical candidates to PDF/A-2b. | No GPL-compatible converter library exists. | Few files convert | Convert only candidates that pass the pre-check (REQ-PDA-40). Optional external Ghostscript. |
 | A24 | Raw pdfium object removal plus a full rewrite removes all redacted content. | `remove_object` in `pdfium-render` is not public. | Data leak | Byte search test in CI. Raster fallback (REQ-PGE-310). |
@@ -65,7 +65,6 @@ annowltate is GPL-3.0-only. Every shipped part must be compatible with GPL-3.0-o
 | PDFium third-party code: libjpeg-turbo, libtiff | IJG and BSD-3-Clause, libtiff license | likely yes | UNVERIFIED |
 | bblanchon/pdfium-binaries (build scripts) | MIT | yes | verified |
 | pdfium-render, lopdf, notify, notify-debouncer-full, blake3, image, imageproc, tempfile, thiserror, schemars, Tauri and plugins | MIT, Apache-2.0, CC0-1.0, or dual | yes | verified |
-| tesseract-rs | MIT | yes | verified |
 | Tesseract, tessdata | Apache-2.0 | yes with GPLv3 | verified |
 | Leptonica | BSD-2-Clause | yes | verified (upstream text at 1.87.0) |
 | Tesseract dylibs bundled by `scripts/tesseract/vendor.sh` on macOS: libtiff 4.7.2, libjpeg-turbo 3.2.1, libpng 1.6.59, libwebp 1.6.0 (with libsharpyuv, libwebpmux), OpenJPEG 2.5.4, giflib 6.1.3, libarchive 3.8.11, zstd 1.6.0, LZ4 1.11.1, XZ Utils 5.8.4 (liblzma), libb2 0.98.1 | libtiff, libjpeg-turbo: libtiff license, IJG AND Zlib AND BSD-3-Clause; libpng-2.0; BSD-3-Clause; BSD-2-Clause; MIT; BSD-2-Clause; 0BSD; CC0-1.0; zstd: (BSD-3-Clause OR GPL-2.0-only) AND BSD-2-Clause AND MIT | yes | verified from Homebrew keg licence files, versions matched by dylib name. zstd BSD-2-Clause and MIT parts UNVERIFIED (no text in keg) |
