@@ -57,6 +57,15 @@ describe("signature images (REQ-SIG-10)", () => {
     expect(inkClear / inkTotal).toBeLessThanOrEqual(0.05);
   });
 
+  it("REQ-SIG-30 a higher threshold keeps more pixels opaque", () => {
+    const alpha = (threshold: number) => {
+      const d = px([180, 180, 180, 255]);
+      removeBackground(d, threshold);
+      return d[3];
+    };
+    expect([150, 200, 250].map(alpha)).toEqual([0, 128, 255]);
+  });
+
   it("REQ-SIG-40 crops to the ink bounds plus 2 % of the image width and stays inside the image", () => {
     const w = 100, h = 50;
     const d = new Uint8ClampedArray(w * h * 4);
