@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
 export const PLACEHOLDER = "REPLACE_WITH_PUBLIC_KEY";
-export const PLATFORMS = ["darwin-aarch64", "darwin-x86_64", "linux-x86_64", "linux-aarch64", "windows-x86_64"];
+export const PLATFORMS = ["darwin-aarch64", "linux-x86_64", "linux-aarch64", "windows-x86_64"];
 const MINISIGN_HEADER = "untrusted comment:";
 
 export function configErrors(text) {

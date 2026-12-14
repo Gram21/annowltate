@@ -8,11 +8,11 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 ## Systems and installers
 
 ### REQ-PLT-10: macOS
-- **Description:** The application shall run on macOS 12 or later on arm64 and x64.
+- **Description:** The application shall run on macOS 12 or later on arm64. Intel x64 is not in the release since v0.4.0.
 - **Type:** Non-functional (ISO 25010: Portability)
 - **Priority:** MUST
 - **Status:** Planned
-- **Verification:** E2E smoke run on `macos-15` for both architectures, not run yet. `multipage.pdf`. Gap: no E2E smoke run exists. The `test` job in `ci.yml` runs on `macos-15` (arm64) only. `release.yml` builds arm64 on `macos-15` and x64 on `macos-15-intel`. The minimum version comes from `bundle.macOS.minimumSystemVersion` in `src-tauri/tauri.conf.json`. Status stays Planned until the requirement has a test citation and a source citation (`REQ-NFR-190`, checked by `make trace`).
+- **Verification:** E2E smoke run on `macos-15`, not run yet. `multipage.pdf`. Gap: no E2E smoke run exists. The `test` job in `ci.yml` runs on `macos-15` (arm64) only. `release.yml` builds arm64 on `macos-15`. The minimum version comes from `bundle.macOS.minimumSystemVersion` in `src-tauri/tauri.conf.json`. Status stays Planned until the requirement has a test citation and a source citation (`REQ-NFR-190`, checked by `make trace`).
 
 ### REQ-PLT-15: macOS application menu hide items
 - **Description:** Where the application runs on macOS, the application shall show the items Hide, Hide Others, and Show All in the application menu, between Settings and Quit, with labels in the active language.

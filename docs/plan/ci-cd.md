@@ -46,7 +46,7 @@ Job names are the job IDs in the table.
 | `lint` | `ubuntu-latest` | 10 min | `scripts/ci/lint.sh` | Installs `actionlint` 1.7.7 and checks its SHA-256. The script runs `actionlint` on the workflows and `shellcheck -x` on every `*.sh` under `scripts/`, at any depth. |
 | `audit` | `ubuntu-latest` | 15 min | `scripts/ci/audit.sh npm`, `scripts/ci/audit.sh cargo`, `scripts/ci/sbom.sh` | Node 24 and Rust stable. Installs `cargo-audit`, `cargo-deny`, and `cargo-cyclonedx`. Writes SBOMs to `$RUNNER_TEMP/sbom`. |
 
-The `test` matrix has no `x86_64-apple-darwin` leg.
+The release has no `x86_64-apple-darwin` build. Homebrew provides no Intel bottles, so the Tesseract install takes about 75 minutes and fails.
 
 ### Architecture check
 
@@ -86,7 +86,6 @@ Planned jobs:
 | Target | Runner | `pdfium` platform |
 |---|---|---|
 | `aarch64-apple-darwin` | `macos-15` | `mac-arm64` |
-| `x86_64-apple-darwin` | `macos-15-intel` | `mac-x64` |
 | `x86_64-pc-windows-msvc` | `windows-latest` | `win-x64` |
 | `x86_64-unknown-linux-gnu` | `ubuntu-22.04` | `linux-x64` |
 | `aarch64-unknown-linux-gnu` | `ubuntu-22.04-arm` | `linux-arm64` |
@@ -96,7 +95,7 @@ Linux release builds use Ubuntu 22.04 for the glibc 2.35 floor (REQ-PLT-30).
 ## pdfium supply
 
 1. `pdfium.lock` lists the release tag and the SHA-256 for each platform.
-2. `scripts/pdfium/fetch.sh [platform]` downloads `pdfium-<platform>.tgz`. Platforms: `mac-arm64`, `mac-x64`, `linux-x64`, `linux-arm64`, `win-x64`. Without an argument, the script detects the host platform.
+2. `scripts/pdfium/fetch.sh [platform]` downloads `pdfium-<platform>.tgz`. Platforms: `mac-arm64`, `linux-x64`, `linux-arm64`, `win-x64`. Without an argument, the script detects the host platform.
 3. The script checks the SHA-256 from `pdfium.lock`. On mismatch it stops with exit code 1.
 4. The script does not verify an attestation.
 5. A `make pdfium-update TAG=chromium/NNNN` target that rewrites `pdfium.lock` is planned. Today, edit `pdfium.lock` by hand after a manual review.
@@ -160,7 +159,7 @@ The `build` job runs these steps for each target:
 
 The `merge-updater-json` job fails when a platform is missing or a URL names no release asset. It uploads `latest.json` with `--clobber` (REQ-NFR-160).
 
-The `checksums` job runs the `check-release` step first. The step fails when the draft lacks a `.dmg`, `-setup.exe`, `.AppImage`, `.deb`, or `.rpm` asset (REQ-PLT-40). It also fails when a `tesseract-<key>.tar.gz` asset is missing for `macos-aarch64`, `macos-x86_64`, `windows-x86_64`, `linux-x86_64`, or `linux-aarch64`.
+The `checksums` job runs the `check-release` step first. The step fails when the draft lacks a `.dmg`, `-setup.exe`, `.AppImage`, `.deb`, or `.rpm` asset (REQ-PLT-40). It also fails when a `tesseract-<key>.tar.gz` asset is missing for `macos-aarch64`, `windows-x86_64`, `linux-x86_64`, or `linux-aarch64`.
 Then it runs `scripts/ci/sbom.sh release-assets`, writes `SHA256SUMS.txt`, uploads the SBOMs and checksums, and runs `actions/attest-build-provenance` over `release-assets/*` (REQ-NFR-160).
 
 The `check-updater-json` job fails when a platform has no URL or no minisign signature (REQ-NFR-160).

@@ -90,7 +90,6 @@ jobs:
       matrix:
         include:
           - { os: macos-15, target: aarch64-apple-darwin, pdfium: mac-arm64, updater: darwin-aarch64 }
-          - { os: macos-15-intel, target: x86_64-apple-darwin, pdfium: mac-x64, updater: darwin-x86_64 }
           - { os: windows-latest, target: x86_64-pc-windows-msvc, pdfium: win-x64, updater: windows-x86_64 }
           - { os: ubuntu-22.04, target: x86_64-unknown-linux-gnu, pdfium: linux-x64, updater: linux-x86_64 }
           - { os: ubuntu-22.04-arm, target: aarch64-unknown-linux-gnu, pdfium: linux-arm64, updater: linux-aarch64 }
@@ -224,7 +223,7 @@ jobs:
           for suffix in .dmg -setup.exe .AppImage .deb .rpm; do
             grep -qF -- "$suffix" <<<"$names" || { echo "::error::No release asset ends with $suffix"; exit 1; }
           done
-          for key in macos-aarch64 macos-x86_64 windows-x86_64 linux-x86_64 linux-aarch64; do
+          for key in macos-aarch64 windows-x86_64 linux-x86_64 linux-aarch64; do
             grep -qxF -- "tesseract-$key.tar.gz" <<<"$names" || { echo "::error::No release asset tesseract-$key.tar.gz"; exit 1; }
           done
       - name: Upload SBOMs and SHA256SUMS.txt

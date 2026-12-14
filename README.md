@@ -31,7 +31,7 @@ Planned, not built yet: install-time PDF file association, moving tabs between w
 
 | System | Minimum version |
 |---|---|
-| macOS | macOS 12 or later, Apple silicon or Intel. |
+| macOS | macOS 12 or later on Apple silicon. The release has no Intel build. |
 | Windows | Windows 10 version 1809 or later, or Windows 11, with WebView2. |
 | Linux | x64 or arm64, glibc 2.35 or later, and WebKitGTK 4.1. |
 

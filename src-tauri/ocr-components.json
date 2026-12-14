@@ -8,14 +8,6 @@
       "size": 0,
       "sha256": null
     },
-    "macos-x86_64": {
-      "id": "tesseract",
-      "version": "",
-      "licence": "Apache-2.0",
-      "url": "",
-      "size": 0,
-      "sha256": null
-    },
     "windows-x86_64": {
       "id": "tesseract",
       "version": "",

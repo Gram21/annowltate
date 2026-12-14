@@ -39,7 +39,7 @@ test("REQ-OCR-120 build refuses an archive for an unknown platform, a missing ve
 
 test("REQ-OCR-120 the committed manifest has an engine entry for every supported platform", () => {
   const shipped = JSON.parse(readFileSync(manifestFile, "utf8"));
-  expect(Object.keys(shipped.engine).sort()).toEqual(["linux-aarch64", "linux-x86_64", "macos-aarch64", "macos-x86_64", "windows-x86_64"]);
+  expect(Object.keys(shipped.engine).sort()).toEqual(["linux-aarch64", "linux-x86_64", "macos-aarch64", "windows-x86_64"]);
   for (const c of [...Object.values(shipped.engine), ...shipped.languages]) {
     expect(c.licence).toBe("Apache-2.0");
   }

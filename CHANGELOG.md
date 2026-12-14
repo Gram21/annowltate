@@ -25,6 +25,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Start a release build only when CI passes for the tagged commit.
 - Free pdfium handles of background documents when more than eight documents are open.
 - Set the minimum macOS version to 12.0.
+- Remove the macOS Intel (x86_64) build from the release. Homebrew no longer provides Intel bottles for Tesseract.
 
 ### Fixed
 
