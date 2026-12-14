@@ -5,6 +5,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-14
+
 ### Added
 
 - Add an optional page minimap beside the document view. The minimap works as a rolling overlay.
@@ -12,6 +14,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Rename tabs inline for display.
 - Keep tab names in the saved session.
 - Add a weekly workflow that opens a pull request with dependency updates.
+- Move a detached tab back to the main window from the tab menu.
 
 ### Changed
 
@@ -20,6 +23,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Center the current page in the outline and thumbnail panels.
 - Cmd+W closes the current tab. When no tab is open, Cmd+W closes the window.
 - Start a release build only when CI passes for the tagged commit.
+- Free pdfium handles of background documents when more than eight documents are open.
+- Set the minimum macOS version to 12.0.
 
 ### Fixed
 
