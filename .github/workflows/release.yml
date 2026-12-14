@@ -83,6 +83,7 @@ jobs:
 
   build:
     needs: release
+    if: ${{ always() && needs.release.result == 'success' }}
     environment: release
     strategy:
       fail-fast: false
@@ -160,6 +161,7 @@ jobs:
 
   merge-updater-json:
     needs: [release, build]
+    if: ${{ always() && needs.build.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -180,6 +182,7 @@ jobs:
 
   check-updater-json:
     needs: [release, build, merge-updater-json]
+    if: ${{ always() && needs.merge-updater-json.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -195,6 +198,7 @@ jobs:
 
   checksums:
     needs: [release, build, merge-updater-json]
+    if: ${{ always() && needs.merge-updater-json.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
