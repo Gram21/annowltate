@@ -177,7 +177,7 @@ export function App() {
             {group.map((id) => (id === "viewMode" ? <ViewModeMenu key={id} disabled={!doc} shortcuts={shortcuts(id)} /> : id.startsWith("@") ? widget(id) : (
                 <Tip key={id} label={t(commands[id]!.label)} shortcuts={shortcuts(id)}>
                   <button className="icon" aria-pressed={commands[id]!.icon && (tool === id || (id === "select" && tool === null)) ? true : undefined} aria-label={t(commands[id]!.label)} disabled={id !== "open" && id !== "theme" && !doc} onClick={() => run(id)}>
-                    <Icon name={commands[id]!.icon ?? "plus"} />
+                    <Icon name={id === "theme" ? `theme.${theme}` : commands[id]!.icon ?? "plus"} />
                   </button>
                 </Tip>
               )))}
@@ -206,7 +206,7 @@ export function App() {
             {group.map((id) => (
                 <Tip key={id} label={t(commands[id]!.label)} shortcuts={shortcuts(id)}>
                   <button className="icon" aria-pressed={commands[id]!.icon && (tool === id || (id === "select" && tool === null)) ? true : undefined} aria-label={t(commands[id]!.label)} disabled={id !== "open" && id !== "theme" && !doc} onClick={() => run(id)}>
-                    <Icon name={commands[id]!.icon ?? "plus"} />
+                    <Icon name={id === "theme" ? `theme.${theme}` : commands[id]!.icon ?? "plus"} />
                   </button>
                 </Tip>
               ))}

@@ -88,7 +88,7 @@ const list: Command[] = [
   { id: "find", label: "cmd.find", icon: "search", keys: ["mod+f"] },
   { id: "findNext", label: "cmd.findNext", icon: "findNext", keys: ["mod+g"] },
   { id: "findPrev", label: "cmd.findPrev", icon: "findPrev", keys: ["mod+shift+g"] },
-  { id: "theme", label: "cmd.theme", icon: "theme" },
+  { id: "theme", label: "cmd.theme", icon: "theme.system" },
   { id: "view.invertPages", label: "cmd.invertPages", icon: "invertPages" },
   { id: "sidebar", label: "cmd.sidebar", icon: "sidebar", keys: ["mod+b"] },
   { id: "tab.next", label: "cmd.nextTab", icon: "tabNext" },

@@ -20,3 +20,9 @@ test("REQ-CFG-100 every built-in toolbar and ribbon button has its own icon", ()
 test("REQ-CFG-100 every command the user can add to a toolbar has an icon", () => {
   for (const c of Object.values(commands).filter((c) => c.id !== "viewMode")) expect(c.icon, c.id).toBeDefined();
 });
+
+test("REQ-CFG-10 the theme button has a distinct icon for each theme", () => {
+  const drawn = (["system", "light", "dark"] as const).map((t) => paths[`theme.${t}`]);
+  expect(drawn.every(Boolean)).toBe(true);
+  expect(new Set(drawn).size).toBe(3);
+});
