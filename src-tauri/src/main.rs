@@ -1002,8 +1002,13 @@ fn language_set(app: AppHandle, language: String) -> Result<(), IpcError> {
     Ok(state.store.save(&settings)?)
 }
 #[tauri::command]
-fn menu_language_set(app: AppHandle, locale: String) -> Result<(), IpcError> {
-    menu::set_language(&app, &locale).map_err(|e| IpcError {
+fn menu_set(
+    app: AppHandle,
+    locale: String,
+    keys: HashMap<String, String>,
+    disabled: Vec<String>,
+) -> Result<(), IpcError> {
+    menu::set(&app, &locale, &keys, &disabled).map_err(|e| IpcError {
         code: "menu.failed",
         detail: e.to_string(),
     })
@@ -2468,7 +2473,7 @@ fn main() {
             author_set,
             language_get,
             language_set,
-            menu_language_set,
+            menu_set,
             session_start_get,
             session_start_set,
             session_restore_last,
@@ -2530,7 +2535,7 @@ fn main() {
                     .join("settings.json"),
             );
             let settings = store.load();
-            menu::set_language(app.handle(), &settings.language)?;
+            menu::set(app.handle(), &settings.language, &HashMap::new(), &[])?;
             if let Some(w) = app.get_webview_window("main") {
                 restore_window(&w, settings.window, settings.window_maximized);
             }

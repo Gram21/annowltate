@@ -1,6 +1,6 @@
 import { scrollAfterZoom, zoomIn, zoomOut } from "../model/zoom";
 import { useEffect, useRef, useState } from "react";
-import { commands, defaultToolbar, ribbonStep, ribbonTabs } from "../model/commands";
+import { commands, defaultToolbar, needsDoc, ribbonStep, ribbonTabs } from "../model/commands";
 import { commandFor, isMac, shortcutLabels } from "../model/shortcuts";
 import { activeProfile, bindingsOf } from "../model/profiles";
 import { formatNumber, translate, type Key } from "../model/i18n";
@@ -176,7 +176,7 @@ export function App() {
           <div key={g} className="group">
             {group.map((id) => (id === "viewMode" ? <ViewModeMenu key={id} disabled={!doc} shortcuts={shortcuts(id)} /> : id.startsWith("@") ? widget(id) : (
                 <Tip key={id} label={t(commands[id]!.label)} shortcuts={shortcuts(id)}>
-                  <button className="icon" aria-pressed={commands[id]!.icon && (tool === id || (id === "select" && tool === null)) ? true : undefined} aria-label={t(commands[id]!.label)} disabled={id !== "open" && id !== "theme" && !doc} onClick={() => run(id)}>
+                  <button className="icon" aria-pressed={commands[id]!.icon && (tool === id || (id === "select" && tool === null)) ? true : undefined} aria-label={t(commands[id]!.label)} disabled={needsDoc(id) && !doc} onClick={() => run(id)}>
                     <Icon name={commands[id]!.icon ?? "plus"} />
                   </button>
                 </Tip>
@@ -205,7 +205,7 @@ export function App() {
           <div key={g} className="group">
             {group.map((id) => (
                 <Tip key={id} label={t(commands[id]!.label)} shortcuts={shortcuts(id)}>
-                  <button className="icon" aria-pressed={commands[id]!.icon && (tool === id || (id === "select" && tool === null)) ? true : undefined} aria-label={t(commands[id]!.label)} disabled={id !== "open" && id !== "theme" && !doc} onClick={() => run(id)}>
+                  <button className="icon" aria-pressed={commands[id]!.icon && (tool === id || (id === "select" && tool === null)) ? true : undefined} aria-label={t(commands[id]!.label)} disabled={needsDoc(id) && !doc} onClick={() => run(id)}>
                     <Icon name={commands[id]!.icon ?? "plus"} />
                   </button>
                 </Tip>

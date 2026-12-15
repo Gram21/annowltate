@@ -105,7 +105,7 @@ export const synctexInverse = (doc: number, page: number, x: number, y: number) 
 export const authorGet = () => invoke<string>("author_get");
 export const languageGet = () => invoke<string>("language_get");
 export const languageSet = (language: string) => invoke<void>("language_set", { language });
-export const menuLanguageSet = (locale: string) => invoke<void>("menu_language_set", { locale });
+export const menuSet = (locale: string, keys: Record<string, string>, disabled: string[]) => invoke<void>("menu_set", { locale, keys, disabled });
 export const onMenuCommand = (cb: (id: string) => void) => listen<string>("menu:command", (e) => cb(e.payload));
 export const authorSet = (author: string) => invoke<void>("author_set", { author });
 export const synctexEditorGet = () => invoke<string[]>("synctex_editor_get");
