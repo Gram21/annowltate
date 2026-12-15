@@ -456,7 +456,7 @@ export const clearMarks = (doc: number) => useStore.setState((s) => ({ redactMar
 // REQ-PGE-240
 export function askRedact() {
   const { active, redactMarks } = useStore.getState();
-  if (active !== null && redactMarks[active]?.length) useStore.setState({ redactAsk: { doc: active, sanitize: false }, redactNotice: null, redactError: null });
+  if (active !== null && redactMarks[active]?.length) useStore.setState({ redactAsk: { doc: active, sanitize: true }, redactNotice: null, redactError: null });
 }
 export const setMarkColor = (kind: MarkupKind, rgb: [number, number, number] | null) =>
   commitSettings((s) => {
