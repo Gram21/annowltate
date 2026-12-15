@@ -5,7 +5,7 @@ export const paths: Record<string, string> = {
   zoomOut: "M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM15.5 15.5L20 20M8 10.5h5",
   up: "M6 14l6-6 6 6",
   down: "M6 10l6 6 6-6",
-  "view.continuous": "M7 2v8h10V2M7 22v-8h10v8",
+  "view.continuous": "M9 5l3-3 3 3M6 8h12v8H6zM9 19l3 3 3-3",
   "view.single": "M7 4h10v16H7z",
   "view.spread": "M4 5h7v14H4zM13 5h7v14h-7z",
   "view.grid": "M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z",
