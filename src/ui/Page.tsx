@@ -415,7 +415,7 @@ export function Fields({ doc, rev, page, zoom }: { doc: number; rev: number; pag
   useEffect(() => {
     if (ribbon !== "forms") return setFields([]);
     let live = true;
-    loadFields(doc, page).then((f) => live && setFields(f), () => live && setFields([]));
+    loadFields(doc, rev, page).then((f) => live && setFields(f), () => live && setFields([]));
     return () => {
       live = false;
     };

@@ -21,8 +21,8 @@ pub use annots::{
     set_contents as set_annotation_contents, Annot as AnnotationItem, Shape,
 };
 pub use forms::{
-    fields as form_fields, flatten as flatten_form, has_xfa as form_has_xfa, reset as reset_form,
-    set_field as set_form_field, Field as FormField,
+    all_fields as all_form_fields, fields as form_fields, flatten as flatten_form,
+    has_xfa as form_has_xfa, reset as reset_form, set_field as set_form_field, Field as FormField,
 };
 pub use meta::{append_update, has_digital_signature, metadata, set_metadata};
 pub use ocr::add_text_layer;
@@ -2857,6 +2857,18 @@ mod tests {
         let cleared = set_form_field(&filled, f[1].id, "").unwrap();
         assert!(!form_fields(&cleared, 0).unwrap()[1].checked);
         assert!(set_form_field(&bytes, 99999, "x").is_err());
+    }
+
+    /// REQ-FRM-10
+    #[test]
+    fn all_form_fields_match_the_fields_of_each_page() {
+        let bytes = form_fixture(&fixture("multipage.pdf"));
+        let all = all_form_fields(&bytes).unwrap();
+        assert_eq!(all.len() as u32, page_count(&bytes).unwrap());
+        for (page, fields) in all.iter().enumerate() {
+            assert_eq!(fields, &form_fields(&bytes, page as u32).unwrap());
+        }
+        assert_eq!(all[0].len(), 2);
     }
 
     /// REQ-FRM-20, REQ-FRM-30
