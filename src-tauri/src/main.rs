@@ -1866,19 +1866,23 @@ struct FormFieldDto {
 }
 
 #[tauri::command]
-fn doc_form_fields(app: AppHandle, doc: u64, page: u32) -> Result<Vec<FormFieldDto>, IpcError> {
+async fn doc_form_fields(app: AppHandle, doc: u64) -> Result<Vec<Vec<FormFieldDto>>, IpcError> {
     let bytes = app.state::<App>().engine.save(DocId(doc))?;
-    Ok(annowltate_pdf::form_fields(&bytes, page)?
+    Ok(annowltate_pdf::all_form_fields(&bytes)?
         .into_iter()
-        .map(|f| FormFieldDto {
-            id: f.id,
-            kind: f.kind,
-            name: f.name,
-            value: f.value,
-            checked: f.checked,
-            multiline: f.multiline,
-            rect: f.rect,
-            options: f.options,
+        .map(|page| {
+            page.into_iter()
+                .map(|f| FormFieldDto {
+                    id: f.id,
+                    kind: f.kind,
+                    name: f.name,
+                    value: f.value,
+                    checked: f.checked,
+                    multiline: f.multiline,
+                    rect: f.rect,
+                    options: f.options,
+                })
+                .collect()
         })
         .collect())
 }

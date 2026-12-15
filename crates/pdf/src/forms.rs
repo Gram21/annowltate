@@ -128,16 +128,29 @@ pub fn fields(bytes: &[u8], page: u32) -> Result<Vec<Field>> {
         .get_pages()
         .get(&(page.saturating_add(1)))
         .ok_or(DomainError::PageOutOfRange)?;
-    let g = geometry(&doc, page_id)?;
+    page_fields(&doc, page_id)
+}
+
+/// Lists the fields of every page, in page order, from one parse of the document.
+pub fn all_fields(bytes: &[u8]) -> Result<Vec<Vec<Field>>> {
+    let doc = Document::load_mem(bytes).map_err(bad)?;
+    doc.get_pages()
+        .into_values()
+        .map(|id| page_fields(&doc, id))
+        .collect()
+}
+
+fn page_fields(doc: &Document, page_id: ObjectId) -> Result<Vec<Field>> {
+    let g = geometry(doc, page_id)?;
     let tabs = doc
         .get_dictionary(page_id)
         .ok()
         .and_then(|d| d.get(b"Tabs").ok()?.as_name().ok())
         .unwrap_or(b"R");
     let mut out = Vec::new();
-    for w in page_widgets(&doc, page_id) {
-        let chain = ancestors(&doc, w);
-        let Some(kind) = kind_of(&doc, &chain) else {
+    for w in page_widgets(doc, page_id) {
+        let chain = ancestors(doc, w);
+        let Some(kind) = kind_of(doc, &chain) else {
             continue;
         };
         let Ok(d) = doc.get_dictionary(w) else {
@@ -154,7 +167,7 @@ pub fn fields(bytes: &[u8], page: u32) -> Result<Vec<Field>> {
         }
         let (a, b) = (g.unmap(r[0], r[1]), g.unmap(r[2], r[3]));
         let (x, y) = (a.0.min(b.0), a.1.min(b.1));
-        let value = inherited(&doc, &chain, b"V")
+        let value = inherited(doc, &chain, b"V")
             .and_then(|o| o.as_str().ok())
             .map(decode)
             .unwrap_or_default();
@@ -166,17 +179,17 @@ pub fn fields(bytes: &[u8], page: u32) -> Result<Vec<Field>> {
         out.push(Field {
             id: w.0,
             kind,
-            name: full_name(&doc, &chain),
+            name: full_name(doc, &chain),
             value: if matches!(kind, "text" | "choice") {
                 value
             } else {
                 String::new()
             },
             checked,
-            multiline: kind == "text" && multiline(&doc, &chain),
+            multiline: kind == "text" && multiline(doc, &chain),
             rect: [x, y, (a.0 - b.0).abs(), (a.1 - b.1).abs()],
             options: if kind == "choice" {
-                options(&doc, &chain)
+                options(doc, &chain)
             } else {
                 vec![]
             },

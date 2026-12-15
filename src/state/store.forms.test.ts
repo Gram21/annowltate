@@ -1,12 +1,12 @@
 import { beforeEach, expect, test, vi } from "vitest";
 
-const ipc = vi.hoisted(() => ({ docFormReset: vi.fn(() => Promise.resolve()), docFormFlatten: vi.fn(() => Promise.resolve()) }));
+const ipc = vi.hoisted(() => ({ docFormFields: vi.fn((_doc: number) => Promise.resolve([[{ id: 1 }], [], [{ id: 2 }]])), docFormReset: vi.fn(() => Promise.resolve()), docFormFlatten: vi.fn(() => Promise.resolve()) }));
 vi.hoisted(() => {
   vi.stubGlobal("localStorage", { getItem: () => null, setItem: () => undefined });
 });
 vi.mock("../platform/ipc", async (importOriginal) => ({ ...(await importOriginal<typeof import("../platform/ipc")>()), ...ipc }));
 
-import { flattenForm, resetForm, run, useStore } from "./store";
+import { flattenForm, loadFields, resetForm, run, useStore } from "./store";
 
 beforeEach(() => {
   ipc.docFormReset.mockClear();
@@ -44,4 +44,21 @@ test("REQ-FRM-70 REQ-FRM-80 form commands do nothing without an active document"
 test("REQ-FRM-70 resetForm forwards the document id", () => {
   resetForm(9);
   expect(ipc.docFormReset).toHaveBeenCalledWith(9);
+});
+
+test("REQ-FRM-10 all pages share one field request per document revision", async () => {
+  ipc.docFormFields.mockClear();
+  const pages = await Promise.all([0, 1, 2].map((p) => loadFields(9, 0, p)));
+  expect(pages.map((f) => f.map((x) => x.id))).toEqual([[1], [], [2]]);
+  expect(ipc.docFormFields).toHaveBeenCalledTimes(1);
+  await loadFields(9, 1, 0);
+  expect(ipc.docFormFields).toHaveBeenCalledTimes(2);
+});
+
+test("REQ-FRM-10 a failed field request is retried", async () => {
+  ipc.docFormFields.mockClear();
+  ipc.docFormFields.mockReturnValueOnce(Promise.reject(new Error("x")));
+  await expect(loadFields(10, 0, 0)).rejects.toThrow();
+  expect((await loadFields(10, 0, 0)).map((x) => x.id)).toEqual([1]);
+  expect(ipc.docFormFields).toHaveBeenCalledTimes(2);
 });

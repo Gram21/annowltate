@@ -14,7 +14,7 @@ import { dropSlot, emptyPick, moveSlot, pick, splitEvery, splitGroups, target, t
 import { defaultPrintOptions, printPages, printSequence, type PageSource, type PrintOptions } from "../model/print";
 import { docLiveSet, docReloadDisk, settleGet, settleSet, appQuit, docRedo, docSave, docSaveAs, onCloseRequested, onConflict, onDirty, appPrint, docAnnotate, docAnnotationRemove, docAnnotationMove, docAnnotationResize, docAnnotationStyle, docSigned, docOcr, ocrLanguages, ocrCancel, onOcrProgress, sigList, sigAdd, sigRemove, docPlaceSignature, setWindowTitle, docMetadata, docProperties, docXmp, type DocProps, docSetMetadata, docRedact, docTextRects, docFormFields, docFormSet, docFormReset, docFormFlatten, type AnnotationSpec, docPageEdit, docPagesDelete, docPagesMove, docPagesInsertBlank, docPagesInsertFiles, docPagesExtract, docPagesSplit, filesMerge, docCharAt, docTextSpan, docUnitBounds, docMarkupRects, type TextSpan, docUndo, docMarkup, tabReopen, recentList, recentOpen, appReady, docSetView, docView, docClose, docLinks, docOutline, docSearch, openUri, docOpen, docUnlock, tabLoad, tabRelocate, fetchTile, onDoc, onReloadFailed, onPasswordRequired, onOpenFailed, onFocusDoc, sessionSave, sessionStartGet, sessionStartSet, sessionRestoreLast, sessionAskPending, groupSave, groupSavedDelete, groupSavedList, type SavedGroup, groupSavedOpen, type SessionStart, type SessionRestored, type SessionSave, tabDetach, tabAdopt, tabMove, onTabIncoming, windowLabel, windowClose, componentsStatus, componentsInstall, componentsRemove, componentsCancel, onComponentProgress } from "../platform/ipc";
 import type { OcrStatus } from "../model/ocrComponents";
-import { docPdfaCheck, docPdfaConvert, type PdfaBlocker } from "../platform/ipc";
+import { docPdfaCheck, docPdfaConvert, type PdfaBlocker, type FormField } from "../platform/ipc";
 import { docAnnotations, docAnnotationDelete, docAnnotationContents, docAnnotationReply, authorGet, authorSet, languageGet, languageSet, menuLanguageSet, onMenuCommand } from "../platform/ipc";
 import { settingsExport, markdownExport, onSynctexTarget, onSynctexError, synctexInverse, synctexEditorGet, synctexEditorSet, type SyncTarget } from "../platform/ipc";
 import { adjacentTab, addTab, closeTab, detachedDoc, dropTab, editGroup, emptyTabs, groupTabIds, moveTab, moveToGroup, newGroup, pinTab, placeTabs, renameTab, reopenTab, sortTabs, toggleGroup, updateTab, type SortKey, type TabsState } from "../model/tabs";
@@ -381,7 +381,17 @@ export const saveMeta = (values: string[]) => {
   if (active !== null) void docSetMetadata(active, values.slice(0, 4)).catch(() => undefined);
 };
 export type { FormField } from "../platform/ipc";
-export const loadFields = docFormFields;
+let formFields: { doc: number; rev: number; pages: Promise<FormField[][]> } | null = null;
+export function loadFields(doc: number, rev: number, page: number): Promise<FormField[]> {
+  if (formFields?.doc !== doc || formFields.rev !== rev) {
+    const pages = docFormFields(doc);
+    formFields = { doc, rev, pages };
+    pages.catch(() => {
+      if (formFields?.pages === pages) formFields = null;
+    });
+  }
+  return formFields.pages.then((p) => p[page] ?? []);
+}
 export const setField = (doc: number, id: number, value: string) => void docFormSet(doc, id, value).catch(() => undefined);
 export const resetForm = (doc: number) => void docFormReset(doc).catch(() => undefined);
 export function flattenForm(doc: number) {
