@@ -1,10 +1,10 @@
-const paths: Record<string, string> = {
+export const paths: Record<string, string> = {
   open: "M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z",
   plus: "M12 5v14M5 12h14",
-  minus: "M5 12h14",
+  zoomIn: "M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM15.5 15.5L20 20M8 10.5h5M10.5 8v5",
+  zoomOut: "M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM15.5 15.5L20 20M8 10.5h5",
   up: "M6 14l6-6 6 6",
   down: "M6 10l6 6 6-6",
-  view: "M4 5h7v14H4zM13 5h7v14h-7z",
   "view.continuous": "M7 3h10v8H7zM7 13h10v8H7z",
   "view.single": "M7 4h10v16H7z",
   "view.spread": "M4 5h7v14H4zM13 5h7v14h-7z",
@@ -26,7 +26,8 @@ const paths: Record<string, string> = {
   save: "M5 4h11l3 3v13H5zM8 4v5h7V4M8 20v-6h8v6",
   merge: "M5 4h6v6H5zM13 14h6v6h-6zM8 10v4h5M16 14v-4h-3",
   extract: "M5 4h9l3 3v6M5 4v16h7M14 18h7M18 14l4 4-4 4",
-  split: "M12 3v18M4 7h5M4 12h5M4 17h5M15 7h5M15 12h5M15 17h5",
+  split: "M6 3a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM6 15a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM20 4L8.12 15.88M14.47 14.48L20 20M8.12 8.12L12 12",
+  splitEvery: "M5 3h14v6H5zM5 15h14v6H5zM3 12h2M8 12h2M14 12h2M19 12h2",
   undo: "M9 14L4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3",
   redo: "M15 14l5-5-5-5M20 9H10a6 6 0 0 0 0 12h3",
   rect: "M5 6h14v12H5z",
@@ -48,6 +49,18 @@ const paths: Record<string, string> = {
   close: "M6 6l12 12M18 6L6 18",
   pdfaCheck: "M6 3h9l4 4v14H6zM9 13l2 2 4-4",
   pdfaConvert: "M6 3h9l4 4v14H6zM12 9v8M9 14l3 3 3-3",
+  pageUp: "M4 8h9v13H4zM18 20V4M14.5 7.5L18 4l3.5 3.5",
+  pageDown: "M4 3h9v13H4zM18 4v16M14.5 16.5L18 20l3.5-3.5",
+  pageTo: "M13 5h8M13 12h8M13 19h8M3 12h7M7 9l3 3-3 3",
+  pageAdd: "M6 3h9l4 4v14H6zM12.5 10v7M9 13.5h7",
+  pageImport: "M9 8V4h7l4 4v12H9v-4M3 12h9M9 9l3 3-3 3",
+  xmp: "M6 3h9l4 4v14H6zM10.5 11l-2 2.5 2 2.5M14.5 11l2 2.5-2 2.5",
+  redactMatches: "M3 4h11v6H3zM15.5 13a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7zM18 19l3 3",
+  redactApply: "M3 6h18v12H3zM8 12l3 3 5-6",
+  formReset: "M21 6H3M7 12H3M7 18H3M12 18a5 5 0 0 0 9-3 4.5 4.5 0 0 0-4.5-4.5c-1.33 0-2.54.54-3.41 1.41L11 14M11 10v4h4",
+  flatten: "M12 3v11M8 10l4 4 4-4M4 19h16",
+  annotations: "M14 9a2 2 0 0 1-2 2H6l-4 4V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2zM18 9h2a2 2 0 0 1 2 2v11l-4-4h-6a2 2 0 0 1-2-2v-1",
+  printSelection: "M7 8V4h10v4M7 17H4v-7h16v7h-3M7 14h10v6H7zM10 17l1.5 1.5 3-3",
 };
 
 export function Icon({ name, size = 18 }: { name: string; size?: number }) {
