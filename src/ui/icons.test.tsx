@@ -16,3 +16,7 @@ test("REQ-CFG-100 every built-in toolbar and ribbon button has its own icon", ()
   const ids = [...builtins.flatMap((p) => p.toolbar.flat()), ...ribbonTabs.flatMap((r) => r.groups.flat())];
   for (const id of ids.filter((i) => !i.startsWith("@") && i !== "viewMode")) expect(commands[id]?.icon, id).toBeDefined();
 });
+
+test("REQ-CFG-100 every command the user can add to a toolbar has an icon", () => {
+  for (const c of Object.values(commands).filter((c) => c.id !== "viewMode")) expect(c.icon, c.id).toBeDefined();
+});
