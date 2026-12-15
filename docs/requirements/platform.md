@@ -19,7 +19,7 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Type:** Functional (ISO 25010: Usability)
 - **Priority:** SHOULD
 - **Status:** Implemented
-- **Verification:** Inspection of `hide_items` and `build` in `src-tauri/src/menu.rs`. The labels `menu.hide`, `menu.hideOthers`, and `menu.showAll` exist in `en.json` and `de.json`, checked by `src/locales/locales.test.ts`. Gap: no automated test opens the native menu. Manual: open the application menu on macOS and confirm the three items.
+- **Verification:** Unit: `src-tauri/src/menu.rs` checks the order of the items in `MENUS`. The labels `menu.hide`, `menu.hideOthers`, and `menu.showAll` exist in `en.json` and `de.json`, checked by `src/locales/locales.test.ts`. Gap: no automated test opens the native menu. Manual: open the application menu on macOS and confirm the three items.
 
 ### REQ-PLT-20: Windows
 - **Description:** The application shall run on Windows 10 version 1809 or later and Windows 11 on x64 with WebView2.
