@@ -163,7 +163,8 @@ fn is_command(id: &str) -> bool {
 }
 
 /// Turns a frontend shortcut such as `mod+shift+s` into a native accelerator. Only macOS gets one.
-/// There the WebView sees the key first, so the frontend handler runs it once and the menu item only shows it.
+/// WKWebView gets the key first. The menu item runs only if the page does not call `preventDefault`,
+/// and the frontend key handler calls it for every bound shortcut, so a shortcut runs once.
 fn accelerator(key: &str) -> Option<String> {
     cfg!(target_os = "macos").then(|| key.replacen("mod+", "CmdOrCtrl+", 1))
 }
@@ -275,7 +276,7 @@ mod tests {
             .collect()
     }
 
-    /// Accelerators of the predefined items in `MENUS`. macOS resolves them before the WebView sees the key.
+    /// Accelerators of the predefined items in `MENUS`. A frontend shortcut on one of them would block the item.
     const NATIVE_ACCELERATORS: [&str; 7] = [
         "mod+c", "mod+x", "mod+v", "mod+a", "mod+m", "mod+q", "mod+h",
     ];
