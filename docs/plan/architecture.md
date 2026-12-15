@@ -83,7 +83,7 @@ Command names use `snake_case` like SaiLoR. The frontend never sends a file path
 | `components_status`, `components_install`, `components_remove`, `components_cancel`; event `ocr:component_progress` | `ManageComponents` | OCR-110--150 |
 | `sig_list`, `sig_add`, `sig_remove` | `ManageSignatures` | SIG-10--80 |
 | `doc_pdfa_check`, `doc_pdfa_convert` | `CheckPdfA`, `ConvertPdfA` | PDA-10--70 |
-| `settings_export`, `app_quit`, `author_get`, `author_set`, `language_get`, `language_set`, `settle_get`, `settle_set`, `menu_language_set { locale }` (rebuilds the native menu; event `menu:command` carries a command id to the focused window) | `ManageSettings` | CFG-60, CFG-100--180 |
+| `settings_export`, `app_quit`, `author_get`, `author_set`, `language_get`, `language_set`, `settle_get`, `settle_set`, `menu_set { locale, keys, disabled }` (rebuilds the native menu with labels, shortcuts, and disabled commands; event `menu:command` carries a command id to the focused window only) | `ManageSettings` | CFG-60, CFG-65, CFG-100--180 |
 | `doc_live_set { doc, on }`, `doc_reload_disk { doc }`, events `doc:reloaded`, `doc:reload_failed`, `doc:conflict`, `synctex:error`, `app:close_requested` | `WatchSource` | LIV-30--100, TAB-200 |
 
 Events emitted by the core and not listed above: `doc:dirty` (`{ doc, dirty }`), `doc:password_required`, `doc:open_failed`, and `ocr:progress`.

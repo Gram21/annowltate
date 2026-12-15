@@ -80,6 +80,7 @@ const list: Command[] = [
   { id: "movePageTo", label: "cmd.movePageTo", icon: "pageTo" },
   { id: "form.reset", label: "cmd.formReset", icon: "formReset" },
   { id: "form.flatten", label: "cmd.formFlatten", icon: "flatten" },
+  { id: "ribbon.sign", label: "ribbon.sign", icon: "sign" },
   { id: "outline", label: "cmd.outline", icon: "outline" },
   { id: "annotations", label: "cmd.annotations", icon: "annotations" },
   { id: "annot.exportMarkdown", label: "cmd.annotExportMarkdown", icon: "exportMarkdown" },
@@ -93,7 +94,7 @@ const list: Command[] = [
   { id: "sidebar", label: "cmd.sidebar", icon: "sidebar", keys: ["mod+b"] },
   { id: "tab.next", label: "cmd.nextTab", icon: "tabNext" },
   { id: "tab.prev", label: "cmd.prevTab", icon: "tabPrev" },
-  { id: "settings", label: "cmd.settings", icon: "settings" },
+  { id: "settings", label: "cmd.settings", icon: "settings", keys: ["mod+,"] },
   { id: "help.about", label: "cmd.about", icon: "about" },
   { id: "help.checkUpdates", label: "cmd.checkUpdates", icon: "checkUpdates" },
   { id: "settings.reset", label: "cmd.settingsReset", icon: "settingsReset" },
@@ -101,6 +102,10 @@ const list: Command[] = [
 
 // REQ-CFG-125
 export const commands: Record<string, Command> = Object.fromEntries(list.map((c) => [c.id, c]));
+
+const docFree = new Set(["open", "session.restore", "tab.new", "tab.close", "tab.reopenClosed", "group.openSaved", "mergeFiles", "ocr.components", "theme", "view.invertPages", "settings", "settings.reset", "synctex.setEditor", "help.about", "help.checkUpdates"]);
+// REQ-CFG-65
+export const needsDoc = (id: string) => !docFree.has(id);
 
 export const defaultToolbar: string[][] = [
   ["open", "save", "file.print", "sidebar", "outline", "annotations"],
@@ -119,7 +124,7 @@ export const defaultMenu: Record<string, string[]> = {
   edit: ["undo", "redo", "-", "copy", "-", "find", "findNext", "findPrev"],
   view: ["view.continuous", "view.single", "view.spread", "view.grid", "-", "presentation", "-", "zoomIn", "zoomOut", "-", "sidebar", "outline", "annotations", "-", "prevPage", "nextPage", "back", "forward", "-", "liveReload", "view.invertPages", "theme"],
   tab: ["tab.new", "tab.close", "tab.reopenClosed", "-", "tab.next", "tab.prev", "-", "tab.pin", "tab.detach", "tab.moveToGroup", "-", "group.new", "group.rename", "group.setColor", "group.collapse", "group.saveClose", "group.openSaved"],
-  tools: ["metadata", "doc.showXmp", "-", "ocr", "ocr.components", "-", "pdfaCheck", "pdfaConvert", "-", "synctex.inverseAtCursor"],
+  tools: ["ribbon.sign", "-", "metadata", "doc.showXmp", "-", "ocr", "ocr.components", "-", "pdfaCheck", "pdfaConvert", "-", "synctex.inverseAtCursor"],
   settings: ["settings", "synctex.setEditor", "-", "settings.reset"],
   help: ["help.about", "help.checkUpdates"],
 };
