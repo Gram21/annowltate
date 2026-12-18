@@ -2513,7 +2513,9 @@ fn main() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_single_instance::init(|app, args, _| {
-            if let Some(w) = app.get_webview_window("main") {
+            if let Some(w) = app.get_webview_window(&default_target(app)) {
+                let _ = w.unminimize();
+                let _ = w.show();
                 let _ = w.set_focus();
             }
             if let Some(req) = synctex::forward_request(&args) {

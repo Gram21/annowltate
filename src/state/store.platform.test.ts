@@ -131,6 +131,17 @@ test("REQ-SYN-30 a forward search target activates its tab and is marked for two
   vi.useRealTimers();
 });
 
+test("REQ-SYN-30 a forward search target scrolls to its page once the page is rendered", () => {
+  vi.useFakeTimers();
+  store.useStore.setState({ docs: { 2: { id: 2, rev: 0, title: "b", pages: [{ width: 600, height: 800 }, { width: 600, height: 800 }] } } });
+  handlers.get("synctex:target")!({ payload: { doc: 2, page: 1, rect: [1, 2, 3, 4] } });
+  const el = { scrollIntoView: vi.fn() };
+  vi.stubGlobal("document", { getElementById: (id: string) => (id === "page-1" ? el : null), querySelector: () => null });
+  vi.advanceTimersByTime(0);
+  expect(el.scrollIntoView).toHaveBeenCalled();
+  vi.useRealTimers();
+});
+
 test("REQ-TAB-120 closing a group closes each tab of the group under the close guard and leaves other tabs", async () => {
   store.useStore.setState({ tabs: [{ id: 1, title: "a.pdf", groupId: "g" }, { id: 2, title: "b.pdf", groupId: "g" }, { id: 3, title: "c.pdf" }], groups: [{ id: "g", name: "G", color: "#c00", collapsed: false }], active: 1 });
   await store.closeGroup("g");

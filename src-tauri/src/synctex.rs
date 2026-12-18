@@ -1,4 +1,4 @@
-use crate::{open_path, require_authorized, App, IpcError};
+use crate::{open_path, owner_of, require_authorized, App, IpcError};
 use annowltate_domain::{
     DocId, DomainError, SettingsStore, SourceFiles, SourceLocation, SourceMap,
 };
@@ -164,7 +164,8 @@ pub fn forward(app: &AppHandle, req: ForwardRequest) -> Result<(), IpcError> {
             code: "synctex.no_position",
             detail: format!("{}:{}", req.tex.display(), req.line),
         })?;
-    app.emit(
+    app.emit_to(
+        owner_of(app, id),
         "synctex:target",
         serde_json::json!({ "doc": id.0, "page": target.page, "rect": target.rect }),
     )

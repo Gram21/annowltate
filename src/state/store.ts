@@ -770,6 +770,7 @@ export function subscribeDocs(): () => void {
   subs.push(onSynctexTarget((t) => {
     useStore.getState().activate(t.doc);
     useStore.getState().goPage(t.page);
+    showCurrentLater();
     useStore.setState({ synctex: t, synctexNotice: null });
     setTimeout(() => useStore.setState((st) => (st.synctex === t ? { synctex: null } : {})), 2000);
   }));
