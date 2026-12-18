@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "pageVersion": "sha256:4123882832dcbce7b132e3bacbfc144555b44917051c7ffd7aaf49da7903814a",
+  "pageVersion": "sha256:37b031318ee1f7588ef7ec3d3893bcc9fc621dfbe5de56050600b5d4954ae338",
   "claims": [
     {
       "id": "claim_63b38ac6013148929b0161c6c3e69c5d",
@@ -49,10 +49,20 @@
           "version": "repo-lines-v1:sha256:198e7b8d71a36ddc5dc9a431ae36c09d01b4dcc579992bf3e71f9b161c0a4c12:eyJzZWxlY3RlZExpbmVDb3VudCI6NywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMWQ5NWZjMDRhODBjOTUyZjQ5Y2U0MTg4NjI3YzUzYjBmYmU4YzQ0MDQxYjk1MmQ1OTJhY2QxZGU5OTg2MTQ2NiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNjU3NmU4OWJmNTA5YThhNGIxMWFlZjhmMDgxZDRiZjM3OThkZTM5ZDNjM2M1ZDdhZjUwYTAwN2JjZGRhZjNmOCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjAsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjAsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSJ9"
         }
       ]
+    },
+    {
+      "id": "claim_c4206efaf47b420bab0633f4687aea91",
+      "statement": "`make ci` does not run the architecture check; developers run `make arch` separately after dependency changes, as DEVELOPMENT.md states.",
+      "evidence": [
+        {
+          "resource": "repo://DEVELOPMENT.md#L92-L92",
+          "version": "repo-lines-v1:sha256:0df02bef1dc21ce6bd65072662d66138f219dd267df0fed50cd648f7f449c3a9:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMGRmMDJiZWYxZGMyMWNlNmJkNjUwNzI2NjJkNjYxMzhmMjE5ZGQyNjdkZjBmZWQ1MGNkNjQ4ZjdmNDQ5YzNhOSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMGRmMDJiZWYxZGMyMWNlNmJkNjUwNzI2NjJkNjYxMzhmMjE5ZGQyNjdkZjBmZWQ1MGNkNjQ4ZjdmNDQ5YzNhOSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiM2Q0YzAzMTIxNzJjM2Y1YWY5ZGRjMGJkM2E0MjQ5MzI4ZTgwNDYxNWZlMGYxZTM0YjNjY2I3NjU0MTJhNjQ5NyIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiOTFkZjkzZjRmODcwZjZlMWNiMTlhODQ5NmMxNDZiYTQ1ZDc5MmI2MTkxMjExOWNmYTNkM2Q3NTM5YjE5Y2UwMyJ9"
+        }
+      ]
     }
   ],
   "verification": {
     "by": "openwiki/0.7.3",
-    "at": "2026-12-18T15:53:34.552Z"
+    "at": "2026-12-18T16:05:07.244Z"
   }
 }

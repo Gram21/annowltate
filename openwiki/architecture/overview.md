@@ -3,9 +3,6 @@ type: architecture
 title: Architecture Overview
 description: Ports-and-adapters layout of annowltate, the Rust workspace crates, the frontend layers, and the checks that enforce each dependency rule.
 tags: [architecture, layering, ports-and-adapters, tauri, rust, react]
-verified:
-  - by: openwiki/0.7.3
-    at: 2026-12-18T15:53:34.552Z
 sources:
   - id: openwiki-source-836f76096d3bc5c59640926f
     resource: repo://architecture/model.yaml
@@ -15,11 +12,16 @@ sources:
     resource: repo://clippy.toml
   - id: openwiki-source-668a05f8501ade278052354f
     resource: repo://crates/watch/src/lib.rs
+  - id: openwiki-source-860fa193cf581f1afb221430
+    resource: repo://DEVELOPMENT.md
   - id: openwiki-source-012f2c78e3b1446dfc35803f
     resource: repo://Makefile
   - id: openwiki-source-95025fc920c59c3e571ecd7e
     resource: repo://scripts/ci/arch.sh
-generated: { by: "claude-code", at: "2026-12-18T15:53:34.552Z" }
+generated: { by: "claude-code", at: "2026-12-18T16:05:07.244Z" }
+verified:
+  - by: openwiki/0.7.3
+    at: 2026-12-18T16:05:07.244Z
 ---
 
 # Architecture Overview
@@ -32,25 +34,18 @@ The workspace members are `crates/domain`, `crates/pdf`, `crates/watch`, `crates
 
 | Crate | Role | Page |
 |---|---|---|
-<!-- openwiki: broken internal link [/openwiki/architecture/domain-ports-and-errors.md] link "/openwiki/architecture/domain-ports-and-errors.md" is root-absolute, which no real consumer resolves against the repository root (not a coding agent reading the page, not GitHub's Markdown renderer, not a local viewer); use a path relative to this file instead. Fix the href or restore the target, then delete this comment. -->
-| `annowltate-domain` | Types, error codes and port traits. No adapter dependencies. | [Domain Ports and Errors](/openwiki/architecture/domain-ports-and-errors.md) |
-<!-- openwiki: broken internal link [/openwiki/architecture/pdf-engine.md] link "/openwiki/architecture/pdf-engine.md" is root-absolute, which no real consumer resolves against the repository root (not a coding agent reading the page, not GitHub's Markdown renderer, not a local viewer); use a path relative to this file instead. Fix the href or restore the target, then delete this comment. -->
-| `annowltate-pdf` | `PdfEngine` on pdfium and lopdf. | [PDF Engine](/openwiki/architecture/pdf-engine.md) |
-<!-- openwiki: broken internal link [/openwiki/architecture/watch-and-persistence.md] link "/openwiki/architecture/watch-and-persistence.md" is root-absolute, which no real consumer resolves against the repository root (not a coding agent reading the page, not GitHub's Markdown renderer, not a local viewer); use a path relative to this file instead. Fix the href or restore the target, then delete this comment. -->
-| `annowltate-watch` | Settings, source files, file watching, component store. The only crate that opens files. | [File Access, Settings and Watching](/openwiki/architecture/watch-and-persistence.md) |
-<!-- openwiki: broken internal link [/openwiki/workflows/ocr-and-components.md] link "/openwiki/workflows/ocr-and-components.md" is root-absolute, which no real consumer resolves against the repository root (not a coding agent reading the page, not GitHub's Markdown renderer, not a local viewer); use a path relative to this file instead. Fix the href or restore the target, then delete this comment. -->
-| `annowltate-ocr` | `Ocr` through the Tesseract command line. | [OCR and Downloadable Components](/openwiki/workflows/ocr-and-components.md) |
-<!-- openwiki: broken internal link [/openwiki/workflows/synctex.md] link "/openwiki/workflows/synctex.md" is root-absolute, which no real consumer resolves against the repository root (not a coding agent reading the page, not GitHub's Markdown renderer, not a local viewer); use a path relative to this file instead. Fix the href or restore the target, then delete this comment. -->
-| `annowltate-synctex` | `SourceMap` with an own SyncTeX parser. | [SyncTeX](/openwiki/workflows/synctex.md) |
-<!-- openwiki: broken internal link [/openwiki/architecture/tauri-core-and-ipc.md] link "/openwiki/architecture/tauri-core-and-ipc.md" is root-absolute, which no real consumer resolves against the repository root (not a coding agent reading the page, not GitHub's Markdown renderer, not a local viewer); use a path relative to this file instead. Fix the href or restore the target, then delete this comment. -->
-| `annowltate` (`src-tauri`) | Composition root: IPC handlers, protocol, menu, windows, authorization. | [Tauri Core, IPC and Authorization](/openwiki/architecture/tauri-core-and-ipc.md) |
+| `annowltate-domain` | Types, error codes and port traits. No adapter dependencies. | [Domain Ports and Errors](domain-ports-and-errors.md) |
+| `annowltate-pdf` | `PdfEngine` on pdfium and lopdf. | [PDF Engine](pdf-engine.md) |
+| `annowltate-watch` | Settings, source files, file watching, component store. The only crate that opens files. | [File Access, Settings and Watching](watch-and-persistence.md) |
+| `annowltate-ocr` | `Ocr` through the Tesseract command line. | [OCR and Downloadable Components](../workflows/ocr-and-components.md) |
+| `annowltate-synctex` | `SourceMap` with an own SyncTeX parser. | [SyncTeX](../workflows/synctex.md) |
+| `annowltate` (`src-tauri`) | Composition root: IPC handlers, protocol, menu, windows, authorization. | [Tauri Core, IPC and Authorization](tauri-core-and-ipc.md) |
 
 Adapters depend on the domain. The domain does not depend on adapters. `annowltate-ocr` may also use `annowltate-watch` for component paths. `src-tauri` may use every crate. Use cases are not yet a separate layer: IPC handlers in `src-tauri/src/main.rs` call the adapters directly, and only the OCR component logic in the domain crate is written against ports with test fakes.
 
 ## Frontend
 
-<!-- openwiki: broken internal link [/openwiki/architecture/frontend.md] link "/openwiki/architecture/frontend.md" is root-absolute, which no real consumer resolves against the repository root (not a coding agent reading the page, not GitHub's Markdown renderer, not a local viewer); use a path relative to this file instead. Fix the href or restore the target, then delete this comment. -->
-The WebView code in `src/` has four layers: `ui`, `state`, `platform`, `model`. `ui` may use `state` and `model`. `state` may use `platform` and `model`. `platform` may use `model`. `ui` must not import `platform`, and only `platform` may import `@tauri-apps/*`. See [Frontend Layers and State](/openwiki/architecture/frontend.md).
+The WebView code in `src/` has four layers: `ui`, `state`, `platform`, `model`. `ui` may use `state` and `model`. `state` may use `platform` and `model`. `platform` may use `model`. `ui` must not import `platform`, and only `platform` may import `@tauri-apps/*`. See [Frontend Layers and State](frontend.md).
 
 ## How the rules are enforced
 
@@ -72,8 +67,6 @@ The clippy rule is opt-out per item. `annowltate-watch` marks its file-access fu
 - Edits change the in-memory pdfium document or lopdf bytes and are written back by an explicit save.
 - Errors cross the boundary as the stable codes from `DomainError::code`. The UI turns them into localized text.
 
-## Documentation drift
+## Check scope
 
-- `docs/plan/architecture.md` says the domain crate has no use-case module. `components.rs` already holds install, status and remove logic.
-- The IPC table in the same document omits `window_new` and `tab_move`, which `src-tauri/src/main.rs` defines. It lists `window_open` and `tab_transfer` as planned instead.
-- `make ci` does not run the architecture check. Run `make arch` after dependency changes.
+- `make ci` does not run the architecture check. Run `make arch` after dependency changes. See `DEVELOPMENT.md`.

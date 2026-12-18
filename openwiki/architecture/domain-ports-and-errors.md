@@ -5,13 +5,13 @@ description: The annowltate-domain crate holds shared types, stable error codes,
 tags: [domain, ports, errors, settings, rust]
 verified:
   - by: openwiki/0.7.3
-    at: 2026-12-18T15:53:34.552Z
+    at: 2026-12-18T16:05:07.244Z
 sources:
   - id: openwiki-source-be513246f7069f5cc854df0b
     resource: repo://crates/domain/src/components.rs
   - id: openwiki-source-cd212db23d97c483ccadc03d
     resource: repo://crates/domain/src/lib.rs
-generated: { by: "claude-code", at: "2026-12-18T15:53:34.552Z" }
+generated: { by: "claude-code", at: "2026-12-18T16:05:07.244Z" }
 ---
 
 # Domain Ports and Errors
@@ -55,9 +55,4 @@ generated: { by: "claude-code", at: "2026-12-18T15:53:34.552Z" }
 3. `check_url` accepts only `https` URLs whose host is exactly `github.com`, `objects.githubusercontent.com` or `raw.githubusercontent.com`. User info and ports fail the exact match. The check runs before any download.
 4. `remove` resolves the id through the manifest, so unknown ids fail with `ComponentUnavailable`.
 
-<!-- openwiki: broken internal link [/openwiki/workflows/ocr-and-components.md] link "/openwiki/workflows/ocr-and-components.md" is root-absolute, which no real consumer resolves against the repository root (not a coding agent reading the page, not GitHub's Markdown renderer, not a local viewer); use a path relative to this file instead. Fix the href or restore the target, then delete this comment. -->
-Tests use fakes (`FakeStore`, `FakeDownloader`) and check that a refused URL, a missing platform artifact or a download error stops before the store is touched. See [OCR and Downloadable Components](/openwiki/workflows/ocr-and-components.md).
-
-## Documentation drift
-
-`docs/plan/architecture.md` says no use-case module exists in the domain crate. The `components` module already holds install, status and remove use cases.
+Tests use fakes (`FakeStore`, `FakeDownloader`) and check that a refused URL, a missing platform artifact or a download error stops before the store is touched. See [OCR and Downloadable Components](../workflows/ocr-and-components.md).

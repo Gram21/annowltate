@@ -3,9 +3,6 @@ type: component
 title: Tauri Core, IPC and Authorization
 description: How src-tauri wires adapters into the app, exposes IPC commands and the owl:// tile protocol, authorizes file paths, tracks window ownership of documents and guards unsaved changes.
 tags: [tauri, ipc, authorization, windows, tiles, security, composition-root]
-verified:
-  - by: openwiki/0.7.3
-    at: 2026-12-18T15:53:34.552Z
 sources:
   - id: openwiki-source-00ff4b2512b6dbfa268cbfa4
     resource: repo://src-tauri/capabilities/default.json
@@ -15,14 +12,15 @@ sources:
     resource: repo://src-tauri/src/main.rs
   - id: openwiki-source-a2fde475b3fe2362b7361c83
     resource: repo://src-tauri/src/menu.rs
-generated: { by: "claude-code", at: "2026-12-18T15:53:34.552Z" }
+generated: { by: "claude-code", at: "2026-12-18T16:05:07.244Z" }
+verified:
+  - by: openwiki/0.7.3
+    at: 2026-12-18T16:05:07.244Z
 ---
 
 # Tauri Core, IPC and Authorization
 
-<!-- openwiki: broken internal link [/openwiki/architecture/domain-ports-and-errors.md] link "/openwiki/architecture/domain-ports-and-errors.md" is root-absolute, which no real consumer resolves against the repository root (not a coding agent reading the page, not GitHub's Markdown renderer, not a local viewer); use a path relative to this file instead. Fix the href or restore the target, then delete this comment. -->
-<!-- openwiki: broken internal link [/openwiki/architecture/pdf-engine.md] link "/openwiki/architecture/pdf-engine.md" is root-absolute, which no real consumer resolves against the repository root (not a coding agent reading the page, not GitHub's Markdown renderer, not a local viewer); use a path relative to this file instead. Fix the href or restore the target, then delete this comment. -->
-`src-tauri/src/main.rs` is the composition root. It builds the `PdfiumEngine`, the file watcher and the JSON settings store, and keeps them in one managed `App` state. The WebView only sees `#[tauri::command]` functions and the `owl://` protocol. See [Domain Ports and Errors](/openwiki/architecture/domain-ports-and-errors.md) for the port boundary and [PDF Engine](/openwiki/architecture/pdf-engine.md) for the engine.
+`src-tauri/src/main.rs` is the composition root. It builds the `PdfiumEngine`, the file watcher and the JSON settings store, and keeps them in one managed `App` state. The WebView only sees `#[tauri::command]` functions and the `owl://` protocol. See [Domain Ports and Errors](domain-ports-and-errors.md) for the port boundary and [PDF Engine](pdf-engine.md) for the engine.
 
 ## App state
 
@@ -72,8 +70,7 @@ Window labels decide behavior:
 
 ## Reopen and reload
 
-<!-- openwiki: broken internal link [/openwiki/workflows/editing-and-saving.md] link "/openwiki/workflows/editing-and-saving.md" is root-absolute, which no real consumer resolves against the repository root (not a coding agent reading the page, not GitHub's Markdown renderer, not a local viewer); use a path relative to this file instead. Fix the href or restore the target, then delete this comment. -->
-`reopen` increments `rev`, reopens the engine with new bytes and the stored password, and emits `doc:reloaded` or `doc:reload_failed`. Edits, disk reloads and undo use it. See [Editing, Undo and Saving](/openwiki/workflows/editing-and-saving.md).
+`reopen` increments `rev`, reopens the engine with new bytes and the stored password, and emits `doc:reloaded` or `doc:reload_failed`. Edits, disk reloads and undo use it. See [Editing, Undo and Saving](../workflows/editing-and-saving.md).
 
 ## Undo store
 
@@ -82,8 +79,3 @@ Window labels decide behavior:
 ## Menu
 
 `menu.rs` builds native menus from a static table. Entries are command ids from `src/model/commands.ts` with label keys from the `en` and `de` locale files, which are embedded at build time. A selected item emits `menu:command` to the frontend, which runs the command. The `menu_set` command updates labels when the language changes.
-
-## Documentation drift
-
-<!-- openwiki: broken internal link [/openwiki/architecture/overview.md] link "/openwiki/architecture/overview.md" is root-absolute, which no real consumer resolves against the repository root (not a coding agent reading the page, not GitHub's Markdown renderer, not a local viewer); use a path relative to this file instead. Fix the href or restore the target, then delete this comment. -->
-The IPC table in `docs/plan/architecture.md` omits `window_new` and `tab_move`. See [Overview](/openwiki/architecture/overview.md).
