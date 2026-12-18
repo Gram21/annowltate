@@ -287,7 +287,6 @@ impl PdfiumEngine {
                             author,
                             reply,
                         } => {
-                            sources.dirty.insert(id);
                             let _ = reply.send(markup(
                                 &pdfium,
                                 &mut docs,
@@ -472,6 +471,37 @@ fn target_page(dest: Option<PdfDestination<'_>>, action: Option<PdfAction<'_>>) 
     }
 }
 
+/// The displayed page as pdfium shows it: CropBox within MediaBox, turned by /Rotate.
+fn page_geometry(page: &PdfPage) -> Result<annots::Geometry> {
+    let b = page
+        .boundaries()
+        .bounding()
+        .map_err(|e| DomainError::PdfInvalid(e.to_string()))?
+        .bounds;
+    let rotate = page.rotation().map_or(0, |r| r.as_degrees() as i64);
+    Ok(annots::Geometry::new(
+        [
+            b.left().value,
+            b.bottom().value,
+            b.right().value,
+            b.top().value,
+        ],
+        rotate,
+    ))
+}
+
+/// A user-space rect as `[left, top, right, bottom]` from the top-left of the displayed page.
+fn shown(g: &annots::Geometry, r: PdfRect) -> [f32; 4] {
+    let corners = [
+        r.left().value,
+        r.bottom().value,
+        r.right().value,
+        r.top().value,
+    ];
+    let [x, y, w, h] = annots::top_left(g, &corners).unwrap_or_default();
+    [x, y, x + w, y + h]
+}
+
 fn search(
     docs: &HashMap<DocId, PdfDocument<'_>>,
     id: DocId,
@@ -489,18 +519,15 @@ fn search(
         let Ok(search) = text.search(query, &options) else {
             continue;
         };
-        let height = page.height().value;
+        let Ok(g) = page_geometry(&page) else {
+            continue;
+        };
         for segments in search.iter(PdfSearchDirection::SearchForward) {
             let rects = segments
                 .iter()
                 .map(|s| {
-                    let b = s.bounds();
-                    [
-                        b.left().value,
-                        height - b.top().value,
-                        b.width().value,
-                        b.height().value,
-                    ]
+                    let [l, t, r, b] = shown(&g, s.bounds());
+                    [l, t, r - l, b - t]
                 })
                 .collect();
             out.push(SearchHit {
@@ -566,7 +593,7 @@ fn snap_text(
         .pages()
         .get(i32::try_from(page).map_err(|_| DomainError::PageOutOfRange)?)
         .map_err(|_| DomainError::PageOutOfRange)?;
-    let height = page.height().value;
+    let g = page_geometry(&page)?;
     let text = page
         .text()
         .map_err(|e| DomainError::PdfInvalid(e.to_string()))?;
@@ -578,12 +605,7 @@ fn snap_text(
             open = false;
             continue;
         };
-        let (l, r, t, bt) = (
-            b.left().value,
-            b.right().value,
-            height - b.top().value,
-            height - b.bottom().value,
-        );
+        let [l, t, r, bt] = shown(&g, b);
         let (cx, cy) = ((l + r) / 2.0, (t + bt) / 2.0);
         if r <= l || !(x0..=x1).contains(&cx) || !(y0..=y1).contains(&cy) {
             open = false;
@@ -616,7 +638,7 @@ fn text_in(
         .pages()
         .get(i32::try_from(page).map_err(|_| DomainError::PageOutOfRange)?)
         .map_err(|_| DomainError::PageOutOfRange)?;
-    let height = page.height().value;
+    let g = page_geometry(&page)?;
     let text = page
         .text()
         .map_err(|e| DomainError::PdfInvalid(e.to_string()))?;
@@ -625,15 +647,8 @@ fn text_in(
         .iter()
         .filter_map(|ch| {
             let (c, b) = (ch.unicode_char()?, ch.loose_bounds().ok()?);
-            (!c.is_control()).then(|| {
-                (
-                    c,
-                    b.left().value,
-                    b.right().value,
-                    height - b.top().value,
-                    height - b.bottom().value,
-                )
-            })
+            let [l, t, r, bt] = shown(&g, b);
+            (!c.is_control()).then_some((c, l, r, t, bt))
         })
         .collect();
     let pick: Vec<_> = if rect[2] == 0.0 && rect[3] == 0.0 {
@@ -714,16 +729,25 @@ fn markup<'a>(
 ) -> Result<()> {
     let bytes = {
         let doc = docs.get(&id).ok_or(DomainError::UnknownDoc)?;
+        let bad = |e: PdfiumError| DomainError::PdfInvalid(e.to_string());
+        if !matches!(
+            doc.permissions().security_handler_revision(),
+            Ok(PdfSecurityHandlerRevision::Unprotected)
+        ) {
+            return Err(DomainError::PdfInvalid("encrypted".into()));
+        }
         let mut pdf_page = doc
             .pages()
             .get(i32::try_from(page).map_err(|_| DomainError::PageOutOfRange)?)
             .map_err(|_| DomainError::PageOutOfRange)?;
-        let height = pdf_page.height().value;
-        let bad = |e: PdfiumError| DomainError::PdfInvalid(e.to_string());
+        let g = page_geometry(&pdf_page)?;
+        sources.dirty.insert(id);
         let color = PdfColor::new(rgb[0], rgb[1], rgb[2], 255);
         let quad = |r: &[f32; 4]| {
-            let (l, rt, top, bot) = (r[0], r[0] + r[2], height - r[1], height - r[1] - r[3]);
-            PdfQuadPoints::new_from_values(l, top, rt, top, l, bot, rt, bot)
+            let (l, rt, top, bot) = (r[0], r[0] + r[2], r[1], r[1] + r[3]);
+            let [tl, tr, bl, br] =
+                [(l, top), (rt, top), (l, bot), (rt, bot)].map(|(u, v)| g.map(u, v));
+            PdfQuadPoints::new_from_values(tl.0, tl.1, tr.0, tr.1, bl.0, bl.1, br.0, br.1)
         };
         let annots = pdf_page.annotations_mut();
         macro_rules! apply {
@@ -745,7 +769,8 @@ fn markup<'a>(
                         r = r.max(q[0] + q[2]);
                         b = b.max(q[1] + q[3]);
                     }
-                    let _ = a.set_bounds(PdfRect::new_from_values(height - b, l, height - t, r));
+                    let [x0, y0, x1, y1] = g.user_rect(l, t, r - l, b - t);
+                    let _ = a.set_bounds(PdfRect::new_from_values(y0, x0, y1, x1));
                 }
             }};
         }
@@ -771,7 +796,7 @@ fn links(docs: &HashMap<DocId, PdfDocument<'_>>, id: DocId, page: u32) -> Result
         .pages()
         .get(i32::try_from(page).map_err(|_| DomainError::PageOutOfRange)?)
         .map_err(|_| DomainError::PageOutOfRange)?;
-    let height = page.height().value;
+    let g = page_geometry(&page)?;
     let mut out = Vec::new();
     for link in page.links().iter() {
         let Ok(rect) = link.rect() else { continue };
@@ -796,11 +821,12 @@ fn links(docs: &HashMap<DocId, PdfDocument<'_>>, id: DocId, page: u32) -> Result
                 None => continue,
             }
         };
+        let [l, t, r, b] = shown(&g, rect);
         out.push(Link {
-            x: rect.left().value,
-            y: height - rect.top().value,
-            width: rect.width().value,
-            height: rect.height().value,
+            x: l,
+            y: t,
+            width: r - l,
+            height: b - t,
             target,
         });
     }
@@ -829,7 +855,9 @@ fn render(
         Some((x, y)) => {
             let full_w = (page.width().value * scale).round().max(1.0) as u32;
             let full_h = (page.height().value * scale).round().max(1.0) as u32;
-            let (ox, oy) = (x * TILE_SIZE, y * TILE_SIZE);
+            let (Some(ox), Some(oy)) = (x.checked_mul(TILE_SIZE), y.checked_mul(TILE_SIZE)) else {
+                return Err(DomainError::PageOutOfRange);
+            };
             if ox >= full_w || oy >= full_h {
                 return Err(DomainError::PageOutOfRange);
             }
@@ -1249,6 +1277,36 @@ mod tests {
         )
         .is_err());
         assert!(set_metadata(&bytes, &Default::default()).is_err());
+    }
+
+    /// REQ-VIW-70: markup on an unlocked encrypted file fails without leaving a half-made annotation.
+    #[test]
+    fn markup_on_encrypted_file_leaves_the_page_unchanged() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let e = PdfiumEngine::new(&root.join("vendor/pdfium/current")).unwrap();
+        let bytes = std::fs::read(root.join("fixtures/encrypted-aes256.pdf")).unwrap();
+        e.open_with_password(DocId(73), 0, "e", bytes.into(), Some("annowltate"))
+            .unwrap();
+        let before = e.render(DocId(73), 0, 1.0).unwrap();
+        let rects = [[50.0, 50.0, 200.0, 20.0]];
+        assert!(e
+            .add_markup(DocId(73), 0, MarkupKind::Highlight, &rects, [255, 0, 0], "")
+            .is_err());
+        assert!(e.render(DocId(73), 0, 1.0).unwrap().rgba == before.rgba);
+    }
+
+    /// REQ-VIW-80: a tile index from the URL that overflows is out of range, not a crash.
+    #[test]
+    fn overflowing_tile_index_is_out_of_range() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let e = PdfiumEngine::new(&root.join("vendor/pdfium/current")).unwrap();
+        let bytes = std::fs::read(root.join("fixtures/multipage.pdf")).unwrap();
+        e.open(DocId(74), 0, "m", bytes.into()).unwrap();
+        assert!(matches!(
+            e.render_tile_with(DocId(74), 0, 1.0, u32::MAX, 0, true),
+            Err(DomainError::PageOutOfRange)
+        ));
+        assert!(e.render(DocId(74), 0, 1.0).is_ok());
     }
 
     /// REQ-VIW-80: an unreadable file is an error, and the other open documents keep working.
@@ -1973,6 +2031,227 @@ mod tests {
         let got = display_box_of_last(bytes);
         for (g, w) in got.iter().zip(want) {
             assert!((g - w).abs() < 0.01, "{got:?} != {want:?}");
+        }
+    }
+
+    /// The multipage fixture on a MediaBox at (100, 50) with a /Rotate. Content and annotation rects are
+    /// counter-turned, so each displayed page looks like the original page.
+    fn turned_fixture(rotate: i64) -> Vec<u8> {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let mut doc =
+            lopdf::Document::load_mem(&std::fs::read(root.join("fixtures/multipage.pdf")).unwrap())
+                .unwrap();
+        let [a, b, c, d, e, f]: [f32; 6] = match rotate {
+            90 => [0.0, 1.0, -1.0, 0.0, 892.0, 50.0],
+            180 => [-1.0, 0.0, 0.0, -1.0, 712.0, 842.0],
+            270 => [0.0, -1.0, 1.0, 0.0, -80.0, 842.0],
+            _ => [1.0, 0.0, 0.0, 1.0, 100.0, 50.0],
+        };
+        let at = |x: f32, y: f32| (a * x + c * y + e, b * x + d * y + f);
+        for page in doc.get_pages().into_values() {
+            let p = doc.get_dictionary(page).unwrap().clone();
+            let contents = p.get(b"Contents").unwrap().as_reference().unwrap();
+            if let Ok(lopdf::Object::Stream(s)) = doc.get_object_mut(contents) {
+                let head = format!("q {a} {b} {c} {d} {e} {f} cm\n");
+                let body = [head.as_bytes(), &s.content, b"\nQ"].concat();
+                s.set_content(body);
+            }
+            for o in p
+                .get(b"Annots")
+                .and_then(lopdf::Object::as_array)
+                .into_iter()
+                .flatten()
+            {
+                let annot = doc.get_dictionary_mut(o.as_reference().unwrap()).unwrap();
+                let r: Vec<f32> = annot
+                    .get(b"Rect")
+                    .unwrap()
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .filter_map(annots::num)
+                    .collect();
+                let (p, q) = (at(r[0], r[1]), at(r[2], r[3]));
+                let rect = [p.0.min(q.0), p.1.min(q.1), p.0.max(q.0), p.1.max(q.1)];
+                annot.set("Rect", rect.iter().map(|&v| v.into()).collect::<Vec<_>>());
+            }
+            let d = doc.get_dictionary_mut(page).unwrap();
+            d.set(
+                "MediaBox",
+                vec![100.into(), 50.into(), 712.into(), 842.into()],
+            );
+            d.set("Rotate", rotate);
+        }
+        let mut out = Vec::new();
+        doc.save_to(&mut out).unwrap();
+        out
+    }
+
+    fn assert_rect_near(got: &[f32], want: &[f32], ctx: &str) {
+        for (g, w) in got.iter().zip(want) {
+            assert!((g - w).abs() < 0.5, "{ctx}: {got:?} != {want:?}");
+        }
+    }
+
+    /// Dark pixels of a scale-1 render inside the `[x, y, w, h]` rect.
+    fn dark_pixels(bmp: &annowltate_domain::Bitmap, r: [f32; 4]) -> usize {
+        let (x0, y0) = (r[0].max(0.0) as u32, r[1].max(0.0) as u32);
+        let (x1, y1) = (
+            ((r[0] + r[2]) as u32).min(bmp.width),
+            ((r[1] + r[3]) as u32).min(bmp.height),
+        );
+        (y0..y1)
+            .flat_map(|y| (x0..x1).map(move |x| ((y * bmp.width + x) * 4) as usize))
+            .filter(|&i| bmp.rgba[i] < 128 && bmp.rgba[i + 1] < 128 && bmp.rgba[i + 2] < 128)
+            .count()
+    }
+
+    /// REQ-VIW-100, REQ-VIW-250, REQ-VIW-310, REQ-VIW-315, REQ-VIW-317, REQ-VIW-320: on turned pages with an
+    /// offset MediaBox, search hits, selections and links sit where the displayed page shows their text.
+    #[test]
+    fn text_and_links_follow_rotated_pages_with_an_offset_origin() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let e = PdfiumEngine::new(&root.join("vendor/pdfium/current")).unwrap();
+        let plain = std::fs::read(root.join("fixtures/multipage.pdf")).unwrap();
+        e.open(DocId(300), 1, "p", plain.into()).unwrap();
+        let want_hit = e.search(DocId(300), "body text", false).unwrap()[0].rects[0];
+        let want_link = e.links(DocId(300), 0).unwrap()[0].clone();
+        let want_span = e.text_span(DocId(300), 1, 0, u32::MAX).unwrap();
+        let drag = [0.0, want_hit[1] - 2.0, 600.0, want_hit[3] + 4.0];
+        let want_lines = e.snap_text(DocId(300), 1, drag).unwrap();
+        assert_eq!(want_lines.len(), 1);
+        for (i, rotate) in [0, 90, 180, 270].into_iter().enumerate() {
+            let (id, ctx) = (DocId(301 + i as u64), format!("rotate {rotate}"));
+            e.open(id, 1, "t", turned_fixture(rotate).into()).unwrap();
+            let hit = e.search(id, "body text", false).unwrap()[0].rects[0];
+            assert_rect_near(&hit, &want_hit, &ctx);
+            let bmp = e.render(id, 1, 1.0).unwrap();
+            assert!(
+                dark_pixels(&bmp, hit) > 20,
+                "{ctx}: no text under the hit {hit:?}"
+            );
+            let link = e.links(id, 0).unwrap()[0].clone();
+            assert_rect_near(
+                &[link.x, link.y, link.width, link.height],
+                &[want_link.x, want_link.y, want_link.width, want_link.height],
+                &ctx,
+            );
+            let span = e.text_span(id, 1, 0, u32::MAX).unwrap();
+            assert_eq!(span.text, want_span.text, "{ctx}");
+            assert_eq!(span.rects.len(), want_span.rects.len(), "{ctx}");
+            for (g, w) in span.rects.iter().zip(&want_span.rects) {
+                assert_rect_near(g, w, &ctx);
+            }
+            let mid = [hit[0] + 2.0, hit[1] + hit[3] / 2.0];
+            let at = e.char_at(id, 1, mid).unwrap().unwrap();
+            assert_eq!(
+                e.text_span(id, 1, at, at + 8).unwrap().text,
+                "Body text",
+                "{ctx}"
+            );
+            let line = e.unit_bounds(id, 1, at, TextUnit::Line).unwrap().unwrap();
+            assert_eq!(
+                e.text_span(id, 1, line[0], line[1]).unwrap().text.trim(),
+                "Body text of page 2.",
+                "{ctx}"
+            );
+            assert_eq!(
+                e.text_in(id, 1, [mid[0], mid[1], 0.0, 0.0]).unwrap(),
+                "Body",
+                "{ctx}"
+            );
+            assert!(
+                e.text_in(id, 1, drag).unwrap().starts_with("Body text"),
+                "{ctx}"
+            );
+            let lines = e.snap_text(id, 1, drag).unwrap();
+            assert_eq!(lines.len(), 1, "{ctx}");
+            assert_rect_near(&lines[0], &want_lines[0], &ctx);
+        }
+    }
+
+    /// Bounding box `[x0, y0, x1, y1]` of the pixels that differ between two renders of one size.
+    fn changed_box(a: &annowltate_domain::Bitmap, b: &annowltate_domain::Bitmap) -> [u32; 4] {
+        let mut out = [u32::MAX, u32::MAX, 0, 0];
+        for y in 0..a.height {
+            for x in 0..a.width {
+                let i = ((y * a.width + x) * 4) as usize;
+                if a.rgba[i..i + 4] != b.rgba[i..i + 4] {
+                    out = [out[0].min(x), out[1].min(y), out[2].max(x), out[3].max(y)];
+                }
+            }
+        }
+        out
+    }
+
+    /// REQ-ANN-10, REQ-ANN-120, REQ-VIW-100: a highlight made on a turned page with an offset MediaBox covers
+    /// the text it was made on, in the saved file and in the render.
+    #[test]
+    fn markup_lands_on_its_text_on_rotated_pages_with_an_offset_origin() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let e = PdfiumEngine::new(&root.join("vendor/pdfium/current")).unwrap();
+        for (i, rotate) in [0, 90, 180, 270].into_iter().enumerate() {
+            let (id, ctx) = (DocId(310 + 2 * i as u64), format!("rotate {rotate}"));
+            e.open(id, 1, "t", turned_fixture(rotate).into()).unwrap();
+            let hit = e.search(id, "body text", false).unwrap()[0].rects[0];
+            let before = e.render_tile_with(id, 1, 1.0, 0, 0, true).unwrap();
+            e.add_markup(id, 1, MarkupKind::Highlight, &[hit], [255, 0, 0], "")
+                .unwrap();
+            let saved = e.save(id).unwrap();
+            let mark = list_annotations(&saved)
+                .unwrap()
+                .into_iter()
+                .find(|a| a.kind == "Highlight")
+                .unwrap();
+            assert_rect_near(&mark.covered.unwrap(), &hit, &ctx);
+            assert_rect_near(&mark.rect, &hit, &ctx);
+            assert_eq!(
+                e.text_in(id, 1, mark.covered.unwrap()).unwrap(),
+                "Body text",
+                "{ctx}"
+            );
+            let fresh = DocId(id.0 + 1);
+            e.open(fresh, 1, "s", saved.into()).unwrap();
+            let after = e.render_tile_with(fresh, 1, 1.0, 0, 0, true).unwrap();
+            let [x0, y0, x1, y1] = changed_box(&before, &after).map(|v| v as f32);
+            assert!(x0 <= x1, "{ctx}: highlight not drawn");
+            assert!(
+                x0 >= hit[0] - 2.0
+                    && y0 >= hit[1] - 2.0
+                    && x1 <= hit[0] + hit[2] + 2.0
+                    && y1 <= hit[1] + hit[3] + 2.0,
+                "{ctx}: drawn at {:?}, hit {hit:?}",
+                [x0, y0, x1, y1]
+            );
+        }
+    }
+
+    /// REQ-OCR-20, REQ-VIW-100: the OCR text layer of a turned page with an offset MediaBox runs along the
+    /// displayed word box, so search finds the word where the image shows it.
+    #[test]
+    fn ocr_text_layer_follows_rotated_pages_with_an_offset_origin() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let e = PdfiumEngine::new(&root.join("vendor/pdfium/current")).unwrap();
+        let scale = 2.0;
+        let word = [300.0, 400.0, 120.0, 20.0];
+        let words = [annowltate_domain::OcrWord {
+            text: "Scanned".into(),
+            rect: word.map(|v| v * scale),
+        }];
+        for (i, rotate) in [0, 90, 180, 270].into_iter().enumerate() {
+            let (id, ctx) = (DocId(320 + i as u64), format!("rotate {rotate}"));
+            let layered = add_text_layer(&turned_fixture(rotate), 1, &words, scale).unwrap();
+            e.open(id, 1, "o", layered.into()).unwrap();
+            let hit = e.search(id, "scanned", false).unwrap()[0].rects[0];
+            assert!(
+                hit[2] > 3.0 * hit[3],
+                "{ctx}: text does not run along the line: {hit:?}"
+            );
+            assert!((hit[0] - word[0]).abs() < 2.0, "{ctx}: {hit:?}");
+            assert!(
+                hit[1] >= word[1] - 2.0 && hit[1] + hit[3] <= word[1] + word[3] + 2.0,
+                "{ctx}: {hit:?} outside {word:?}"
+            );
         }
     }
 
@@ -2989,6 +3268,142 @@ mod tests {
             e.render(DocId(80), 0, 1.0).unwrap().rgba,
             e.render(DocId(81), 0, 1.0).unwrap().rgba
         );
+    }
+
+    fn inherited_resources_and_contents_array(bytes: &[u8], page: u32) -> Vec<u8> {
+        use lopdf::{Document, Object};
+        let mut doc = Document::load_mem(bytes).unwrap();
+        let id = *doc.get_pages().get(&(page + 1)).unwrap();
+        let p = doc.get_dictionary(id).unwrap().clone();
+        let res = doc
+            .dereference(p.get(b"Resources").unwrap())
+            .unwrap()
+            .1
+            .clone();
+        let parts = match p.get(b"Contents").unwrap() {
+            Object::Array(a) => a.clone(),
+            o => vec![o.clone()],
+        };
+        let contents = doc.add_object(Object::Array(parts));
+        let parent = p.get(b"Parent").unwrap().as_reference().unwrap();
+        doc.get_dictionary_mut(parent)
+            .unwrap()
+            .set("Resources", res);
+        let p = doc.get_dictionary_mut(id).unwrap();
+        p.remove(b"Resources");
+        p.set("Contents", contents);
+        let mut out = Vec::new();
+        doc.save_to(&mut out).unwrap();
+        out
+    }
+
+    fn page_setup(bytes: &[u8], page: u32) -> (Vec<Vec<u8>>, Vec<Vec<u8>>, bool) {
+        let doc = lopdf::Document::load_mem(bytes).unwrap();
+        let id = *doc.get_pages().get(&(page + 1)).unwrap();
+        let p = doc.get_dictionary(id).unwrap();
+        let fonts = annots::page_resources(&doc, id)
+            .unwrap()
+            .get(b"Font")
+            .and_then(|f| Ok(doc.dereference(f)?.1.as_dict()?.clone()))
+            .map(|f| f.iter().map(|(k, _)| k.clone()).collect())
+            .unwrap_or_default();
+        let direct = p.get(b"Contents").unwrap().as_array().is_ok();
+        let streams = annots::page_contents(&doc, p)
+            .iter()
+            .map(|o| {
+                let s = doc.dereference(o).unwrap().1.as_stream().unwrap();
+                s.decompressed_content()
+                    .unwrap_or_else(|_| s.content.clone())
+            })
+            .collect();
+        (fonts, streams, direct)
+    }
+
+    /// REQ-SIG-110, REQ-OCR-20, REQ-FRM-80: page edits keep resources inherited from the page tree, flatten
+    /// a contents array and isolate the original content in `q`/`Q`.
+    #[test]
+    fn page_edits_keep_inherited_resources_and_flat_contents() {
+        let multi = fixture("multipage.pdf");
+        let (fonts, _, _) = page_setup(&multi, 0);
+        assert!(!fonts.is_empty());
+        let has_fonts = |out: &[u8], extra: Option<&[u8]>| {
+            let (got, streams, direct) = page_setup(out, 0);
+            assert!(direct);
+            for f in fonts.iter().map(Vec::as_slice).chain(extra) {
+                assert!(
+                    got.iter().any(|g| g == f),
+                    "{:?}",
+                    String::from_utf8_lossy(f)
+                );
+            }
+            assert_eq!(streams.first().unwrap(), b"q\n");
+            assert!(streams.last().unwrap().starts_with(b"\nQ"));
+        };
+        let base = inherited_resources_and_contents_array(&multi, 0);
+        has_fonts(
+            &embed_image(&base, 0, [10.0, 10.0, 20.0, 20.0], &red_png()).unwrap(),
+            None,
+        );
+        has_fonts(
+            &add_text_layer(&base, 0, &[], 1.0).unwrap(),
+            Some(b"AnnowltateOcr".as_slice()),
+        );
+        let form = inherited_resources_and_contents_array(&form_fixture(&multi), 0);
+        has_fonts(&flatten_form(&form).unwrap(), None);
+    }
+
+    /// REQ-FRM-10, REQ-FRM-20: a field with several widgets shows the new value in every widget.
+    #[test]
+    fn set_field_updates_every_widget_of_the_field() {
+        use lopdf::{dictionary, Document, Object};
+        let mut doc = Document::load_mem(&fixture("multipage.pdf")).unwrap();
+        let page = *doc.get_pages().get(&1).unwrap();
+        let rect =
+            |y: i64| -> Vec<Object> { vec![50.into(), y.into(), 70.into(), (y + 20).into()] };
+        let state = |doc: &mut Document| {
+            let on = doc.add_object(lopdf::Stream::new(
+                dictionary! { "Subtype" => "Form", "BBox" => rect(0) },
+                b"0 0 20 20 re f".to_vec(),
+            ));
+            dictionary! { "N" => dictionary! { "Yes" => on, "Off" => on } }
+        };
+        let text = doc.add_object(dictionary! { "FT" => "Tx", "T" => Object::string_literal("t") });
+        let check =
+            doc.add_object(dictionary! { "FT" => "Btn", "T" => Object::string_literal("c") });
+        let mut widgets = Vec::new();
+        for (parent, y) in [(text, 600), (text, 560), (check, 500), (check, 460)] {
+            let mut w = dictionary! { "Type" => "Annot", "Subtype" => "Widget", "Parent" => parent, "F" => 4, "Rect" => rect(y) };
+            if parent == check {
+                w.set("AP", state(&mut doc));
+                w.set("AS", "Off");
+            }
+            widgets.push(doc.add_object(w));
+        }
+        doc.get_dictionary_mut(text)
+            .unwrap()
+            .set("Kids", vec![widgets[0].into(), widgets[1].into()]);
+        doc.get_dictionary_mut(check)
+            .unwrap()
+            .set("Kids", vec![widgets[2].into(), widgets[3].into()]);
+        doc.get_dictionary_mut(page).unwrap().set(
+            "Annots",
+            widgets.iter().map(|w| (*w).into()).collect::<Vec<Object>>(),
+        );
+        let form = doc.add_object(dictionary! { "Fields" => vec![text.into(), check.into()] });
+        let root = doc.trailer.get(b"Root").unwrap().as_reference().unwrap();
+        doc.get_dictionary_mut(root).unwrap().set("AcroForm", form);
+        let mut bytes = Vec::new();
+        doc.save_to(&mut bytes).unwrap();
+        let out = set_form_field(&bytes, widgets[0].0, "both").unwrap();
+        let out = set_form_field(&out, widgets[3].0, "x").unwrap();
+        for w in &widgets[..2] {
+            assert!(normal_appearance(&out, w.0).unwrap().contains("(both) Tj"));
+        }
+        let doc = Document::load_mem(&out).unwrap();
+        for w in &widgets[2..] {
+            let d = doc.get_dictionary(*w).unwrap();
+            assert_eq!(d.get(b"AS").unwrap().as_name().unwrap(), b"Yes");
+        }
     }
 
     /// REQ-VIW-370: a print tile with annotations carries the form values that the screen shows.

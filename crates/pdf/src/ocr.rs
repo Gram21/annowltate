@@ -1,4 +1,4 @@
-use crate::annots::{bad, geometry, page_resources};
+use crate::annots::{bad, geometry, page_contents, page_resources};
 use annowltate_domain::{DomainError, OcrWord, Result};
 use lopdf::content::Operation;
 use lopdf::{dictionary, Dictionary, Document, Object, Stream};
@@ -35,13 +35,10 @@ pub fn add_text_layer(bytes: &[u8], page: u32, words: &[OcrWord], scale: f32) ->
         let chars = w.text.chars().count().max(1) as f32;
         // ponytail: Helvetica average glyph width, selection boxes are approximate; real metrics if needed
         let tz = (100.0 * bw / (chars * AVERAGE_GLYPH * size)).clamp(10.0, 1000.0);
-        let (px, py) = g.map(x, y + bh * 0.8);
+        let tm = g.form_matrix(x, y, bh * 0.8);
         ops.push(Operation::new("Tf", vec![FONT.into(), size.into()]));
         ops.push(Operation::new("Tz", vec![tz.into()]));
-        ops.push(Operation::new(
-            "Tm",
-            vec![1.into(), 0.into(), 0.into(), 1.into(), px.into(), py.into()],
-        ));
+        ops.push(Operation::new("Tm", tm.iter().map(|&v| v.into()).collect()));
         ops.push(Operation::new(
             "Tj",
             vec![Object::string_literal(win_ansi(&w.text))],
@@ -69,14 +66,13 @@ pub fn add_text_layer(bytes: &[u8], page: u32, words: &[OcrWord], scale: f32) ->
         Dictionary::new(),
         [b"\nQ\n".as_slice(), &data].concat(),
     ));
-    let page_dict = doc.get_dictionary_mut(page_id).map_err(bad)?;
     let mut contents: Vec<Object> = vec![open.into()];
-    match page_dict.get(b"Contents") {
-        Ok(Object::Array(a)) => contents.extend(a.iter().cloned()),
-        Ok(o @ Object::Reference(_)) => contents.push(o.clone()),
-        _ => {}
-    }
+    contents.extend(page_contents(
+        &doc,
+        doc.get_dictionary(page_id).map_err(bad)?,
+    ));
     contents.push(layer.into());
+    let page_dict = doc.get_dictionary_mut(page_id).map_err(bad)?;
     page_dict.set("Contents", contents);
     page_dict.set("Resources", resources);
     let mut out = Vec::new();

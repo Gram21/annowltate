@@ -1,4 +1,4 @@
-use crate::annots::{escape, geometry, num, page_resources, pdf_string};
+use crate::annots::{escape, geometry, num, page_contents, page_resources, pdf_string};
 use crate::meta::{decode, encode};
 use annowltate_domain::{DomainError, Result};
 use lopdf::{dictionary, Dictionary, Document, Object, ObjectId, Stream};
@@ -443,6 +443,13 @@ fn set_value(doc: &mut Document, widget: ObjectId, value: &str) -> Result<()> {
             .map_err(bad)?
             .set("V", Object::string_literal(encode(value)));
         set_text_appearance(doc, widget, &chain, value, size)?;
+        for k in field_widgets(doc, holder, widget) {
+            let Some(size) = widget_size(doc, k).filter(|_| k != widget) else {
+                continue;
+            };
+            let chain = ancestors(doc, k);
+            set_text_appearance(doc, k, &chain, value, size)?;
+        }
     } else if kind == "radio" {
         let own = on_state(doc, widget).ok_or_else(|| bad("radio without on state"))?;
         let chosen = if value.is_empty() {
@@ -450,37 +457,49 @@ fn set_value(doc: &mut Document, widget: ObjectId, value: &str) -> Result<()> {
         } else {
             own
         };
-        let kids: Vec<ObjectId> = doc
-            .get_dictionary(holder)
-            .ok()
-            .and_then(|d| d.get(b"Kids").ok()?.as_array().ok())
-            .map(|k| k.iter().filter_map(|o| o.as_reference().ok()).collect())
-            .unwrap_or_else(|| vec![widget]);
-        for k in kids {
-            let state = match on_state(doc, k) {
-                Some(s) if s == chosen => s,
-                _ => b"Off".to_vec(),
-            };
-            doc.get_dictionary_mut(k)
-                .map_err(bad)?
-                .set("AS", Object::Name(state));
-        }
-        doc.get_dictionary_mut(holder)
-            .map_err(bad)?
-            .set("V", Object::Name(chosen));
+        select_state(doc, holder, widget, chosen)?;
     } else {
         let name = if value.is_empty() {
             b"Off".to_vec()
         } else {
             on_state(doc, widget).ok_or_else(|| bad("checkbox without on state"))?
         };
-        doc.get_dictionary_mut(holder)
-            .map_err(bad)?
-            .set("V", Object::Name(name.clone()));
-        doc.get_dictionary_mut(widget)
-            .map_err(bad)?
-            .set("AS", Object::Name(name));
+        select_state(doc, holder, widget, name)?;
     }
+    Ok(())
+}
+
+fn field_widgets(doc: &Document, holder: ObjectId, widget: ObjectId) -> Vec<ObjectId> {
+    doc.get_dictionary(holder)
+        .ok()
+        .and_then(|d| d.get(b"Kids").ok()?.as_array().ok())
+        .map(|k| {
+            k.iter()
+                .filter_map(|o| o.as_reference().ok())
+                .filter(|k| *k == widget || doc.get_dictionary(*k).is_ok_and(|d| !d.has(b"T")))
+                .collect()
+        })
+        .unwrap_or_else(|| vec![widget])
+}
+
+fn select_state(
+    doc: &mut Document,
+    holder: ObjectId,
+    widget: ObjectId,
+    chosen: Vec<u8>,
+) -> Result<()> {
+    for k in field_widgets(doc, holder, widget) {
+        let state = match on_state(doc, k) {
+            Some(s) if s == chosen => s,
+            _ => b"Off".to_vec(),
+        };
+        doc.get_dictionary_mut(k)
+            .map_err(bad)?
+            .set("AS", Object::Name(state));
+    }
+    doc.get_dictionary_mut(holder)
+        .map_err(bad)?
+        .set("V", Object::Name(chosen));
     Ok(())
 }
 
@@ -822,14 +841,15 @@ pub fn flatten(bytes: &[u8]) -> Result<Vec<u8>> {
             .filter(|o| !o.as_reference().is_ok_and(|r| widgets.contains(&r)))
             .cloned()
             .collect();
-        let body = doc.add_object(Stream::new(Dictionary::new(), draws.into_bytes()));
-        let page_dict = doc.get_dictionary_mut(page).map_err(bad)?;
-        let mut contents = match page_dict.get(b"Contents") {
-            Ok(Object::Array(a)) => a.clone(),
-            Ok(o @ Object::Reference(_)) => vec![o.clone()],
-            _ => vec![],
-        };
+        let open = doc.add_object(Stream::new(Dictionary::new(), b"q\n".to_vec()));
+        let body = doc.add_object(Stream::new(
+            Dictionary::new(),
+            format!("\nQ\n{draws}").into_bytes(),
+        ));
+        let mut contents: Vec<Object> = vec![open.into()];
+        contents.extend(page_contents(&doc, doc.get_dictionary(page).map_err(bad)?));
         contents.push(body.into());
+        let page_dict = doc.get_dictionary_mut(page).map_err(bad)?;
         page_dict.set("Contents", contents);
         page_dict.set("Annots", kept);
         page_dict.set("Resources", resources);

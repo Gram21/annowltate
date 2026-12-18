@@ -10,7 +10,7 @@ struct Glyph {
 }
 
 fn glyphs(page: &PdfPage) -> Result<Vec<Option<Glyph>>> {
-    let height = page.height().value;
+    let g = crate::page_geometry(page)?;
     let text = page
         .text()
         .map_err(|e| DomainError::PdfInvalid(e.to_string()))?;
@@ -19,15 +19,7 @@ fn glyphs(page: &PdfPage) -> Result<Vec<Option<Glyph>>> {
         .iter()
         .map(|ch| {
             let c = ch.unicode_char().filter(|c| !c.is_control())?;
-            let rect = match ch.loose_bounds() {
-                Ok(b) => [
-                    b.left().value,
-                    height - b.top().value,
-                    b.right().value,
-                    height - b.bottom().value,
-                ],
-                Err(_) => [0.0; 4],
-            };
+            let rect = ch.loose_bounds().map_or([0.0; 4], |b| crate::shown(&g, b));
             Some(Glyph { ch: c, rect })
         })
         .collect())

@@ -34,6 +34,17 @@ pub(crate) struct Geometry {
 }
 
 impl Geometry {
+    /// `shown` is `[x0, y0, x1, y1]` of the shown box in user space, `rotate` the page /Rotate in degrees.
+    pub(crate) fn new(shown: [f32; 4], rotate: i64) -> Self {
+        Self {
+            x0: shown[0],
+            y0: shown[1],
+            w: shown[2] - shown[0],
+            h: shown[3] - shown[1],
+            rotate: rotate.rem_euclid(360) / 90 * 90,
+        }
+    }
+
     pub(crate) fn unmap(&self, x: f32, y: f32) -> (f32, f32) {
         match self.rotate {
             90 => (y - self.y0, x - self.x0),
@@ -115,13 +126,7 @@ pub(crate) fn geometry(doc: &Document, page: lopdf::ObjectId) -> Result<Geometry
         }
         None => media,
     };
-    Ok(Geometry {
-        x0: shown[0],
-        y0: shown[1],
-        w: shown[2] - shown[0],
-        h: shown[3] - shown[1],
-        rotate: rotate.unwrap_or(0).rem_euclid(360) / 90 * 90,
-    })
+    Ok(Geometry::new(shown, rotate.unwrap_or(0)))
 }
 
 fn nums(v: &[f32]) -> Vec<Object> {
@@ -501,10 +506,11 @@ fn appearance(doc: &mut Document, d: &Dictionary) -> Result<Option<Object>> {
             (body, Dictionary::new())
         }
         _ => {
-            let text: String = match d.get(b"Contents").and_then(Object::as_str) {
-                Ok(b) => b.iter().map(|&c| char::from(c)).collect(),
-                Err(_) => String::new(),
-            };
+            let text = d
+                .get(b"Contents")
+                .and_then(Object::as_str)
+                .map(crate::meta::decode)
+                .unwrap_or_default();
             let font = font_size(d);
             let lead = font + 2.0;
             let mut content = format!(
@@ -649,12 +655,18 @@ pub fn add(
         Shape::Note(text) => {
             d.set("Subtype", "Text");
             d.set("Name", "Note");
-            d.set("Contents", Object::string_literal(pdf_string(text)));
+            d.set(
+                "Contents",
+                Object::string_literal(crate::meta::encode(text)),
+            );
             d.set("Rect", nums(&g.user_rect(u, v, 24.0, 24.0)));
         }
         Shape::FreeText(text) => {
             d.set("Subtype", "FreeText");
-            d.set("Contents", Object::string_literal(pdf_string(text)));
+            d.set(
+                "Contents",
+                Object::string_literal(crate::meta::encode(text)),
+            );
             d.set(
                 "DA",
                 Object::string_literal(free_text_da(c, DEFAULT_FONT_SIZE, None)),
@@ -903,7 +915,7 @@ pub struct Annot {
     pub covered: Option<[f32; 4]>,
 }
 
-fn top_left(g: &Geometry, points: &[f32]) -> Option<[f32; 4]> {
+pub(crate) fn top_left(g: &Geometry, points: &[f32]) -> Option<[f32; 4]> {
     let mut b = [f32::MAX, f32::MAX, f32::MIN, f32::MIN];
     for p in points.as_chunks::<2>().0 {
         let (u, v) = g.unmap(p[0], p[1]);
@@ -1475,14 +1487,29 @@ pub fn embed_image(bytes: &[u8], page: u32, rect: [f32; 4], image: &[u8]) -> Res
 }
 
 pub(crate) fn page_resources(doc: &Document, page_id: ObjectId) -> Result<Dictionary> {
-    let (own, inherited) = doc.get_page_resources(page_id).map_err(bad)?;
-    Ok(match own {
-        Some(d) => d.clone(),
-        None => match inherited.first() {
-            Some(id) => doc.get_dictionary(*id).map_err(bad)?.clone(),
-            None => Dictionary::new(),
+    let mut node = doc.get_dictionary(page_id).map_err(bad)?;
+    for _ in 0..64 {
+        if let Ok(o) = node.get(b"Resources") {
+            let (_, o) = doc.dereference(o).map_err(bad)?;
+            return Ok(o.as_dict().map_err(bad)?.clone());
+        }
+        let Ok(parent) = node.get(b"Parent").and_then(Object::as_reference) else {
+            break;
+        };
+        node = doc.get_dictionary(parent).map_err(bad)?;
+    }
+    Ok(Dictionary::new())
+}
+
+pub(crate) fn page_contents(doc: &Document, page: &Dictionary) -> Vec<Object> {
+    match page.get(b"Contents") {
+        Ok(Object::Array(a)) => a.clone(),
+        Ok(o @ Object::Reference(r)) => match doc.get_object(*r) {
+            Ok(Object::Array(a)) => a.clone(),
+            _ => vec![o.clone()],
         },
-    })
+        _ => Vec::new(),
+    }
 }
 
 /// REQ-SIG-110
@@ -1508,14 +1535,13 @@ fn embed_form(doc: &mut Document, page_id: ObjectId, form: ObjectId) -> Result<(
         Dictionary::new(),
         format!("\nQ q /{name} Do Q\n").into_bytes(),
     ));
-    let page_dict = doc.get_dictionary_mut(page_id).map_err(bad)?;
     let mut contents: Vec<Object> = vec![open.into()];
-    match page_dict.get(b"Contents") {
-        Ok(Object::Array(a)) => contents.extend(a.iter().cloned()),
-        Ok(o @ Object::Reference(_)) => contents.push(o.clone()),
-        _ => {}
-    }
+    contents.extend(page_contents(
+        doc,
+        doc.get_dictionary(page_id).map_err(bad)?,
+    ));
     contents.push(draw.into());
+    let page_dict = doc.get_dictionary_mut(page_id).map_err(bad)?;
     page_dict.set("Contents", contents);
     page_dict.set("Resources", resources);
     Ok(())
@@ -2853,6 +2879,42 @@ mod tests {
             );
             assert!(ap.is_some_and(|a| !a.is_empty()), "{sub}");
         }
+    }
+
+    /// REQ-FRM-110: text outside Latin-1 survives in `/Contents`, the appearance marks it with `?`.
+    #[test]
+    fn non_latin_text_survives_in_contents() {
+        let shapes = [
+            Shape::Note("ab 日本".into()),
+            Shape::FreeText("ab 日本".into()),
+        ];
+        for shape in &shapes {
+            let bytes = add(
+                &fixture(),
+                1,
+                shape,
+                [60.0, 300.0, 140.0, 60.0],
+                [20, 20, 20],
+                1.0,
+                1.0,
+                "",
+            )
+            .unwrap();
+            let items = list(&bytes).unwrap();
+            assert!(items.iter().any(|a| a.contents == "ab 日本"));
+        }
+        let bytes = add(
+            &fixture(),
+            1,
+            &shapes[1],
+            [60.0, 300.0, 140.0, 60.0],
+            [20, 20, 20],
+            1.0,
+            1.0,
+            "",
+        )
+        .unwrap();
+        assert!(last_annot(&bytes, 1).1.unwrap().contains("(ab ??) Tj"));
     }
 
     /// REQ-FRM-110
