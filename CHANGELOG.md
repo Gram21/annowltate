@@ -5,6 +5,25 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-18
+
+### Added
+
+- Give every toolbar and ribbon command its own icon. Redraw unclear icons.
+- Add the main commands to the native menu, with shortcuts and disabled states.
+- Make the theme icon follow the current theme.
+- Add a Zed preset for the editor command of inverse search.
+
+### Changed
+
+- Select sanitize by default when the user applies a redaction.
+- Load the form fields of all pages in one call for each revision.
+
+### Fixed
+
+- Open a PDF that macOS passes as an open request. This covers a double-click in Finder, Open With, and a drop on the app icon.
+- Show the continuous view icon as a page with scroll chevrons.
+
 ## [0.4.0] - 2026-12-14
 
 ### Added
