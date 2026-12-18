@@ -14,7 +14,7 @@ tesseract: ## Build the Tesseract engine archive into vendor/tesseract/
 	scripts/tesseract/vendor.sh
 
 dev: pdfium ## Start the desktop app with hot reload
-	npx tauri dev
+	npx tauri dev --config src-tauri/tauri.dev.conf.json
 
 build: pdfium ## Build the release installer for this OS
 	npx tauri build
