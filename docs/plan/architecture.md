@@ -226,11 +226,13 @@ The code has no tile, thumbnail, or text cache. The rows marked Planned are not 
 | Text layers | Planned | Rust, per document | Unbounded per `rev`, dropped on reload | `page` |
 | Background document handles | Built | Render actor | Pdfium handles of clean documents beyond the 8 most recently used close (REQ-TAB-190). Their bytes stay. Documents with unsaved page rotation never close. | `DocId` |
 
+The frontend mounts tiles and page overlays only for pages within two screens of the viewport. The same rule applies to sidebar thumbnails (`useNearPages` in `src/ui/`). The current page is always mounted. Every page keeps its page element and its hidden text (REQ-NFR-310).
+
 No Rust tile cache. pdfium renders one tile in tens of milliseconds (estimate, UNVERIFIED). Add a cache only if benchmarks miss REQ-NFR-30.
 
 ## 9. Undo and redo
 
-Current code: `Edits` in `src-tauri/src/edits.rs` keeps byte snapshots, not commands. It has an undo stack and a redo stack, each limited to `UNDO_MAX` = 10 snapshots.
+Current code: `Edits` in `src-tauri/src/edits.rs` keeps byte snapshots, not commands. It has an undo stack and a redo stack, each limited to `UNDO_MAX` = 10 snapshots. `Edits::record` also drops the oldest snapshots while the undo stack holds more than `UNDO_MAX_BYTES` = 256 MB. The newest snapshot always stays.
 
 1. `Edits::record` stores the bytes before each change. A new change clears the redo stack.
 2. The core is the single source of truth. It emits `doc:dirty` with `{ doc, dirty }` after each change.
