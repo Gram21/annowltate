@@ -121,7 +121,7 @@ The `nfr.test.mjs` check fails CI when a `MUST` requirement has no test citation
 
 | Workflow | Trigger | Content |
 |---|---|---|
-| `.github/workflows/ci.yml` | Push to `main`, `dev`, or `release/**`, pull request, manual run | Jobs `web`, `test`, `arch`, `conformance`, `lint`, and `audit`. Each job calls a script in `scripts/`. |
+| `.github/workflows/ci.yml` | Push to any branch, pull request, manual run | Jobs `web`, `test`, `arch`, `conformance`, `lint`, and `audit`. Each job calls a script in `scripts/`. |
 | `.github/workflows/release.yml` | Tag `v*`, manual run | Builds the installers and a draft release. Runs the CI workflow as a gate. |
 | `.github/workflows/deps.yml` | Schedule and manual run | Weekly dependency update. Runs the checks, then opens a PR. |
 
