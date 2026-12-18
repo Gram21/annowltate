@@ -1,4 +1,5 @@
 pub const UNDO_MAX: usize = 10;
+const UNDO_MAX_BYTES: usize = 256 << 20;
 
 pub struct Edits {
     undo: Vec<Vec<u8>>,
@@ -27,8 +28,13 @@ impl Edits {
         }
         self.redo.clear();
         self.undo.push(before);
-        if self.undo.len() > UNDO_MAX {
-            self.undo.remove(0);
+        self.trim(UNDO_MAX_BYTES);
+    }
+
+    fn trim(&mut self, max_bytes: usize) {
+        let mut bytes: usize = self.undo.iter().map(Vec::len).sum();
+        while self.undo.len() > UNDO_MAX || (self.undo.len() > 1 && bytes > max_bytes) {
+            bytes -= self.undo.remove(0).len();
             self.saved_at = self.saved_at.and_then(|s| s.checked_sub(1));
         }
     }
@@ -107,6 +113,19 @@ mod tests {
         e.record(v(0));
         e.record(v(9));
         assert!(e.dirty());
+    }
+
+    /// REQ-NFR-50
+    #[test]
+    fn large_snapshots_are_dropped_oldest_first_but_the_last_one_stays() {
+        let mut e = Edits {
+            undo: vec![vec![0; 4], vec![1; 4], vec![2; 4]],
+            ..Edits::default()
+        };
+        e.trim(9);
+        assert_eq!(e.undo, vec![vec![1; 4], vec![2; 4]]);
+        e.trim(1);
+        assert_eq!(e.undo, vec![vec![2; 4]]);
     }
 
     #[test]
