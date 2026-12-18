@@ -217,7 +217,7 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Type:** Non-functional (ISO 25010: Usability)
 - **Priority:** SHOULD
 - **Status:** Implemented
-- **Verification:** Unit `REQ-NFR-310` in `src/ui/PageText.test.tsx` checks that the full page text reaches a visually hidden element in the page view, and that no element is added for a page without text or when the text read fails. Gap: rendered pages are canvas elements, and the hidden text is read in document order only. Scanned pages have no text unless OCR ran ([REQ-OCR](ocr.md)). Tagged PDF structure is not read. Not checked: a run with a real screen reader. Grid thumbnails do not expose text.
+- **Verification:** Unit `REQ-NFR-310` in `src/ui/PageText.test.tsx` checks that the full page text reaches a visually hidden element in the page view, and that no element is added for a page without text or when the text read fails. Gap: rendered pages are canvas elements, and the hidden text is read in document order only. The test also checks that the application reads one page at a time and skips pages that are no longer mounted. Scanned pages have no text unless OCR ran ([REQ-OCR](ocr.md)). Tagged PDF structure is not read. Not checked: a run with a real screen reader. Grid thumbnails do not expose text.
 
 ### REQ-NFR-320: Reflow
 - **Description:** The application shall keep toolbar, ribbon, and dialog content usable at a window width of 320 CSS pixels.
