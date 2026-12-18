@@ -317,7 +317,7 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Status:** Implemented
 - **Verification:** Unit. `src/ui/a11y.test.tsx`.
 
-### REQ-VIW-310: New window
+### REQ-VIW-311: New window
 - **Description:** When the user runs the command `window.new`, the application shall open an empty window with its own tab bar. A file that the user opens in a window shall open as a tab in that window. A file that is already open shall focus its tab and its window. Closing a window shall close its documents and shall not restore or overwrite the saved session.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** SHOULD

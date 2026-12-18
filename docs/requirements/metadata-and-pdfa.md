@@ -89,7 +89,7 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Verification:** Integration. `pdfa-candidate-unembedded.pdf`.
 
 ### REQ-PDA-50: Remove forbidden content
-- **Description:** When the application converts a document, the application shall remove JavaScript, launch actions, and encryption and report each removal.
+- **Description:** When the application converts a document, the application shall remove JavaScript, launch actions, additional actions (`AA`), other forbidden actions, and encryption and report each removal. The application shall also set the annotation flags to print and clear the invisible, hidden, no-view, and locked-contents flags. The application shall remove the rollover and down appearance states, remove `NeedAppearances`, and set `Interpolate` to false. The application shall delete hidden annotations and not make them visible. The application shall report each of these changes.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** MUST
 - **Status:** Implemented

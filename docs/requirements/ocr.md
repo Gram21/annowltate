@@ -48,11 +48,11 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Verification:** Integration. `multipage.pdf`.
 
 ### REQ-OCR-70: Progress and cancel
-- **Description:** While OCR runs, the application shall show the progress per page and stop after the current page when the user cancels.
+- **Description:** While OCR runs, the application shall show the progress per page and stop when the user cancels. If Tesseract runs longer than 300 s for one page, then the application shall kill the process and return `ocr.timeout`. When the user cancels, the application shall kill the Tesseract process and return `ocr.cancelled` for the running page. After a cancel, the application shall keep the text layers of the pages that it already recognized.
 - **Type:** Functional (ISO 25010: Usability)
 - **Priority:** MUST
 - **Status:** Implemented
-- **Verification:** Unit. No fixture.
+- **Verification:** Unit: `kills_a_hanging_engine_on_timeout_and_cancel` and `stops_after_the_current_page_on_cancel` in `crates/ocr/src/lib.rs`. No fixture. Gap: no test uses the 300 s limit. The timeout test uses 100 ms.
 
 ### REQ-OCR-80: Viewing stays responsive
 - **Description:** While OCR runs, the application shall keep scrolling and zooming in all windows responsive.

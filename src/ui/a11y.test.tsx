@@ -219,7 +219,7 @@ test("REQ-VIW-303 sidebar tabs switch between pages, outline and annotations", (
   expect(useStore.getState().panel).toBe("thumbs");
 });
 
-test("REQ-VIW-310 window.new is a command with a file menu entry", () => {
+test("REQ-VIW-311 window.new is a command with a file menu entry", () => {
   expect(commands["window.new"]).toBeTruthy();
   expect(menuOf(activeProfile(useStore.getState().settings)).find(([m]) => m === "file")![1]).toContain("window.new");
 });

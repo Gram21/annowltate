@@ -62,11 +62,11 @@ All tests use the fixture `synctex/`: `main.tex`, `chapter.tex`, `main.pdf`, and
 - **Verification:** Unit. No fixture.
 
 ### REQ-SYN-80: No shell for the editor command
-- **Description:** When the application runs the editor command, the application shall start the program directly with the substituted arguments, pass `%f` as an absolute path of an existing file, and shall not pass the command to a shell.
+- **Description:** When the application runs the editor command, the application shall start the program directly with the substituted arguments, pass `%f` as an absolute path of an existing file, and shall not pass the command to a shell. When the user saves a changed editor command, the application shall show a native confirmation dialog that lists every argument escaped. If the user declines, the application shall keep the old command and return `synctex.editor_declined`.
 - **Type:** Non-functional (ISO 25010: Security)
 - **Priority:** SHOULD
 - **Status:** Implemented
-- **Verification:** Unit with a file name that contains shell metacharacters. No fixture.
+- **Verification:** Unit with a file name that contains shell metacharacters. No fixture. Unit: `only_a_new_editor_command_needs_confirmation` and `command_line_shows_every_argument_escaped` in `src-tauri/src/synctex.rs`. UI: the test `REQ-SYN-80 says the editor command is unchanged when the user declines the native confirmation` in `src/ui/Settings.test.tsx`. Gap: no test shows the native dialog.
 
 ## SyncTeX files
 
