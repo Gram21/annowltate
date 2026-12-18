@@ -29,6 +29,10 @@ test("tauri import outside platform", () => {
 test("domain purity", () => {
   expect(derive(model, [crate("annowltate-domain", [], ["tokio"])], none).errors.join()).toMatch(/domain purity/);
 });
+test("REQ-NFR-170 tauri dependency only in the app crate", () => {
+  const e = derive(model, [crate("a", [], ["tauri"]), crate("d"), crate("p", [], ["tauri-plugin-dialog"])], none).errors;
+  expect(e).toEqual(["tauri: crate p depends on tauri-plugin-dialog"]);
+});
 test("render is stable and splice keeps outside text", () => {
   const body = render(model, [["app", "pdf"]]);
   expect(render(model, [["app", "pdf"]])).toBe(body);

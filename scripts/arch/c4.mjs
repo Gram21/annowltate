@@ -37,6 +37,9 @@ export function derive(model, crates, imports) {
   }
   const domain = crates.find((c) => c.name === "annowltate-domain");
   for (const d of domain?.externalDeps ?? []) if (!DOMAIN_ALLOWED.has(d)) errors.push(`domain purity: annowltate-domain depends on ${d}`);
+  for (const c of crates)
+    if (bySource.get(`crate:${c.name}`) !== "app")
+      for (const d of c.externalDeps) if (d.startsWith("tauri")) errors.push(`tauri: crate ${c.name} depends on ${d}`);
   return { edges: [...edges].sort().map((e) => e.split("|")), errors };
 }
 
