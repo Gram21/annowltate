@@ -1,0 +1,68 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:d0f1a18cdc26ae7bdd6b5ed450fdf6a95edc3afb08c5a696f776cca85ea7be8d",
+  "claims": [
+    {
+      "id": "claim_dbff1e5ab47c4a198449b0bcf2472a2f",
+      "statement": "scripts/conformance/run.sh writes the app's save-path outputs through an ignored test and checks them with qpdf, mutool, pdftoppm and veraPDF; missing tools are skipped locally and fail when CI=true.",
+      "evidence": [
+        {
+          "resource": "repo://crates/pdf/tests/conformance_outputs.rs#L1-L25",
+          "version": "repo-lines-v1:sha256:056bd89760f1161d848fda9934d84c64d1a388f429add4051373fabb8693fc4d:eyJzZWxlY3RlZExpbmVDb3VudCI6MjUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjJiZGM2OTQ5ZjM5MjQ5NmM4NjA2MzlmNjU0Y2U1ZmZmNTgyN2M1OGM0YWNiYzczMjZkNTI4MmQ5YWE5NTQzNTUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijc2YzFkN2U0M2M0OGJlOWU1MTkwMGY0MjllYjU1YTUyNjZhZTBkMzAxMDNjOTI2NTg5NjFmMDhjMGI4ZmJjMmUiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjowLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImNkNTRiY2UzZDI3YjIwZDZiM2JmYWZhZDE2YzNlNTcyZGYzM2Q2ZDNmMDg2NGExMjlhNTI5ZWM1ZDJmNjgxNGUifQ"
+        },
+        {
+          "resource": "repo://scripts/conformance/run.sh#L1-L60",
+          "version": "repo-lines-v1:sha256:a5cf62e3b2860761c2a18306bf289dc4906a4a7e9a9873ecdb09c3af17ae5975:eyJzZWxlY3RlZExpbmVDb3VudCI6NjAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjFkOTVmYzA0YTgwYzk1MmY0OWNlNDE4ODYyN2M1M2IwZmJlOGM0NDA0MWI5NTJkNTkyYWNkMWRlOTk4NjE0NjYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImU5ZjYwMTc4OWZhZmY3MTUyMTgwYWJhYjNlNTdhNjY0OWY1OThjZGViNzlkYjdmMDFiYzA3Y2M2MjkyZTIzYTkiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjowLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjRmZTBhNTQ5NGNhZDMxZGJlMzlmOGE2NTIwOWMxYTc0OWIxMGFkZGJkMjJjOWRiNTMxOGYyNmJjNTk3NzFjN2UifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_193f69c6301f4b30972f48b78f9272bd",
+      "statement": "Performance tests are ignored by default, assert thresholds multiplied by ANNOWLTATE_PERF_MARGIN (default 2.0), and are not run in CI.",
+      "evidence": [
+        {
+          "resource": "repo://crates/pdf/tests/perf.rs#L1-L22",
+          "version": "repo-lines-v1:sha256:a5cdda612f4c11b6372e1958912ecfe38606035816e1e42ef4cd95fae3254002:eyJzZWxlY3RlZExpbmVDb3VudCI6MjIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjJiZGM2OTQ5ZjM5MjQ5NmM4NjA2MzlmNjU0Y2U1ZmZmNTgyN2M1OGM0YWNiYzczMjZkNTI4MmQ5YWE5NTQzNTUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQ5MGEyYTAwYjQzNGM5ZjYwOTY5OGFmZGY5YmY5ODIwNjEzODlmZWMwMGZhYWExMjRkN2Y2YTY2Y2FmOWE5YTYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjowLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjRmMjIyYzkxMTE4MGZmODViYzhiZTEwNjM0MGQyYjc0ZDNjYWU1NWE5NDMxNzM1NmYzZjdhMjY5ZjJmZDdkZWYifQ"
+        },
+        {
+          "resource": "repo://docs/plan/testing.md#L5-L20",
+          "version": "repo-lines-v1:sha256:06adbe81a172bc8bda4aee5b3dd634196440d3f7fcaca941b2c441e8296bdca9:eyJzZWxlY3RlZExpbmVDb3VudCI6MTYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijk3OWIzYmRhMWM1NjI5NmJlYWE2ZWQxMDEzOTAyMjFlZjdkNzU3NjA2NjY0NzJjNWNlMzExNDNlOGUwZTAzM2UiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYWM4NDExYTBjNDEwNDllOWUyNTJkYjg2MTg0YTIwYWY5M2Q2OGJkZDg5NTIzODZmNzYyNWI3ZTA2ZjU3MGUiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjM3ODMyZDgxOTVkYjFjYmNiZDZhYzFmMjBiN2FmNmUyYmY2ZDgyN2ZhZjRiOTQzZTk3M2U5NWUzMTE2ZDFlZTciLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUyZjBkYzkxMTE4ZTgxNmVlZmQ1OTkzY2Y4ODlhN2M4NGRlYjUwOThiNjkyMTQ5ZmM2YzM4Yjc5Yzk3MGZiMDUifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_5623fc0470684f50b121002f7e40e16a",
+      "statement": "req-trace.mjs classifies REQ-XXX-NN citations in tracked files as implementation or test citations and reports Implemented requirements lacking either.",
+      "evidence": [
+        {
+          "resource": "repo://scripts/ci/req-trace.mjs#L1-L40",
+          "version": "repo-lines-v1:sha256:579f3e1ef01f79725c69adf8dc2f60c17bc879c77ddd5eaccb558b883ab3e660:eyJzZWxlY3RlZExpbmVDb3VudCI6NDAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImFkZmFmYWM3MDBlZDNjMDhiOTk3MTUwYzE1ZjllYmU5NGZiNWRiZTZkYTBhYTlmNDhiN2E2NGFiNzA3YmRmMmMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImYyNzExMWM3MmE0ZTljMzNlYThlYTVlYjI4NjFiN2Y5N2MyMDM0N2I4ZDgxZDBiMmIyYjI3MDUxZDQ2MjE3ZTYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjowLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjQ2ZmUzNjlmZTYyMmU5MDgxZDQxMzQ0ZTNkZTBiNGEyOTdmNzUwMDMzNWUzMTE1NTNlZjVkMjE1OTZkMGRmNjEifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_e075dd1a692d42c281d754a0491b57b9",
+      "statement": "Requirement IDs follow REQ-<AREA>-<N> in steps of ten, are never reused, and Implemented status means the code has the feature even if a test is missing, except that MUST requirements need citations.",
+      "evidence": [
+        {
+          "resource": "repo://docs/requirements/index.md#L20-L50",
+          "version": "repo-lines-v1:sha256:0cfb0ca36d756f604e4be6e2a4ef4eb3ed5253d87143d1718a03cdcbdd630302:eyJzZWxlY3RlZExpbmVDb3VudCI6MzEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjBhZjk2ZGIwMGZjMWYxZjVjYjE4MTU3ZGE2YzY2NTMxOWQ4N2M3Mzc3NTc4ZWRjODMwY2Y3N2EwNDQ0YWFiZTAiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImY2Y2ZiYjM1M2RjMGQ0YWFiYWM2NmZmYzliZmFjODBkNWVkMDg1OGM4YWM5NDRhMzY1YWI5NTA3MjA4MzhhNTgiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImU4ZThiOGI5NGEzNWNlYTNiMGViZWQwMDYxNDllMThiZDVjZjc0M2YyOTIwNTYwMDk3NmQ4NzgyZTEzOWY1OGMifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_6f0343d8af7547e58fcd7b93aafa2c6d",
+      "statement": "Fixtures are listed with hashes in SHA256SUMS, and several reader-specific fixtures are imitations generated by a script rather than files written by those readers.",
+      "evidence": [
+        {
+          "resource": "repo://fixtures/README.md#L1-L16",
+          "version": "repo-lines-v1:sha256:e6ae511023fc4aa1203a10b74ede11b012edf2763ea72a16425910ec40a63ad7:eyJzZWxlY3RlZExpbmVDb3VudCI6MTYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjgyZTZkNzBjZDlhM2U1NzMxMjM1N2NhMDUwMTNkNDViNDFlMjlkZGQzZDg3MGU2NjFmNzU0NmVjZGRjZmU2YTMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjUxMDg0NzVkM2ExZjAxOGY1M2RjMjE4ZGQ0ODc5YjhiYWI2OTY4OTFjMDVjZmMyNmJjMTRlN2VlNzEyYTZjMjkiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjowLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.7.3",
+    "at": "2026-12-18T15:53:34.552Z"
+  }
+}

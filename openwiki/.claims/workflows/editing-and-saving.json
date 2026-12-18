@@ -1,0 +1,94 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:28e667480a76be3a39d989ad4f269bc0a2d98410a630ba12a3ab259e3702f5f7",
+  "claims": [
+    {
+      "id": "claim_c6b3a576dadb4de084f86b07e5e9bf3a",
+      "statement": "Every mutating edit snapshots the document bytes before the change and calls commit, which pushes the snapshot onto the undo stack, reloads the document and emits doc:dirty.",
+      "evidence": [
+        {
+          "resource": "repo://src-tauri/src/main.rs#L1622-L1646",
+          "version": "repo-lines-v1:sha256:17a554f896e3b676d8e331caa2e07e0a62f3c355136196ce6bbba1961fa77b20:eyJzZWxlY3RlZExpbmVDb3VudCI6MjUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImYyNGEwYzljYWViMGJmMTc5OTVmNzdjOWYyMjdiZGY3OGUxODEzNTAwZmZiODMwYWU1YzRlODFkNzYwNjcwMWYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjVlNWRlMTFjMzFmZWFlMDJlYmMzZmQ5NDVlNmQ3NzgyYzBhNGVhN2Y2ZGI4YzViNzEwY2E1ZmVlMzdjMzk2Y2EiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjM1ZjZmNDY2ZTU5Y2ZjMzA3MDNjNDVmNzJhZjY1ZGU1NGFjMzYzZDM1NGNjMWEzMzMwMzUwYWNkNDUyNDM0YzQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImFhMWJkZDRjMDA0OWE0ZTVmZDY3MTEzZjExMDlhNDEyNTg2MDNiOTIyMjZmYTc1ZjNiOTJjYjU5NzFhZTVjZWQifQ"
+        },
+        {
+          "resource": "repo://src-tauri/src/main.rs#L1842-L1858",
+          "version": "repo-lines-v1:sha256:c6d0328e1a6476008291cb3f192ff84253873a14089f25ff52693139efab17f5:eyJzZWxlY3RlZExpbmVDb3VudCI6MTcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImFkOGJhNTdhOWI4M2MxNmU2ZmU5NTUzNjgyM2RjMGVkNDZmZDhlNDZjZjViZTNhNzNmYTk2MDcyNDNiNDIzM2IiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImQ3MmJhMDM1YTU4ZjdlODI2NzJkMGQ2MjE2MjY2NTA3YmQxYjI0MWQ0Y2NlMjE4ZTY4OTJhN2E4MjcxNGZjMzAiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjlhMjFjNDViMGNkYzQyMjUzYjBlNjdhZGUyNjlmN2ZkMWVkMGIwMDcwM2U5NTQwM2RmNzBkYjJjYWQ1OTRmMGEifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_55d2f065c2ea4bccbcf4ce1a1b750e25",
+      "statement": "Edits keeps at most UNDO_MAX (10) undo snapshots, clears redo on a new edit, and tracks a saved_at depth so the dirty flag returns to clean when undo reaches the saved state.",
+      "evidence": [
+        {
+          "resource": "repo://src-tauri/src/edits.rs#L1-L55",
+          "version": "repo-lines-v1:sha256:69efede28d55b49dda08b7606acdc41dcb3545ab57f51c8a56490a48fc9310d9:eyJzZWxlY3RlZExpbmVDb3VudCI6NTUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjViM2MyMjU2NGRmMjFhY2M2MDAxMTU3OWRhYWQxMGQyMzRiOTA0NjkxMThlMGFmZGQxZTY3NzA5NjNhNWQ2MWMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjRjYWMxOGI1MDAwMzEzYmExNTg1MmY5NGMwNjliMDJmMTAyYWVlM2FhNWJhYTI3NDc0MTI0ODhiMjJlNTUyMDkiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjowLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjBmZjc5NGI5MTliYjVkMjc0ODllY2VhZGIxOTY5NDBlYmI4N2UwMzVhNGY0MDMwZWUzZmUwOWMxMWQ1MzM0MmMifQ"
+        },
+        {
+          "resource": "repo://src-tauri/src/edits.rs#L76-L125",
+          "version": "repo-lines-v1:sha256:a3878c0bc418e9c5feee31b270362d3d5cef3c51cffcda259eb62265a81e9284:eyJzZWxlY3RlZExpbmVDb3VudCI6NTAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjZiNjAzYWNlYzkwNGQ2NzVjOGVjYjRmMjJiZmMxNGU1YTU5OGJiYTcxNGM5ODg2N2FlYTY4ZDllOTZjNDdjYzgiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImEwMGRiMDQwZjI5MDliZjk3OGZmMGE5NTZhNTVlODNjNjUzNDE4ZGU2YmI2OGY4MDQxZGE5NzZmOGQzZDIyNzAiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_2f78a65f518a46ea94b8c16c0c1906c2",
+      "statement": "Undo and redo swap the current engine bytes with a stored snapshot and reload the document.",
+      "evidence": [
+        {
+          "resource": "repo://src-tauri/src/main.rs#L1411-L1438",
+          "version": "repo-lines-v1:sha256:47f110d2d9a4afa940317e883657e6634063c69717eee161bbfcefc7fe5a29a8:eyJzZWxlY3RlZExpbmVDb3VudCI6MjgsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjVlMzhmNjg4ZGNjOGZlN2Y3MzYxNmIwNTA0YjljYjYwZjc3ZTU5ZGUyOWRiNjcxZWE2ZDA5ODkyODI1NGZhM2MiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjZlZDVkMzU1YTgzN2UxMDA2M2RlZDViZDBjZTY3YTJiZjFjZWExMjhjYjIxYjc1OGMwODgxMzI3YjQyZjE0MzAiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjQ2OGFlOWFhNWMyNmFlY2RhZTcyYTk4M2UxMTEwNTk1ZWM2NjFiOTM1Y2M4MzRhMzkzNzVmYTI5OGFhNTEyZTgifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_c5f14e0af4a64cf0aa7dcefd6f348115",
+      "statement": "Redaction removes content exactly when possible and otherwise rasterizes the page with burned boxes, losing its text layer, links and annotations; a signed document requires explicit confirmation first.",
+      "evidence": [
+        {
+          "resource": "repo://crates/pdf/src/redact.rs#L1117-L1150",
+          "version": "repo-lines-v1:sha256:076964d1e2ef49838266defe83f3e35fcf4cc1a0fd19f4e11a1d8677a76636e0:eyJzZWxlY3RlZExpbmVDb3VudCI6MzQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImI5ZmYxNDM1M2E0NWY1MzNhYzQ4YzMyMDMxMzRiYzcyYTQ2ZTFiNDljNDU4MjU1M2JiMGZhMGJmYjljMmUxYWQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjNkMWRmMDVhOGFkZjhjNTkyNzA4YWIwODJlZWI4MTYyZWMwODBmNjE1NmVkNGMwNDhlZGM4MmNiMWI0MWYzOTMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjE5ZTc2MzU1Y2YxMTk5NDgwYzNmOTk4MzZiMTQ4NmM4NDFkODkxZmFhZDkwNGM2MDhlMDkzMDIyZDM3NTdhZWUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImQ2NjAzZDBiYzFjZTUxMmM2NmY5MTY3MjlmZjZhZDljMGMyYWE5MmVkZjg1OTU1NThiMjBkNGY1NWQ2NzlmMjYifQ"
+        },
+        {
+          "resource": "repo://crates/pdf/src/redact.rs#L13-L20",
+          "version": "repo-lines-v1:sha256:cfd2d8a62d2d6b33c5a99444cd2bfd99881226a46fdbc8a355ffbb9c9dd9ada3:eyJzZWxlY3RlZExpbmVDb3VudCI6OCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiY2YwYjE5Nzk1NGY2ZDczYTUxYTBlYTViYWU4NWE3MzU1ZWQ2NTE5YzRiMTcwOWRmMzk1OWQ4ZWQwOGVhMjc1OSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZTRiZjRjZDFiMTM5NjVmOGZkM2JmNzc1ZmJhNzM2MmZiZWY0NmMyZWQ3ZTFiMWY2MDlmZjU1YTdhMGZlZTczOCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMmNkNDFiYjFlODM5ODNhOTEwOGIwYmI5YWQzYTBmYTFiZjhhOTE5MzIyNjAwNmYwOGZmZTY4NzM2NzE3MzQwOCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMTYwODg1Mjc3NDEwMDU1YmEwYTU2NDdjNzEzZWYyOWIyODU2MWU1NGFjZjFkYTEzYTc3M2JiMDUxMzY5ZWMyZSJ9"
+        },
+        {
+          "resource": "repo://src-tauri/src/main.rs#L2126-L2195",
+          "version": "repo-lines-v1:sha256:16757698ca030763ce91951950788deafb03b98aad6872cd06c2d9aeda6e5fd0:eyJzZWxlY3RlZExpbmVDb3VudCI6NzAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjY3NDMyMjVlZDU5MTExMmQ4OWQxOThlODNiMjhhYzA3ZjhmNWVjMzY1MTc2ZDgxNDcyZTI0Y2Y3NzYzM2I1MjUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjYzNzg5MzE1YWNlOWMzMjUxMzJjNmRlNWExM2IxMWRjM2I1N2U4NWFhNzZhZmJlZGMzZTI3ZjhiYWIzNTc3ZjQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjEzZDNlYTZmZDA2ZjkxYzBhY2RhNWYzMDg1ODc0NWJkMTQ2MDk5MjAxYzg1NTNlODdjZDhiMDhmZjgyNDM1OGUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjY4MGFhNjNkZWMzYWQwOWZiNzM5MDFhYWZkZjk2MWJmZTdmNmYyNzY3ZjhhNzkzYzI1NDE1ZjllOTFiODExNGQifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_df9b9fa17933408fb390f722c09dda34",
+      "statement": "Saving appends only changed objects as an incremental update when the file has a digital signature, preserving the signed byte range, and records a fingerprint in own_writes so the watcher ignores the app's own write.",
+      "evidence": [
+        {
+          "resource": "repo://crates/pdf/src/meta.rs#L36-L60",
+          "version": "repo-lines-v1:sha256:a0cb6681b90fa09305a176a6ad9eb638633e958671551e99a28e347078ab81b3:eyJzZWxlY3RlZExpbmVDb3VudCI6MjUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjEzOGU1ZDIwOTE2NTg5YWM2Zjc2NmUyYTQ2NjhjNjZmMTdmZmI0MzM3NjRiZjlhMjZmODdjYjI2OGZjOGE4MmEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImIwNDY1ZmNkODE3YzM4OGRlZjI2YjRlMjEyMGQzNGE5ZWNjYjI5ZjhkY2RmOGRkMmIwODUyMGJjYmU4NmU4MGQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjJmOGIyYTAyMGQ5OTY3MTJhNDA5MDRiMDM3MTk1ODkxNWE1NTk5NzEyMjRiYzk0M2MwMzdkNTMzYzI4YWU4M2YiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6Ijg4OTNlNDA3ZGE1YWYxOTI3ZDQ4Yjc3ZWEyYjgwNDdjOWVjODg5MmNlNzU5ODZlYWVjMzhlNGYyYWVkZDA3ZjcifQ"
+        },
+        {
+          "resource": "repo://src-tauri/src/main.rs#L1300-L1320",
+          "version": "repo-lines-v1:sha256:1f1667b9c5588cb9e124b4a8e85a20ae4d09d16642482386c584cb9ffaa38081:eyJzZWxlY3RlZExpbmVDb3VudCI6MjEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjcxMGJjNDUzYzc2YzNhOTdhYjhkMWI1ZGQwNTIzZmRhYzkyZjA5YjcyNjllYmYxMzkzYWU5Yjc1ZGI5YTc0MmQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjFkNjMxODliODgyMmEzNzg3MmU3MWU1MTI5MjRhNWYxMmMzMzdhNTI3NTkxNWU2ODlmYTI1ZmJjZTFjMGQ5ZTIifQ"
+        },
+        {
+          "resource": "repo://src-tauri/src/main.rs#L1440-L1480",
+          "version": "repo-lines-v1:sha256:349890bdab313c46f52085321780e3a3e197bca43f1467e90f9f476d94d74fa8:eyJzZWxlY3RlZExpbmVDb3VudCI6NDEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImQxZjQzZGRjNWRlOWFjZjk5NmUzODI5NGVhOTE1MmUyMjAyNWI1ZTcwMGIyMzkyMzRiMmExZmYzYWMyMjYxOWEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjI2ZTc3NmI1ZjUxN2FjMzgxNmU5OTIxZmQwNTM2MWMxOWRkMDA4ZDcyMGUzMzdhZmQyOTMyZjM2OTliZDFiMWUiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjY0ODIzNTBkMWNhMTZkZjg4Zjk4OTg5M2U5M2JmZjYxOTgxZTVkM2VjMjdhYTIxZjA2YTBkZDQzNTEzYzFlODciLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImQ3ZTQ4MGE5Yzg3MjIzODgxNmYyZjk3MGY3MzZiNzRjMWNjODkxODgyNmEyNWJlZDM5OTk0NjMzMzgyMTZmMDQifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_9a398113e7094755ba361b9dc9ed21bd",
+      "statement": "sig_add accepts only PNG data below a size limit as a stored signature image.",
+      "evidence": [
+        {
+          "resource": "repo://src-tauri/src/main.rs#L1932-L1952",
+          "version": "repo-lines-v1:sha256:0443efbb3df89c83e80d6a57b1fff58411626685d2569c8dad7d3373c69aa810:eyJzZWxlY3RlZExpbmVDb3VudCI6MjEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjllMWVlMzNlZTk1ZmFlZTFjMTBlOWViZjNkM2RlNDFiYjE5MjUxNWNhZDc3Y2RhMjA1ZTU0NmRhMTcwMDFhNjQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImE3ZGI0NTA4ODQwNjY3N2MyOTFiZjVmOTBlMDAyYmFlZTI3NmU1ZTk0ZjZiY2Q2YmRlM2JhYjBjNWQzM2U0MmQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImU0NzA2MzM0YmI2Mjc3ZWVlNjk5ZjE1MjA0ODBiZjk3YWQwZmUxMGUxY2JmYTA5NWNkMjFmNGEwYTgzMTM3MzQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6Ijc1YjRkZTE0MWMxOGZjODE0NzYzNTMyMDY3ZDQ0ZDA4ZjdjMTIxOWUyOWVmZmQzZTk1NGQwM2JmMTU5ODhjZTIifQ"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.7.3",
+    "at": "2026-12-18T15:53:34.552Z"
+  }
+}

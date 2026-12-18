@@ -1,0 +1,94 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:dcdfd252b5bc956d7a944f054a0ed7ed7095b033aa24ec3341673a451deb4502",
+  "claims": [
+    {
+      "id": "claim_67cdfd04eefe438a871917fb8eb06fe5",
+      "statement": "Component downloads are restricted to https URLs on three exact GitHub hosts; the downloader re-checks every redirect hop, caps hops at five, and aborts past the pinned size or on cancel.",
+      "evidence": [
+        {
+          "resource": "repo://crates/domain/src/components.rs#L1-L12",
+          "version": "repo-lines-v1:sha256:873996df5b6e784401d1c1e22095836fec0aacc4246c7d1508bef648b317624a:eyJzZWxlY3RlZExpbmVDb3VudCI6MTIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYTViMjQ1ZDU5NmRlOTc5NDRkY2Y0NjM1N2JlOGMwNzkxY2Q3MGYyOGIwNTRmODM3YTAyYzc2ZjMzZDgxYTAiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImU3MTZhZjcwOWZlZDM0OWNiNzdjYjRkYTYyZjk2ZjI3NTEyMmE4MzEzMTRlNGM1NmNkZjdlOGI4ZmZhNDFjZTciLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjowLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImQxMzcyZTE1ZWVkOWFkYTgyMDI2ZDE5YWEwNGUxM2UxOTAxZDc1YTJiZDI4ZjNlMGU2MGEyYjM1MzAwM2U4NjgifQ"
+        },
+        {
+          "resource": "repo://crates/domain/src/components.rs#L73-L84",
+          "version": "repo-lines-v1:sha256:18cdb0628625861b63eee44aa6382d52b7e77fa071b47953407c0baa2d3f5e5f:eyJzZWxlY3RlZExpbmVDb3VudCI6MTIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjNkY2ZhMzQ0ZDA1MGY4N2MwMGRjZDkwMjRmMzgxNWEzNzAwOWQzN2NlMjE1Y2I0NGFmNjViYmJhMGU3MzI0NWMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImIyZDc2YjFlM2Q1YTg0MzE2MjJlNjdlMDNhZGY3NDZiMmMxODVjNTkzNDY2NTU1NjFkMTZkOTE2NjA5M2E0ZmYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6Ijk1ODJlNDA2MzMzMDVjZDMxN2M1YWQzOGE2ZDczZjQ3NjVhOTJmZDMxMmFlZTg3MjZhMGJhMDU1NDE2NTQxNDUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjY0NWY5NmM3OWU3NDNkMzhmNzBkNWQ0YjYyODRiODdjMWVkZDFjOTQ5ZmZiOGVkODFhMDY3MjRjZDZmODE4OTYifQ"
+        },
+        {
+          "resource": "repo://src-tauri/src/ocr_components.rs#L14-L100",
+          "version": "repo-lines-v1:sha256:ea54b94a601f728e7479138c0e9d3ed79f0e306e462dee81dcf7583ae471909a:eyJzZWxlY3RlZExpbmVDb3VudCI6ODcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjY3OTFiZGYxNjE0YzU0ODk0NzU1NjBkNGY2MmZhMzk1ZWJiZGIzNzg3MWNmMGZjMjg3Nzg4NWMzYTFmODk4OWYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjllMWVlMzNlZTk1ZmFlZTFjMTBlOWViZjNkM2RlNDFiYjE5MjUxNWNhZDc3Y2RhMjA1ZTU0NmRhMTcwMDFhNjQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjljNTZjZGIxNGQwZTE4ZTM0Zjc1YzdiYTQ5Y2JiZjI3NGJiNGJjMjFjMzY5MmE3ZTM0ZTU5MzNjZjU4NDJiZjQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImEzOWE0NmRiNTczMzYzNzhlYTVkYTA5MmM1NGNmNzRlNzM3NWEzMmExZWE3OWRhMzk1MTBiMzA0MjBjZGMzNzgifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_cc78fbb851624b6097131475a8113bd8",
+      "statement": "A component without a pinned sha256 is unavailable, and the store verifies the SHA-256 of downloaded bytes before writing anything.",
+      "evidence": [
+        {
+          "resource": "repo://crates/domain/src/components.rs#L120-L140",
+          "version": "repo-lines-v1:sha256:5c43bc47ac2da10a02f9c326c9a3e8ca4a4ef3a3fa2a6f884cd0e67f68726842:eyJzZWxlY3RlZExpbmVDb3VudCI6MjEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImY5N2ZmNmE0NzMxYWYzYjZiOWJiNzgxZTkyMmU2ZWJlMTY0ZTNlZGViZjA0ZTRmNmUzMGEyYzA3MjQ1NWZmZjgiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjJjODc3OGNhMTBmMjQ2NDY0MTE3ZGJlNzMwYmJhMjVjOTc1YmQ2NWEwNDFlZGIyZmEyMDE0ZjU4MjIzNjQ0OTkiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjAyOGNmYjhjMGQ2MjM1OWE0ZDEzN2VjNzFjYTQzOTk1MTUyZmNkNDNiYzE4MThkMTYwNTE5ZDAwYTY2NjdhNTEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjdiNzAzODNhNmQ2NDZlNzhiMDU3MzVkYzRjMWI0ODczYTc3ZDQxY2ZkMzBmZTI5YjlkNTE4NjA4YzdiMmY2MzcifQ"
+        },
+        {
+          "resource": "repo://crates/watch/src/components.rs#L57-L70",
+          "version": "repo-lines-v1:sha256:43610c65bfb38c4fe5a943eedc13132e706f4851cbdcaafc118b0fc3959effbd:eyJzZWxlY3RlZExpbmVDb3VudCI6MTQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjViMmI4ZWExZmQ2OGE1NWJiMDMwYTgyZDgwZGJkNzYxY2QxMmQyNWMxM2Y1MmJiOGNlZGRhMjM3NWY5ZGU0ZGEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQ4OTNmNDBlMzc4MWViODk2YzgyZDA0NmEwODA2N2ExMWUzNWNkZjJmMWRmYWYyNmZlYTkwYjhkYjY2NzY0MTMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImQyMWVmZGUxYjUwY2VmNTY2ZDJjYThiYTk4YTk1ZTI4YjgzMzhjMDk4ZjM4NGZmZTEyOWUzNjVmNzk2NmFjNDAiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImJmOTBjZWQ3NTk0NTA3YTdiYjAwY2JjODIwZWQ2OGJjNTNmNGJjNjc0YjU0YWQxOTYzY2EzNTQzMjM4ZDFhNjQifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_51347f0e869d42a6a3f97e8857e2049a",
+      "statement": "An engine archive is unpacked into a staging folder and renamed over engine/ only after bin/tesseract is found, so a failed install leaves no partial tree.",
+      "evidence": [
+        {
+          "resource": "repo://crates/watch/src/components.rs#L87-L109",
+          "version": "repo-lines-v1:sha256:85696414f9c5989db12d0a16d5e3e76a3d15571848784dae8c4ee49484f48d08:eyJzZWxlY3RlZExpbmVDb3VudCI6MjMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijg4MDNmNjNhZTQwOWQ1ZDkzYTAwNWZlOGNmN2JiZmRlNWM1NTMzZDQ3Njc5YmEwZGMxNTk4OTRiYmI2NDA0ZWIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjE5ZTc2MzU1Y2YxMTk5NDgwYzNmOTk4MzZiMTQ4NmM4NDFkODkxZmFhZDkwNGM2MDhlMDkzMDIyZDM3NTdhZWUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjM2ODJhZGFhMzk4YjZlZGNiZTQ1ZjNjNmJkYWM0NzhjNWVmY2Y0OGM0MTIzOTk5Mjg2YTM4MWI1ODk0ZmMwYjcifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_b1ca8dbcc4d74e3e97987011ea16e721",
+      "statement": "The unpacker refuses links, special entries, paths with non-normal components, and archives that expand past MAX_EXTRACTED.",
+      "evidence": [
+        {
+          "resource": "repo://crates/watch/src/components.rs#L11-L15",
+          "version": "repo-lines-v1:sha256:59c0806ebeda15dee6eb4b5743127e3ec5c17be50ff79fb204cf249c822b9420:eyJzZWxlY3RlZExpbmVDb3VudCI6NSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNjMzZDI3NjQ3ZjczNDU3ZGQ4MTYxMmJlY2JjYzY1YmZiYTdkOTcxZjg1OTQxMWY4NmJkZGNjODlkMWQ1YjJmYiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMDFiYTQ3MTljODBiNmZlOTExYjA5MWE3YzA1MTI0YjY0ZWVlY2U5NjRlMDljMDU4ZWY4Zjk4MDVkYWNhNTQ2YiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiYTE1YmY3MDRhNTI0NDU5NjA0Y2U4YzJiYWYzYzM1NzhlM2E5ZmFhMGY1YmZhMDE4MDIzZTc2ZDQwNWQ3ODAzNyIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMGQ5MGM1NjcxNTBjMGMwOGYxODExNjc2ODhjNTFjOGIzMzcxYzIwOWMwMWM0OGUyZWRlMzM4Yzg5NWU0MTY3ZSJ9"
+        },
+        {
+          "resource": "repo://crates/watch/src/components.rs#L129-L175",
+          "version": "repo-lines-v1:sha256:e2c0b1f419e329f5ffa57e62de4075dff16027a0b0f8b2f0c7fc369b7c9633e7:eyJzZWxlY3RlZExpbmVDb3VudCI6NDcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjhjOTg0YTQ1NmFmNTYyNzFkNzNmYjNhYmRhOWU3MWZkYmVlZTE2YmU5Mjc4Y2I0Zjg4MTQ4ZDQxY2M4YWI0ODgiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjE5ZTc2MzU1Y2YxMTk5NDgwYzNmOTk4MzZiMTQ4NmM4NDFkODkxZmFhZDkwNGM2MDhlMDkzMDIyZDM3NTdhZWUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjQwNGEwZjlhYjVlZmJiMGE5NDFmN2I4MTBjOTEzNGVmZDUzNWE2NjU3ZTBmNGM5Y2U4Y2QxMmU4NjgxZWE2NGEifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_135616c5df8b4bc0ac85a6e18cbefece",
+      "statement": "The checked-in manifest has no engine artifact (null sha256) while language data is pinned by commit URL and SHA-256.",
+      "evidence": [
+        {
+          "resource": "repo://src-tauri/ocr-components.json#L1-L45",
+          "version": "repo-lines-v1:sha256:9a828aae9e2a4effe308686d98b894d3ea8b5649630478aa4cd30c06987505f7:eyJzZWxlY3RlZExpbmVDb3VudCI6NDUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImE2ZmIwOGZkYTFhY2I5NTdiNjExNmJkMzc4MTFhMWZlNDFhMDE2MTFjMDYzMWVkYmY3ODZkNjg4OWEyN2E1NWMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImY5Y2E4OTFiZmY3YWMxZjdjZWFhZTQwZWYwNTEwNjZiZTllZmU0N2I0ZTQyODFlODZjMzE5YmUyYzU1ZWJjZTQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjowLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjZjMmI4ZmQ0MTkwZWZiNzY0MTkzNDU4ZmMxZDFhY2UyOWRiZjg1MGVhNjRmN2FkMGQ4ZGJkMjlkYmFiMzQyYjkifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_ba2563e07fcb4aa8801ef5690cece8a0",
+      "statement": "doc_ocr recognizes pages with the Tesseract command line tool via stdin and stdout, skips pages that already have text unless forced, stops on cancel, and applies all text layers in one edit_bytes commit.",
+      "evidence": [
+        {
+          "resource": "repo://crates/ocr/src/lib.rs#L108-L145",
+          "version": "repo-lines-v1:sha256:30a388b1f9d4ee2f9a7d4c4aa87f01a8ac96044423edf2cbc0dfc720a3593a9a:eyJzZWxlY3RlZExpbmVDb3VudCI6MzgsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImQ2YjBlNDhhYmM0NmM5NDEzN2M1NWY5ZDg5NjJhNzUwYmRhZDNhYTE1ZDI3MTI5Mjg2MGEyYTFiYWY0N2EzMGMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjdiYzk4ZDZiMGRjNDkyYzUwMTZkZjEwODA1YTNhNTRlYjljMTg0YTVhNjEzN2U3ZjRiZWNmYTBjMjIwNTUwZDAifQ"
+        },
+        {
+          "resource": "repo://crates/ocr/src/lib.rs#L53-L72",
+          "version": "repo-lines-v1:sha256:c4a840a2e1c763ec52de1ee0cf498e75558c96f2d9a6c3ea0de56bf69b1e60d7:eyJzZWxlY3RlZExpbmVDb3VudCI6MjAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjZkOWU4Mjk3YjI3MjY2NmU3YWE0YzMyMDYzZGU5ZTU2N2VjOWM1YjYwMzNkMjM0OTQ0NDZkZTUxODNmODRjMWQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjkwNDk3YzUyMzQ3YThiNWE3ZDY3NmI4MjY5YTdiMjE4N2FjYjJmYTBmMWQ4NjgwMmNjYjE1OTY1ZjY4Mjg1OTciLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjM5ZTE0N2ExZDJmNDFmNzUyNjQ1MjJlYzU5YTlmNzcwM2YxZWFkN2RiMmRlMzliNTBmN2M2NWY1M2FlN2JmNDMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjU3OTcxNWY2ZWYzNmI5NGZjOGZhYmJjMWNiOTEzMTQxZmNkOTEwNGQ2Yzg4ZGNiMDE5OTliMWVjMTM2OTk2NzcifQ"
+        },
+        {
+          "resource": "repo://src-tauri/src/main.rs#L104-L150",
+          "version": "repo-lines-v1:sha256:8e164508baf67cf79d80e1a1f44f08a4115066ac07b365a35d370fb0a9140fb7:eyJzZWxlY3RlZExpbmVDb3VudCI6NDcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjllMWVlMzNlZTk1ZmFlZTFjMTBlOWViZjNkM2RlNDFiYjE5MjUxNWNhZDc3Y2RhMjA1ZTU0NmRhMTcwMDFhNjQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjFiNTA1ZGQzYWFhMWJlYzU2YzcyNDg1ZTVjOTVkOTg2ODk0NzFmMjg2YmEzNmQyZGU5NWFkMjUxNzQ2MmUyZTkiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjVjYTg4YmQ0YjNmNzg2YmJiM2RiMmY2MzZkNGIyNTUwNmQ5ZmM5NTVkNjNhZWIyZWZjZjIxMDIwYTc2ZGY1YTIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjZmNzM0OGUxOThkN2M4ODI1ODhmNzMxZWFiZDA5OGRkYmY1ZDYwNTFiYzBlMzI5ZDBmNDc5NGM3ODcyODlmYTcifQ"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.7.3",
+    "at": "2026-12-18T15:53:34.552Z"
+  }
+}

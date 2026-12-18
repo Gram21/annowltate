@@ -1,0 +1,82 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:83aa376206de40cbded0d1fc7b944e379394f936141f0660f2c4209e545366f5",
+  "claims": [
+    {
+      "id": "claim_a9de3a2623e146e0b262c4b8358afa4d",
+      "statement": "make ci runs only web.sh, rust.sh and test.sh; the architecture check, lint.sh, audits and conformance are not part of it, and make arch runs only c4.mjs without the git-diff check.",
+      "evidence": [
+        {
+          "resource": "repo://Makefile#L26-L44",
+          "version": "repo-lines-v1:sha256:fc792af91037750bce1304d61c6abb4189f0755ec3d79f9966d1d175a0d2542e:eyJzZWxlY3RlZExpbmVDb3VudCI6MTksImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjM5MDQyZjUyM2FmMWExNzM5MDI1MTY1MTQ4YTQ2ZGIxNzBkOWEwOWMyZTkzOTdmN2JlYWVhNmEwZDRmMDc2ODUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImI2MzY5YTk1MmNmZmZjNjkyMzcwMzQyOThmYTczZTM2ZTg0MTlmYTdmNmY1N2MzMzhlOTNiY2EwZWZkYzMzNWYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImIzMDcxYjZiM2Y1YzVmOGE0MDQ0YzhlYmZhODg1YzNjMTk1ZWM1OTE3MDgwNDEyMmE5MGU4OWRkNWM4MmJlOTYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImY0MmU2MGEyNDJhNGZiMDljNTY2YzYyOWU2MzJhZWU0MjBiOGY4NDM0YjQzMmM0M2FlNzIyZmU1M2ZlMmI3N2QifQ"
+        },
+        {
+          "resource": "repo://scripts/ci/arch.sh#L1-L7",
+          "version": "repo-lines-v1:sha256:198e7b8d71a36ddc5dc9a431ae36c09d01b4dcc579992bf3e71f9b161c0a4c12:eyJzZWxlY3RlZExpbmVDb3VudCI6NywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMWQ5NWZjMDRhODBjOTUyZjQ5Y2U0MTg4NjI3YzUzYjBmYmU4YzQ0MDQxYjk1MmQ1OTJhY2QxZGU5OTg2MTQ2NiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNjU3NmU4OWJmNTA5YThhNGIxMWFlZjhmMDgxZDRiZjM3OThkZTM5ZDNjM2M1ZDdhZjUwYTAwN2JjZGRhZjNmOCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjAsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjAsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_4839782063054baf8601236f7502a7c8",
+      "statement": "fetch.sh downloads the pdfium build pinned in pdfium.lock and fails when the SHA-256 differs.",
+      "evidence": [
+        {
+          "resource": "repo://scripts/pdfium/fetch.sh#L1-L29",
+          "version": "repo-lines-v1:sha256:eb6d794d2323b6c6e3e6842f14da6be8a7593a370fadcff705fd80da0900ed48:eyJzZWxlY3RlZExpbmVDb3VudCI6MjksImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjFkOTVmYzA0YTgwYzk1MmY0OWNlNDE4ODYyN2M1M2IwZmJlOGM0NDA0MWI5NTJkNTkyYWNkMWRlOTk4NjE0NjYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQ4MTlhYjAzOWFkMzcxOTAzMDU3ZDA0YTkxMGZkMzQ4MDI2YzI0NTY2NDhjY2U1Zjk3MTQ2YjliZDI0MDBiZTgiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjowLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_33f5d7c96a7548489b2933bc443f4ae9",
+      "statement": "Tesseract is not bundled; vendor.sh packages the platform's Tesseract with its libraries into a tar.gz that the release uploads and pins in the OCR manifest.",
+      "evidence": [
+        {
+          "resource": "repo://.github/workflows/release.yml#L128-L138",
+          "version": "repo-lines-v1:sha256:5d6976f3e25610413feb7294163e7b22dda88b41677df84764e8a3bd25c99821:eyJzZWxlY3RlZExpbmVDb3VudCI6MTEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjY4MGNjZDcxMTNiN2FhMmEyYTVkMzk2YjE5OTZkMWE1ZjRkMzMyNTBjYzFlNWMxZTA2MTcxZGE0MTQ5NGY0OWEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImExOWEyODhjYmE2OGM3OWJmN2VlNzg1MmQyZjdjYWI5N2ZmYjM2ZWI1ZWU3OTQ1N2UyYmExMzkwNzE0ZGQ4NDMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjAxY2Y5ZjQxYzI3YWY4Njk5M2UwYTBlMzNlODdkN2ZlMmM2ZGUzNjE2MzkzZjViMDhkMGZlZjgxMjNkMjIzMjkiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImYzYjdjYjMyMjRkYWQ0MDBmMWMwMDdkNjBkOTJjNzczODRmM2E1ZDA1MzMxNzRjYmZkMDI1MzYxY2U4MWE3MjIifQ"
+        },
+        {
+          "resource": "repo://scripts/tesseract/vendor.sh#L1-L53",
+          "version": "repo-lines-v1:sha256:e2f36deb62dca85f84ee785217731ee63171bbb6c811184b8f3575de4097669a:eyJzZWxlY3RlZExpbmVDb3VudCI6NTMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjFkOTVmYzA0YTgwYzk1MmY0OWNlNDE4ODYyN2M1M2IwZmJlOGM0NDA0MWI5NTJkNTkyYWNkMWRlOTk4NjE0NjYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjVjNWU5ZmU5MzQ1YjlmYmYzMmQ3ZTc1NDE3ZDUxNWRmNDViYWZjNzc3ZDRiZmMyODMxMWFkN2U4MzQ1NzAyNmQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjowLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_f79472d60d0e48f5b2757a26f8b41be8",
+      "statement": "The weekly dependency workflow separates an update job that runs package code from a publish job that checks the artifact changes versions only before opening a pull request.",
+      "evidence": [
+        {
+          "resource": "repo://.github/workflows/deps.yml#L26-L107",
+          "version": "repo-lines-v1:sha256:84bdace4ce9e58c7966f3ec7d8ebb5d2b304e5a127e30669b816ff72b2a8c3e8:eyJzZWxlY3RlZExpbmVDb3VudCI6ODIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjMzMzczMzRhZWMwZGNiMjRlNDBlM2MyMGRjMDlkNTlhZjY3NDNkMDI3ZGJmZjUwYzFhY2EwODk3NDcxMTc2NzAiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImZkZjVjM2JjZTlmOTIxOWU1MjE2MWUxMjI2ZGZhN2ZiYWQ1ZTViZjhiZTJkMDY1Y2I1ZGIzNWRiYTNmMDBmOTUiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImNiYTVhZmZkODIzMWMwZTgxYmJjZDQyMTU0YTFjYzkwZTg2ZWZmNjYzNTVjMDQ4Y2U1NWIzMjM3YmRhYzNhMWQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+        },
+        {
+          "resource": "repo://scripts/ci/deps.sh#L1-L10",
+          "version": "repo-lines-v1:sha256:0ca1e427f77f9b00db0382ed367f7ae58f380056a3f5635d70681959f6245db8:eyJzZWxlY3RlZExpbmVDb3VudCI6MTAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjFkOTVmYzA0YTgwYzk1MmY0OWNlNDE4ODYyN2M1M2IwZmJlOGM0NDA0MWI5NTJkNTkyYWNkMWRlOTk4NjE0NjYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjZlMGM4NDc0ZmIyZjI5N2Q5MWE3YjZjYmI3ZDFkMDA4NDFmNDhhMDU5ZDk1ZDhmYmFlMWNmMzM1NmQ1NzdjYzgiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjowLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjI0M2M5MjAxMGRiZDRkMGI1MjMwMjM0Njg2OTkxNzBlZDlmYjgzZTcxY2U1NWFmMTAxZWRkYWM1ZmY2YmI0ZTIifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_7c2bd7fb7bb8465eb2052575ffa24b36",
+      "statement": "A v* tag builds installers on four platforms into a draft release, merges per-platform updater fragments into latest.json, validates the feed, and uploads SBOMs, checksums and a build attestation.",
+      "evidence": [
+        {
+          "resource": "repo://.github/workflows/release.yml#L1-L243",
+          "version": "repo-lines-v1:sha256:27606024e526647a6b6505a41fb45b59e51cfd44edb61e6f0192e938d6534a8b:eyJzZWxlY3RlZExpbmVDb3VudCI6MjQzLCJmaXJzdFNlbGVjdGVkTGluZUhhc2giOiIxMmVlZjkwMzBkMGM3MDI5MDEwYzQ2MzU2ODlmNTgzMjhkMTA5ZTZhODVlZDFhOTI0NWIyMGYzOTU1YjdkYjM5IiwibGFzdFNlbGVjdGVkTGluZUhhc2giOiI5Y2EwNTM5NWFhNWEzNjZmYzNhYzQwMjc1ZTQ1YzgzZDJhNjVmOWZhYzE5YzIyNDI0OWRmMGRiMWE2N2RiN2M2IiwicHJlY2VkaW5nQ29udGV4dExpbmVDb3VudCI6MCwicHJlY2VkaW5nQ29udGV4dEhhc2giOiJlM2IwYzQ0Mjk4ZmMxYzE0OWFmYmY0Yzg5OTZmYjkyNDI3YWU0MWU0NjQ5YjkzNGNhNDk1OTkxYjc4NTJiODU1IiwiZm9sbG93aW5nQ29udGV4dExpbmVDb3VudCI6MCwiZm9sbG93aW5nQ29udGV4dEhhc2giOiJlM2IwYzQ0Mjk4ZmMxYzE0OWFmYmY0Yzg5OTZmYjkyNDI3YWU0MWU0NjQ5YjkzNGNhNDk1OTkxYjc4NTJiODU1In0"
+        }
+      ]
+    },
+    {
+      "id": "claim_b163e21b022e46699e76e7a4c6069e75",
+      "statement": "CI has separate jobs for web, Rust, architecture diff, conformance, lint and audit, and cancels superseded runs of the same ref.",
+      "evidence": [
+        {
+          "resource": "repo://.github/workflows/ci.yml#L14-L132",
+          "version": "repo-lines-v1:sha256:82e37b23af1ae5a73c628773a54ded8f465866f217695be77cf6daadb81165d6:eyJzZWxlY3RlZExpbmVDb3VudCI6MTE5LCJmaXJzdFNlbGVjdGVkTGluZUhhc2giOiJlOTZkYzQ4MTQ5ZjVhODNkMWVkNmRiYjM5YmJjN2UyYjkwMmFhM2QzNGQ2YmQ1YWU0YjI5MWI2OGRmMGNhNzlhIiwibGFzdFNlbGVjdGVkTGluZUhhc2giOiIyYzRlNTg3YzE2MjVjMzU3NTUzZWI3N2RkZDQxYTMyODA1NGYyMDc3YWU4YjJjZDhiNmViZmJmOWI0YTMzZWJkIiwicHJlY2VkaW5nQ29udGV4dExpbmVDb3VudCI6MywicHJlY2VkaW5nQ29udGV4dEhhc2giOiI0MmE3OTlmZTRmMWMwM2NjNzk4ZGQ4YTExMjViMzJiNTc5NjU5ZGMxMWUzZTIxOTY4MGJhOGEyZTE5Y2NiYjdlIiwiZm9sbG93aW5nQ29udGV4dExpbmVDb3VudCI6MCwiZm9sbG93aW5nQ29udGV4dEhhc2giOiJlM2IwYzQ0Mjk4ZmMxYzE0OWFmYmY0Yzg5OTZmYjkyNDI3YWU0MWU0NjQ5YjkzNGNhNDk1OTkxYjc4NTJiODU1In0"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.7.3",
+    "at": "2026-12-18T15:53:34.552Z"
+  }
+}

@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:a2a1228fd562fbe9b2fe0b29261d0f7dd74306d512ba98b89739d662196ad253",
+  "claims": [
+    {
+      "id": "claim_3ad92fbf386348858fd42cec5147b993",
+      "statement": "The architecture check script rejects @tauri-apps imports outside src/platform, import edges that the architecture model does not allow, and any annowltate-domain dependency other than serde and thiserror.",
+      "evidence": [
+        {
+          "resource": "repo://scripts/arch/c4.mjs#L10-L40",
+          "version": "repo-lines-v1:sha256:cc3cefe86ab713b5e93d2feb2cac2eab4f03de0ab52153b8c99cccce957364b9:eyJzZWxlY3RlZExpbmVDb3VudCI6MzEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjViYWJmOTY1ZjcyOGViZjZhMjcyMjgwM2Y2ZDhiMWU3Mzk5ZjJjNWE0OTIzYmNmNjAyZTgzMTliZGIzNGY2ODYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijc2MDMwNTUwYWQzMDFmMjNiYTk1Mzk0OTI1YThhMzcwYTY3ZmUwNmJkM2JmMjE0ZWU0NDk2OTdkYjU0OThiOTkiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImRlYTY0NDBmMmVjZWMwOTQ0ZDcxYTVjNGVlNWQ5Njc3YzRmNzE5YjlmNDQzMDUzOWE3NjQ5ZDJjMmMzYzczNGMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjY0YzkxNzNmODJhZTkzNTUwMThjNTg5N2MzNGViY2VlOTgxNWMyNDUzY2RmMzAzNzQ2YjZjYzg4NzY3Njg2NmEifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_c624519b67ba4a3892e85c8b5465776d",
+      "statement": "Tile requests go to the owl:// protocol (http://owl.localhost on Windows) and the response is two u32 values for width and height followed by raw RGBA bytes that become ImageData.",
+      "evidence": [
+        {
+          "resource": "repo://src/platform/ipc.ts#L146-L155",
+          "version": "repo-lines-v1:sha256:a8c876ec9f5519fc9f439f1c0a8de996ef3a50823fd484f4675d3911d28bc1ee:eyJzZWxlY3RlZExpbmVDb3VudCI6MTAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjkwZGE1MWE3NzkyZGQwMTUxZjJmZjhlOTBjNzY3OTQxYTIyNDIzZWRiMTdjMmMxNGEzMjZjNTk5YjdkMDFlZDgiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImM2MWQ3ZmExZGY2ZDk1Y2YzZjA4M2Y1ODQxZWY4NDhjMGViOTliMDk2ODM4ZGYzYTUzZDYzNzkzZDlhODYxOTkiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjdlMWI2YzE3YWM5MzM4Y2I5N2FhODJiOWIyNmY3YTgxYTYwNTk3MzcwMThjZGViYWYzODg0MTdmY2EwYTZiYmMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjFmYzllYjE4YzY0YWM1ZGI1YjdiNDZkYTg5ODRiNDdhNTIxMTU4YjU4YjVlMGIzODQyYmVmY2M4NTZlNGU5OTAifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_a64d9fde0afc4d7f94db3dcdd376f101",
+      "statement": "Tile scale equals zoom times device pixel ratio, rounded to two decimals and capped at 16, and each page is split into 512-pixel tiles.",
+      "evidence": [
+        {
+          "resource": "repo://src/model/tiles.ts#L1-L9",
+          "version": "repo-lines-v1:sha256:85988bc6c1dae4777ac3d062ac7f3e318daaa870191e387b2be12106dce4c4fa:eyJzZWxlY3RlZExpbmVDb3VudCI6OSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNTFmMTM3Yzg2ZTdmODllY2ZjYzViYTA3NzYyMjgwNzY5YzViNmU4OTViYzQ1YmYwOTNiMzljNzM5NGMxNWMyNSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNDEyY2EzNDVjY2Y3NWJmOWMwODA2YmNlNjk1YmU4ZGU4MDhiNzk5ODQyNTFhN2E1NGQyMDJjZjYxMDFkZDQ1MSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjAsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjAsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSJ9"
+        },
+        {
+          "resource": "repo://src/model/zoom.ts#L15-L17",
+          "version": "repo-lines-v1:sha256:bde9456a642a053ad303ce41dd745701501a6559a55cda6e144bf8fb4bfb73eb:eyJzZWxlY3RlZExpbmVDb3VudCI6MywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiYjliYzdjMWExMTIwOTJiNzY5N2E2ZGJjNjMyYzE0NGYwZGQ4ODIwZjgyOWY0NDAzZDhjYzQ0ODgzZWM0NjhhNSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiODYzYmVmMDVjODliN2IzN2Y0ZWRlZTRkZTg2NDhjYWExYzcyNGFkMjFmMjU2OGQzMTdmMTlhNjY4YWYzOTExNSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMzdiMDY4MTRkMGMzMTViNDhlZmQzNGZhYjU1YTc2OGZjZmI5YjNhZWQwZjcxOGZlNjg3Y2FjOGUyNzdhZDIxZCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjAsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_e82e7a95d6844171947797ba98998a15",
+      "statement": "subscribeDocs decides the startup path from the window label: detached doc-<id> windows adopt one document, win- windows start empty, and the main window restores the saved session.",
+      "evidence": [
+        {
+          "resource": "repo://src/state/store.ts#L725-L800",
+          "version": "repo-lines-v1:sha256:855f12a3b218df670e4532ff5e88fd685e18496c0a3cec08a74486b0c3aff59d:eyJzZWxlY3RlZExpbmVDb3VudCI6NzYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjFhYjA3YzRlZDZlNmQzNmQ5NjBhNzE2YmE4NzI5YTNhYzNhMTJhMDc5NmU5ZTA2NGVhZmQ4NTNlNzAxODdhZjciLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImRjZGQwNGE0OGNiNzY2ZDA5YzJkMGE5MzZkY2Y3ODA2MTdlYmJhMTM3ZGZmODQyNzIyYWQ1ZDU0NDE5NjA1NzAiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjM1ODlhZDNjZmJkM2NmMjg1MmExYTgxZjk0YzgwMGQyYTUwNzQyMDMxNjJkMjA3N2JjZjg3ZTQ4NjFhZjUxZmQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjhmZTc2M2RjMDZhZDA4NDE5NTk0ZTAxNzM3NGJlNzA5YTZkM2Q5MDliYjU3YTFjNjk2N2E0MjJmMWVjY2FjOWQifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_86e3faf5cd7c4260ad024c5bb7d659cd",
+      "statement": "Frontend IPC replies and event payloads with structure are validated with zod schemas in the platform layer.",
+      "evidence": [
+        {
+          "resource": "repo://src/platform/ipc.ts#L1-L168",
+          "version": "repo-lines-v1:sha256:ba89b1518ed924d0ca8f52ae2b13d54737c319286b7164c4e8faa408ab329814:eyJzZWxlY3RlZExpbmVDb3VudCI6MTY4LCJmaXJzdFNlbGVjdGVkTGluZUhhc2giOiJlMjk3MjUyYWQ1ZDlmMTU2ODM4ZjY4MzIxZjRlMTliM2Q2MzM1MDU4ZTJiNDFlM2I4ZjM1NGMzMzhlY2Y0Y2JhIiwibGFzdFNlbGVjdGVkTGluZUhhc2giOiI0MTJjYTM0NWNjZjc1YmY5YzA4MDZiY2U2OTViZThkZTgwOGI3OTk4NDI1MWE3YTU0ZDIwMmNmNjEwMWRkNDUxIiwicHJlY2VkaW5nQ29udGV4dExpbmVDb3VudCI6MCwicHJlY2VkaW5nQ29udGV4dEhhc2giOiJlM2IwYzQ0Mjk4ZmMxYzE0OWFmYmY0Yzg5OTZmYjkyNDI3YWU0MWU0NjQ5YjkzNGNhNDk1OTkxYjc4NTJiODU1IiwiZm9sbG93aW5nQ29udGV4dExpbmVDb3VudCI6MCwiZm9sbG93aW5nQ29udGV4dEhhc2giOiJlM2IwYzQ0Mjk4ZmMxYzE0OWFmYmY0Yzg5OTZmYjkyNDI3YWU0MWU0NjQ5YjkzNGNhNDk1OTkxYjc4NTJiODU1In0"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.7.3",
+    "at": "2026-12-18T15:53:34.552Z"
+  }
+}

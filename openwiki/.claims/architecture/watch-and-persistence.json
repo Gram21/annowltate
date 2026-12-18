@@ -1,0 +1,78 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:571b6efebd3c9434f7f87b898e16b311f9a996b815014aa6afe6ee3e75768046",
+  "claims": [
+    {
+      "id": "claim_d587a662e5134219ba4871d33feaf0af",
+      "statement": "clippy.toml disallows std::fs file operations and Path::exists/is_file/is_dir workspace-wide, and annowltate-watch opts out per function with allow(clippy::disallowed_methods), so product file access is concentrated there.",
+      "evidence": [
+        {
+          "resource": "repo://clippy.toml#L1-L21",
+          "version": "repo-lines-v1:sha256:fe78496b25025977644d7e044c5a56e12c894f39bd9b75b18488f6e3d1a7559f:eyJzZWxlY3RlZExpbmVDb3VudCI6MjEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImIyZDgzNjc3NDM2ZWQ5YTAyM2Y4ZjE0MmNkNjgxM2Y5ZDlmMzRhNTJmZWIzOGEyMTAzOGVkMDcyMGFiMTVkZDAiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAyODBkMmUwZWUwMDM3NGM2NWI1MDUxMzlhMTNiMzFhMWUxMDRhYmM5NzgyZDIxOWJkYzZkYWUzNTI5ZDg3MDMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjowLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjoyLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjExNzg4YTM2NWQxYmM4ZWI1ZmYwOTBhMWFmYTA2MGVjZWU3OWU1ZjVlMGJmMzhmN2FjZDFmYzVmMGM4MzQzMTkifQ"
+        },
+        {
+          "resource": "repo://crates/watch/src/lib.rs#L1-L60",
+          "version": "repo-lines-v1:sha256:0a7430f895ae6a1aacb690035977ae9b284ec2e1324e005bd113037cb3211100:eyJzZWxlY3RlZExpbmVDb3VudCI6NjAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjU4NTkwNzE0Nzk5MGEwNTNkNzhjYmI2N2UwNWM5MDY5NTI4ZDcyNmYwY2JlOTcyZWU2NDNhNGNjNDI3ZGQzMzEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImI1NDRhZmRhYzEyZTlhNDYyNmFhYTAyYzc0MjdkOTAwMGNkMDU0NDQ5MGQ5N2QzMjEzMjEwYTVkYjg2ODljMzgiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjowLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImQ4ODU5MjEwZWJjYjEyY2Y2OGM2MTYyMjJmYzU2MGMxZjY4ZTJmYTMxZjYzMDQ5M2RmODA5NTg4ODdkNTdhZjkifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_1dad3d0f1eef4f62945dadb56a3e8560",
+      "statement": "atomic_write writes a temp file in the target folder, fsyncs, renames over the target (retrying up to 2 seconds on Windows) and syncs the directory on Unix.",
+      "evidence": [
+        {
+          "resource": "repo://crates/watch/src/lib.rs#L109-L144",
+          "version": "repo-lines-v1:sha256:7941b04c83a4e929f6e988980d9e5f31162865650c0fb2cf9e209123d9d369d4:eyJzZWxlY3RlZExpbmVDb3VudCI6MzYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjZhOGYxOGZjNzEzNTE5OTc3OWVjMmI5MTQ2YWM1NzNjM2RhYTMxNzUwZjVhOWFmYjQxZmQzN2MzNjdkOGRlMmEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjIwNDdhZTM0OWE2NWVkNjY4NDIwM2IzNjhhNWY2OWI0YWQ1ZDYxNzZhZDYxMzViM2NhYTM3Njg4NDFhODUxNDciLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjkxZWEwY2RjZjRhNTUzNDBiZjU4ZjAzNDU4MmFlMTRjNzZkOWZjZDI5ZDFkNTZjMzkyMTUwODgyNTBkZGMzZGUifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_2c35a5ebc1d5410798a42292b92f3b7a",
+      "statement": "JsonSettings falls back to defaults when the file is missing or invalid and saves with owner-only permissions through atomic_write.",
+      "evidence": [
+        {
+          "resource": "repo://crates/watch/src/lib.rs#L64-L90",
+          "version": "repo-lines-v1:sha256:043f82faa4aaaf39498d2631017fe64b38e301126a13ed6ee414e1e22125c703:eyJzZWxlY3RlZExpbmVDb3VudCI6MjcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjliNjRmNjZmNzkwZDg4OWFkYjA3ZmVmOGU0YjNmMDJjOWYwNzlmZWM0MDMzZGI3MjQ1YWRiYmJlMTExNTJiMGQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjNlMDYzZDk2YzM0YWI3ODRhYTQzMmI3NzgyYTk4YzU5N2MwOTg3YzY2NzNmNmUyZWEwYmFkMWRlNjNiYmIwNmMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImQ4ODU5MjEwZWJjYjEyY2Y2OGM2MTYyMjJmYzU2MGMxZjY4ZTJmYTMxZjYzMDQ5M2RmODA5NTg4ODdkNTdhZjkiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImFjMDk4NjFiZDNmZGYyODM0NGM0ZjE4MmJjZTgzNDAyNmJhZDA3NmIyNjYzMTU4NTNlOWQ1NDczYjBhOGU3NWYifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_de5375b1596345ec82ed25553cc1d502",
+      "statement": "FileWatch hashes content with blake3, reloads only when a PDF-looking file's hash changes, falls back to 1-second polling if the native watcher fails, and ignores the app's own writes via mark_own_write.",
+      "evidence": [
+        {
+          "resource": "repo://crates/watch/src/lib.rs#L146-L262",
+          "version": "repo-lines-v1:sha256:bd0bb2913321e0e5286bc4f04667ea76da2ae9c1d46496a46ae3df476a7ae585:eyJzZWxlY3RlZExpbmVDb3VudCI6MTE3LCJmaXJzdFNlbGVjdGVkTGluZUhhc2giOiI3NTlkMmU1ODQzMTZlMzY0YWM0Nzk5OWE3ZGUzMjdjMzBmYzBiNjVjNGRiNGNhZDNmNDBlOTJkYjdlNTQ3ZWM4IiwibGFzdFNlbGVjdGVkTGluZUhhc2giOiIwMWJhNDcxOWM4MGI2ZmU5MTFiMDkxYTdjMDUxMjRiNjRlZWVjZTk2NGUwOWMwNThlZjhmOTgwNWRhY2E1NDZiIiwicHJlY2VkaW5nQ29udGV4dExpbmVDb3VudCI6MywicHJlY2VkaW5nQ29udGV4dEhhc2giOiIzNWY2ZjQ2NmU1OWNmYzMwNzAzYzQ1ZjcyYWY2NWRlNTRhYzM2M2QzNTRjYzFhMzMzMDM1MGFjZDQ1MjQzNGM0IiwiZm9sbG93aW5nQ29udGV4dExpbmVDb3VudCI6MywiZm9sbG93aW5nQ29udGV4dEhhc2giOiJlMjhmZTFlNDhhNzlmYzdkNTUxOGFiZTc0OWZjNGE2MjRmNTcyMDdmYjYyMjJkZjRjZDg4YTdiYTg0MDY1YmVkIn0"
+        }
+      ]
+    },
+    {
+      "id": "claim_8d27ea63cc7e4009ac558994ff8ed656",
+      "statement": "Component install validates the id, checks the SHA-256 hash, extracts engine archives into a staging folder with link and path rejection and a size cap, and only then replaces engine/ so failures leave no partial tree.",
+      "evidence": [
+        {
+          "resource": "repo://crates/watch/src/components.rs#L124-L165",
+          "version": "repo-lines-v1:sha256:d101fa74138cbdd0f78c54b76e6a6aa305b8e8fa4d08ca33fa071dfa3b21c81c:eyJzZWxlY3RlZExpbmVDb3VudCI6NDIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImVkNjM2OThkNzhjNGNkOTYzNTZmNGNhOThiYjBmMDQ5MWY1M2U5NzczZTZjN2NjNjM3MjFlZjMwZDRkYTE4ZmQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImU2YjA0NDkxNDY5NzIyZTgzNjNhOTRlNDA0NDUzOGUwMTNhMmEyMTdlMzZiMWU1NjhiYTYwYWNiN2I0YzhmMmUiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjE1MWE3NGE3NjNhN2E2MGY5MjA4NjYxYzFhMjBiMTU2ZTdjYWQwYjJjMzZjYTgzZTRhMmM5ZWViNzFkYjg2ODIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjI3MjA1MWE5ZWFjYjVjOWUxNzkyOWE3MmU0ZGM3NWZhNzU1ZjM1ZjhiMjc3MGE5MTkyMTgwMGQ1ODdhZWVlNmIifQ"
+        },
+        {
+          "resource": "repo://crates/watch/src/components.rs#L29-L108",
+          "version": "repo-lines-v1:sha256:6a694d672d173c49b176c7d7c4b0acfb679d4bbb3b320ff50cb3ce42dff67ad8:eyJzZWxlY3RlZExpbmVDb3VudCI6ODAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjJlMDIxM2MwMDAzZDQwNzM0MTg1YmZmYjE4NzUxMDZkOWIxYzlhNjRjMDVmODVlZDk3NjRhMDdjNjI5ZTAzYjQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjRlY2UxMWZmY2E4ZmJlZmViODgwZjI2MmI2MTJlZWM0Yjg5MTc5NGZkMWU4YTY2NjY2MDgxYjQyYWZhYmM2N2IiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6Ijc1Y2M0ZjBjYTE3MzJmOGY2MzcwMjU2MDRmZWQyNTNiN2VlN2E2YjMwMjY5ZjVmYTlmYWM5ZjM4NzUyNDBhYjEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImEyZTRlNTAyNzZhOTgyMjM4NWFiMWE0YTA1NzZjMzNjN2Q4MzQ1ZTFiZTc0ZjM3ZGVlYjQ0MWZkYzY5YjFlOTMifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_6b583f07db064a138d4a2bb5910c2f85",
+      "statement": "Ghostscript is run only as an external process, found on PATH or Homebrew folders, to convert to PDF/A-2b in a temporary folder.",
+      "evidence": [
+        {
+          "resource": "repo://crates/watch/src/ghostscript.rs#L1-L70",
+          "version": "repo-lines-v1:sha256:0642c07770e6eaa1a3fcd93dae243b439fd1fef28a5206e6b36dd176e1d2faf5:eyJzZWxlY3RlZExpbmVDb3VudCI6NzAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjkxYjdkNjIxYTMyNTM0ZDQ2ODUwM2EwYzU4YzQxMmVhNjI2YmQ5YTA2Zjc3N2RmZGU3ZDIwMmRhNjJiNzg3OWMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQ4MDQ3MTE2ZDQ0ZjYwNDAyNThmZTk1NzE5NjBkNDM4NGJkNGUzNjJmYjJjODljYWMwZThlZjRkMGEzMDFmYWEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjowLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjM4ZDViYmI1ODAxODAxZTkwOWY5MWMyMzdlYzg0YjNiNTNiNDY3OTY2NzA4M2E5MjFmNmM4YWVmN2MwZjhiZmUifQ"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.7.3",
+    "at": "2026-12-18T15:53:34.552Z"
+  }
+}

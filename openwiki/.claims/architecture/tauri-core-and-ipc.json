@@ -1,0 +1,88 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:c32109812bc156efb1ee30425af1397f7a6215b24137fc57b0b4fc8e7bf45f7f",
+  "claims": [
+    {
+      "id": "claim_a278b8e6ced34c14a00f18e5fef220bb",
+      "statement": "A path is usable only if the user picked it this session or it appears in recent files or in a saved session, last session or saved group tab; open and write operations reject others with PathNotAuthorized, and the WebView never supplies paths.",
+      "evidence": [
+        {
+          "resource": "repo://src-tauri/src/main.rs#L1308-L1319",
+          "version": "repo-lines-v1:sha256:88f58866f920696cb4f7b6ec1352f38f891f1eaf84a6a84e5ca26c54767fb43e:eyJzZWxlY3RlZExpbmVDb3VudCI6MTIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjI5MWExZDBiNGY4NGQ5MTc5NTAzZjc5YWQyMDY4YTJmNDQ5OWU2ZmJmYmY5NDU4YzhjNTFmMmJjOGFmNjE5ZmYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjIyODgwOTE3YjljZjJlODQwNTEyZWZkZjEzMmI0ZWYzMzc1MzU5YTc5MmM5ODcxZjg2YzdmYjdmY2RlYTRmNjUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjM5NTU1MzgyZDk4Y2JlZjBjMzIzNjZhNzk2MGJkYzdmOWM4MjdhMGRjM2U4NGE5MThlNTI2ZGRlNDRhYTJkNTcifQ"
+        },
+        {
+          "resource": "repo://src-tauri/src/main.rs#L194-L225",
+          "version": "repo-lines-v1:sha256:2db980fd7e48bf5df4455b76e3b899a2fbcfb28628ceab5c87a50e2ecc887e88:eyJzZWxlY3RlZExpbmVDb3VudCI6MzIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjY5ODI1NTg1MGE3NjI5NzJmYWViZTViOWIwN2RiMGE4NWQ0ZTAxNWQxYjVmYjg5ZGQ4MWZiOWY1ZTc5ZGFiMzUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImRhYmFjNWI1NDc2N2JlNjM1ZDVhNGYzMmVkYTcwZWI4NGViZDgxMDdhZjM0YjhiMzg5YjE2OWYzYjU5YThhNDciLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjBmOWQ3NTdhMmY0ZjFkN2ExMmM3ZmNkMzNjNmMxNjA1MmE1NzAxN2Y0YjZmZWQ1ODMwOTMxMzgzM2QzNjc0OGIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjFjZTVhNTU0NWU2OTQxM2ZkODQ1NzRhMTYwZDJkZTMwMjYyODNiYTlhOTU5NzI3YThmMDJkNzdjNDJhMmU4OTUifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_7d9669739afa4fa4b38c9bc119f465d5",
+      "statement": "The default Tauri capability grants no fs, shell or opener permission to main, doc-* and win-* windows; links are opened by the open_uri command, which allows only web schemes and asks for confirmation unless the host is in the allowed domains.",
+      "evidence": [
+        {
+          "resource": "repo://src-tauri/capabilities/default.json#L1-L7",
+          "version": "repo-lines-v1:sha256:329bda10f6eed4fb170efd878417aad787aff68ac67883af443e31d7b6903ea6:eyJzZWxlY3RlZExpbmVDb3VudCI6NywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiYTZmYjA4ZmRhMWFjYjk1N2I2MTE2YmQzNzgxMWExZmU0MWEwMTYxMWMwNjMxZWRiZjc4NmQ2ODg5YTI3YTU1YyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNDEyY2EzNDVjY2Y3NWJmOWMwODA2YmNlNjk1YmU4ZGU4MDhiNzk5ODQyNTFhN2E1NGQyMDJjZjYxMDFkZDQ1MSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjAsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjAsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSJ9"
+        },
+        {
+          "resource": "repo://src-tauri/src/main.rs#L1249-L1294",
+          "version": "repo-lines-v1:sha256:e4545d9acee30c0534d79c6bec00005a9dd3e7301b0701badcb3326c34388d2f:eyJzZWxlY3RlZExpbmVDb3VudCI6NDYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjllMWVlMzNlZTk1ZmFlZTFjMTBlOWViZjNkM2RlNDFiYjE5MjUxNWNhZDc3Y2RhMjA1ZTU0NmRhMTcwMDFhNjQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6Ijk3MGU5OTM5MThiMTg0NTAxZGFhYTA3NWYxN2IxZjdhNGRlYzFlODU1YjJhMDA2MzViYjJkMTNkYjU2Nzg1YWUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImQyM2NmNDUyZDc4ZTU5MjU2NzE2ODhiZGQyYjI3MmIyNmIyZmQ2OTI1NDMyMjIyYjIwMGZlNmIxMjRhZTI5OTYifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_bcffc23fc9b04c12af38d5f55d63c548",
+      "statement": "The owl tile handler validates the path, limits scale to 0.05-16, returns 410 Gone when the revision does not match the document's current rev, and responds with little-endian width, height and RGBA bytes.",
+      "evidence": [
+        {
+          "resource": "repo://src-tauri/src/main.rs#L2470-L2508",
+          "version": "repo-lines-v1:sha256:0f478aee387204735ca1029e20f1e9394c5e00cbb8ad50ee6a9662dcc293975a:eyJzZWxlY3RlZExpbmVDb3VudCI6MzksImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImZjMDg2M2E5OTZmZTE2MjIyZGI4MTZlZDVmZTExMDAyZmVhZjI0OGIyZmU5YmY2YzUwZjIwYzcwY2FiMzU5OWEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjNjYjIxOTcwMDZjZjU5ODI4NmRmZjJlMWY2NjQxYWU3ZjgzYzJkOGEzMTFkZTllZWJmODViNDVjMGJhNzc4YWUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjUxNmEwOTFhYjVkODdmMjJjNDQ4NWJiZTA2ZDg2NGUxYjBkZjg5YjFmYjE5YTgyMWY5ZmYyNWQ0MmJkZmMzMDcifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_ee1cf2f0d659448a83c8bb6e35d0b2f2",
+      "statement": "Window labels main, win-* and doc-<id> determine whether a window has a tab bar; documents are owned by one window and a detached window never receives new tabs.",
+      "evidence": [
+        {
+          "resource": "repo://src-tauri/src/main.rs#L259-L304",
+          "version": "repo-lines-v1:sha256:a261cf4b313e27fae116bba3277bebe1a706c186d07a52067a3e81cb32d259a2:eyJzZWxlY3RlZExpbmVDb3VudCI6NDYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjVlZWFlNWMxYTkwMDk1OGEwY2Y1NWNjNDNlMjliODRkMGVmYzNmNDQ0NjIwMDRmOTA5YTIyOGU3Yjg5NWM1MDIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjE5ZTc2MzU1Y2YxMTk5NDgwYzNmOTk4MzZiMTQ4NmM4NDFkODkxZmFhZDkwNGM2MDhlMDkzMDIyZDM3NTdhZWUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6Ijg0NzQxYWY1NzQ2MDk0OTA0NzZjZGIxNjA5YTE2MGQwZWI0ZDIxNjM4YjExZTBiODQzYjg5OWU3NTE5NzVjMzAifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_b9451e9107984b1597838ab894834dd3",
+      "statement": "Closing a window with unsaved documents is prevented and app:close_requested is emitted; detached, secondary and main windows check their own, their own, and all documents respectively.",
+      "evidence": [
+        {
+          "resource": "repo://src-tauri/src/main.rs#L2641-L2660",
+          "version": "repo-lines-v1:sha256:512e880de431a9bb190ae46a8eaed4b50bae0bf48e2a548d6a1566e4c42cd408:eyJzZWxlY3RlZExpbmVDb3VudCI6MjAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjBjZWNkYjVhN2QwNDcwNTY0MGE3YTgyZTQxMjFlYTQxYzVkZmVkMjA3YWYxMDFlYTRjYTNmZjg1YmYyNDcyODgiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImQ5MGViNDFkMGRmZDZlMjkyZTI2ZWJiMDEyZGVmMjFjODA3YjY5MmE5ZDU4NDJhMzllOTFiZTcxMWUwNDRkMTkiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjA2NzMxMDUwMTM4Yjk4NzIyZmI4MDNhZGU2ZjkyYmM0Yjc0YzNlNWQ1MTlkYWM4YzNkNTQ4ZGJiY2IxZmI4NDAiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjVkMjQ1MDA5MjA3M2MyMzUyMWY0OGE5ZTNkMzZkNjI2NDM3MDUyNjAxYTU3YmIxODg0NWUyMzE1YzUyYmQ2ZTcifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_5498da94a5874ab48e829d2883d710aa",
+      "statement": "Edits keeps at most 10 byte snapshots for undo, clears redo on a new edit, and tracks dirtiness by comparing the undo depth with the depth at last save.",
+      "evidence": [
+        {
+          "resource": "repo://src-tauri/src/edits.rs#L1-L50",
+          "version": "repo-lines-v1:sha256:8fc6c011961c0ebcd254be15b5e7e145446f37743f9d7ecfc34868ee70ad0ec1:eyJzZWxlY3RlZExpbmVDb3VudCI6NTAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjViM2MyMjU2NGRmMjFhY2M2MDAxMTU3OWRhYWQxMGQyMzRiOTA0NjkxMThlMGFmZGQxZTY3NzA5NjNhNWQ2MWMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQ4OTNmNDBlMzc4MWViODk2YzgyZDA0NmEwODA2N2ExMWUzNWNkZjJmMWRmYWYyNmZlYTkwYjhkYjY2NzY0MTMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjowLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImE1MjE2MDRiMzVmYzQwYWYwMGNiYTRlZWEyZmQ1ZTJjM2FmMTg2M2IzOTExODVkN2JmNGJiMDllNzJkMGM4YjMifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_5c82762a9fd743ddac559cc805a0f5c0",
+      "statement": "Native menus are built from a static table of command ids and label keys, with locale files embedded at build time.",
+      "evidence": [
+        {
+          "resource": "repo://src-tauri/src/menu.rs#L1-L40",
+          "version": "repo-lines-v1:sha256:e019a29f3e10bc81625ebf94ce507655f1047ec9de350257ec846d84dcfadc2d:eyJzZWxlY3RlZExpbmVDb3VudCI6NDAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImEwYTc2NTA5NDhkOThlYTZhYjY3MjQ0MTEzMTBmMDQyYTVlZWMwMTc4MGVlM2M1Y2NhN2QzN2VlMjA2MzE4ZmQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImQyNmRjZGRkNGEyOTdjZDI4M2RiOTIyYTI4MzljY2QwMzI1NWU0Mjg5ZTdkMzEyNGJjNGZhNmRhNGJiM2I5NGMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjowLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjhhZjQzYjFiYmNiYjg0YWNmMmYzNjUwNGRkZmM5M2E4ZWZkNGU4ZmM1OTQyOWY5OWEwOWJmYWU2ZjMzZGVhMTgifQ"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.7.3",
+    "at": "2026-12-18T15:53:34.552Z"
+  }
+}

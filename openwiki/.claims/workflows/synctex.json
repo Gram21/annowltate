@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:2be8a191e04ae864d68cb1c10bbf8ed26f208d2141723a29424d1be8d4133563",
+  "claims": [
+    {
+      "id": "claim_a2c4dd98b5e84706ab2bf69d732fdedd",
+      "statement": "A --synctex-forward request is queued at startup and run by app_ready once the frontend is ready, or run directly by the single-instance callback; success emits synctex:target and failure emits synctex:error.",
+      "evidence": [
+        {
+          "resource": "repo://src-tauri/src/main.rs#L544-L551",
+          "version": "repo-lines-v1:sha256:a0649ab5bc5b79072190b2db814ae9642e865f641ff9599025f7072e92cadebd:eyJzZWxlY3RlZExpbmVDb3VudCI6OCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiOWUxZWUzM2VlOTVmYWVlMWMxMGU5ZWJmM2QzZGU0MWJiMTkyNTE1Y2FkNzdjZGEyMDVlNTQ2ZGExNzAwMWE2NCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNmViNjQyYjE2ZTA0MTU4M2M3ZDc3NjZlOWVmNDU0MjJmM2JiMDQ4YTQ3NTAxZjQyNGNlMmQ5ZjZmYzY5YTIwZCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMTllNzYzNTVjZjExOTk0ODBjM2Y5OTgzNmIxNDg2Yzg0MWQ4OTFmYWFkOTA0YzYwOGUwOTMwMjJkMzc1N2FlZSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiN2Q4M2Q2NTAyNjkzYThkMmRlMjg2MTQwZTI3ZGEzMGJmMDg3ODhiMTVmYmY5NmFhMGFlNTNiZDgwMGQwYjM4MiJ9"
+        },
+        {
+          "resource": "repo://src-tauri/src/synctex.rs#L148-L185",
+          "version": "repo-lines-v1:sha256:6b5c6788c6b9fe468dce24796d3a38e12f53f2dd4eeb0de2b7fc63f9bdf0155c:eyJzZWxlY3RlZExpbmVDb3VudCI6MzgsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjU2YjQwOWMxYTE2YWY3ZDU0NWQzMzdmYzJkMmQ3ZmFmZThlZWY0MWIzMzIwNWVlNTVkOGVlODY5NGI4ZjY5ODUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImNiMjY1NzA2NjIwZWUxNzNlNGRkOTY0ZDRhODg2N2ZiZThhYzA3NTlmYTRjMjQyZjE0NTRiODYzNzU5ZWExZjYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUyM2ZhMWM0ZmRhOTFiODI0ZGJmOTVlZjc3ZTA2NWJjNTdhOTRiOTM5YjUwMDQzMGE3MzhiOTk5YjJiNGVmNTciLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImY5ZDI1N2M1ZGQyZDgwOTlkMGY5ODBjNGIxMDM0NDk2NmFiZmZlZmNkNzljNjZjODAwZDRmYWMwYzM2NDEwYTkifQ"
+        },
+        {
+          "resource": "repo://src-tauri/src/synctex.rs#L16-L38",
+          "version": "repo-lines-v1:sha256:bba0826b5efeba4cfbf531dc67155a6257bfd61f4efabf8137c2c62db0d9da7e:eyJzZWxlY3RlZExpbmVDb3VudCI6MjMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImNlZDA2YWU0MmVkNDYxZjJmMGJmZjUzODAyNDZhMmZkNjRjMzFmZmM0ZWY1ODVmNjVlZTNlMDg5YjUzYzVlNTMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImRhOTQyZDUyZTNiNjNmNjgxYWEwYjgyODQ1OWM2ZDQ5YThiYmY1YTY4NTZmOTk5YjE4MTViZTllN2ZiZGMwYmUiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImI2NWJmNDc1MjMwZDlkMjM3YWRjYmU0ZmJkNDhlMDYwMDYwNzgwYjRjMzc2ODNjZDkyMThlN2UzYjVlZjdjYzUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImU3MWI4NjE3ZjljNDI0YTNiZTFkNDNmNTQ3MGYwMzI1NzNkODE2NDQxYTg1N2RiNjdmNzI5Njc5ODhjYjFmNmYifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_7b0fc3111f8e4aa4ac408b233af4b924",
+      "statement": "The SyncTeX companion file is read only for an authorized PDF, and a TeX source outside the PDF folder needs its own authorization.",
+      "evidence": [
+        {
+          "resource": "repo://src-tauri/src/synctex.rs#L86-L146",
+          "version": "repo-lines-v1:sha256:736f398ec3d7c7d2a0edd55124d8c33482ce238b900dd82fb4da89ec530c9d18:eyJzZWxlY3RlZExpbmVDb3VudCI6NjEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjlhYjc1MmUyMDUwYjJkM2I5NzdkMWZmZGRmMWU1YmMwMGM0ZTUyNWVlNGY3OTRmY2NhM2E0M2E4YzU0MWU5ODIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6Ijg2M2MyYTAzNDk4NjE0MmY2MTJiMzYxZjFkNmRhZjE3NmM1ZDM3OWM5NzkxNzcyM2JhN2M2NmZjYTY4NGY4NzIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjhlZGUwNTBmYTcyZTNkM2M5NWY4MDcyYzViMjQyMTEzOTBiNmMwYTgzMmJiMzZjMmJjZjZhNzczOTczYWZmODcifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_803ffbba7e41426687e532d3e7183bf5",
+      "statement": "Inverse search starts the configured editor without a shell, filling %f, %l and %c in a single pass over each argument.",
+      "evidence": [
+        {
+          "resource": "repo://src-tauri/src/synctex.rs#L187-L215",
+          "version": "repo-lines-v1:sha256:d9c5e46e4e95d8494811ba0769f99bf6214cdf85061300c7602de71d575c93d7:eyJzZWxlY3RlZExpbmVDb3VudCI6MjksImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImQ4MzUwZTk3OTNjZjcyODM0MDdiZjdjOGRiZDE5ZjY1NDI2ZWFiMzRiNzRkY2EzMjI2NWY4MWY1MzNhYzQwMzgiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjU0ZDQzOTg2MTRhNmE1OGIzNmQ3YmYxZjM2ZTQxZjYwZGE0MTRlNGYyM2IyMDlkNTJlMDdjNzhmMjhiOGE2ZDYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImM3NjRlYzY0Yjc3YzFlNTc1NDMzOTMxM2E1MDgzYzk5MDNkNmEzZmZiMDcyNzA4NWM5YWJkYjY2ODliYWY2OWYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjJlYzA5YTk5MGFhODBmMjE3YWJhYjE0YWZkYTcxZjc5Yzk0OTc3ZmI3MjZjYjMzZjcwZGZkMzczNWFmNjAwODgifQ"
+        },
+        {
+          "resource": "repo://src-tauri/src/synctex.rs#L40-L80",
+          "version": "repo-lines-v1:sha256:62bee48d72aad3e061e8520d034dc7216752c7602fd01a2a04b04d883831e9bd:eyJzZWxlY3RlZExpbmVDb3VudCI6NDEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImFjZTYwYzQyZmY5MjM4MWVkZjcxNDE3Y2VmOGU2MTkxMDRjZTJmZjNkMjkxMWFiODMxNmJkYjA0ZTE3NTEzNzEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImZiMThhYWRmMGVhOTY4OWQxN2U3NGI4ZWNkYmJiMGFiOGFkNGEyYzA1MGJlZWY4M2E5YjNhYWFmNTdiOWM1YWUiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjIzZjFmMTM4NDA0NmMzNzhmMThhZGY3NDZkMThhNmJkN2E0Y2NmZjM5MWM3NTEyYmUzNDY3NjgwMjJiNzQ0NjQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjJhYWYxMDhiZDMyY2M3YWQ3MTAzYjk1MTZlOTE1ODMyYzgzODE5YTk3OTRlYTdmYjhlMDM5MjFkOWM1YjE1YzkifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_230f43c22ce849b6a7fde988378824c9",
+      "statement": "The parser reads gzip or plain SyncTeX data without file access, and the newer of the .synctex.gz and .synctex files next to the PDF is used.",
+      "evidence": [
+        {
+          "resource": "repo://crates/synctex/src/lib.rs#L1-L35",
+          "version": "repo-lines-v1:sha256:85f92eba3ca996c978b8914ef5036543ea9eea4c97f1effec4bbf25b02469bb2:eyJzZWxlY3RlZExpbmVDb3VudCI6MzUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijg2ZTk3ZDViZjE1OGUzYmZiMTRmNzExMDYxNTRhZDQ5NTliYWJjMjM0NzgxNDc3ZDJiNDIwNWJjZWRhMTA1NzQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjowLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImE3MzYzNTBhOTk5Nzg4MjZkZTI0ZTU3OWY5NjU4MDQ3MThkYTdjMjBkNTU0MTY2NDMxNDIzYjE2OGFhMGYyNjcifQ"
+        },
+        {
+          "resource": "repo://crates/watch/src/lib.rs#L28-L35",
+          "version": "repo-lines-v1:sha256:9a2d7e36d24f390bdfc0868c255eee7ba66d7674779b253afd4cf923929efdf7:eyJzZWxlY3RlZExpbmVDb3VudCI6OCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNGEyMjQzNDMyNzZjMDU1MWNlMzU3MGU2ZmVlZmZiYWZkZTNlYzQwOTBmYzM2Y2E4NmI4N2Y3MmUzNzNhMmMwNCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNDEyY2EzNDVjY2Y3NWJmOWMwODA2YmNlNjk1YmU4ZGU4MDhiNzk5ODQyNTFhN2E1NGQyMDJjZjYxMDFkZDQ1MSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZThmMWRjNTJmZDhhZjlmMTU3YzkzZmUwMDc0NWY3Mjg5MzU5YTJkZTM3MjgxM2Q2MDM3YWNkN2MzZjQ4YjdlMSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiYTYzMGRlOWM1YzU5ZTg1MjRhODgzMTRiMGVlODRhYTM4ZGZkMzdhMTk4ZTk4ZGU5NjhhNzZmNDgxOWRkMjY1MyJ9"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.7.3",
+    "at": "2026-12-18T15:53:34.552Z"
+  }
+}
