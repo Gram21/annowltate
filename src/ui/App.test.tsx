@@ -162,3 +162,20 @@ describe("live reload scroll", () => {
     expect(container.querySelector(".app.presenting")).not.toBeNull();
   });
 });
+
+describe("ribbon toggle", () => {
+  it("REQ-VIW-392 the toggle hides and shows the ribbon panel and a tab click shows it", () => {
+    localStorage.removeItem("ribbonHidden");
+    render(<App />);
+    const panel = () => document.getElementById("ribbon-panel")!;
+    expect(panel().hidden).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: t("ribbon.hide") }));
+    expect(panel().hidden).toBe(true);
+    expect(localStorage.getItem("ribbonHidden")).toBe("1");
+    fireEvent.click(screen.getByRole("button", { name: t("ribbon.show") }));
+    expect(panel().hidden).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: t("ribbon.hide") }));
+    fireEvent.click(screen.getAllByRole("tab")[0]!);
+    expect(panel().hidden).toBe(false);
+  });
+});

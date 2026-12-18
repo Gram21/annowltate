@@ -97,6 +97,8 @@ type Store = TabsState & {
   findOpen: boolean;
   history: History;
   annotSel: { doc: number; page: number; index: number; rect: AnnotationItem["rect"] } | null;
+  markComment: { doc: number; page: number; index: number; rect: AnnotationItem["rect"]; contents: string } | null;
+  ribbonHidden: boolean;
   selectAnnot: (sel: NonNullable<Store["annotSel"]>) => void;
   keys: { doc: number; page: number; x: number; y: number; draft: { kind: Tool; points: Pt[] } | null } | null;
   keyText: { doc: number; page: number; kind: "note" | "freetext"; rect: [number, number, number, number] } | null;
@@ -217,6 +219,8 @@ export const useStore = create<Store>((set, get) => ({
   findOpen: false,
   history: emptyHistory,
   annotSel: null,
+  markComment: null,
+  ribbonHidden: localStorage.getItem("ribbonHidden") === "1",
   selectAnnot: (annotSel) => set({ annotSel }),
   keys: null,
   keyText: null,
@@ -350,15 +354,40 @@ export async function copySelection() {
   await navigator.clipboard.writeText(text).catch(() => undefined);
   announceText("text.copied", { n: text.length });
 }
+const markupTypes = ["Highlight", "Underline", "StrikeOut", "Squiggly"];
+const markupType: Record<MarkupKind, string> = { highlight: "Highlight", underline: "Underline", strikeout: "StrikeOut" };
+const toComment = (doc: number, a: AnnotationItem) => ({ doc, page: a.page, index: a.index, rect: a.rect, contents: a.contents });
+// REQ-ANN-11
+export async function commentMarkAt(doc: number, page: number, x: number, y: number) {
+  const hit = (await docAnnotations(doc).catch(() => [])).filter((a) => a.page === page && a.editable && markupTypes.includes(a.kind) && x >= a.rect[0] && x <= a.rect[0] + a.rect[2] && y >= a.rect[1] && y <= a.rect[1] + a.rect[3]).pop();
+  if (hit) useStore.setState({ markComment: toComment(doc, hit) });
+}
+export function saveMarkComment(text: string) {
+  const c = useStore.getState().markComment;
+  useStore.setState({ markComment: null });
+  if (c && text !== c.contents) void docAnnotationContents(c.doc, c.page, c.index, text).catch(() => undefined);
+}
 // REQ-ANN-10
 export async function markSelection(kind: MarkupKind) {
   const sel = useStore.getState().textSel;
   if (!sel) return;
   const rgb = useStore.getState().settings.markColors?.[kind] ?? markupColor[kind];
   useStore.setState({ textSel: null });
+  let last = -1;
   for (const { page, rects } of await textSpans(sel).catch(() => [])) {
-    if (rects.length) await docMarkupRects(sel.doc, page, kind, rects, rgb).catch(() => undefined);
+    if (!rects.length) continue;
+    if ((await docMarkupRects(sel.doc, page, kind, rects, rgb).then(() => true, () => false)) && last < 0) last = page;
   }
+  if (last < 0 || useStore.getState().settings.commentOnMark === false) return;
+  const made = (await docAnnotations(sel.doc).catch(() => [])).filter((a) => a.page === last && a.editable && a.kind === markupType[kind]).pop();
+  if (made) useStore.setState({ markComment: toComment(sel.doc, made) });
+}
+// REQ-VIW-391
+export async function selectionWords(): Promise<number> {
+  const sel = useStore.getState().textSel;
+  if (!sel) return 0;
+  const text = joinText((await textSpans(sel).catch(() => [])).map((x) => x.text));
+  return text.split(/\s+/).filter(Boolean).length;
 }
 export async function moveSelection(doc: number, page: number, dir: 1 | -1, word: boolean) {
   const cur = useStore.getState().textSel;

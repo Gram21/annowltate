@@ -67,6 +67,12 @@ test("REQ-VIW-390 the page minimap defaults off and persists when the user turns
   expect(deleteProfile(on, "Mine").minimap).toBe(true);
 });
 
+test("REQ-ANN-11 the comment after marking defaults on and persists when the user turns it off", () => {
+  expect(defaultSettings().commentOnMark).toBe(true);
+  expect(parseSettings(JSON.stringify({ active: "Reader", custom: [] })).commentOnMark).toBe(true);
+  expect(parseSettings(JSON.stringify({ ...withCustom(), commentOnMark: false })).commentOnMark).toBe(false);
+});
+
 test("REQ-CFG-125stored profiles with renamed command ids keep their entries", () => {
   const legacy = { name: "Old", toolbar: [["print", "closeTab"]], shortcuts: { reopenTab: ["mod+shift+t"] } };
   const s = parseSettings(JSON.stringify({ active: "Old", custom: [legacy] }));

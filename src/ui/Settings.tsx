@@ -254,6 +254,10 @@ export function Settings() {
           {t("settings.minimap")}
           <input type="checkbox" checked={!!settings.minimap} onChange={(e) => commitSettings((s) => ({ ...s, minimap: e.target.checked }))} />
         </label>
+        <label className="toggle">
+          {t("settings.commentOnMark")}
+          <input type="checkbox" checked={settings.commentOnMark !== false} onChange={(e) => commitSettings((s) => ({ ...s, commentOnMark: e.target.checked }))} />
+        </label>
         <label>
           {t("settings.language")}
           <select

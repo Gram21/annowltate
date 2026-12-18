@@ -2,6 +2,7 @@ import { beforeEach, expect, test, vi } from "vitest";
 
 const ipc = vi.hoisted(() => ({
   docAnnotations: vi.fn(),
+  docAnnotationContents: vi.fn(async (..._args: unknown[]) => undefined),
   markdownExport: vi.fn(async () => true),
   docMarkup: vi.fn(async (..._args: unknown[]) => undefined),
   docMarkupRects: vi.fn(async (..._args: unknown[]) => undefined),
@@ -15,10 +16,13 @@ vi.mock("../platform/ipc", async (importOriginal) => ({ ...(await importOriginal
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn(async () => undefined) }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn(async () => () => undefined) }));
 
-import { markSelection, run, useStore } from "./store";
+import { commentMarkAt, markSelection, run, saveMarkComment, useStore } from "./store";
 
 beforeEach(() => {
   ipc.docAnnotations.mockReset();
+  ipc.docAnnotations.mockResolvedValue([]);
+  ipc.docAnnotationContents.mockClear();
+  useStore.setState({ markComment: null, settings: { ...useStore.getState().settings, commentOnMark: true } });
   ipc.markdownExport.mockClear();
   ipc.docMarkup.mockClear();
 });
@@ -58,3 +62,32 @@ test("REQ-ANN-20 underline and strikeout selections send their own markup kind",
   expect(ipc.docMarkupRects.mock.calls.map((c) => c[2])).toEqual(["underline", "strikeout"]);
 });
 
+
+const mark = { page: 0, index: 2, kind: "Highlight", contents: "", author: "", editable: true, rect: [10, 20, 30, 10], color: null, covered: "" };
+
+test("REQ-ANN-11 marking text opens the comment field when the setting is on", async () => {
+  ipc.docTextSpan.mockResolvedValue({ text: "x", rects: [[10, 20, 30, 10]], count: 1 });
+  ipc.docAnnotations.mockResolvedValue([mark]);
+  useStore.setState({ textSel: { doc: 1, anchor: { page: 0, index: 0 }, focus: { page: 0, index: 0 } } });
+  await markSelection("highlight");
+  expect(useStore.getState().markComment).toMatchObject({ doc: 1, page: 0, index: 2 });
+});
+
+test("REQ-ANN-11 marking text opens no comment field when the setting is off", async () => {
+  ipc.docTextSpan.mockResolvedValue({ text: "x", rects: [[10, 20, 30, 10]], count: 1 });
+  ipc.docAnnotations.mockResolvedValue([mark]);
+  useStore.setState({ settings: { ...useStore.getState().settings, commentOnMark: false }, textSel: { doc: 1, anchor: { page: 0, index: 0 }, focus: { page: 0, index: 0 } } });
+  await markSelection("highlight");
+  expect(useStore.getState().markComment).toBeNull();
+});
+
+test("REQ-ANN-11 a click on marked text opens its comment and saving writes the contents", async () => {
+  ipc.docAnnotations.mockResolvedValue([mark]);
+  await commentMarkAt(1, 0, 15, 25);
+  expect(useStore.getState().markComment).toMatchObject({ index: 2 });
+  saveMarkComment("why?");
+  expect(ipc.docAnnotationContents).toHaveBeenCalledWith(1, 0, 2, "why?");
+  expect(useStore.getState().markComment).toBeNull();
+  await commentMarkAt(1, 0, 90, 90);
+  expect(useStore.getState().markComment).toBeNull();
+});

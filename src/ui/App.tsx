@@ -38,10 +38,14 @@ import { Presentation } from "./Presentation";
 
 
 export function App() {
-  const { tool, active, docs, locale, zoom, stale, conflict, liveOff, theme, invertPages, settings, mode, current, sidebar, panel, findOpen, signNotice, signed, ocr, ocrAsk, synctexNotice, openError, placeholders, relocate, openFromGrid, setCurrent, goPage, jumpTo, picked, pickPage, dropPages, ribbon, flattenAsk, pageAsk, redactAsk, redactNotice, redactError, presentation, sessionAsk } = useStore();
+  const { tool, active, docs, locale, zoom, stale, conflict, liveOff, theme, invertPages, settings, mode, current, sidebar, panel, findOpen, signNotice, signed, ocr, ocrAsk, synctexNotice, openError, placeholders, relocate, openFromGrid, setCurrent, goPage, jumpTo, picked, pickPage, dropPages, ribbon, ribbonHidden, flattenAsk, pageAsk, redactAsk, redactNotice, redactError, presentation, sessionAsk } = useStore();
   const t = (k: Key) => translate(locale, k);
   const mac = isMac();
   const shortcuts = (id: string) => shortcutLabels(activeProfile(settings), id, mac);
+  const setRibbon = (p: { ribbon?: string; ribbonHidden?: boolean }) => {
+    useStore.setState(p);
+    if (p.ribbonHidden !== undefined) localStorage.setItem("ribbonHidden", p.ribbonHidden ? "1" : "0");
+  };
   const ribbonGroups = (id: string) => activeProfile(settings).ribbon?.[id] ?? ribbonTabs.find((r) => r.id === id)?.groups ?? [];
 
   useEffect(subscribeDocs, []);
@@ -197,10 +201,11 @@ export function App() {
         }}
       >
         {ribbonTabs.map((r) => (
-          <button key={r.id} id={`ribbon-${r.id}`} role="tab" aria-selected={ribbon === r.id} aria-controls="ribbon-panel" tabIndex={ribbon === r.id ? 0 : -1} onClick={() => useStore.setState({ ribbon: r.id })}>{t(r.label as Key)}</button>
+          <button key={r.id} id={`ribbon-${r.id}`} role="tab" aria-selected={ribbon === r.id} aria-controls="ribbon-panel" tabIndex={ribbon === r.id ? 0 : -1} onClick={() => setRibbon({ ribbon: r.id, ribbonHidden: false })}>{t(r.label as Key)}</button>
         ))}
+        <button className="ribbon-toggle" aria-expanded={!ribbonHidden} aria-controls="ribbon-panel" onClick={() => setRibbon({ ribbonHidden: !ribbonHidden })}>{t(ribbonHidden ? "ribbon.show" : "ribbon.hide")}</button>
       </nav>
-      <div id="ribbon-panel" className="toolbar ribbon" role="tabpanel" aria-labelledby={`ribbon-${ribbon}`}>
+      <div id="ribbon-panel" className="toolbar ribbon" hidden={ribbonHidden} role="tabpanel" aria-labelledby={`ribbon-${ribbon}`}>
         {ribbonGroups(ribbon).map((group, g) => (
           <div key={g} className="group">
             {group.map((id) => (

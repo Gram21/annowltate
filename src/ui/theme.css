@@ -44,6 +44,10 @@ body { margin: 0; background: var(--canvas); color: var(--fg); font: 0.8125rem s
 .ribbon-tabs button { border: 0; background: none; color: var(--muted); padding: 4px 12px; border-radius: 6px 6px 0 0; cursor: pointer; font: inherit; font-size: 0.75rem; }
 .ribbon-tabs button[aria-selected="true"] { color: var(--fg); background: var(--hover); }
 .ribbon { min-height: 42px; }
+.ribbon[hidden] { display: none; }
+.ribbon-tabs .ribbon-toggle { margin-left: auto; }
+.textmenu { flex-wrap: wrap; max-width: 28rem; }
+.textmenu .count { font-size: 0.75rem; padding: 2px 8px; color: var(--muted); align-self: center; }
 .ribbon .group:last-child { border-right: 0; }
 .toolbar:not(.ribbon) { border-bottom: 0; padding-bottom: 2px; }
 .ribbon .soon { color: var(--muted); font-size: 0.75rem; padding: 0 8px; }

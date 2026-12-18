@@ -486,6 +486,20 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Status:** Implemented
 - **Verification:** Unit. Tests `src/model/minimap.test.ts` cover the overlay size and hide threshold, the zoom-aligned page tops, the marker mapping, the page span, the horizontal viewport box (narrow at zoom, clamped at page edges, full width at fit zoom) and the horizontal and vertical scroll mapping. `profiles.test.ts` covers the default and the saved setting. Manual: scroll with the wheel and confirm that the pages move under the marker.
 
+### REQ-VIW-391: Context menu in the page
+- **Description:** When the user right-clicks a page with a text tool, the application shall show a context menu. If text is selected, the menu shall offer copy, select all, the word count of the selection, highlight, underline and strikeout, and shall appear above the selection. If no text is selected, the menu shall offer previous page, next page, fit page, fit width, 100%, zoom in and zoom out at the pointer.
+- **Type:** Functional (ISO 25010: Functional Suitability)
+- **Priority:** SHOULD
+- **Status:** Implemented
+- **Verification:** Unit. Tests: Page tests `REQ-VIW-391 ...`. Gap: no run in the real app.
+
+### REQ-VIW-392: Hide the ribbon
+- **Description:** When the user presses the toggle at the end of the ribbon tabs, the application shall hide or show the ribbon panel below the tabs. A click on a ribbon tab shall show the panel. The panel shall be shown by default, and the choice shall persist.
+- **Type:** Functional (ISO 25010: Usability)
+- **Priority:** COULD
+- **Status:** Implemented
+- **Verification:** Unit. Test: App test `REQ-VIW-392 ...`.
+
 ## Live reload
 
 ### REQ-LIV-10: No held handle

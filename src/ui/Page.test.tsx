@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { useStore } from "../state/store";
 import { Drag, Page } from "./Page";
 
@@ -283,7 +283,7 @@ describe("REQ-VIW-315 text selection", () => {
     text(layer(), "pointerMove", 30);
     text(layer(), "pointerUp", 30);
     await vi.waitFor(() => expect(document.querySelectorAll(".textsel").length).toBeGreaterThan(0));
-    expect(screen.queryByRole("toolbar")).toBeNull();
+    expect(screen.queryByRole("menu")).toBeNull();
   });
 
   it("REQ-VIW-310 the menu opens on right-click and copies the selected text", async () => {
@@ -293,9 +293,36 @@ describe("REQ-VIW-315 text selection", () => {
     text(layer(), "pointerUp", 30);
     await vi.waitFor(() => expect(document.querySelectorAll(".textsel").length).toBeGreaterThan(0));
     fireEvent.contextMenu(layer());
-    const copy = await screen.findByRole("button", { name: "Copy" });
+    const copy = await screen.findByRole("menuitem", { name: "Copy" });
     fireEvent.click(copy);
     expect(spies.copy).toHaveBeenCalledTimes(1);
+  });
+
+  it("REQ-VIW-391 right-click without a selection offers page and zoom actions", async () => {
+    render(<Page doc={1} rev={0} page={0} width={200} height={100} />);
+    fireEvent.contextMenu(layer());
+    for (const name of ["Previous page", "Next page", "Fit page", "Fit width", "Zoom in", "Zoom out", "Actual size (100%)"]) await screen.findByRole("menuitem", { name });
+    expect(screen.queryByRole("menuitem", { name: "Copy" })).toBeNull();
+    fireEvent.click(screen.getByRole("menuitem", { name: "Actual size (100%)" }));
+    expect(useStore.getState().zoom).toBe(1);
+    expect(screen.queryByRole("menu")).toBeNull();
+  });
+
+  it("REQ-VIW-391 right-click on a selection offers select all and the word count above the selection", async () => {
+    spies.rects.mockImplementation(async () => [[5, 60, 10, 10]]);
+    render(<Page doc={1} rev={0} page={0} width={200} height={100} />);
+    text(layer(), "pointerDown", 10);
+    text(layer(), "pointerMove", 30);
+    text(layer(), "pointerUp", 30);
+    await vi.waitFor(() => expect(document.querySelectorAll(".textsel").length).toBeGreaterThan(0));
+    fireEvent.contextMenu(layer());
+    await screen.findByRole("menuitem", { name: "Select all" });
+    const menu = screen.getByRole("menu");
+    await vi.waitFor(() => expect(within(menu).getByRole("status").textContent).toMatch(/^\d+ words$/));
+    const first = document.querySelector<HTMLElement>(".textsel")!;
+    expect(menu.style.left).toBe(first.style.left);
+    expect(menu.style.top).toBe("56px");
+    expect(menu.style.transform).toBe("translateY(-100%)");
   });
 
   it("REQ-ANN-10 a markup tool applies the selection on release and draws no box", async () => {

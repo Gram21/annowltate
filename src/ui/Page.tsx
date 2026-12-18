@@ -3,7 +3,7 @@ import { translate } from "../model/i18n";
 import { tileGrid, TILE_SIZE } from "../model/tiles";
 import { tileScale } from "../model/zoom";
 import { resizeKeepingAspect, signatureRect } from "../model/signature";
-import { moveAnnotation, resizeAnnotation, restyleAnnotation, annotate, deleteAnnotation, eraseAt, markArea, markText, loadFields, setField, placeSignature, applyMarkup, loadLinks, openLink, loadTile, inverseSearch, setCursor, hitText, loadTextRects, loadPageText, selectUnit, announceSelection, selectPage, copySelection, markSelection, moveSelection, useStore } from "../state/store";
+import { moveAnnotation, resizeAnnotation, restyleAnnotation, annotate, deleteAnnotation, eraseAt, markArea, markText, loadFields, setField, placeSignature, applyMarkup, loadLinks, openLink, loadTile, inverseSearch, setCursor, hitText, loadTextRects, loadPageText, selectUnit, announceSelection, selectPage, copySelection, markSelection, moveSelection, commentMarkAt, saveMarkComment, selectionWords, run, useStore } from "../state/store";
 import { isCollapsed, pageRanges, type CharPos } from "../model/textsel";
 import { isInverseClick } from "../model/synctex";
 import type { Link } from "../model/doc";
@@ -202,7 +202,7 @@ function textKeys(e: KeyboardEvent<HTMLDivElement>, doc: number, page: number): 
   return false;
 }
 
-type TextDrag = { anchor: CharPos | null; queue: Promise<void>; seq: number; multi: boolean };
+type TextDrag = { anchor: CharPos | null; queue: Promise<void>; seq: number; multi: boolean; at: { x: number; y: number } };
 
 /** REQ-NFR-310 */
 function PageText({ doc, rev, page }: { doc: number; rev: number; page: number }) {
@@ -228,6 +228,8 @@ function TextLayer({ doc, rev, page, zoom }: { doc: number; rev: number; page: n
   const [rects, setRects] = useState<[number, number, number, number][]>([]);
   const [busy, setBusy] = useState(false);
   const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null);
+  const [words, setWords] = useState(0);
+  const comment = useStore((s) => (s.markComment?.doc === doc && s.markComment.page === page ? s.markComment : null));
   const drag = useRef<TextDrag | null>(null);
   const active = textTool(tool);
   useEffect(() => {
@@ -250,7 +252,7 @@ function TextLayer({ doc, rev, page, zoom }: { doc: number; rev: number; page: n
     const p = at(e);
     const cur = useStore.getState().textSel;
     const base = cur?.doc === doc ? cur : null;
-    const d: TextDrag = { anchor: e.shiftKey && base ? base.anchor : null, queue: Promise.resolve(), seq: 0, multi: e.detail > 1 };
+    const d: TextDrag = { anchor: e.shiftKey && base ? base.anchor : null, queue: Promise.resolve(), seq: 0, multi: e.detail > 1, at: p };
     drag.current = d;
     setBusy(true);
     const unit = e.detail > 2 ? "line" : e.detail === 2 ? "word" : null;
@@ -286,14 +288,20 @@ function TextLayer({ doc, rev, page, zoom }: { doc: number; rev: number; page: n
     void d.queue.then(() => {
       const s = useStore.getState().textSel;
       if (!d.anchor || !s) return;
-      if (isCollapsed(s) && !d.multi) return useStore.setState({ textSel: null });
+      if (isCollapsed(s) && !d.multi) {
+        useStore.setState({ textSel: null });
+        return isMarkup(useStore.getState().tool) ? commentMarkAt(doc, page, d.at.x, d.at.y) : undefined;
+      }
       const kind = useStore.getState().tool;
       if (isMarkup(kind)) return markSelection(kind);
       announceSelection(s);
     });
   };
-  const focusRect = sel?.doc === doc && sel.focus.page === page && rects.length ? rects[rects.length - 1] : null;
-  const menu = menuAt && focusRect && !busy && (tool === null || tool === "select");
+  const hasSel = sel?.doc === doc;
+  const first = hasSel ? rects[0] : undefined;
+  const last = rects[rects.length - 1];
+  const menu = menuAt && !busy && active;
+  const place = !hasSel ? { left: menuAt?.x ?? 0, top: menuAt?.y ?? 0 } : first ? (first[1] * zoom < 40 ? { left: first[0] * zoom, top: (last ? last[1] + last[3] : 0) * zoom + 4 } : { left: first[0] * zoom, top: first[1] * zoom - 4, transform: "translateY(-100%)" }) : { left: menuAt?.x ?? 0, top: menuAt?.y ?? 0 };
   const t = (k: Key) => translate(locale, k);
   return (
     <>
@@ -305,29 +313,60 @@ function TextLayer({ doc, rev, page, zoom }: { doc: number; rev: number; page: n
         onPointerUp={release}
         onPointerCancel={release}
         onContextMenu={(e) => {
-          if (!active || !rects.length) return;
+          if (!active) return;
           e.preventDefault();
-          setMenuAt(at(e as unknown as React.PointerEvent<HTMLDivElement>));
+          if (useStore.getState().textSel) void selectionWords().then(setWords);
+          const p = at(e as unknown as React.PointerEvent<HTMLDivElement>);
+          setMenuAt({ x: p.x * zoom, y: p.y * zoom });
         }}
       >
         {rects.map(([x, y, w, h], i) => (
           <span key={i} className="textsel" style={{ left: x * zoom, top: y * zoom, width: w * zoom, height: h * zoom }} />
         ))}
       </div>
-      {menu && menuAt && (
+      {menu && (
         <div
           className="textmenu"
-          role="toolbar"
-          aria-label={t("text.menu")}
-          style={{ left: menuAt.x, top: menuAt.y }}
+          role="menu"
+          aria-label={t(hasSel ? "text.menu" : "text.pageMenu")}
+          style={place}
           onPointerDown={(e) => e.stopPropagation()}
+          onKeyDown={(e) => e.key === "Escape" && setMenuAt(null)}
           onClick={() => setMenuAt(null)}
         >
-          <button onClick={() => void copySelection()}>{t("text.copy")}</button>
-          <Tip label={t("cmd.highlight")} shortcuts={shortcutLabels(activeProfile(settings), "highlight", isMac())}><button onClick={() => void markSelection("highlight")}>{t("cmd.highlight")}</button></Tip>
-          <Tip label={t("cmd.underline")} shortcuts={shortcutLabels(activeProfile(settings), "underline", isMac())}><button onClick={() => void markSelection("underline")}>{t("cmd.underline")}</button></Tip>
-          <Tip label={t("cmd.strikeout")} shortcuts={shortcutLabels(activeProfile(settings), "strikeout", isMac())}><button onClick={() => void markSelection("strikeout")}>{t("cmd.strikeout")}</button></Tip>
+          {hasSel ? (
+            <>
+              <button role="menuitem" onClick={() => void copySelection()}>{t("text.copy")}</button>
+              <button role="menuitem" onClick={() => selectPage(doc, page)}>{t("text.selectAll")}</button>
+              <span role="status" className="count">{t("text.words").replace("{n}", String(words))}</span>
+              <Tip label={t("cmd.highlight")} shortcuts={shortcutLabels(activeProfile(settings), "highlight", isMac())}><button role="menuitem" onClick={() => void markSelection("highlight")}>{t("cmd.highlight")}</button></Tip>
+              <Tip label={t("cmd.underline")} shortcuts={shortcutLabels(activeProfile(settings), "underline", isMac())}><button role="menuitem" onClick={() => void markSelection("underline")}>{t("cmd.underline")}</button></Tip>
+              <Tip label={t("cmd.strikeout")} shortcuts={shortcutLabels(activeProfile(settings), "strikeout", isMac())}><button role="menuitem" onClick={() => void markSelection("strikeout")}>{t("cmd.strikeout")}</button></Tip>
+            </>
+          ) : (
+            <>
+              {(["prevPage", "nextPage", "fitPage", "fitWidth", "zoomIn", "zoomOut"] as const).map((id) => (
+                <button key={id} role="menuitem" onClick={() => run(id)}>{t(`cmd.${id}`)}</button>
+              ))}
+              <button role="menuitem" onClick={() => useStore.getState().setZoom(1)}>{t("text.zoom100")}</button>
+            </>
+          )}
         </div>
+      )}
+      {comment && (
+        <textarea
+          className="notebox"
+          aria-label={t("mark.comment")}
+          autoFocus
+          defaultValue={comment.contents}
+          style={{ left: comment.rect[0] * zoom, top: (comment.rect[1] + comment.rect[3]) * zoom + 2, width: 220, height: 56 }}
+          onPointerDown={(e) => e.stopPropagation()}
+          onKeyDown={(e) => {
+            if (e.key === "Escape") useStore.setState({ markComment: null });
+            else if (e.key === "Enter" && !e.shiftKey) saveMarkComment(e.currentTarget.value);
+          }}
+          onBlur={(e) => saveMarkComment(e.currentTarget.value)}
+        />
       )}
     </>
   );

@@ -16,6 +16,13 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Status:** Implemented
 - **Verification:** Unit. `multipage.pdf`. Tests: Page test `REQ-ANN-10 a markup tool applies the selection on release and draws no box`, and store test `REQ-ANN-30 a selection over two pages sends one markup request per page`. Gap: the pointer path ran with mocked IPC, not in the app. The keyboard path (REQ-NFR-210) still marks a box and snaps it to text.
 
+### REQ-ANN-11: Comment on marked text
+- **Description:** When the user clicks marked text while a markup tool is active, the application shall show a comment field at the mark and save the entered text as the contents of the markup annotation. If the setting "comment after marking" is on, the application shall show the same field right after the user marks text. The setting shall be on by default.
+- **Type:** Functional (ISO 25010: Functional Suitability)
+- **Priority:** SHOULD
+- **Status:** Implemented
+- **Verification:** Unit. Tests: store tests `REQ-ANN-11 ...` and `profiles.test.ts`. Gap: the field ran only against mocked IPC, not in the app.
+
 ### REQ-ANN-20: Underline and strikeout
 - **Description:** When the user selects text with the pointer while the underline or strikeout tool is active, or runs `underline` or `strikeout` on a text selection, the application shall create the matching markup annotation.
 - **Type:** Functional (ISO 25010: Functional Suitability)
