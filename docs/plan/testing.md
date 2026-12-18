@@ -277,3 +277,20 @@ Warning: other processes on the host change the timings. Check the load average 
 Warning: `ru_maxrss` is a process high-water mark. Run `perf_memory_1000_pages` alone for a figure without earlier tests: `-- --ignored perf_memory`.
 The OCR tests need an installed Tesseract. Set `ANNOWLTATE_OCR_DIR` to the OCR folder. Without it, the `scanned_en_de` test in `crates/ocr/tests` skips. `perf_viewing_during_ocr` fails.
 The CI workflow does not run these tests yet.
+
+### Scenario timings
+
+The tests in `crates/pdf/tests/perf_scenarios.rs` time single engine operations. They assert nothing. Use them to compare a change against a baseline. Run them from the repository root:
+
+```
+cargo test -p annowltate-pdf --release --test perf_scenarios -- --ignored --nocapture --test-threads=1
+```
+
+| Test | Measures |
+|---|---|
+| `scenarios_open_and_render` | `open` of 1000, 100 and 1 pages. Tiles at scale 1.0 and 2.0. |
+| `scenarios_text` | Page text of one page and of all pages. Hit test, line rectangles, word bounds. Short and long search. Links and outline. |
+| `scenarios_edit` | `save`, `add_annotation`, one annotate commit, `list_annotations`, `all_form_fields`, undo reopen. |
+
+Each scenario runs once as warm-up. Then it runs `ANNOWLTATE_PERF_RUNS` times (default 5) and prints the median and the maximum as `SCENARIO <name> median X ms max Y ms n=N`.
+
