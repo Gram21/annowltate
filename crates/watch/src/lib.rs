@@ -66,10 +66,13 @@ pub struct JsonSettings(pub PathBuf);
 impl SettingsStore for JsonSettings {
     #[allow(clippy::disallowed_methods)]
     fn load(&self) -> Settings {
-        std::fs::read(&self.0)
-            .ok()
-            .and_then(|b| serde_json::from_slice(&b).ok())
-            .unwrap_or_default()
+        let Ok(bytes) = std::fs::read(&self.0) else {
+            return Settings::default();
+        };
+        serde_json::from_slice(&bytes).unwrap_or_else(|_| {
+            let _ = std::fs::rename(&self.0, self.0.with_extension("json.bak"));
+            Settings::default()
+        })
     }
 
     #[allow(clippy::disallowed_methods)]
@@ -125,16 +128,21 @@ pub fn atomic_write(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     let dir = path.parent().unwrap_or(Path::new("."));
     let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("out");
     let tmp = dir.join(format!(".{name}.owl-{}.tmp", std::process::id()));
-    let mut f = std::fs::File::create(&tmp)?;
-    if let Ok(meta) = std::fs::metadata(path) {
-        let _ = f.set_permissions(meta.permissions());
-    }
-    f.write_all(bytes)?;
-    f.sync_all()?;
-    drop(f);
-    retry_for(LOCK_RETRY, Duration::from_millis(50), || {
-        std::fs::rename(&tmp, path)
-    })
+    (|| {
+        let mut f = std::fs::File::options()
+            .write(true)
+            .create_new(true)
+            .open(&tmp)?;
+        if let Ok(meta) = std::fs::metadata(path) {
+            let _ = f.set_permissions(meta.permissions());
+        }
+        f.write_all(bytes)?;
+        f.sync_all()?;
+        drop(f);
+        retry_for(LOCK_RETRY, Duration::from_millis(50), || {
+            std::fs::rename(&tmp, path)
+        })
+    })()
     .inspect_err(|_| {
         let _ = std::fs::remove_file(&tmp);
     })?;
@@ -330,6 +338,25 @@ mod tests {
         assert!(atomic_write(&path, &pdf("new")).is_err());
         assert_eq!(std::fs::read(path.join("keep")).unwrap(), b"old");
         assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
+    }
+
+    /// REQ-PLT-90: a file planted at the temp path is not followed, and it is removed so the next write works.
+    #[cfg(unix)]
+    #[test]
+    fn atomic_write_does_not_follow_a_planted_temp_symlink() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("a.pdf");
+        let victim = dir.path().join("victim");
+        std::fs::write(&victim, b"keep").unwrap();
+        let tmp = dir
+            .path()
+            .join(format!(".a.pdf.owl-{}.tmp", std::process::id()));
+        std::os::unix::fs::symlink(&victim, &tmp).unwrap();
+        assert!(atomic_write(&path, &pdf("new")).is_err());
+        assert_eq!(std::fs::read(&victim).unwrap(), b"keep");
+        assert!(!tmp.exists());
+        atomic_write(&path, &pdf("new")).unwrap();
+        assert_eq!(std::fs::read(&path).unwrap(), pdf("new"));
     }
 
     fn pdf(tag: &str) -> Vec<u8> {
@@ -551,6 +578,13 @@ mod settings_tests {
         assert_eq!(store.load(), s);
         atomic_write(&store.0, b"{not json").unwrap();
         assert_eq!(store.load(), Settings::default());
+        assert_eq!(
+            FsSource
+                .read_all(&store.0.with_extension("json.bak"))
+                .unwrap(),
+            b"{not json"
+        );
+        assert!(!path_exists(&store.0));
     }
 
     /// REQ-LIV-40

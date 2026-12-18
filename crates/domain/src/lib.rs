@@ -26,6 +26,10 @@ pub enum DomainError {
     #[error("{}", self.code())]
     OcrLanguageMissing,
     #[error("{}", self.code())]
+    OcrTimeout,
+    #[error("{}", self.code())]
+    OcrCancelled,
+    #[error("{}", self.code())]
     ComponentUrlNotAllowed,
     #[error("{}", self.code())]
     ComponentUnavailable,
@@ -54,6 +58,8 @@ impl DomainError {
             Self::PathNotAuthorized => "file.not_authorized",
             Self::OcrNotInstalled => "ocr.not_installed",
             Self::OcrLanguageMissing => "ocr.language_missing",
+            Self::OcrTimeout => "ocr.timeout",
+            Self::OcrCancelled => "ocr.cancelled",
             Self::ComponentUrlNotAllowed => "component.url_not_allowed",
             Self::ComponentUnavailable => "component.unavailable",
             Self::ComponentHashMismatch => "component.hash_mismatch",
@@ -547,6 +553,8 @@ mod error_code_tests {
             DomainError::PathNotAuthorized,
             DomainError::OcrNotInstalled,
             DomainError::OcrLanguageMissing,
+            DomainError::OcrTimeout,
+            DomainError::OcrCancelled,
             DomainError::ComponentUrlNotAllowed,
             DomainError::ComponentUnavailable,
             DomainError::ComponentHashMismatch,

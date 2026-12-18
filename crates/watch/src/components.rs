@@ -98,14 +98,32 @@ fn install_engine(root: &Path, bytes: &[u8]) -> Result<()> {
                 "no bin/tesseract".into(),
             ));
         }
-        let engine = root.join("engine");
-        remove_dir_all(&engine)?;
-        rename(&staging, &engine)
+        swap_in(&staging, &root.join("engine"))
     });
     if result.is_err() {
         let _ = remove_dir_all(&staging);
     }
     result
+}
+
+/// Moves the old tree aside, renames the new one in, then drops the old one. On failure the old tree comes back.
+fn swap_in(new: &Path, target: &Path) -> Result<()> {
+    let mut aside = target.as_os_str().to_owned();
+    aside.push(".old");
+    let aside = PathBuf::from(aside);
+    remove_dir_all(&aside)?;
+    let had_old = crate::path_exists(target);
+    if had_old {
+        rename(target, &aside)?;
+    }
+    if let Err(e) = rename(new, target) {
+        if had_old {
+            let _ = rename(&aside, target);
+        }
+        return Err(e);
+    }
+    let _ = remove_dir_all(&aside);
+    Ok(())
 }
 
 struct Capped<R> {
@@ -332,6 +350,25 @@ mod tests {
     }
 
     /// REQ-OCR-130
+    #[test]
+    fn failed_swap_keeps_the_old_engine_and_a_good_swap_replaces_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let target = dir.path().join("engine");
+        let old = target.join("bin");
+        std::fs::create_dir_all(&old).unwrap();
+        std::fs::write(old.join("old"), b"1").unwrap();
+        assert!(swap_in(&dir.path().join("missing"), &target).is_err());
+        assert!(old.join("old").exists());
+        assert!(!dir.path().join("engine.old").exists());
+
+        let new = dir.path().join("new");
+        std::fs::create_dir_all(&new).unwrap();
+        std::fs::write(new.join("new"), b"2").unwrap();
+        swap_in(&new, &target).unwrap();
+        assert!(target.join("new").exists() && !old.join("old").exists());
+        assert!(!dir.path().join("engine.old").exists());
+    }
+
     #[test]
     fn remove_deletes_the_engine_and_one_language_and_ignores_missing_files() {
         let (_dir, store) = fixture();

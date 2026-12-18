@@ -6,6 +6,9 @@ use std::path::{Component, Path, PathBuf};
 /// TeX scaled points per PDF point, as in SyncTeX viewers (72.27 pt per inch to 72 bp per inch).
 const SP_PER_POINT: f64 = 65781.76;
 
+/// Upper bound for decompressed SyncTeX data, against gzip bombs.
+const MAX_SYNCTEX_BYTES: u64 = 512 << 20;
+
 struct BoxRecord {
     page: u32,
     input: u32,
@@ -22,12 +25,16 @@ fn invalid(detail: impl Into<String>) -> DomainError {
     DomainError::SyncTexInvalid(detail.into())
 }
 
-fn text_of(data: &[u8]) -> Result<String> {
+fn text_of(data: &[u8], limit: u64) -> Result<String> {
     if data.starts_with(&[0x1f, 0x8b]) {
         let mut out = Vec::new();
         flate2::read::GzDecoder::new(data)
+            .take(limit + 1)
             .read_to_end(&mut out)
             .map_err(|e| invalid(e.to_string()))?;
+        if out.len() as u64 > limit {
+            return Err(invalid("decompressed SyncTeX data too large"));
+        }
         return Ok(String::from_utf8_lossy(&out).into_owned());
     }
     Ok(String::from_utf8_lossy(data).into_owned())
@@ -40,7 +47,7 @@ fn num<T: std::str::FromStr>(s: &str) -> Result<T> {
 }
 
 fn parse(data: &[u8]) -> Result<Parsed> {
-    let text = text_of(data)?;
+    let text = text_of(data, MAX_SYNCTEX_BYTES)?;
     if !text.starts_with("SyncTeX Version:") || !text.lines().any(|l| l == "Post scriptum:") {
         return Err(invalid("truncated or not a SyncTeX file"));
     }
@@ -299,7 +306,7 @@ mod tests {
     /// REQ-SYN-130
     #[test]
     fn plain_file_without_postscript_is_reported_as_damaged() {
-        let plain = text_of(&fixture()).unwrap();
+        let plain = text_of(&fixture(), MAX_SYNCTEX_BYTES).unwrap();
         let cut = plain.replace("Post scriptum:", "");
         let err = SyncTexParser
             .inverse(cut.as_bytes(), Path::new(DIR), 0, 140.0, 130.0)
@@ -310,7 +317,7 @@ mod tests {
     /// REQ-SYN-130
     #[test]
     fn plain_and_gzip_files_give_the_same_answer() {
-        let plain = text_of(&fixture()).unwrap();
+        let plain = text_of(&fixture(), MAX_SYNCTEX_BYTES).unwrap();
         let a = SyncTexParser
             .forward(plain.as_bytes(), Path::new(DIR), Path::new("main.tex"), 3)
             .unwrap();
@@ -318,5 +325,16 @@ mod tests {
             .forward(&fixture(), Path::new(DIR), Path::new("main.tex"), 3)
             .unwrap();
         assert_eq!(a, b);
+    }
+
+    /// REQ-SYN-130: gzip data that expands past the limit is rejected, not read to the end.
+    #[test]
+    fn oversized_gzip_is_rejected() {
+        use std::io::Write;
+        let mut enc = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::best());
+        enc.write_all(&[b'x'; 1000]).unwrap();
+        let gz = enc.finish().unwrap();
+        assert_eq!(text_of(&gz, 1000).unwrap().len(), 1000);
+        assert_eq!(text_of(&gz, 999).unwrap_err().code(), "synctex.invalid");
     }
 }

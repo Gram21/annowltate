@@ -3,10 +3,11 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
 pub const ENGINE_ID: &str = "tesseract";
-const HOSTS: [&str; 3] = [
+const HOSTS: [&str; 4] = [
     "github.com",
     "objects.githubusercontent.com",
     "raw.githubusercontent.com",
+    "release-assets.githubusercontent.com",
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -254,6 +255,7 @@ mod tests {
             check_url("https://github.com/Gram21/annowltate/releases/download/v1/x.tar.gz").is_ok()
         );
         assert!(check_url("https://objects.githubusercontent.com/x").is_ok());
+        assert!(check_url("https://release-assets.githubusercontent.com/x").is_ok());
         assert!(check_url(
             "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/c/eng.traineddata"
         )

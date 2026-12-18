@@ -1,7 +1,11 @@
 use annowltate_domain::{Bitmap, DomainError, Ocr, OcrWord, Result};
-use std::io::Write;
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::{Child, Command, Stdio};
+use std::time::{Duration, Instant};
+
+const TESSERACT_TIMEOUT: Duration = Duration::from_secs(300);
+const POLL: Duration = Duration::from_millis(20);
 
 /// Runs the Tesseract command line tool. Input is a PNG on stdin, output is TSV on stdout, so no file is touched.
 pub struct TesseractCli {
@@ -65,7 +69,10 @@ pub fn recognize_pages(
             break;
         }
         if force || !has_text(page)? {
-            layers.push((page, recognize(page)?));
+            match recognize(page) {
+                Err(DomainError::OcrCancelled) => break,
+                words => layers.push((page, words?)),
+            }
         }
         progress(i + 1, pages.len());
     }
@@ -91,7 +98,47 @@ pub fn language_codes(names: impl IntoIterator<Item = String>) -> Vec<String> {
     langs
 }
 
+/// Collects stdout and waits for exit. On timeout or cancel the child is killed and reaped.
+fn wait_or_kill(
+    mut child: Child,
+    timeout: Duration,
+    cancelled: &dyn Fn() -> bool,
+) -> Result<(bool, Vec<u8>)> {
+    let mut stdout = child.stdout.take().ok_or_else(|| fail("stdout"))?;
+    let reader = std::thread::spawn(move || {
+        let mut buf = Vec::new();
+        let _ = stdout.read_to_end(&mut buf);
+        buf
+    });
+    let deadline = Instant::now() + timeout;
+    let outcome = loop {
+        match child.try_wait() {
+            Ok(Some(status)) => break Ok(status.success()),
+            Ok(None) if cancelled() => break Err(DomainError::OcrCancelled),
+            Ok(None) if Instant::now() >= deadline => break Err(DomainError::OcrTimeout),
+            Ok(None) => std::thread::sleep(POLL),
+            Err(e) => break Err(fail(e)),
+        }
+    };
+    if outcome.is_err() {
+        let _ = child.kill();
+        let _ = child.wait();
+    }
+    let out = reader.join().unwrap_or_default();
+    Ok((outcome?, out))
+}
+
 impl TesseractCli {
+    /// Like `Ocr::recognize`, but kills the engine process as soon as `cancelled` returns true.
+    pub fn recognize_cancellable(
+        &self,
+        bitmap: &Bitmap,
+        langs: &[String],
+        cancelled: &dyn Fn() -> bool,
+    ) -> Result<Vec<OcrWord>> {
+        self.run(bitmap, langs, TESSERACT_TIMEOUT, cancelled)
+    }
+
     /// The engine and data under `root`, as laid out by `annowltate_watch::FsComponents`.
     pub fn installed(root: &Path) -> Result<Self> {
         let exe = annowltate_watch::existing_file(&annowltate_watch::engine_exe(root))
@@ -109,6 +156,18 @@ impl TesseractCli {
 
 impl Ocr for TesseractCli {
     fn recognize(&self, bitmap: &Bitmap, langs: &[String]) -> Result<Vec<OcrWord>> {
+        self.recognize_cancellable(bitmap, langs, &|| false)
+    }
+}
+
+impl TesseractCli {
+    fn run(
+        &self,
+        bitmap: &Bitmap,
+        langs: &[String],
+        timeout: Duration,
+        cancelled: &dyn Fn() -> bool,
+    ) -> Result<Vec<OcrWord>> {
         if langs.is_empty()
             || langs
                 .iter()
@@ -135,12 +194,13 @@ impl Ocr for TesseractCli {
         let mut child = cmd.spawn().map_err(fail)?;
         let mut stdin = child.stdin.take().ok_or_else(|| fail("stdin"))?;
         let writer = std::thread::spawn(move || stdin.write_all(&png));
-        let out = child.wait_with_output().map_err(fail)?;
+        let result = wait_or_kill(child, timeout, cancelled);
         let _ = writer.join();
-        if !out.status.success() {
+        let (ok, stdout) = result?;
+        if !ok {
             return Err(fail("tesseract failed"));
         }
-        Ok(parse_tsv(&String::from_utf8_lossy(&out.stdout)))
+        Ok(parse_tsv(&String::from_utf8_lossy(&stdout)))
     }
 }
 
@@ -178,6 +238,24 @@ mod tests {
         };
         assert!(t.recognize(&b, &["../x".into()]).is_err());
         assert!(t.recognize(&b, &[]).is_err());
+    }
+
+    /// REQ-OCR-70
+    #[test]
+    fn kills_a_hanging_engine_on_timeout_and_cancel() {
+        let spawn = || {
+            Command::new("sleep")
+                .arg("30")
+                .stdout(Stdio::piped())
+                .spawn()
+                .unwrap()
+        };
+        let start = Instant::now();
+        let err = wait_or_kill(spawn(), Duration::from_millis(100), &|| false).unwrap_err();
+        assert_eq!(err.code(), "ocr.timeout");
+        let err = wait_or_kill(spawn(), Duration::from_secs(30), &|| true).unwrap_err();
+        assert_eq!(err.code(), "ocr.cancelled");
+        assert!(start.elapsed() < Duration::from_secs(5));
     }
 
     fn word(t: &str) -> Vec<OcrWord> {
