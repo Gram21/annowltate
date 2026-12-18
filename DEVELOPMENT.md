@@ -89,7 +89,7 @@ Run `make arch` after you change a dependency or an import. The command checks t
 
 Integration tests use the real pdfium binary and real files in `fixtures/`. The OCR integration test uses Tesseract only when `ANNOWLTATE_OCR_DIR` points to a component folder. Performance tests are ignored tests in `crates/pdf/tests/perf.rs`. Run them by hand on the reference machine.
 
-Before you push, run `make ci`. Run `make arch` after a dependency change.
+Before you push, run `make ci`. Run `make arch` after a dependency change. `make ci` does not run `arch.sh`, `lint.sh`, `audit.sh`, `sbom.sh`, or the conformance job. See [ci-cd.md](docs/plan/ci-cd.md#make-ci-and-the-ci-jobs).
 
 For the test levels, the fixture corpus, and the pinned veraPDF, read [docs/plan/testing.md](docs/plan/testing.md).
 
