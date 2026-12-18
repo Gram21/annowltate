@@ -123,7 +123,7 @@ The `nfr.test.mjs` check fails CI when a `MUST` requirement has no test citation
 |---|---|---|
 | `.github/workflows/ci.yml` | Push to `main`, `dev`, or `release/**`, pull request, manual run | Jobs `web`, `test`, `arch`, `conformance`, `lint`, and `audit`. Each job calls a script in `scripts/`. |
 | `.github/workflows/release.yml` | Tag `v*`, manual run | Builds the installers and a draft release. Runs the CI workflow as a gate. |
-| `.github/workflows/deps.yml` | Schedule and manual run | Dependency update and summary. |
+| `.github/workflows/deps.yml` | Schedule and manual run | Weekly dependency update. Runs the checks, then opens a PR. |
 
 Read [docs/plan/ci-cd.md](docs/plan/ci-cd.md) for each job, the secrets, and the updater. Read [docs/release-checklist.md](docs/release-checklist.md) before you publish a release.
 
@@ -135,7 +135,7 @@ Dependency changes need these steps:
 2. Run `make notices` when `Cargo.lock` or `package-lock.json` changes.
 3. Check the license gate in [ci-cd.md](docs/plan/ci-cd.md#license-gate).
 
-Caution: `npm update` keeps the version ranges in `package.json`. Fixes outside a range need a manual edit.
+Caution: The weekly update also raises major versions. Read the PR body for the applied and dropped updates.
 
 ## Commits and pull requests
 

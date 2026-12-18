@@ -18,7 +18,7 @@ Workflows:
 | Workflows only provision tools and call scripts. Each job runs a script from `scripts/ci/` or `scripts/conformance/`. | Built. Exceptions: `lint` installs `actionlint` inline. `test` runs `npm ci && npm run build` inline. |
 | Developers run the same checks locally. | Partly built. `make ci` runs `web.sh`, `rust.sh`, and `test.sh`. `make lint` runs `rust.sh`. `lint.sh`, `audit.sh`, `sbom.sh`, and `arch.sh` have no `make` target (planned). |
 | Pin every action by commit SHA. Comment with the tag, for example `# v7`. | Built. The `actionlint` download is pinned by SHA-256. |
-| Top-level `permissions: contents: read`. Jobs add only what they need. | Built in `ci.yml`. `release.yml` and `deps.yml` set write permissions at top level. |
+| Top-level `permissions: contents: read`. Jobs add only what they need. | Built in `ci.yml` and `deps.yml`. `release.yml` sets write permissions at top level. |
 | Cancel stale runs with `concurrency`. | Built in `ci.yml`. `release.yml` and `deps.yml` do not cancel runs. |
 | Triggers: `push` to `main`, `dev`, and `release/**`, every `pull_request`, `workflow_dispatch`, `workflow_call` (used by `release.yml`). | Built. `paths-ignore` for docs-only changes is planned. |
 | The header comment lists every job. | Built. The `ci.yml` header lists all six jobs. |
@@ -185,7 +185,7 @@ The draft release stays a draft. A person publishes it.
 | `GITHUB_TOKEN` | Automatic | `release.yml` jobs, `ci.yml` | Automatic |
 | `TAURI_SIGNING_PRIVATE_KEY` | Secret | `build` in `release.yml` | Yes, for a release |
 | `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` | Secret | `build` in `release.yml` | Yes, if the key has a password |
-| `DEPS_PR_TOKEN` | Secret | `update` in `deps.yml` | Optional. Without it, CI does not run on the weekly PR. |
+| `DEPS_PR_TOKEN` | Secret | `publish` in `deps.yml` | Optional. Without it, CI does not run on the weekly PR. |
 
 Environment `release` is used by the `build` job. Add the signing secrets to the repository, or to the `release` environment.
 
@@ -242,28 +242,42 @@ OS code signing (Apple notarization, Windows Authenticode) starts in M8. Until t
 
 Triggers: weekly `schedule` (cron `17 5 * * 1`, Monday 05:17 UTC) and `workflow_dispatch`.
 
-Permissions: `contents: write` and `pull-requests: write`.
+Permissions: top level `contents: read`. Only job `publish` adds `contents: write` and `pull-requests: write`.
 
 Concurrency: one group per workflow and ref. Runs are not cancelled.
 
 Secrets: `DEPS_PR_TOKEN` (optional). See [Secrets and environment](#secrets-and-environment).
 
-Job `update` runs on `ubuntu-latest` with a 60 min timeout. It installs Linux dependencies (5 min limit), Rust stable with a Rust cache, `cargo-audit`, and `cargo-deny`. Then it runs `scripts/ci/deps.sh` and opens a PR.
+The workflow has two jobs. Job `update` runs package code with a read-only token and no stored credentials. Job `publish` never runs package code.
+
+Job `update` runs on `ubuntu-latest` with a 90 min timeout. It installs Linux dependencies (5 min limit), Rust stable with a Rust cache, `cargo-audit`, `cargo-deny`, and `cargo-edit`. Then it runs `scripts/ci/deps.sh` and uploads the changed manifests as artifact `dependency-update`.
+
+Job `publish` runs only if the artifact exists. It downloads the artifact into a temporary directory. `scripts/ci/check-dependency-update.mjs` must accept it. Then job `publish` copies the files into the workspace, runs `node scripts/notices/generate.mjs`, and opens the PR.
 
 `scripts/ci/deps.sh` does these steps:
 
 | Step | Work |
 |---|---|
-| Baseline | Save `package-lock.json` and `Cargo.lock`. Save `npm audit --omit=dev` and `cargo audit` JSON. Failed audits do not stop the run. |
-| npm update | Run `npm update`, `scripts/ci/web.sh`, and `scripts/ci/audit.sh npm`. If any step fails, restore `package-lock.json`, run `npm ci`, and record the drop. |
-| cargo update | Run `cargo update`, `scripts/pdfium/fetch.sh`, `cargo check --workspace`, and `scripts/ci/audit.sh cargo`. If any step fails, restore `Cargo.lock` and record the drop. |
-| Summary | Save the updated lock files and audit JSON. `scripts/ci/deps-summary.mjs` writes `pr-body.md`. |
+| Baseline | Save the manifests, lock files, and audit JSON. Failed audits do not stop the run. |
+| npm update | Try all updates including major versions. Use `npm-check-updates --cooldown 7` and `npm install --before` so that only versions at least 7 days old are used. If a step fails, retry with minor and patch updates only. If that fails, restore the files and run `npm ci`. |
+| cargo update | Try `cargo upgrade --incompatible` and `cargo update`. Then run `scripts/pdfium/fetch.sh`, `scripts/ci/rust.sh`, `cargo test --workspace`, `scripts/ci/audit.sh cargo`, and `scripts/ci/arch.sh`. If a step fails, retry with `cargo update` only. If that fails, restore the files. |
+| Web check | For npm, run `scripts/ci/web.sh` and `scripts/ci/audit.sh npm` after each attempt. |
+| Summary | `scripts/ci/deps-summary.mjs` writes `pr-body.md`. The script adds an "Update scope" section that lists applied and dropped updates. |
 
-Then `peter-evans/create-pull-request` commits `package-lock.json` and `Cargo.lock` to branch `chore/weekly-deps`. The commit message and PR title are `chore: update npm and cargo dependencies`. The branch is kept after merge (`delete-branch: false`).
+`scripts/ci/check-dependency-update.mjs` accepts only these changes:
+
+- Files: `package.json`, `package-lock.json`, `Cargo.lock`, `Cargo.toml`, `crates/*/Cargo.toml`, `src-tauri/Cargo.toml`, and `pr-body.md`.
+- npm: version specs only. Lock entries come from `registry.npmjs.org` and carry a sha512 hash.
+- Cargo manifests: only version numbers change.
+- `Cargo.lock`: no new source. Each registry package has a checksum.
+
+Then `peter-evans/create-pull-request` commits these files and `src/model/third-party-notices.json` to branch `chore/weekly-deps`. The commit message and PR title are `chore: update npm and cargo dependencies`. The branch is kept after merge (`delete-branch: false`).
 
 Warning: A PR made with the default `GITHUB_TOKEN` does not start CI. Set the secret `DEPS_PR_TOKEN` to start CI on the PR.
 
-Caution: `npm update` keeps the version ranges in `package.json`. Fixes outside a range need a manual edit.
+Caution: cargo has no release age filter. The 7 day cooldown applies to npm only.
+
+Caution: The workflow does not check that Tauri JS packages and Tauri crates have matching versions. It does not run `tauri build`. Check both in the PR.
 
 Caution: If typecheck, tests, build, or `npm audit` fails after the npm update, the npm update is dropped. Fix that advisory by hand.
 
