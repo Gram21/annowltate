@@ -75,7 +75,7 @@ export type PdfaBlocker = { page: number | null; code: string; detail: string; r
 export const docPdfaCheck = (doc: number, unicode: boolean) => invoke<{ blockers: PdfaBlocker[]; ghostscript: boolean }>("doc_pdfa_check", { doc, unicode });
 export const docPdfaConvert = (doc: number, ghostscript: boolean, unicode: boolean, confirmed: boolean) => invoke<string[] | null>("doc_pdfa_convert", { doc, ghostscript, unicode, confirmed });
 export type FormField = { id: number; kind: "text" | "checkbox" | "radio" | "choice"; name: string; value: string; checked: boolean; multiline: boolean; rect: [number, number, number, number]; options: string[] };
-export const docFormFields = (doc: number, page: number) => invoke<FormField[]>("doc_form_fields", { doc, page });
+export const docFormFields = (doc: number) => invoke<FormField[][]>("doc_form_fields", { doc });
 export const docFormSet = (doc: number, id: number, value: string) => invoke<void>("doc_form_set", { doc, id, value });
 export const docFormReset = (doc: number) => invoke<void>("doc_form_reset", { doc });
 export const docFormFlatten = (doc: number) => invoke<void>("doc_form_flatten", { doc });
@@ -105,7 +105,7 @@ export const synctexInverse = (doc: number, page: number, x: number, y: number) 
 export const authorGet = () => invoke<string>("author_get");
 export const languageGet = () => invoke<string>("language_get");
 export const languageSet = (language: string) => invoke<void>("language_set", { language });
-export const menuLanguageSet = (locale: string) => invoke<void>("menu_language_set", { locale });
+export const menuSet = (locale: string, keys: Record<string, string>, disabled: string[]) => invoke<void>("menu_set", { locale, keys, disabled });
 export const onMenuCommand = (cb: (id: string) => void) => listen<string>("menu:command", (e) => cb(e.payload));
 export const authorSet = (author: string) => invoke<void>("author_set", { author });
 export const synctexEditorGet = () => invoke<string[]>("synctex_editor_get");

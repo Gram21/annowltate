@@ -55,7 +55,7 @@ All tests use the fixture `synctex/`: `main.tex`, `chapter.tex`, `main.pdf`, and
 - **Verification:** Unit. No fixture.
 
 ### REQ-SYN-70: Editor presets
-- **Description:** The application shall offer presets for VS Code (`code --goto %f:%l:%c`) and TeXstudio (`texstudio %f --line %l:%c`) and a custom entry.
+- **Description:** The application shall offer presets for VS Code (`code --goto %f:%l:%c`), TeXstudio (`texstudio %f --line %l:%c`), Zed (`zed %f:%l:%c`), Vim (`vim +%l %f`), and Emacs (`emacsclient -n +%l:%c %f`) and a custom entry.
 - **Type:** Functional (ISO 25010: Usability)
 - **Priority:** SHOULD
 - **Status:** Implemented

@@ -8,14 +8,15 @@ import { markupColor, shapeKinds, shapeColor, isShape, toggleTool, defaultStyle,
 import { joinText, pageRanges, selectAll, stepFocus, TEXT_END, type CharPos, type TextSel } from "../model/textsel";
 import { resolveLocale, translate, type Key } from "../model/i18n";
 import { annotationsMarkdown } from "../model/annotations";
-import { defaultSettings, exportProfile, hexToRgb, parseSettings, type Profile, type Settings } from "../model/profiles";
+import { activeProfile, defaultSettings, exportProfile, hexToRgb, parseSettings, type Profile, type Settings } from "../model/profiles";
+import { commands, needsDoc } from "../model/commands";
 import { DocInfo, type AnnotationItem } from "../model/doc";
 import { dropSlot, emptyPick, moveSlot, pick, splitEvery, splitGroups, target, type Pick } from "../model/pages";
 import { defaultPrintOptions, printPages, printSequence, type PageSource, type PrintOptions } from "../model/print";
 import { docLiveSet, docReloadDisk, settleGet, settleSet, appQuit, docRedo, docSave, docSaveAs, onCloseRequested, onConflict, onDirty, appPrint, docAnnotate, docAnnotationRemove, docAnnotationMove, docAnnotationResize, docAnnotationStyle, docSigned, docOcr, ocrLanguages, ocrCancel, onOcrProgress, sigList, sigAdd, sigRemove, docPlaceSignature, setWindowTitle, docMetadata, docProperties, docXmp, type DocProps, docSetMetadata, docRedact, docTextRects, docFormFields, docFormSet, docFormReset, docFormFlatten, type AnnotationSpec, docPageEdit, docPagesDelete, docPagesMove, docPagesInsertBlank, docPagesInsertFiles, docPagesExtract, docPagesSplit, filesMerge, docCharAt, docTextSpan, docUnitBounds, docMarkupRects, type TextSpan, docUndo, docMarkup, tabReopen, recentList, recentOpen, appReady, docSetView, docView, docClose, docLinks, docOutline, docSearch, openUri, docOpen, docUnlock, tabLoad, tabRelocate, fetchTile, onDoc, onReloadFailed, onPasswordRequired, onOpenFailed, onFocusDoc, sessionSave, sessionStartGet, sessionStartSet, sessionRestoreLast, sessionAskPending, groupSave, groupSavedDelete, groupSavedList, type SavedGroup, groupSavedOpen, type SessionStart, type SessionRestored, type SessionSave, tabDetach, tabAdopt, tabMove, onTabIncoming, windowLabel, windowClose, componentsStatus, componentsInstall, componentsRemove, componentsCancel, onComponentProgress } from "../platform/ipc";
 import type { OcrStatus } from "../model/ocrComponents";
-import { docPdfaCheck, docPdfaConvert, type PdfaBlocker } from "../platform/ipc";
-import { docAnnotations, docAnnotationDelete, docAnnotationContents, docAnnotationReply, authorGet, authorSet, languageGet, languageSet, menuLanguageSet, onMenuCommand } from "../platform/ipc";
+import { docPdfaCheck, docPdfaConvert, type PdfaBlocker, type FormField } from "../platform/ipc";
+import { docAnnotations, docAnnotationDelete, docAnnotationContents, docAnnotationReply, authorGet, authorSet, languageGet, languageSet, menuSet, onMenuCommand } from "../platform/ipc";
 import { settingsExport, markdownExport, onSynctexTarget, onSynctexError, synctexInverse, synctexEditorGet, synctexEditorSet, type SyncTarget } from "../platform/ipc";
 import { adjacentTab, addTab, closeTab, detachedDoc, dropTab, editGroup, emptyTabs, groupTabIds, moveTab, moveToGroup, newGroup, pinTab, placeTabs, renameTab, reopenTab, sortTabs, toggleGroup, updateTab, type SortKey, type TabsState } from "../model/tabs";
 import { updateCheck, updateInstall, updateRelaunch } from "../platform/updater";
@@ -381,7 +382,17 @@ export const saveMeta = (values: string[]) => {
   if (active !== null) void docSetMetadata(active, values.slice(0, 4)).catch(() => undefined);
 };
 export type { FormField } from "../platform/ipc";
-export const loadFields = docFormFields;
+let formFields: { doc: number; rev: number; pages: Promise<FormField[][]> } | null = null;
+export function loadFields(doc: number, rev: number, page: number): Promise<FormField[]> {
+  if (formFields?.doc !== doc || formFields.rev !== rev) {
+    const pages = docFormFields(doc);
+    formFields = { doc, rev, pages };
+    pages.catch(() => {
+      if (formFields?.pages === pages) formFields = null;
+    });
+  }
+  return formFields.pages.then((p) => p[page] ?? []);
+}
 export const setField = (doc: number, id: number, value: string) => void docFormSet(doc, id, value).catch(() => undefined);
 export const resetForm = (doc: number) => void docFormReset(doc).catch(() => undefined);
 export function flattenForm(doc: number) {
@@ -456,7 +467,7 @@ export const clearMarks = (doc: number) => useStore.setState((s) => ({ redactMar
 // REQ-PGE-240
 export function askRedact() {
   const { active, redactMarks } = useStore.getState();
-  if (active !== null && redactMarks[active]?.length) useStore.setState({ redactAsk: { doc: active, sanitize: false }, redactNotice: null, redactError: null });
+  if (active !== null && redactMarks[active]?.length) useStore.setState({ redactAsk: { doc: active, sanitize: true }, redactNotice: null, redactError: null });
 }
 export const setMarkColor = (kind: MarkupKind, rgb: [number, number, number] | null) =>
   commitSettings((s) => {
@@ -506,17 +517,36 @@ export const loadLanguage = () => languageGet();
 export async function initLanguage() {
   const locale = resolveLocale(await languageGet(), navigator.language);
   useStore.setState({ locale });
-  void menuLanguageSet(locale).catch(() => undefined);
 }
 export async function saveLanguage(language: string) {
   await languageSet(language);
   const locale = resolveLocale(language, navigator.language);
   useStore.setState({ locale });
-  void menuLanguageSet(locale).catch(() => undefined);
 }
+// REQ-CFG-60, REQ-CFG-65
 export function subscribeMenu(): () => void {
   const pending = onMenuCommand((id) => run(id));
-  return () => void pending.then((off) => off());
+  let last: unknown[] = [];
+  const push = () => {
+    const { locale, settings, active } = useStore.getState();
+    const now = [locale, settings, active === null];
+    if (now.every((v, i) => v === last[i])) return;
+    last = now;
+    const keys = Object.fromEntries(Object.entries(activeProfile(settings).shortcuts).flatMap(([id, k]) => (k[0] ? [[id, k[0]]] : [])));
+    void menuSet(locale, keys, active === null ? Object.keys(commands).filter(needsDoc) : []).catch(() => undefined);
+  };
+  const refocus = () => {
+    last = [];
+    push();
+  };
+  push();
+  const off = useStore.subscribe(push);
+  window.addEventListener("focus", refocus);
+  return () => {
+    off();
+    window.removeEventListener("focus", refocus);
+    void pending.then((stop) => stop());
+  };
 }
 export const loadAuthor = () => authorGet();
 export const saveAuthor = (author: string) => authorSet(author);
@@ -961,6 +991,7 @@ export function run(id: string) {
     "redact.apply": askRedact,
     "form.reset": () => s.active !== null && resetForm(s.active),
     "form.flatten": () => s.active !== null && useStore.setState({ flattenAsk: s.active }),
+    "ribbon.sign": () => useStore.setState({ ribbon: "sign" }),
     move: () => useStore.setState({ tool: toggleTool(s.tool, "move") }),
     resize: () => useStore.setState({ tool: toggleTool(s.tool, "resize") }),
     eraser: () => useStore.setState({ tool: toggleTool(s.tool, "eraser") }),

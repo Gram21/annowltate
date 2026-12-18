@@ -36,7 +36,8 @@ struct App {
     locked: Mutex<HashMap<DocId, PathBuf>>,
     deferred: Mutex<HashMap<DocId, PathBuf>>,
     next_id: AtomicU64,
-    startup: Mutex<Option<PathBuf>>,
+    startup: Mutex<Vec<PathBuf>>,
+    ready: AtomicBool,
     synctex_forward: Mutex<Option<synctex::ForwardRequest>>,
     settings: Mutex<Settings>,
     closed: Mutex<Vec<PathBuf>>,
@@ -163,6 +164,28 @@ fn startup_path(args: &[String]) -> Option<PathBuf> {
     args.get(1)
         .filter(|a| a.as_str() != "--synctex-forward")
         .map(PathBuf::from)
+}
+
+#[cfg(any(target_os = "macos", target_os = "ios", target_os = "android"))]
+fn opened_pdfs(urls: &[tauri::Url]) -> Vec<PathBuf> {
+    urls.iter()
+        .filter_map(|u| u.to_file_path().ok())
+        .filter(|p| is_pdf(p))
+        .collect()
+}
+
+/// Opens the path now when the frontend is ready, otherwise keeps it for `app_ready`.
+fn open_or_queue<R: Runtime>(app: &AppHandle<R>, path: PathBuf) {
+    let Some(state) = app.try_state::<App>() else {
+        return;
+    };
+    let mut startup = state.startup.lock().unwrap();
+    if state.ready.load(Ordering::SeqCst) {
+        drop(startup);
+        let _ = open_path(app, path);
+    } else {
+        startup.push(path);
+    }
 }
 
 /// REQ-NFR-120: a path is usable when the user picked it this session, or it is a recent-files entry or a saved session tab.
@@ -462,23 +485,28 @@ fn app_ready(app: AppHandle) -> Option<SessionRestore> {
     if let Some(req) = forward {
         synctex::forward_or_notify(&app, req);
     }
-    let path = app.state::<App>().startup.lock().unwrap().take();
-    match path {
-        Some(p) => {
+    let paths = {
+        let state = app.state::<App>();
+        let mut startup = state.startup.lock().unwrap();
+        state.ready.store(true, Ordering::SeqCst);
+        std::mem::take(&mut *startup)
+    };
+    if !paths.is_empty() {
+        for p in paths {
             let _ = open_path(&app, p);
-            None
         }
-        None if forwarded => None,
-        None => {
-            let (mode, session) = {
-                let state = app.state::<App>();
-                let settings = state.settings.lock().unwrap();
-                (settings.session_start, settings.session.clone())
-            };
-            match mode {
-                SessionStart::Restore => restore_session(&app, session),
-                SessionStart::Ask | SessionStart::Empty => None,
-            }
+        None
+    } else if forwarded {
+        None
+    } else {
+        let (mode, session) = {
+            let state = app.state::<App>();
+            let settings = state.settings.lock().unwrap();
+            (settings.session_start, settings.session.clone())
+        };
+        match mode {
+            SessionStart::Restore => restore_session(&app, session),
+            SessionStart::Ask | SessionStart::Empty => None,
         }
     }
 }
@@ -1002,8 +1030,13 @@ fn language_set(app: AppHandle, language: String) -> Result<(), IpcError> {
     Ok(state.store.save(&settings)?)
 }
 #[tauri::command]
-fn menu_language_set(app: AppHandle, locale: String) -> Result<(), IpcError> {
-    menu::set_language(&app, &locale).map_err(|e| IpcError {
+fn menu_set(
+    app: AppHandle,
+    locale: String,
+    keys: HashMap<String, String>,
+    disabled: Vec<String>,
+) -> Result<(), IpcError> {
+    menu::set(&app, &locale, &keys, &disabled).map_err(|e| IpcError {
         code: "menu.failed",
         detail: e.to_string(),
     })
@@ -1866,19 +1899,23 @@ struct FormFieldDto {
 }
 
 #[tauri::command]
-fn doc_form_fields(app: AppHandle, doc: u64, page: u32) -> Result<Vec<FormFieldDto>, IpcError> {
+async fn doc_form_fields(app: AppHandle, doc: u64) -> Result<Vec<Vec<FormFieldDto>>, IpcError> {
     let bytes = app.state::<App>().engine.save(DocId(doc))?;
-    Ok(annowltate_pdf::form_fields(&bytes, page)?
+    Ok(annowltate_pdf::all_form_fields(&bytes)?
         .into_iter()
-        .map(|f| FormFieldDto {
-            id: f.id,
-            kind: f.kind,
-            name: f.name,
-            value: f.value,
-            checked: f.checked,
-            multiline: f.multiline,
-            rect: f.rect,
-            options: f.options,
+        .map(|page| {
+            page.into_iter()
+                .map(|f| FormFieldDto {
+                    id: f.id,
+                    kind: f.kind,
+                    name: f.name,
+                    value: f.value,
+                    checked: f.checked,
+                    multiline: f.multiline,
+                    rect: f.rect,
+                    options: f.options,
+                })
+                .collect()
         })
         .collect())
 }
@@ -2377,7 +2414,7 @@ fn main() {
             if let Some(req) = synctex::forward_request(&args) {
                 synctex::forward_or_notify(app, req);
             } else if let Some(p) = startup_path(&args) {
-                let _ = open_path(app, p);
+                open_or_queue(app, p);
             }
         }))
         .register_asynchronous_uri_scheme_protocol("owl", |ctx, request, responder| {
@@ -2468,7 +2505,7 @@ fn main() {
             author_set,
             language_get,
             language_set,
-            menu_language_set,
+            menu_set,
             session_start_get,
             session_start_set,
             session_restore_last,
@@ -2515,7 +2552,7 @@ fn main() {
             }
             if let WindowEvent::DragDrop(DragDropEvent::Drop { paths, .. }) = event {
                 for p in paths.iter().filter(|p| is_pdf(p)) {
-                    let _ = open_path(window.app_handle(), p.clone());
+                    open_or_queue(window.app_handle(), p.clone());
                 }
             }
         })
@@ -2530,7 +2567,7 @@ fn main() {
                     .join("settings.json"),
             );
             let settings = store.load();
-            menu::set_language(app.handle(), &settings.language)?;
+            menu::set(app.handle(), &settings.language, &HashMap::new(), &[])?;
             if let Some(w) = app.get_webview_window("main") {
                 restore_window(&w, settings.window, settings.window_maximized);
             }
@@ -2549,15 +2586,29 @@ fn main() {
                 locked: Mutex::new(HashMap::new()),
                 deferred: Mutex::new(HashMap::new()),
                 next_id: AtomicU64::new(1),
-                startup: Mutex::new(startup_path(&std::env::args().collect::<Vec<_>>())),
+                startup: Mutex::new(
+                    startup_path(&std::env::args().collect::<Vec<_>>())
+                        .into_iter()
+                        .collect(),
+                ),
+                ready: AtomicBool::new(false),
                 synctex_forward: Mutex::new(synctex::forward_request(
                     &std::env::args().collect::<Vec<_>>(),
                 )),
             });
             Ok(())
         })
-        .run(tauri::generate_context!())
-        .expect("error while running annowltate");
+        .build(tauri::generate_context!())
+        .expect("error while building annowltate")
+        .run(|app, event| match event {
+            #[cfg(any(target_os = "macos", target_os = "ios", target_os = "android"))]
+            tauri::RunEvent::Opened { urls } => {
+                for p in opened_pdfs(&urls) {
+                    open_or_queue(app, p);
+                }
+            }
+            _ => {}
+        });
 }
 
 fn remember_window(window: &tauri::Window, event: &WindowEvent) {
@@ -2638,9 +2689,11 @@ fn fit_window(saved: [i32; 4], monitors: &[[i32; 4]]) -> Option<[i32; 4]> {
 
 #[cfg(test)]
 mod tests {
+    #[cfg(any(target_os = "macos", target_os = "ios", target_os = "android"))]
+    use super::opened_pdfs;
     use super::{
-        adopt, authorize, detach_window, detached_doc, detached_label, move_to_main, open_path,
-        pdfium_dir, write_new, App, Edits,
+        adopt, authorize, detach_window, detached_doc, detached_label, move_to_main, open_or_queue,
+        open_path, pdfium_dir, write_new, App, Edits,
     };
     use super::{
         dedup_session_tabs, doc_for_path, is_authorized, is_pdf, is_web_uri, link_host,
@@ -2800,6 +2853,34 @@ mod tests {
         );
     }
 
+    /// REQ-VIW-35: a PDF file that the operating system opens is a path, other URLs are ignored.
+    #[cfg(any(target_os = "macos", target_os = "ios", target_os = "android"))]
+    #[test]
+    fn opened_pdf_urls_yield_pdf_paths_only() {
+        let urls = [
+            tauri::Url::parse("file:///a/multipage.pdf").unwrap(),
+            tauri::Url::parse("file:///a/notes.txt").unwrap(),
+            tauri::Url::parse("https://example.com/b.pdf").unwrap(),
+        ];
+        assert_eq!(opened_pdfs(&urls), [PathBuf::from("/a/multipage.pdf")]);
+    }
+
+    /// REQ-VIW-35: a file opened before the frontend is ready waits in the startup list.
+    #[test]
+    fn open_before_frontend_ready_is_queued() {
+        let dir = tempfile::tempdir().unwrap();
+        let app = mock_app_with_state(dir.path());
+        open_or_queue(app.handle(), PathBuf::from("/a/first.pdf"));
+        open_or_queue(app.handle(), PathBuf::from("/a/second.pdf"));
+        assert_eq!(
+            *app.state::<App>().startup.lock().unwrap(),
+            [
+                PathBuf::from("/a/first.pdf"),
+                PathBuf::from("/a/second.pdf")
+            ]
+        );
+    }
+
     fn mock_app_with_state(dir: &Path) -> tauri::App<tauri::test::MockRuntime> {
         let app = tauri::test::mock_app();
         let engine = PdfiumEngine::new(&pdfium_dir(app.handle())).unwrap();
@@ -2809,7 +2890,8 @@ mod tests {
             locked: Mutex::new(HashMap::new()),
             deferred: Mutex::new(HashMap::new()),
             next_id: AtomicU64::new(1),
-            startup: Mutex::new(None),
+            startup: Mutex::new(Vec::new()),
+            ready: AtomicBool::new(false),
             synctex_forward: Mutex::new(None),
             settings: Mutex::new(Settings::default()),
             closed: Mutex::new(Vec::new()),

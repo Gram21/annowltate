@@ -178,7 +178,7 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Verification:** Integration with a raw byte search. Pages built in the test, with an incremental update.
 
 ### REQ-PGE-300: Sanitize option
-- **Description:** Where the user selects `redact.sanitize`, the application shall also remove document metadata, embedded files, and JavaScript.
+- **Description:** When the application applies redaction, the application shall also remove document metadata, embedded files, and JavaScript. The option `redact.sanitize` is selected by default. If the user clears it, the application shall keep these items.
 - **Type:** Non-functional (ISO 25010: Security)
 - **Priority:** SHOULD
 - **Status:** Implemented

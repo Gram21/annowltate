@@ -360,6 +360,8 @@
   "menu.hide": "Hide",
   "menu.hideOthers": "Hide others",
   "menu.showAll": "Show all",
+  "menu.services": "Services",
+  "menu.go": "Go",
   "menu.cut": "Cut",
   "menu.copy": "Copy",
   "menu.paste": "Paste",

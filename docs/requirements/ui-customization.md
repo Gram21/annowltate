@@ -48,7 +48,14 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Type:** Functional (ISO 25010: Usability)
 - **Priority:** MUST
 - **Status:** Implemented
-- **Verification:** Unit: `src-tauri/src/menu.rs` (labels per locale) and `src/state/store.menu.test.ts` (a language change rebuilds the menu, the system language applies at start, a menu command runs its command). No fixture. Gap: no E2E test of the native menu. The menu holds App, Edit, Window and Help. The in-window `MenuBar.tsx` remains.
+- **Verification:** Unit: `src-tauri/src/menu.rs` (labels per locale) and `src/state/store.menu.test.ts` (a language change rebuilds the menu, the system language applies at start, a menu command runs its command). No fixture. Gap: no E2E test of the native menu. REQ-CFG-65 lists the menu content. The in-window `MenuBar.tsx` remains.
+
+### REQ-CFG-65: Native menu commands
+- **Description:** The native menu shall offer the main commands of the command registry with the shortcuts of the active profile. It shall hold the menus App, File, Edit, View, Go, Tabs, Tools, Window, and Help. While no document is open, the native menu shall disable the commands that need a document.
+- **Type:** Functional (ISO 25010: Usability)
+- **Priority:** SHOULD
+- **Status:** Implemented
+- **Verification:** Unit: `src-tauri/src/menu.rs` checks that each menu command is a registered command with the same label, that the menu holds the key commands and every command with a default shortcut, and that only menu commands reach the frontend. `src/state/store.menu.test.ts` checks the shortcuts and the disabled commands that the frontend sends. No fixture. Gap: no E2E test opens the native menu. On macOS, the menu items show the shortcuts. The frontend key handler runs a shortcut once, and the menu item does not run it again. On Windows and Linux, the items show no shortcuts. Manual: open each native menu on macOS and press `Cmd+S`, then confirm one save.
 
 ### REQ-CFG-70: Add a language
 - **Description:** The application shall support a new language after a developer adds one locale file and one entry in the language list.

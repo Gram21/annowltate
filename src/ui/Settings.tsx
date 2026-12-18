@@ -299,6 +299,7 @@ export function Settings() {
           }}>
             <option value="vscode">VS Code</option>
             <option value="texstudio">TeXstudio</option>
+            <option value="zed">Zed</option>
             <option value="vim">Vim</option>
             <option value="emacs">Emacs</option>
             <option value="custom">{t("settings.synctexCustom")}</option>

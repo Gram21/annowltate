@@ -38,7 +38,7 @@ describe("redaction marks", () => {
   it("REQ-PGE-240 apply in the review asks for confirmation", () => {
     render(<RedactReview doc={4} t={t} />);
     fireEvent.click(screen.getByRole("button", { name: t("cmd.redactApply") }));
-    expect(useStore.getState().redactAsk).toEqual({ doc: 4, sanitize: false });
+    expect(useStore.getState().redactAsk).toEqual({ doc: 4, sanitize: true });
     expect(screen.queryByRole("region", { name: t("redact.review") })).toBeNull();
   });
 });
