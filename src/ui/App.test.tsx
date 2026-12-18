@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { translate } from "../model/i18n";
 import { useStore } from "../state/store";
 import { App } from "./App";
@@ -13,6 +13,11 @@ vi.mock("../state/store", async (importOriginal) => ({
   subscribeDocs: () => undefined,
   subscribeMenu: () => undefined,
   loadRecent: vi.fn(async () => []),
+  loadTile: vi.fn(async () => null),
+  loadLinks: vi.fn(async () => []),
+  loadFields: vi.fn(async () => []),
+  loadTextRects: vi.fn(async () => []),
+  loadPageText: vi.fn(async () => ""),
   closeDoc,
   ...conflictActions,
 }));
@@ -177,5 +182,31 @@ describe("ribbon toggle", () => {
     fireEvent.click(screen.getByRole("button", { name: t("ribbon.hide") }));
     fireEvent.click(screen.getAllByRole("tab")[0]!);
     expect(panel().hidden).toBe(false);
+  });
+});
+
+describe("windowed pages", () => {
+  it("REQ-NFR-30 mounts tiles and overlays only for pages near the viewport", () => {
+    const observed: Element[] = [];
+    let report: (entries: Partial<IntersectionObserverEntry>[]) => void = () => undefined;
+    vi.stubGlobal("IntersectionObserver", class {
+      constructor(private cb: (e: Partial<IntersectionObserverEntry>[]) => void, opts?: IntersectionObserverInit) {
+        if (opts?.root) report = cb;
+      }
+      observe(el: Element) { if (el.id.startsWith("page-")) observed.push(el); }
+      disconnect() {}
+    });
+    const pages = Array.from({ length: 30 }, () => ({ width: 600, height: 800, label: "" }));
+    act(() => useStore.setState({ tabs: [{ id: 7, title: "a.pdf" }], active: 7, current: 0, docs: { 7: { id: 7, rev: 1, title: "a.pdf", pages } } }));
+    render(<App />);
+    const tiles = (i: number) => document.getElementById(`page-${i}`)!.querySelectorAll("canvas").length;
+
+    expect(tiles(0)).toBeGreaterThan(0);
+    expect(tiles(20)).toBe(0);
+    expect(document.getElementById("page-20")).not.toBeNull();
+    act(() => report(observed.map((target) => ({ target, isIntersecting: target.id === "page-20" }))));
+    expect(tiles(20)).toBeGreaterThan(0);
+    cleanup();
+    vi.unstubAllGlobals();
   });
 });

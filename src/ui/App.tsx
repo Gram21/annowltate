@@ -13,6 +13,7 @@ import { FindBar } from "./FindBar";
 import { Minimap } from "./Minimap";
 import { Outline } from "./Outline";
 import { useRevealCurrent } from "./useRevealCurrent";
+import { useNearPages } from "./useNearPages";
 import { Annotations } from "./Annotations";
 import { Page } from "./Page";
 import { SignPanel, SignAdd } from "./Signatures";
@@ -110,6 +111,7 @@ export function App() {
   const view = useRef<HTMLElement>(null);
   const sidebarEl = useRef<HTMLElement>(null);
   useRevealCurrent(sidebarEl, panel === "thumbs" && doc ? current : null);
+  const near = useNearPages(view, `${doc?.id}-${count}-${mode}-${settings.coverPage}`);
   const edge = useRef<"top" | "bottom" | null>(null);
   useEffect(() => {
     if (mode !== "single" || !view.current) return;
@@ -346,7 +348,7 @@ export function App() {
               <div key={r} className={mode === "grid" ? "grid" : "row"}>
                 {row.map((i) => {
                   const p = doc.pages[i]!;
-                  const page = <Page key={`${doc.id}-${i}`} doc={doc.id} rev={doc.rev} page={i} width={p.width} height={p.height} zoom={mode === "grid" ? 0.25 : undefined} />;
+                  const page = <Page key={`${doc.id}-${i}`} doc={doc.id} rev={doc.rev} page={i} width={p.width} height={p.height} zoom={mode === "grid" ? 0.25 : undefined} active={near === null || near.has(i) || i === current} />;
                   return mode === "grid" ? (
                     <button key={i} className="thumb" aria-label={t("page.thumb").replace("{}", String(i + 1))} onClick={() => openFromGrid(i)}>{page}</button>
                   ) : (

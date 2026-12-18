@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { memo, useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { translate } from "../model/i18n";
 import { tileGrid, TILE_SIZE } from "../model/tiles";
 import { tileScale } from "../model/zoom";
@@ -15,9 +15,9 @@ import { isMac, shortcutLabels } from "../model/shortcuts";
 import { activeProfile } from "../model/profiles";
 import { Tip } from "./Tooltip";
 
-type Props = { doc: number; rev: number; page: number; width: number; height: number; zoom?: number };
+type Props = { doc: number; rev: number; page: number; width: number; height: number; zoom?: number; active?: boolean };
 
-export function Page({ doc, rev, page, width, height, zoom: fixed }: Props) {
+export const Page = memo(function Page({ doc, rev, page, width, height, zoom: fixed, active = true }: Props) {
   const global = useStore((s) => s.zoom);
   const current = useStore((s) => s.current === page);
   const zoom = fixed ?? global;
@@ -43,23 +43,27 @@ export function Page({ doc, rev, page, width, height, zoom: fixed }: Props) {
         }
       }}
     >
-      {tileGrid(width, height, scale).map(({ x, y }) => (
+      {active && tileGrid(width, height, scale).map(({ x, y }) => (
         <TileCanvas key={`${scale}-${x}-${y}`} {...{ doc, rev, page, scale, x, y, css }} />
       ))}
       {fixed === undefined && <PageText {...{ doc, rev, page }} />}
-      {fixed === undefined && <TextLayer {...{ doc, rev, page, zoom }} />}
-      {fixed === undefined && <Links {...{ doc, rev, page, zoom }} />}
-      {fixed === undefined && <Fields {...{ doc, rev, page, zoom }} />}
-      {fixed === undefined && <Drag {...{ doc, page, zoom }} />}
-      {fixed === undefined && <SignGhost {...{ doc, page, zoom }} />}
-      {fixed === undefined && <Marks {...{ doc, page, zoom }} />}
-      {fixed === undefined && <RedactMarks {...{ doc, page, zoom }} />}
-      {fixed === undefined && <AnnotMark {...{ doc, page, zoom }} />}
-      {fixed === undefined && <SyncMark {...{ doc, page, zoom }} />}
-      {fixed === undefined && <KeyCursor {...{ doc, page, zoom }} />}
+      {active && fixed === undefined && (
+        <>
+          <TextLayer {...{ doc, rev, page, zoom }} />
+          <Links {...{ doc, rev, page, zoom }} />
+          <Fields {...{ doc, rev, page, zoom }} />
+          <Drag {...{ doc, page, zoom }} />
+          <SignGhost {...{ doc, page, zoom }} />
+          <Marks {...{ doc, page, zoom }} />
+          <RedactMarks {...{ doc, page, zoom }} />
+          <AnnotMark {...{ doc, page, zoom }} />
+          <SyncMark {...{ doc, page, zoom }} />
+          <KeyCursor {...{ doc, page, zoom }} />
+        </>
+      )}
     </div>
   );
-}
+});
 
 const round = (n: number) => Math.round(n);
 
