@@ -653,6 +653,34 @@ pub fn display_appearances(bytes: &[u8]) -> Option<Vec<u8>> {
     save(doc).ok()
 }
 
+pub struct Probe {
+    pub xfa: bool,
+    pub labels: bool,
+    pub shown: Option<Vec<u8>>,
+}
+
+/// Reads XFA, page-label and `/NeedAppearances` state with one parse. Unreadable or encrypted files report labels as present.
+pub fn probe(bytes: &[u8]) -> Probe {
+    let Ok(mut doc) = Document::load_mem(bytes) else {
+        return Probe {
+            xfa: false,
+            labels: true,
+            shown: None,
+        };
+    };
+    let xfa = acroform(&doc).is_some_and(|f| f.has(b"XFA"));
+    let encrypted = doc.is_encrypted();
+    let labels = encrypted || doc.catalog().is_ok_and(|c| c.has(b"PageLabels"));
+    let shown = (!encrypted && need_appearances(&doc))
+        .then(|| {
+            build_appearances(&mut doc)
+                .ok()
+                .and_then(|_| save(doc).ok())
+        })
+        .flatten();
+    Probe { xfa, labels, shown }
+}
+
 pub fn has_xfa(bytes: &[u8]) -> bool {
     Document::load_mem(bytes).is_ok_and(|doc| acroform(&doc).is_some_and(|f| f.has(b"XFA")))
 }
