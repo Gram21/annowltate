@@ -39,7 +39,7 @@ import { Presentation } from "./Presentation";
 
 
 export function App() {
-  const { tool, active, docs, locale, zoom, stale, conflict, liveOff, theme, invertPages, settings, mode, current, sidebar, panel, findOpen, signNotice, signed, ocr, ocrAsk, synctexNotice, openError, placeholders, relocate, openFromGrid, setCurrent, goPage, jumpTo, picked, pickPage, dropPages, ribbon, ribbonHidden, flattenAsk, pageAsk, redactAsk, redactNotice, redactError, presentation, sessionAsk } = useStore();
+  const { tool, active, docs, locale, zoom, stale, conflict, liveOff, theme, invertPages, settings, mode, current, sidebar, panel, findOpen, signNotice, signed, ocr, ocrAsk, synctexNotice, openError, placeholders, relocate, openFromGrid, setCurrent, goPage, jumpTo, picked, pickPage, dropPages, ribbon, ribbonHidden, flattenAsk, pageAsk, redactAsk, redactNotice, redactError, docError, presentation, sessionAsk } = useStore();
   const t = (k: Key) => translate(locale, k);
   const mac = isMac();
   const shortcuts = (id: string) => shortcutLabels(activeProfile(settings), id, mac);
@@ -145,7 +145,7 @@ export function App() {
     id === "@page" ? (
       <span key={id} className="pager">
         <input
-          aria-label={t("cmd.nextPage")}
+          aria-label={t("page.number")}
           disabled={!doc}
           value={draft ?? (doc ? pageText(doc.labels ?? [], current) : "")}
           onChange={(e) => setDraft(e.target.value)}
@@ -284,8 +284,9 @@ export function App() {
       {ocr && <div className="banner" role="status">{t("ocr.running")} {ocr.done}/{ocr.total}<button onClick={cancelOcr}>{t("ocr.cancel")}</button></div>}
       {redactNotice !== null && <div className="banner" role="status">{t("redact.raster").replace("{}", redactNotice.map((p) => p + 1).join(", "))}<Tip label={t("banner.dismiss")}><button aria-label={t("banner.dismiss")} onClick={() => useStore.setState({ redactNotice: null })}>×</button></Tip></div>}
       {redactError && <div className="banner" role="alert">{t(redactError.key)} {redactError.detail}<Tip label={t("banner.dismiss")}><button aria-label={t("banner.dismiss")} onClick={() => useStore.setState({ redactError: null })}>×</button></Tip></div>}
+      {docError && <div className="banner" role="alert">{t(docError.key)} {docError.detail}<Tip label={t("banner.dismiss")}><button aria-label={t("banner.dismiss")} onClick={() => useStore.setState({ docError: null })}>×</button></Tip></div>}
       {doc && signNotice && <div className="banner" role="status">{t("sign.notice")}<Tip label={t("banner.dismiss")}><button aria-label={t("banner.dismiss")} onClick={() => useStore.setState({ signNotice: false })}>×</button></Tip></div>}
-      {synctexNotice && <div className="banner" role="status">{t(noticeKey(synctexNotice.code))} {synctexNotice.detail}<Tip label={t("banner.dismiss")}><button onClick={() => useStore.setState({ synctexNotice: null })}>×</button></Tip></div>}
+      {synctexNotice && <div className="banner" role="status">{t(noticeKey(synctexNotice.code))} {synctexNotice.detail}<Tip label={t("banner.dismiss")}><button aria-label={t("banner.dismiss")} onClick={() => useStore.setState({ synctexNotice: null })}>×</button></Tip></div>}
       {openError && <div className="banner" role="alert">{t("open.failed").replace("{}", openError.name)} {t(openReasonKey(openError.code))}<Tip label={t("banner.dismiss")}><button aria-label={t("banner.dismiss")} onClick={() => useStore.setState({ openError: null })}>×</button></Tip></div>}
       {doc && conflict[doc.id] && (
         <div className="banner" role="alert">

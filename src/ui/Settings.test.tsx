@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { translate } from "../model/i18n";
 import { defaultSettings } from "../model/profiles";
-import { saveAuthor, saveSessionStart, saveSettle, useStore } from "../state/store";
+import { saveAuthor, saveEditorCommand, saveSessionStart, saveSettle, useStore } from "../state/store";
 import { Settings } from "./Settings";
 
 vi.mock("../state/store", async (importOriginal) => ({
@@ -56,6 +56,14 @@ describe("Settings dialog", () => {
 
     fireEvent.change(select, { target: { value: "ask" } });
     expect(saveSessionStart).toHaveBeenCalledWith("ask");
+  });
+
+  it("REQ-SYN-80 says the editor command is unchanged when the user declines the native confirmation", async () => {
+    vi.mocked(saveEditorCommand).mockRejectedValueOnce({ code: "synctex.editor_declined", detail: "" });
+    render(<Settings />);
+    openSettings();
+    fireEvent.click(screen.getByRole("button", { name: t("settings.synctexSave") }));
+    expect((await screen.findByRole("alert")).textContent).toBe(t("synctex.editor_declined"));
   });
 
   it("REQ-PLT-60 shows the update check on and stores an opt-out", () => {

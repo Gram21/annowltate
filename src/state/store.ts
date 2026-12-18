@@ -93,6 +93,7 @@ type Store = TabsState & {
   redactAsk: RedactAsk | null;
   redactNotice: number[] | null;
   redactError: { key: Key; detail: string } | null;
+  docError: { key: Key; detail: string } | null;
   find: { doc: number; query: string; hits: Hit[]; index: number } | null;
   findOpen: boolean;
   history: History;
@@ -215,6 +216,7 @@ export const useStore = create<Store>((set, get) => ({
   redactAsk: null,
   redactNotice: null,
   redactError: null,
+  docError: null,
   find: null,
   findOpen: false,
   history: emptyHistory,
@@ -585,7 +587,7 @@ export function subscribeMenu(): () => void {
 export const loadAuthor = () => authorGet();
 export const saveAuthor = (author: string) => authorSet(author);
 export const loadEditorCommand = () => synctexEditorGet();
-export const saveEditorCommand = (editor: string[]) => synctexEditorSet(editor);
+export const saveEditorCommand = (editor: string[]) => synctexEditorSet(editor, useStore.getState().locale);
 export type { SessionStart } from "../platform/ipc";
 export const loadSessionStart = () => sessionStartGet();
 export const loadSettle = () => settleGet();
@@ -911,6 +913,7 @@ function subscribeSession(): () => void {
 
 export type Pdfa = { blockers: PdfaBlocker[]; ghostscript: boolean; unicode: boolean; removed: string[] | null; error: string | null };
 
+const docFailed = (key: Key) => (e: unknown) => useStore.setState({ docError: { key, detail: String((e as { detail?: string }).detail ?? "") } });
 const errorCode = (e: unknown) => (typeof e === "object" && e !== null && "code" in e ? String(e.code) : String(e));
 
 export async function convertPdfa(ghostscript: boolean, confirmed = false) {
@@ -1071,10 +1074,10 @@ export function run(id: string) {
       const off = !s.liveOff[id];
       void docLiveSet(id, !off).then(() => useStore.setState((st) => ({ liveOff: off ? { ...st.liveOff, [id]: true } : Object.fromEntries(Object.entries(st.liveOff).filter(([k]) => Number(k) !== id)) }))).catch(() => undefined);
     },
-    save: () => s.active !== null && void docSave(s.active),
-    saveAs: () => s.active !== null && void docSaveAs(s.active).then((ok) => ok && closeDoc(s.active!)),
-    redo: () => s.active !== null && void docRedo(s.active).then(() => clearMarks(s.active!)),
-    undo: () => s.active !== null && void docUndo(s.active).then(() => clearMarks(s.active!)),
+    save: () => s.active !== null && void docSave(s.active).catch(docFailed("doc.saveFailed")),
+    saveAs: () => s.active !== null && void docSaveAs(s.active).then((ok) => ok && closeDoc(s.active!), docFailed("doc.saveFailed")),
+    redo: () => s.active !== null && void docRedo(s.active).then(() => clearMarks(s.active!), docFailed("doc.redoFailed")),
+    undo: () => s.active !== null && void docUndo(s.active).then(() => clearMarks(s.active!), docFailed("doc.undoFailed")),
     "tab.new": openDialog,
     "tab.reopenClosed": () => s.reopenClosed(),
     "session.restore": () => void restoreLastSession(),

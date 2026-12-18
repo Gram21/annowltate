@@ -5,6 +5,8 @@ import { z } from "zod";
 import { AnnotationItem, DocInfo, Link, OutlineItem, SearchHit, ReloadFailed } from "../model/doc";
 import { OcrStatus } from "../model/ocrComponents";
 
+const listenHere = <T>(event: string, cb: (e: { payload: T }) => void) => listen<T>(event, cb, { target: getCurrentWindow().label });
+
 export const docOpen = () => invoke<void>("doc_open");
 export const docUnlock = (doc: number, password: string) => invoke<void>("doc_unlock", { doc, password });
 const TabGroupIn = z.object({ id: z.string(), name: z.string(), color: z.string(), collapsed: z.boolean() });
@@ -51,9 +53,9 @@ export const componentsInstall = (ids: string[]) => invoke<void>("components_ins
 export const componentsRemove = (ids: string[]) => invoke<void>("components_remove", { ids });
 export const componentsCancel = () => invoke<void>("components_cancel");
 export const onComponentProgress = (cb: (p: { id: string; done: number; total: number }) => void) =>
-  listen<{ id: string; done: number; total: number }>("ocr:component_progress", (e) => cb(e.payload));
+  listenHere<{ id: string; done: number; total: number }>("ocr:component_progress", (e) => cb(e.payload));
 export const onOcrProgress = (cb: (p: { doc: number; done: number; total: number }) => void) =>
-  listen<{ doc: number; done: number; total: number }>("ocr:progress", (e) => cb(e.payload));
+  listenHere<{ doc: number; done: number; total: number }>("ocr:progress", (e) => cb(e.payload));
 export const sigList = () => invoke<string[]>("sig_list");
 export const sigAdd = (png: string) => invoke<string[]>("sig_add", { png });
 export const sigRemove = (index: number) => invoke<string[]>("sig_remove", { index });
@@ -71,7 +73,7 @@ export const tabDetach = (doc: number) => invoke<void>("tab_detach", { doc });
 export const tabAdopt = async (doc: number) => DocInfo.parse(await invoke("tab_adopt", { doc }));
 // REQ-TAB-140
 export const tabMove = (doc: number) => invoke<void>("tab_move", { doc });
-export const onTabIncoming = (cb: (doc: number) => void) => listen<number>("tab:incoming", (e) => cb(e.payload));
+export const onTabIncoming = (cb: (doc: number) => void) => listenHere<number>("tab:incoming", (e) => cb(e.payload));
 export const docSetMetadata = (doc: number, values: string[]) => invoke<void>("doc_set_metadata", { doc, values });
 export type PdfaBlocker = { page: number | null; code: string; detail: string; removable: boolean };
 export const docPdfaCheck = (doc: number, unicode: boolean) => invoke<{ blockers: PdfaBlocker[]; ghostscript: boolean }>("doc_pdfa_check", { doc, unicode });
@@ -108,15 +110,15 @@ export const authorGet = () => invoke<string>("author_get");
 export const languageGet = () => invoke<string>("language_get");
 export const languageSet = (language: string) => invoke<void>("language_set", { language });
 export const menuSet = (locale: string, keys: Record<string, string>, disabled: string[]) => invoke<void>("menu_set", { locale, keys, disabled });
-export const onMenuCommand = (cb: (id: string) => void) => listen<string>("menu:command", (e) => cb(e.payload));
+export const onMenuCommand = (cb: (id: string) => void) => listenHere<string>("menu:command", (e) => cb(e.payload));
 export const authorSet = (author: string) => invoke<void>("author_set", { author });
 export const synctexEditorGet = () => invoke<string[]>("synctex_editor_get");
-export const synctexEditorSet = (editor: string[]) => invoke<void>("synctex_editor_set", { editor });
+export const synctexEditorSet = (editor: string[], locale: string) => invoke<void>("synctex_editor_set", { editor, locale });
 const SyncTarget = z.object({ doc: z.number(), page: z.number(), rect: z.tuple([z.number(), z.number(), z.number(), z.number()]) });
 export type SyncTarget = z.infer<typeof SyncTarget>;
-export const onSynctexTarget = (cb: (t: SyncTarget) => void) => listen<unknown>("synctex:target", (e) => cb(SyncTarget.parse(e.payload)));
+export const onSynctexTarget = (cb: (t: SyncTarget) => void) => listenHere<unknown>("synctex:target", (e) => cb(SyncTarget.parse(e.payload)));
 export const onSynctexError = (cb: (e: { code: string; detail: string }) => void) =>
-  listen<{ code: string; detail: string }>("synctex:error", (e) => cb(e.payload));
+  listenHere<{ code: string; detail: string }>("synctex:error", (e) => cb(e.payload));
 export const recentList = async () => z.array(z.string()).parse(await invoke("recent_list"));
 export const recentOpen = (index: number) => invoke<void>("recent_open", { index });
 export const docView = async (doc: number) => z.tuple([z.number(), z.number()]).nullable().parse(await invoke("doc_view", { doc }));
@@ -138,24 +140,24 @@ export const markdownExport = (name: string, text: string) => invoke<boolean>("s
 
 const DocFlag = z.object({ doc: z.number() });
 const Dirty = DocFlag.extend({ dirty: z.boolean() });
-export const onDirty = (cb: (d: { doc: number; dirty: boolean }) => void) => listen<unknown>("doc:dirty", (e) => cb(Dirty.parse(e.payload)));
-export const onConflict = (cb: (doc: number) => void) => listen<unknown>("doc:conflict", (e) => cb(DocFlag.parse(e.payload).doc));
-export const onFocusDoc = (cb: (doc: number) => void) => listen<unknown>("doc:focus", (e) => cb(DocFlag.parse(e.payload).doc));
-export const onCloseRequested = (cb: () => void) => listen<unknown>("app:close_requested", () => cb());
+export const onDirty = (cb: (d: { doc: number; dirty: boolean }) => void) => listenHere<unknown>("doc:dirty", (e) => cb(Dirty.parse(e.payload)));
+export const onConflict = (cb: (doc: number) => void) => listenHere<unknown>("doc:conflict", (e) => cb(DocFlag.parse(e.payload).doc));
+export const onFocusDoc = (cb: (doc: number) => void) => listenHere<unknown>("doc:focus", (e) => cb(DocFlag.parse(e.payload).doc));
+export const onCloseRequested = (cb: () => void) => listenHere<unknown>("app:close_requested", () => cb());
 
 export function onDoc(event: "doc:opened" | "doc:reloaded", cb: (d: DocInfo) => void) {
-  return listen<unknown>(event, (e) => cb(DocInfo.parse(e.payload)));
+  return listenHere<unknown>(event, (e) => cb(DocInfo.parse(e.payload)));
 }
 
 export function onReloadFailed(cb: (d: ReloadFailed) => void) {
-  return listen<unknown>("doc:reload_failed", (e) => cb(ReloadFailed.parse(e.payload)));
+  return listenHere<unknown>("doc:reload_failed", (e) => cb(ReloadFailed.parse(e.payload)));
 }
 
 const PasswordRequired = z.object({ doc: z.number(), name: z.string() });
 export const onPasswordRequired = (cb: (d: z.infer<typeof PasswordRequired>) => void) =>
-  listen<unknown>("doc:password_required", (e) => cb(PasswordRequired.parse(e.payload)));
+  listenHere<unknown>("doc:password_required", (e) => cb(PasswordRequired.parse(e.payload)));
 const OpenFailed = z.object({ name: z.string(), code: z.string() });
-export const onOpenFailed = (cb: (d: z.infer<typeof OpenFailed>) => void) => listen<unknown>("doc:open_failed", (e) => cb(OpenFailed.parse(e.payload)));
+export const onOpenFailed = (cb: (d: z.infer<typeof OpenFailed>) => void) => listenHere<unknown>("doc:open_failed", (e) => cb(OpenFailed.parse(e.payload)));
 
 const tileBase = navigator.userAgent.includes("Windows") ? "http://owl.localhost" : "owl://localhost";
 

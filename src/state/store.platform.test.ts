@@ -20,6 +20,7 @@ const ipc = vi.hoisted(() => ({
 }));
 const handlers = vi.hoisted(() => new Map<string, (e: { payload: unknown }) => void>());
 vi.mock("../platform/ipc", async (orig) => ({ ...(await orig<object>()), ...ipc }));
+vi.mock("@tauri-apps/api/window", () => ({ getCurrentWindow: () => ({ label: "main" }) }));
 vi.mock("@tauri-apps/api/event", () => ({
   listen: (name: string, cb: (e: { payload: unknown }) => void) => {
     handlers.set(name, cb);
@@ -46,6 +47,12 @@ beforeEach(() => {
 test("REQ-PLT-70 file.save writes the active document", () => {
   store.run("save");
   expect(ipc.docSave).toHaveBeenCalledWith(1);
+});
+
+test("REQ-PLT-70 a failed save shows an error banner", async () => {
+  ipc.docSave.mockRejectedValueOnce({ detail: "disk full" } as never);
+  store.run("save");
+  await vi.waitFor(() => expect(store.useStore.getState().docError).toEqual({ key: "doc.saveFailed", detail: "disk full" }));
 });
 
 test("REQ-PLT-80 file.saveAs asks for a new file and then closes the old tab", async () => {

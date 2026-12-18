@@ -2,9 +2,11 @@ import { beforeEach, expect, test, vi } from "vitest";
 
 const invoke = vi.hoisted(() => vi.fn(() => Promise.resolve()));
 vi.mock("@tauri-apps/api/core", () => ({ invoke }));
-vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
+const listen = vi.hoisted(() => vi.fn());
+vi.mock("@tauri-apps/api/event", () => ({ listen }));
+vi.mock("@tauri-apps/api/window", () => ({ getCurrentWindow: () => ({ label: "win-2" }) }));
 
-import { docFormFlatten, docFormReset, sessionRestoreLast, sessionSave } from "./ipc";
+import { docFormFlatten, docFormReset, onCloseRequested, onMenuCommand, sessionRestoreLast, sessionSave } from "./ipc";
 
 beforeEach(() => invoke.mockClear());
 
@@ -29,4 +31,11 @@ test("REQ-TAB-75 a tab name survives the session round trip and old sessions sti
 
   invoke.mockImplementationOnce(async () => ({ tabs: [tab], groups: [], active: 1 }) as never);
   expect((await sessionRestoreLast())?.tabs[0]?.name).toBeUndefined();
+});
+
+test("REQ-TAB-130 event listeners only hear events for their own window", () => {
+  onCloseRequested(() => {});
+  onMenuCommand(() => {});
+  expect(listen).toHaveBeenCalledWith("app:close_requested", expect.any(Function), { target: "win-2" });
+  expect(listen).toHaveBeenCalledWith("menu:command", expect.any(Function), { target: "win-2" });
 });

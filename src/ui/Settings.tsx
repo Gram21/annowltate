@@ -317,7 +317,7 @@ export function Settings() {
           }} />
         </label>
         <div className="actions">
-          <button type="button" onClick={() => void saveEditorCommand(parseEditor(editorText)).then(() => setError(null), () => setError(t("settings.synctexSaveFailed")))}>{t("settings.synctexSave")}</button>
+          <button type="button" onClick={() => void saveEditorCommand(parseEditor(editorText)).then(() => setError(null), (e: unknown) => setError(t((e as { code?: string } | null)?.code === "synctex.editor_declined" ? "synctex.editor_declined" : "settings.synctexSaveFailed")))}>{t("settings.synctexSave")}</button>
         </div>
         {error && <p role="alert">{error}</p>}
         {isBuiltin(active.name) ? (
