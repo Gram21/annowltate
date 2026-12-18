@@ -170,9 +170,9 @@ pub(crate) fn xmp_stream_id(doc: &Document) -> Option<ObjectId> {
 
 pub(crate) fn xmp_text(doc: &Document) -> String {
     catalog_xmp(doc)
-        .map(|s| {
-            s.decompressed_content()
-                .unwrap_or_else(|_| s.content.clone())
+        .and_then(|s| {
+            s.get_plain_content_with_limit(crate::redact::MAX_CONTENT)
+                .ok()
         })
         .map(|b| String::from_utf8_lossy(&b).into_owned())
         .unwrap_or_default()

@@ -1,4 +1,5 @@
 use crate::meta::{decode, encode, info_id};
+use crate::redact::MAX_CONTENT;
 use annowltate_domain::{DomainError, PdfaBlocker, Result};
 use lopdf::content::{Content, Operation};
 use lopdf::{dictionary, Dictionary, Document, Object, ObjectId, Stream, StringFormat};
@@ -272,6 +273,14 @@ fn repair(
     }
 }
 
+fn is_hidden(d: &Dictionary) -> bool {
+    d.has(b"Rect")
+        && name(d, b"Subtype").is_some_and(|s| s != b"Popup")
+        && d.get(b"F")
+            .and_then(Object::as_i64)
+            .is_ok_and(|f| f & (2 | 32) != 0)
+}
+
 /// REQ-PDA-50
 fn fix(doc: &mut Document, unicode: bool) -> Vec<PdfaBlocker> {
     let mut found = Found::new();
@@ -290,7 +299,10 @@ fn fix(doc: &mut Document, unicode: bool) -> Vec<PdfaBlocker> {
     let mut actions = HashMap::new();
     let mut appearances = HashSet::new();
     for (n, pid) in doc.get_pages() {
-        match doc.get_and_decode_page_content(pid) {
+        match doc
+            .get_page_content_with_limit(pid, MAX_CONTENT)
+            .and_then(|c| Content::decode(&c))
+        {
             Ok(c) if cmyk_ops(&c.operations) => {
                 found.insert((Some(n - 1), "cmyk", String::new(), false));
             }
@@ -310,7 +322,10 @@ fn fix(doc: &mut Document, unicode: bool) -> Vec<PdfaBlocker> {
             .ok()
             .filter(|s| name(&s.dict, b"Subtype") == Some(b"Form"))
         {
-            match s.decompressed_content().map(|c| Content::decode(&c)) {
+            match s
+                .get_plain_content_with_limit(MAX_CONTENT)
+                .map(|c| Content::decode(&c))
+            {
                 Ok(Ok(c)) if cmyk_ops(&c.operations) => {
                     found.insert((page, "cmyk", String::new(), false));
                 }
@@ -327,6 +342,21 @@ fn fix(doc: &mut Document, unicode: bool) -> Vec<PdfaBlocker> {
             inspect(doc, d, page, &mut found, unicode)
         });
     }
+    let hidden: HashSet<ObjectId> = doc
+        .objects
+        .iter()
+        .filter(|(_, obj)| obj.as_dict().is_ok_and(is_hidden))
+        .map(|(id, _)| *id)
+        .collect();
+    for id in &hidden {
+        found.insert((
+            pages.get(id).copied(),
+            "annotation_flags",
+            String::new(),
+            true,
+        ));
+    }
+    crate::pages::purge(doc, hidden, &HashSet::new());
     for (id, obj) in doc.objects.iter_mut() {
         let page = pages.get(id).copied();
         let mut fix = |code: &'static str| {
@@ -430,7 +460,7 @@ pub fn claims_pdfa(bytes: &[u8]) -> bool {
             .1
             .as_stream()
             .ok()?
-            .decompressed_content()
+            .get_plain_content_with_limit(MAX_CONTENT)
             .ok()
     };
     xmp().is_some_and(|x| x.windows(11).any(|w| w == b"pdfaid:part"))
@@ -725,6 +755,39 @@ mod tests {
             profile.as_stream().unwrap().decompressed_content().unwrap(),
             srgb_icc()
         );
+    }
+
+    /// REQ-PDA-50: hidden annotations are removed, not made visible.
+    #[test]
+    fn conversion_removes_hidden_annotations() {
+        let mut doc = Document::load_mem(&fixture("pdfa-candidate-embedded.pdf")).unwrap();
+        let page = doc.get_pages()[&1];
+        let mut annots = match doc.get_dictionary(page).unwrap().get(b"Annots") {
+            Ok(Object::Array(a)) => a.clone(),
+            _ => Vec::new(),
+        };
+        for flags in [2, 32] {
+            annots.push(
+                doc.add_object(dictionary! {
+                    "Type" => "Annot", "Subtype" => "Text", "F" => flags,
+                    "Contents" => Object::string_literal("hidden-note"),
+                    "Rect" => vec![10.into(), 10.into(), 10.into(), 10.into()],
+                })
+                .into(),
+            );
+        }
+        doc.get_dictionary_mut(page).unwrap().set("Annots", annots);
+        let mut source = Vec::new();
+        doc.save_to(&mut source).unwrap();
+        let (out, removed) = convert(&source, false).unwrap();
+        assert!(removed.iter().any(|r| r == "annotation_flags"));
+        let mut plain = Document::load_mem(&out).unwrap();
+        plain.decompress();
+        let mut raw = Vec::new();
+        plain.save_to(&mut raw).unwrap();
+        assert!(source.windows(11).any(|w| w == b"hidden-note"));
+        assert!(!raw.windows(11).any(|w| w == b"hidden-note"));
+        assert!(check(&out, false).unwrap().is_empty());
     }
 
     /// REQ-PDA-30: PDF/A-2u lists fonts without a Unicode mapping and converts once each has one.

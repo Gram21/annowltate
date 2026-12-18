@@ -32,9 +32,32 @@ fn finish(mut doc: Document, keep: &[ObjectId]) -> Result<Vec<u8>> {
     if keep.is_empty() || live.len() != keep.len() {
         return Err(DomainError::PageOutOfRange);
     }
+    let dead: HashSet<ObjectId> = doc
+        .objects
+        .iter()
+        .filter(|(id, o)| {
+            !live.contains(id)
+                && o.as_dict()
+                    .is_ok_and(|d| d.get(b"Type").and_then(Object::as_name).ok() == Some(b"Page"))
+        })
+        .map(|(id, _)| *id)
+        .collect();
+    let annots = |pages: &HashSet<ObjectId>| -> HashSet<ObjectId> {
+        pages
+            .iter()
+            .filter_map(|&p| doc.get_dictionary(p).ok()?.get(b"Annots").ok())
+            .filter_map(|a| doc.dereference(a).ok()?.1.as_array().ok())
+            .flatten()
+            .filter_map(|a| a.as_reference().ok())
+            .collect()
+    };
+    let shared = annots(&live);
+    let mut gone: HashSet<ObjectId> = &annots(&dead) - &shared;
+    gone.extend(&dead);
     flatten(&mut doc, keep)?;
     drop_dead_links(&mut doc, keep, &live)?;
     drop_dead_outline(&mut doc, &live)?;
+    purge(&mut doc, gone, &dead);
     doc.prune_objects();
     let mut out = Vec::new();
     doc.save_to(&mut out).map_err(bad)?;
@@ -82,7 +105,9 @@ pub fn insert(bytes: &[u8], at: u32, other: Option<(&[u8], &[u32])>) -> Result<V
     let at = (at as usize).min(keep.len());
     let add = match other {
         None => {
-            let model = keep[at.min(keep.len() - 1)];
+            let model = *keep
+                .get(at.min(keep.len().saturating_sub(1)))
+                .ok_or(DomainError::PageOutOfRange)?;
             vec![blank_like(&mut doc, model)?]
         }
         Some((other, pages)) => {
@@ -507,6 +532,110 @@ fn drop_dead_outline(doc: &mut Document, live: &HashSet<ObjectId>) -> Result<()>
     Ok(())
 }
 
+/// REQ-PGE-40, REQ-PGE-80, REQ-PGE-270
+/// Deletes the objects in `gone` and everything that belongs to them, and removes every reference to them.
+/// An object belongs to a deleted one through `/Parent` (popups, widgets), `/IRT` (replies), `/Obj`
+/// (structure references), `/Pg` (structure elements without kept children), `/P` to a page in `pages`,
+/// a destination to a page in `pages`, or `/Kids` that are all deleted (fields).
+pub(crate) fn purge(doc: &mut Document, mut gone: HashSet<ObjectId>, pages: &HashSet<ObjectId>) {
+    loop {
+        let more: Vec<ObjectId> = doc
+            .objects
+            .iter()
+            .filter(|(id, o)| !gone.contains(id) && doomed(o, &gone, pages))
+            .map(|(id, _)| *id)
+            .collect();
+        if more.is_empty() {
+            break;
+        }
+        gone.extend(more);
+    }
+    doc.objects.retain(|id, _| !gone.contains(id));
+    for o in doc.objects.values_mut() {
+        scrub(o, &gone, pages);
+    }
+}
+
+fn is_gone(o: &Object, gone: &HashSet<ObjectId>) -> bool {
+    o.as_reference().is_ok_and(|r| gone.contains(&r))
+}
+
+fn doomed(o: &Object, gone: &HashSet<ObjectId>, pages: &HashSet<ObjectId>) -> bool {
+    let d = match o {
+        Object::Reference(r) => return gone.contains(r),
+        Object::Array(a) => {
+            return matches!(a.as_slice(), [Object::Reference(p), Object::Name(_), ..] if pages.contains(p))
+        }
+        Object::Dictionary(d) => d,
+        Object::Stream(s) => &s.dict,
+        _ => return false,
+    };
+    let at = |k: &[u8]| d.get(k).ok();
+    fn kept_kid(o: &Object, gone: &HashSet<ObjectId>) -> bool {
+        match o {
+            Object::Reference(r) => !gone.contains(r),
+            Object::Dictionary(d) => d
+                .get(b"Pg")
+                .and_then(Object::as_reference)
+                .is_ok_and(|p| !gone.contains(&p)),
+            Object::Array(a) => a.iter().any(|k| kept_kid(k, gone)),
+            _ => false,
+        }
+    }
+    [&b"Parent"[..], b"IRT", b"Obj"]
+        .iter()
+        .any(|k| at(k).is_some_and(|o| is_gone(o, gone)))
+        || at(b"Pg").is_some_and(|o| is_gone(o, gone))
+            && !at(b"K").is_some_and(|k| kept_kid(k, gone))
+        || at(b"P")
+            .and_then(|o| o.as_reference().ok())
+            .is_some_and(|p| pages.contains(&p))
+        || at(b"D").is_some_and(|o| doomed(o, gone, pages))
+        || matches!(at(b"Kids"), Some(Object::Array(k)) if !k.is_empty() && k.iter().all(|o| is_gone(o, gone)))
+}
+
+fn scrub(o: &mut Object, gone: &HashSet<ObjectId>, pages: &HashSet<ObjectId>) {
+    match o {
+        Object::Array(a) => {
+            a.retain(|i| !doomed(i, gone, pages));
+            a.iter_mut().for_each(|i| scrub(i, gone, pages));
+        }
+        Object::Dictionary(d) => scrub_dict(d, gone, pages),
+        Object::Stream(s) => scrub_dict(&mut s.dict, gone, pages),
+        _ => {}
+    }
+}
+
+fn scrub_dict(d: &mut Dictionary, gone: &HashSet<ObjectId>, pages: &HashSet<ObjectId>) {
+    for key in [&b"Names"[..], b"Nums"] {
+        if let Ok(Object::Array(pairs)) = d.get_mut(key) {
+            *pairs = pairs
+                .chunks(2)
+                .filter(|kv| !kv.get(1).is_some_and(|v| doomed(v, gone, pages)))
+                .flatten()
+                .cloned()
+                .collect();
+            // ParentTree arrays are indexed by MCID, so a deleted element becomes null to keep the others in place.
+            for v in pairs.iter_mut() {
+                if let Object::Array(items) = v {
+                    for i in items.iter_mut().filter(|i| doomed(i, gone, pages)) {
+                        *i = Object::Null;
+                    }
+                }
+            }
+        }
+    }
+    let dead: Vec<Vec<u8>> = d
+        .iter()
+        .filter(|(_, v)| doomed(v, gone, pages))
+        .map(|(k, _)| k.clone())
+        .collect();
+    for k in dead {
+        d.remove(&k);
+    }
+    d.iter_mut().for_each(|(_, v)| scrub(v, gone, pages));
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -606,7 +735,82 @@ mod tests {
         assert_eq!(notes(&moved), ["note-b", "note-a"]);
         let parts = split(&two, &[vec![1]]).unwrap();
         assert_eq!(notes(&parts[0]), ["note-b"]);
-        assert!(field_names(&parts[0]).contains(&"b".to_string()));
+        assert_eq!(field_names(&parts[0]), ["b"]);
+    }
+
+    fn has(bytes: &[u8], needle: &str) -> bool {
+        bytes.windows(needle.len()).any(|w| w == needle.as_bytes())
+    }
+
+    /// REQ-PGE-80, REQ-PGE-40: an extracted part keeps no field, destination, structure element or annotation
+    /// of the dropped pages, and keeps those of its own pages.
+    #[test]
+    fn split_leaves_no_content_of_dropped_pages() {
+        let mut doc =
+            Document::load_mem(&insert(&form_pdf("a"), 1, Some((&form_pdf("b"), &[]))).unwrap())
+                .unwrap();
+        let [a, b] = [1, 2].map(|n| doc.get_pages()[&n]);
+        let content = doc.add_object(lopdf::Stream::new(dictionary! {}, b"(page-a) Tj".to_vec()));
+        doc.get_dictionary_mut(a).unwrap().set("Contents", content);
+        let elem = |doc: &mut Document, page: ObjectId, text: &str| {
+            doc.add_object(dictionary! {
+                "Type" => "StructElem", "S" => "P", "Pg" => page, "K" => 0,
+                "ActualText" => Object::string_literal(text),
+            })
+        };
+        let (ea, eb) = (elem(&mut doc, a, "tag-a"), elem(&mut doc, b, "tag-b"));
+        let tree = doc.add_object(dictionary! {
+            "Type" => "StructTreeRoot", "K" => vec![ea.into(), eb.into()],
+            "ParentTree" => dictionary! { "Nums" => vec![0.into(), vec![ea.into()].into(), 1.into(), vec![eb.into()].into()] },
+        });
+        let fit = |p: ObjectId| Object::Array(vec![p.into(), "Fit".into()]);
+        let cat = doc.catalog_mut().unwrap();
+        cat.set("StructTreeRoot", tree);
+        cat.set(
+            "Dests",
+            dictionary! { "dest-a" => fit(a), "dest-b" => fit(b) },
+        );
+        cat.set(
+            "Names",
+            dictionary! { "Dests" => dictionary! { "Names" => vec![
+                Object::string_literal("name-a"), fit(a), Object::string_literal("name-b"), fit(b),
+            ] } },
+        );
+        let mut src = Vec::new();
+        doc.save_to(&mut src).unwrap();
+        for needle in ["note-a", "tag-a", "dest-a", "name-a", "page-a"] {
+            assert!(has(&src, needle), "fixture must contain {needle}");
+        }
+        let part = &split(&src, &[vec![1]]).unwrap()[0];
+        for needle in ["note-a", "tag-a", "dest-a", "name-a", "page-a", "(a)"] {
+            assert!(!has(part, needle), "{needle}");
+        }
+        for needle in ["note-b", "tag-b", "dest-b", "name-b"] {
+            assert!(has(part, needle), "{needle}");
+        }
+        assert_eq!(field_names(part), ["b"]);
+    }
+
+    /// REQ-PGE-50: inserting a blank page into a document without pages fails instead of panicking.
+    #[test]
+    fn blank_insert_into_a_document_without_pages_fails() {
+        let mut doc = Document::load_mem(&plain_pdf()).unwrap();
+        let pages = doc
+            .catalog()
+            .unwrap()
+            .get(b"Pages")
+            .unwrap()
+            .as_reference()
+            .unwrap();
+        let tree = doc.get_dictionary_mut(pages).unwrap();
+        tree.set("Kids", Vec::<Object>::new());
+        tree.set("Count", 0);
+        let mut empty = Vec::new();
+        doc.save_to(&mut empty).unwrap();
+        assert!(matches!(
+            insert(&empty, 0, None),
+            Err(DomainError::PageOutOfRange)
+        ));
     }
 
     /// REQ-PGE-70: merge creates one document with the pages of all files in order.

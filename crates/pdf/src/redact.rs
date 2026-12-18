@@ -2,7 +2,7 @@ use annowltate_domain::{DomainError, Result};
 use lopdf::content::{Content, Operation};
 use lopdf::{dictionary, Dictionary, Document, Object, ObjectId, Stream, StringFormat};
 use std::cell::Cell;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::f32::consts::SQRT_2;
 use std::rc::Rc;
 
@@ -76,6 +76,7 @@ pub fn remove_under_marks(
     let page_dict = doc.get_dictionary_mut(page_id).map_err(bad)?;
     page_dict.set("Contents", contents);
     page_dict.remove(b"Thumb");
+    drop_structure(&mut doc)?;
     doc.prune_objects();
     let mut out = Vec::new();
     doc.save_to(&mut out).map_err(bad)?;
@@ -135,7 +136,7 @@ type Matrix = [f32; 6];
 const IDENTITY: Matrix = [1.0, 0.0, 0.0, 1.0, 0.0, 0.0];
 const UNIT: [f32; 4] = [0.0, 0.0, 1.0, 1.0];
 const MAX_DEPTH: usize = 16;
-const MAX_CONTENT: usize = 16 << 20;
+pub(crate) const MAX_CONTENT: usize = 16 << 20;
 const IMAGE_KEYS: [&[u8]; 12] = [
     b"Type",
     b"Subtype",
@@ -363,10 +364,10 @@ fn drop_annots(
     if kept.len() == count {
         return Ok(());
     }
-    unlink_annots(doc, &gone);
     doc.get_dictionary_mut(page)
         .map_err(bad)?
         .set("Annots", Object::Array(kept));
+    unlink_annots(doc, &gone);
     Ok(())
 }
 
@@ -1202,6 +1203,7 @@ pub fn flatten_page(
         dictionary! { "XObject" => dictionary! { "Im0" => image_id } },
     );
     unlink_annots(&mut doc, &page_annots);
+    drop_structure(&mut doc)?;
     doc.prune_objects();
     let mut out = Vec::new();
     doc.save_to(&mut out).map_err(bad)?;
@@ -1209,24 +1211,29 @@ pub fn flatten_page(
 }
 
 fn unlink_annots(doc: &mut Document, annots: &[ObjectId]) {
-    for obj in doc.objects.values_mut() {
-        match obj {
-            Object::Dictionary(d) => unlink_dict(d, annots),
-            Object::Stream(s) => unlink_dict(&mut s.dict, annots),
-            _ => {}
+    for &id in annots {
+        let mut cur = id;
+        for _ in 0..64 {
+            let Ok(d) = doc.get_dictionary_mut(cur) else {
+                break;
+            };
+            for key in [&b"V"[..], b"DV", b"RV"] {
+                d.remove(key);
+            }
+            let Ok(parent) = d.get(b"Parent").and_then(Object::as_reference) else {
+                break;
+            };
+            cur = parent;
         }
     }
+    crate::pages::purge(doc, annots.iter().copied().collect(), &HashSet::new());
 }
 
-fn unlink_dict(dict: &mut Dictionary, annots: &[ObjectId]) {
-    for key in [&b"Kids"[..], b"Fields"] {
-        if let Ok(Object::Array(items)) = dict.get_mut(key) {
-            items.retain(|o| !o.as_reference().is_ok_and(|r| annots.contains(&r)));
-        }
-    }
-    if let Ok(Object::Dictionary(form)) = dict.get_mut(b"AcroForm") {
-        unlink_dict(form, annots);
-    }
+fn drop_structure(doc: &mut Document) -> Result<()> {
+    let catalog = doc.catalog_mut().map_err(bad)?;
+    catalog.remove(b"StructTreeRoot");
+    catalog.remove(b"MarkInfo");
+    Ok(())
 }
 
 #[cfg(test)]
@@ -1391,6 +1398,61 @@ mod tests {
         let doc = Document::load_mem(&out).unwrap();
         let page = doc.get_pages()[&1];
         assert!(doc.get_page_annotations(page).unwrap().is_empty());
+    }
+
+    /// REQ-PGE-270, REQ-PGE-250: popups, replies, parent field values and tags of removed
+    /// annotations leave the file too, also when they sit outside the mark.
+    #[test]
+    fn exact_removal_drops_everything_linked_to_removed_annotations() {
+        let src = edited("BT /F1 24 Tf 20 20 Td (keep) Tj ET", |doc, page| {
+            let secret = || Object::string_literal(SECRET);
+            let corner = || vec![195.into(), 0.into(), 200.into(), 5.into()];
+            let field = doc.new_object_id();
+            let widget = doc.add_object(dictionary! {
+                "Type" => "Annot", "Subtype" => "Widget", "Parent" => field, "P" => page,
+                "Rect" => vec![10.into(), 55.into(), 190.into(), 85.into()],
+            });
+            doc.objects.insert(field, dictionary! {
+                "FT" => "Tx", "T" => Object::string_literal("f"), "V" => secret(), "Kids" => vec![widget.into()],
+            }.into());
+            let note = doc.add_object(dictionary! {
+                "Type" => "Annot", "Subtype" => "Text", "P" => page,
+                "Rect" => vec![20.into(), 60.into(), 30.into(), 70.into()],
+            });
+            let popup = doc.add_object(dictionary! {
+                "Type" => "Annot", "Subtype" => "Popup", "Parent" => note, "Contents" => secret(), "Rect" => corner(),
+            });
+            let reply = doc.add_object(dictionary! {
+                "Type" => "Annot", "Subtype" => "Text", "IRT" => note, "Contents" => secret(), "Rect" => corner(),
+            });
+            let objr =
+                doc.add_object(dictionary! { "Type" => "OBJR", "Obj" => widget, "Pg" => page });
+            let elem = doc.add_object(dictionary! {
+                "Type" => "StructElem", "S" => "Form", "ActualText" => secret(), "Pg" => page, "K" => vec![objr.into()],
+            });
+            let tree = doc
+                .add_object(dictionary! { "Type" => "StructTreeRoot", "K" => vec![elem.into()] });
+            doc.get_dictionary_mut(page).unwrap().set(
+                "Annots",
+                vec![widget.into(), note.into(), popup.into(), reply.into()],
+            );
+            let root = doc.trailer.get(b"Root").unwrap().as_reference().unwrap();
+            let catalog = doc.get_dictionary_mut(root).unwrap();
+            catalog.set("AcroForm", dictionary! { "Fields" => vec![field.into()] });
+            catalog.set("StructTreeRoot", tree);
+            catalog.set("MarkInfo", dictionary! { "Marked" => true });
+        });
+        assert!(leaks(&src), "fixture must contain the secret");
+        let out = remove_under_marks(&src, 0, &[MARK], BLACK)
+            .unwrap()
+            .expect("exact removal");
+        assert!(!leaks(&out));
+        let doc = Document::load_mem(&out).unwrap();
+        assert!(doc
+            .get_page_annotations(doc.get_pages()[&1])
+            .unwrap()
+            .is_empty());
+        assert!(doc.catalog().unwrap().get(b"StructTreeRoot").is_err());
     }
 
     /// REQ-PGE-310: content that cannot be removed exactly returns no output, so the caller rasterizes.
@@ -2118,6 +2180,39 @@ mod tests {
         let e = engine();
         e.open(DocId(81), 1, "s", out.clone().into()).unwrap();
         assert!(e.text_in(DocId(81), 0, KEEP_TLBR).unwrap().contains("keep"));
+    }
+
+    /// REQ-PGE-300: a file attachment that the structure tree still references leaves the file.
+    #[test]
+    fn sanitize_drops_attachments_referenced_by_tags() {
+        let src = edited("BT /F1 24 Tf 20 20 Td (keep me) Tj ET", |doc, page| {
+            let data = doc.add_object(Stream::new(
+                dictionary! { "Type" => "EmbeddedFile" },
+                SECRET.as_bytes().to_vec(),
+            ));
+            let spec = doc.add_object(dictionary! {
+                "Type" => "Filespec", "F" => Object::string_literal("a.txt"), "EF" => dictionary! { "F" => data },
+            });
+            let clip = doc.add_object(dictionary! {
+                "Type" => "Annot", "Subtype" => "FileAttachment", "FS" => spec, "P" => page,
+                "Rect" => vec![0.into(), 0.into(), 10.into(), 10.into()],
+            });
+            let objr = doc.add_object(dictionary! { "Type" => "OBJR", "Obj" => clip });
+            let elem = doc.add_object(dictionary! {
+                "Type" => "StructElem", "S" => "Annot", "Pg" => page, "K" => vec![objr.into()],
+            });
+            let tree = doc
+                .add_object(dictionary! { "Type" => "StructTreeRoot", "K" => vec![elem.into()] });
+            doc.get_dictionary_mut(page)
+                .unwrap()
+                .set("Annots", vec![clip.into()]);
+            let root = doc.trailer.get(b"Root").unwrap().as_reference().unwrap();
+            doc.get_dictionary_mut(root)
+                .unwrap()
+                .set("StructTreeRoot", tree);
+        });
+        assert!(leaks(&src), "fixture must contain the secret");
+        assert!(!leaks(&sanitize(&src).unwrap()));
     }
 
     const SECRET: &str = "SECRET-4711";
