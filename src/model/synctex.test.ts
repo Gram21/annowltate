@@ -14,9 +14,10 @@ test("REQ-SYN-50 Cmd on macOS and Ctrl elsewhere start inverse search", () => {
   expect(isInverseClick({ ctrlKey: false, metaKey: false }, false)).toBe(false);
 });
 
-test("REQ-SYN-70 presets give the documented VS Code and TeXstudio commands", () => {
+test("REQ-SYN-70 presets give the documented VS Code, TeXstudio, and Zed commands", () => {
   expect(editorPresets.vscode).toEqual(["code", "--goto", "%f:%l:%c"]);
   expect(editorPresets.texstudio).toEqual(["texstudio", "%f", "--line", "%l:%c"]);
+  expect(editorPresets.zed).toEqual(["zed", "%f:%l:%c"]);
 });
 
 test("REQ-SYN-70 a stored command shows its preset, any other command shows custom", () => {

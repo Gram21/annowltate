@@ -8,6 +8,7 @@ export const isInverseClick = (e: { ctrlKey: boolean; metaKey: boolean }, mac: b
 export const editorPresets = {
   vscode: ["code", "--goto", "%f:%l:%c"],
   texstudio: ["texstudio", "%f", "--line", "%l:%c"],
+  zed: ["zed", "%f:%l:%c"],
   vim: ["vim", "+%l", "%f"],
   emacs: ["emacsclient", "-n", "+%l:%c", "%f"],
 } as const;
