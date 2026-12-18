@@ -43,6 +43,7 @@ struct App {
     closed: Mutex<Vec<PathBuf>>,
     authorized: Mutex<HashSet<PathBuf>>,
     edits: Mutex<HashMap<DocId, Edits>>,
+    full_rewrite: Mutex<HashSet<DocId>>,
     own_writes: Mutex<HashMap<DocId, u64>>,
     handed_off: Mutex<HashSet<DocId>>,
     owners: Mutex<HashMap<DocId, String>>,
@@ -114,7 +115,6 @@ async fn doc_ocr(
         .store(false, Ordering::Relaxed);
     let worker = app.clone();
     let layers = tauri::async_runtime::spawn_blocking(move || -> Result<Vec<_>, DomainError> {
-        use annowltate_domain::Ocr;
         let state = worker.state::<App>();
         let ocr = tesseract(&worker)?;
         annowltate_ocr::check_languages(&langs, &ocr.languages())?;
@@ -129,7 +129,13 @@ async fn doc_ocr(
                     .trim()
                     .is_empty())
             },
-            |page| ocr.recognize(&state.engine.render(DocId(doc), page, OCR_SCALE)?, &langs),
+            |page| {
+                ocr.recognize_cancellable(
+                    &state.engine.render(DocId(doc), page, OCR_SCALE)?,
+                    &langs,
+                    &|| state.ocr_cancel.load(Ordering::Relaxed),
+                )
+            },
             |done, total| {
                 let _ = worker.emit("ocr:progress", OcrProgress { doc, done, total });
             },
@@ -1436,13 +1442,21 @@ fn doc_redo(app: AppHandle, doc: u64) -> Result<(), IpcError> {
     step(&app, doc, false)
 }
 
-fn saved_bytes(engine: &PdfiumEngine, id: DocId, source: &Path) -> Result<Vec<u8>, IpcError> {
+fn saved_bytes(
+    engine: &PdfiumEngine,
+    id: DocId,
+    source: &Path,
+    full_rewrite: bool,
+) -> Result<Vec<u8>, IpcError> {
     let edited = engine.save(id)?;
-    let base = FsSource.read_all(source)?;
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| d.as_secs());
     let edited = annowltate_pdf::touch_mod_date(&edited, now).unwrap_or(edited);
+    if full_rewrite {
+        return Ok(edited);
+    }
+    let base = FsSource.read_all(source)?;
     Ok(annowltate_pdf::append_update(&base, &edited)?)
 }
 
@@ -1456,8 +1470,10 @@ fn save_doc(app: &AppHandle, id: DocId) -> Result<(), IpcError> {
         .get(&id)
         .map(|e| e.path.clone())
         .ok_or(DomainError::UnknownDoc)?;
-    let bytes = saved_bytes(&state.engine, id, &path)?;
+    let full = state.full_rewrite.lock().unwrap().contains(&id);
+    let bytes = saved_bytes(&state.engine, id, &path, full)?;
     write_file(app, id, &path, &bytes)?;
+    state.full_rewrite.lock().unwrap().remove(&id);
     state
         .edits
         .lock()
@@ -1510,7 +1526,13 @@ async fn doc_save_as(app: AppHandle, doc: u64, suffix: Option<String>) -> Result
         .get(&DocId(doc))
         .map(|e| e.path.clone())
         .ok_or(DomainError::UnknownDoc)?;
-    let bytes = saved_bytes(&app.state::<App>().engine, DocId(doc), &source)?;
+    let full = app
+        .state::<App>()
+        .full_rewrite
+        .lock()
+        .unwrap()
+        .contains(&DocId(doc));
+    let bytes = saved_bytes(&app.state::<App>().engine, DocId(doc), &source, full)?;
     authorize(&app, &path);
     write_new(&app, &path, &bytes)?;
     let _ = open_new(&app, path, &doc_target(&app, DocId(doc)));
@@ -1549,6 +1571,7 @@ async fn settings_export(
 fn discard_doc(app: &AppHandle, id: DocId) {
     let state = app.state::<App>();
     state.edits.lock().unwrap().remove(&id);
+    state.full_rewrite.lock().unwrap().remove(&id);
     state.own_writes.lock().unwrap().remove(&id);
     if let Some(entry) = state.docs.lock().unwrap().remove(&id) {
         state.closed.lock().unwrap().push(entry.path);
@@ -2187,6 +2210,7 @@ fn doc_redact(
         bytes
     };
     commit(&app, id, before, bytes);
+    app.state::<App>().full_rewrite.lock().unwrap().insert(id);
     Ok(RedactReport { raster_pages })
 }
 
@@ -2701,6 +2725,7 @@ fn main() {
                 closed: Mutex::new(Vec::new()),
                 authorized: Mutex::new(HashSet::new()),
                 edits: Mutex::new(HashMap::new()),
+                full_rewrite: Mutex::new(HashSet::new()),
                 own_writes: Mutex::new(HashMap::new()),
                 handed_off: Mutex::new(HashSet::new()),
                 owners: Mutex::new(HashMap::new()),
@@ -3025,6 +3050,7 @@ mod tests {
             closed: Mutex::new(Vec::new()),
             authorized: Mutex::new(HashSet::new()),
             edits: Mutex::new(HashMap::new()),
+            full_rewrite: Mutex::new(HashSet::new()),
             own_writes: Mutex::new(HashMap::new()),
             handed_off: Mutex::new(HashSet::new()),
             owners: Mutex::new(HashMap::new()),
@@ -3361,10 +3387,28 @@ mod tests {
             .unwrap();
         engine.edit_page(id, 0, PageEdit::RotateCw).unwrap();
         assert_eq!(FsSource.read_all(&src).unwrap(), original);
-        let saved = saved_bytes(&engine, id, &src).unwrap();
+        let saved = saved_bytes(&engine, id, &src, false).unwrap();
         assert_eq!(FsSource.read_all(&src).unwrap(), original);
         annowltate_watch::atomic_write(&src, &saved).unwrap();
         assert_ne!(FsSource.read_all(&src).unwrap(), original);
+    }
+
+    /// REQ-PGE-290: after a redaction the save does not build on the earlier revision on disk.
+    #[test]
+    fn full_rewrite_save_does_not_use_the_source_revision() {
+        let original = include_bytes!("../../fixtures/multipage.pdf").to_vec();
+        let engine = PdfiumEngine::new(
+            &Path::new(env!("CARGO_MANIFEST_DIR")).join("../vendor/pdfium/current"),
+        )
+        .unwrap();
+        let id = DocId(1);
+        engine
+            .open_with_password(id, 0, "multipage.pdf", original.into(), None)
+            .unwrap();
+        let gone = Path::new("/nonexistent/multipage.pdf");
+        assert!(saved_bytes(&engine, id, gone, false).is_err());
+        let saved = saved_bytes(&engine, id, gone, true).unwrap();
+        assert!(saved.starts_with(b"%PDF-"));
     }
 
     /// REQ-NFR-120: only paths picked this session or listed as recent are usable.
@@ -3441,12 +3485,11 @@ mod tests {
     #[test]
     fn synctex_source_outside_pdf_folder_needs_a_grant() {
         let scratch = tempfile::tempdir().unwrap();
-        let root = scratch.path().canonicalize().unwrap();
         let app = mock_app_with_state(scratch.path());
         let handle = app.handle();
-        let pdf = root.join("main.pdf");
-        annowltate_watch::atomic_write(&pdf, b"%PDF-1.4").unwrap();
-        let near = root.join("main.tex");
+        annowltate_watch::atomic_write(&scratch.path().join("main.pdf"), b"%PDF-1.4").unwrap();
+        let pdf = annowltate_watch::existing_file(&scratch.path().join("main.pdf")).unwrap();
+        let near = pdf.with_file_name("main.tex");
         let far = std::env::temp_dir().join("elsewhere").join("main.tex");
         assert!(crate::synctex::require_source_access(handle, &pdf, &near).is_ok());
         assert_eq!(

@@ -6,6 +6,7 @@ use annowltate_synctex::SyncTexParser;
 use annowltate_watch::{existing_file, synctex_file, FsSource};
 use std::path::{Path, PathBuf};
 use tauri::{AppHandle, Emitter, Manager, Runtime};
+use tauri_plugin_dialog::{DialogExt, MessageDialogButtons};
 
 pub struct ForwardRequest {
     pub tex: PathBuf,
@@ -216,8 +217,26 @@ pub fn synctex_editor_get(app: AppHandle) -> Vec<String> {
         .clone()
 }
 
+fn needs_confirmation(stored: &[String], editor: &[String]) -> bool {
+    !editor.is_empty() && editor != stored
+}
+
+/// Debug quoting escapes newlines and control characters, so no argument can hide in the dialog.
+fn command_line(editor: &[String]) -> String {
+    editor
+        .iter()
+        .map(|a| format!("{a:?}"))
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// The WebView picks only the locale. The dialog text and the command line come from the core.
 #[tauri::command]
-pub fn synctex_editor_set(app: AppHandle, editor: Vec<String>) -> Result<(), IpcError> {
+pub async fn synctex_editor_set(
+    app: AppHandle,
+    editor: Vec<String>,
+    locale: String,
+) -> Result<(), IpcError> {
     if editor
         .first()
         .is_some_and(|program| program.trim().is_empty())
@@ -226,6 +245,30 @@ pub fn synctex_editor_set(app: AppHandle, editor: Vec<String>) -> Result<(), Ipc
             code: "synctex.editor_unset",
             detail: String::new(),
         });
+    }
+    let stored = synctex_editor_get(app.clone());
+    if needs_confirmation(&stored, &editor) {
+        let text = crate::menu::labels(&locale);
+        let label = |k: &str| text.get(k).cloned().unwrap_or_else(|| k.to_owned());
+        let message = format!(
+            "{}\n\n{}",
+            label("synctex.confirmEditor"),
+            command_line(&editor)
+        );
+        let buttons = MessageDialogButtons::OkCancelCustom(
+            label("settings.synctexSave"),
+            label("unsaved.cancel"),
+        );
+        let confirmed = crate::on_dialog(&app, move |a| {
+            a.dialog().message(message).buttons(buttons).blocking_show()
+        })
+        .await?;
+        if !confirmed {
+            return Err(IpcError {
+                code: "synctex.editor_declined",
+                detail: String::new(),
+            });
+        }
     }
     let state = app.state::<App>();
     let mut s = state.settings.lock().unwrap();
@@ -339,6 +382,27 @@ mod tests {
         let file = PathBuf::from("/w/a $(touch x) %l; rm -rf.tex");
         assert_eq!(fill("%f", &file, 1, 0), "/w/a $(touch x) %l; rm -rf.tex");
         assert_eq!(fill("a%%f", &file, 1, 0), format!("a%{}", file.display()));
+    }
+
+    /// REQ-SYN-80
+    #[test]
+    fn only_a_new_editor_command_needs_confirmation() {
+        let code: Vec<String> = ["code", "--goto", "%f:%l:%c"].map(String::from).to_vec();
+        let vim: Vec<String> = ["vim", "+%l", "%f"].map(String::from).to_vec();
+        assert!(needs_confirmation(&[], &code));
+        assert!(needs_confirmation(&code, &vim));
+        assert!(!needs_confirmation(&code, &code));
+        assert!(!needs_confirmation(&code, &[]));
+    }
+
+    /// REQ-SYN-80
+    #[test]
+    fn command_line_shows_every_argument_escaped() {
+        let editor = ["sh", "-c", "a b\nrm -rf ~", "\u{202e}x"].map(String::from);
+        assert_eq!(
+            command_line(&editor),
+            r#""sh" "-c" "a b\nrm -rf ~" "\u{202e}x""#
+        );
     }
 
     /// REQ-SYN-80

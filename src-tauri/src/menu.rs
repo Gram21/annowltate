@@ -146,7 +146,7 @@ const MENUS: [(&str, Entries); 9] = [
     ("menu.help", &[("help.checkUpdates", "cmd.checkUpdates")]),
 ];
 
-fn labels(locale: &str) -> HashMap<String, String> {
+pub(crate) fn labels(locale: &str) -> HashMap<String, String> {
     let json = if locale.split('-').next() == Some("de") {
         DE
     } else {
