@@ -5,6 +5,19 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-18
+
+### Added
+
+- Add a comment to marked text.
+- Add a context menu to the page.
+- Hide and show the ribbon.
+- Add sidebar tabs, a collapsible outline and a new window command.
+
+### Fixed
+
+- Show the forward search target after the page renders. Route it to the window that owns the file.
+
 ## [0.5.0] - 2026-12-18
 
 ### Added
