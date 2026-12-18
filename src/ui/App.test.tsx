@@ -186,26 +186,32 @@ describe("ribbon toggle", () => {
 });
 
 describe("windowed pages", () => {
-  it("REQ-NFR-30 mounts tiles and overlays only for pages near the viewport", () => {
-    const observed: Element[] = [];
-    let report: (entries: Partial<IntersectionObserverEntry>[]) => void = () => undefined;
+  it("REQ-NFR-30 mounts tiles and overlays only for pages near the viewport, in the view and in the thumbnails", () => {
+    const watchers: { root: Element; cb: (e: Partial<IntersectionObserverEntry>[]) => void; els: Element[] }[] = [];
     vi.stubGlobal("IntersectionObserver", class {
-      constructor(private cb: (e: Partial<IntersectionObserverEntry>[]) => void, opts?: IntersectionObserverInit) {
-        if (opts?.root) report = cb;
+      w: (typeof watchers)[number];
+      constructor(cb: (e: Partial<IntersectionObserverEntry>[]) => void, opts?: IntersectionObserverInit) {
+        this.w = { root: opts?.root as Element, cb, els: [] };
+        if (opts?.root) watchers.push(this.w);
       }
-      observe(el: Element) { if (el.id.startsWith("page-")) observed.push(el); }
+      observe(el: Element) { this.w.els.push(el); }
       disconnect() {}
     });
     const pages = Array.from({ length: 30 }, () => ({ width: 600, height: 800, label: "" }));
-    act(() => useStore.setState({ tabs: [{ id: 7, title: "a.pdf" }], active: 7, current: 0, docs: { 7: { id: 7, rev: 1, title: "a.pdf", pages } } }));
+    act(() => useStore.setState({ tabs: [{ id: 7, title: "a.pdf" }], active: 7, current: 0, sidebar: true, panel: "thumbs", docs: { 7: { id: 7, rev: 1, title: "a.pdf", pages } } }));
     render(<App />);
-    const tiles = (i: number) => document.getElementById(`page-${i}`)!.querySelectorAll("canvas").length;
+    const canvases = (el: Element | null) => el!.querySelectorAll("canvas").length;
+    const show = (root: Element, n: number) => act(() => watchers.find((w) => w.root === root)!.cb(watchers.find((w) => w.root === root)!.els.map((target) => ({ target, isIntersecting: (target as HTMLElement).dataset.page === String(n) }))));
+    const main = document.querySelector("main")!;
+    const side = document.querySelector("aside")!;
+    const thumb = (n: number) => side.querySelector(`[data-page="${n}"]`);
 
-    expect(tiles(0)).toBeGreaterThan(0);
-    expect(tiles(20)).toBe(0);
-    expect(document.getElementById("page-20")).not.toBeNull();
-    act(() => report(observed.map((target) => ({ target, isIntersecting: target.id === "page-20" }))));
-    expect(tiles(20)).toBeGreaterThan(0);
+    expect(canvases(document.getElementById("page-20"))).toBe(0);
+    expect(canvases(thumb(20))).toBe(0);
+    show(main, 20);
+    show(side, 20);
+    expect(canvases(document.getElementById("page-20"))).toBeGreaterThan(0);
+    expect(canvases(thumb(20))).toBeGreaterThan(0);
     cleanup();
     vi.unstubAllGlobals();
   });

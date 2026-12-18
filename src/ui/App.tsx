@@ -112,6 +112,7 @@ export function App() {
   const sidebarEl = useRef<HTMLElement>(null);
   useRevealCurrent(sidebarEl, panel === "thumbs" && doc ? current : null);
   const near = useNearPages(view, `${doc?.id}-${count}-${mode}-${settings.coverPage}`);
+  const nearThumbs = useNearPages(sidebarEl, `${doc?.id}-${count}-${sidebar}-${panel}`);
   const edge = useRef<"top" | "bottom" | null>(null);
   useEffect(() => {
     if (mode !== "single" || !view.current) return;
@@ -321,7 +322,7 @@ export function App() {
                     onDragOver={(e) => e.preventDefault()}
                     onDrop={(e) => { e.preventDefault(); dropPages(i); }}
                   >
-                    <Page doc={doc.id} rev={doc.rev} page={i} width={p.width} height={p.height} zoom={120 / p.width} />
+                    <Page doc={doc.id} rev={doc.rev} page={i} width={p.width} height={p.height} zoom={120 / p.width} active={nearThumbs === null || nearThumbs.has(i) || i === current} />
                     <span>{i + 1}</span>
                   </button>
                 ))}

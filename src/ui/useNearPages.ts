@@ -12,12 +12,12 @@ export function useNearPages(root: RefObject<HTMLElement | null>, key: string): 
       (entries) =>
         setNear((prev) => {
           const next = new Set(prev);
-          for (const e of entries) next[e.isIntersecting ? "add" : "delete"](Number(e.target.id.slice("page-".length)));
+          for (const e of entries) next[e.isIntersecting ? "add" : "delete"](Number((e.target as HTMLElement).dataset.page));
           return next;
         }),
       { root: el, rootMargin: "200% 0px" },
     );
-    el.querySelectorAll(".page[id^='page-']").forEach((page) => io.observe(page));
+    el.querySelectorAll(".page[data-page]").forEach((page) => io.observe(page));
     return () => io.disconnect();
   }, [root, observable, key]);
   return observable ? near : null;
