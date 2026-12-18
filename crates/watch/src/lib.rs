@@ -10,7 +10,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 mod components;
-pub use components::{engine_exe, tessdata_dir, FsComponents};
+pub use components::{engine_exe, recover, tessdata_dir, FsComponents};
 mod ghostscript;
 pub use ghostscript::{ghostscript, ghostscript_pdfa};
 

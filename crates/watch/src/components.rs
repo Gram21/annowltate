@@ -87,6 +87,7 @@ impl ComponentStore for FsComponents {
 /// Unpacks into a staging folder next to `engine/`, then renames it into place. A failed check leaves no partial tree.
 fn install_engine(root: &Path, bytes: &[u8]) -> Result<()> {
     create_dir_all(root)?;
+    recover(root)?;
     let nanos = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default()
@@ -104,6 +105,20 @@ fn install_engine(root: &Path, bytes: &[u8]) -> Result<()> {
         let _ = remove_dir_all(&staging);
     }
     result
+}
+
+/// Repairs a swap that a crash cut short: restores `engine.old` if `engine` is missing, else drops it.
+pub fn recover(root: &Path) -> Result<()> {
+    let target = root.join("engine");
+    let aside = root.join("engine.old");
+    if !crate::path_exists(&aside) {
+        return Ok(());
+    }
+    if crate::path_exists(&target) {
+        remove_dir_all(&aside)
+    } else {
+        rename(&aside, &target)
+    }
 }
 
 /// Moves the old tree aside, renames the new one in, then drops the old one. On failure the old tree comes back.
@@ -367,6 +382,24 @@ mod tests {
         swap_in(&new, &target).unwrap();
         assert!(target.join("new").exists() && !old.join("old").exists());
         assert!(!dir.path().join("engine.old").exists());
+    }
+
+    #[test]
+    fn recover_restores_a_missing_engine_and_drops_a_stale_old_one() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        recover(root).unwrap();
+
+        std::fs::create_dir_all(root.join("engine.old")).unwrap();
+        std::fs::write(root.join("engine.old").join("f"), b"1").unwrap();
+        recover(root).unwrap();
+        assert!(root.join("engine").join("f").exists());
+        assert!(!root.join("engine.old").exists());
+
+        std::fs::create_dir_all(root.join("engine.old")).unwrap();
+        recover(root).unwrap();
+        assert!(root.join("engine").join("f").exists());
+        assert!(!root.join("engine.old").exists());
     }
 
     #[test]

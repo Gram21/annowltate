@@ -269,7 +269,7 @@ fn is_secondary(label: &str) -> bool {
     label.starts_with(WINDOW_PREFIX)
 }
 
-/// REQ-VIW-310: a window with a tab bar. A detached document window is not one.
+/// REQ-VIW-311: a window with a tab bar. A detached document window is not one.
 fn open_target(label: &str) -> &str {
     if detached_doc(label).is_some() {
         MAIN
@@ -845,7 +845,7 @@ fn detach_window<R: Runtime>(app: &AppHandle<R>, id: DocId) -> Result<(), IpcErr
     Ok(())
 }
 
-/// REQ-VIW-310
+/// REQ-VIW-311
 #[tauri::command]
 async fn window_new(app: AppHandle) -> Result<(), IpcError> {
     let n = app.state::<App>().next_id.fetch_add(1, Ordering::Relaxed);
@@ -2716,6 +2716,11 @@ fn main() {
                     .join("settings.json"),
             );
             let settings = store.load();
+            if let Ok(root) = ocr_components::root(app.handle()) {
+                if let Err(e) = annowltate_watch::recover(&root) {
+                    eprintln!("ocr engine recovery failed: {e}");
+                }
+            }
             menu::set(app.handle(), &settings.language, &HashMap::new(), &[])?;
             if let Some(w) = app.get_webview_window("main") {
                 restore_window(&w, settings.window, settings.window_maximized);
@@ -3120,7 +3125,7 @@ mod tests {
         assert!(handle.get_webview_window(&detached_label(id)).is_some());
     }
 
-    /// REQ-VIW-310
+    /// REQ-VIW-311
     #[test]
     fn default_target_falls_back_to_main_when_last_active_window_is_gone() {
         let dir = tempfile::tempdir().unwrap();
@@ -3130,7 +3135,7 @@ mod tests {
         assert_eq!(super::default_target(&handle), MAIN);
     }
 
-    /// REQ-VIW-310
+    /// REQ-VIW-311
     #[test]
     fn open_in_window_records_the_owner() {
         let dir = tempfile::tempdir().unwrap();
@@ -3147,7 +3152,7 @@ mod tests {
         assert_eq!(owner_of(&handle, id), MAIN);
     }
 
-    /// REQ-VIW-310
+    /// REQ-VIW-311
     #[test]
     fn a_detached_window_opens_files_in_main_and_win_labels_are_secondary() {
         assert_eq!(open_target("doc-3"), MAIN);
