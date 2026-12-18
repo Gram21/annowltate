@@ -181,49 +181,57 @@ fn rg(c: [f32; 3]) -> String {
     format!("{} {} {}", c[0], c[1], c[2])
 }
 
-fn markup_quads(d: &Dictionary) -> Vec<[f32; 4]> {
-    dnums(d, b"QuadPoints")
-        .as_chunks::<8>()
-        .0
-        .iter()
-        .map(|q| {
-            let xs = [q[0], q[2], q[4], q[6]];
-            let ys = [q[1], q[3], q[5], q[7]];
-            [
-                xs.into_iter().fold(f32::MAX, f32::min),
-                ys.into_iter().fold(f32::MAX, f32::min),
-                xs.into_iter().fold(f32::MIN, f32::max),
-                ys.into_iter().fold(f32::MIN, f32::max),
-            ]
-        })
-        .collect()
+fn span(v: [f32; 4]) -> (f32, f32) {
+    (
+        v.into_iter().fold(f32::MAX, f32::min),
+        v.into_iter().fold(f32::MIN, f32::max),
+    )
 }
 
-fn markup_body(sub: &[u8], quads: &[[f32; 4]], c: [f32; 3]) -> String {
+fn markup_body(sub: &[u8], quads: &[[f32; 8]], c: [f32; 3]) -> String {
     let col = rg(c);
     let mut s = String::new();
-    for &[x0, y0, x1, y1] in quads {
+    for q in quads {
+        let pts = [[q[0], q[1]], [q[2], q[3]], [q[4], q[5]], [q[6], q[7]]];
+        if sub == b"Highlight" {
+            let ((x0, x1), (y0, y1)) = (span(pts.map(|p| p[0])), span(pts.map(|p| p[1])));
+            let (w, h) = (x1 - x0, y1 - y0);
+            s.push_str(&format!("{col} rg {x0} {y0} {w} {h} re f\n"));
+            continue;
+        }
+        let (dx, dy) = (q[2] - q[0], q[3] - q[1]);
+        let len = dx.hypot(dy);
+        let (dx, dy) = if len > 0.0 {
+            (dx / len, dy / len)
+        } else {
+            (1.0, 0.0)
+        };
+        let ((x0, x1), (y0, y1)) = (
+            span(pts.map(|p| p[0] * dx + p[1] * dy)),
+            span(pts.map(|p| p[1] * dx - p[0] * dy)),
+        );
+        let at = |u: f32, v: f32| format!("{} {}", u * dx - v * dy, u * dy + v * dx);
         let h = y1 - y0;
         let lw = (h / 14.0).max(1.0);
         match sub {
-            b"Highlight" => s.push_str(&format!("{col} rg {x0} {y0} {} {h} re f\n", x1 - x0)),
             b"Underline" => s.push_str(&format!(
-                "{col} RG {lw} w {x0} {} m {x1} {} l S\n",
-                y0 + lw / 2.0,
-                y0 + lw / 2.0
+                "{col} RG {lw} w {} m {} l S\n",
+                at(x0, y0 + lw / 2.0),
+                at(x1, y0 + lw / 2.0)
             )),
             b"StrikeOut" => s.push_str(&format!(
-                "{col} RG {lw} w {x0} {m} m {x1} {m} l S\n",
-                m = (y0 + y1) / 2.0
+                "{col} RG {lw} w {} m {} l S\n",
+                at(x0, (y0 + y1) / 2.0),
+                at(x1, (y0 + y1) / 2.0)
             )),
             _ => {
                 let (step, amp) = ((h / 6.0).max(1.0), (h / 8.0).max(0.5));
                 let n = (((x1 - x0) / step).ceil().max(0.0) as u32).min(4096);
-                s.push_str(&format!("{col} RG {lw} w {x0} {y0} m "));
+                s.push_str(&format!("{col} RG {lw} w {} m ", at(x0, y0)));
                 for i in 1..=n {
                     let x = (x0 + step * i as f32).min(x1);
                     let y = if i % 2 == 1 { y0 + amp } else { y0 };
-                    s.push_str(&format!("{x} {y} l "));
+                    s.push_str(&format!("{} l ", at(x, y)));
                 }
                 s.push_str("S\n");
             }
@@ -477,7 +485,10 @@ fn appearance(doc: &mut Document, d: &Dictionary) -> Result<Option<Object>> {
         }
         s if MARKUP.contains(&s) => {
             let gs = dictionary! { "Type" => "ExtGState", "BM" => "Multiply", "CA" => opacity, "ca" => opacity };
-            let body = format!("/GS gs\n{}", markup_body(s, &markup_quads(d), c));
+            let body = format!(
+                "/GS gs\n{}",
+                markup_body(s, dnums(d, b"QuadPoints").as_chunks::<8>().0, c)
+            );
             return Ok(Some(Object::Reference(doc.add_object(form(
                 [x0, y0, x1, y1],
                 1.0,
@@ -1633,6 +1644,21 @@ mod tests {
     use super::*;
     use annowltate_domain::{DocId, MarkupKind, PdfEngine};
     use std::path::Path;
+
+    fn markup_quads(d: &Dictionary) -> Vec<[f32; 4]> {
+        dnums(d, b"QuadPoints")
+            .as_chunks::<8>()
+            .0
+            .iter()
+            .map(|q| {
+                let ((x0, x1), (y0, y1)) = (
+                    span([q[0], q[2], q[4], q[6]]),
+                    span([q[1], q[3], q[5], q[7]]),
+                );
+                [x0, y0, x1, y1]
+            })
+            .collect()
+    }
 
     fn fixture() -> Vec<u8> {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");

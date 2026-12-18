@@ -2226,6 +2226,75 @@ mod tests {
         }
     }
 
+    /// REQ-ANN-20, REQ-VIW-100: on turned pages with an offset MediaBox, underline and squiggly run along
+    /// the bottom of the displayed text and strikeout along its middle.
+    #[test]
+    fn line_markup_runs_along_displayed_text_on_rotated_pages() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let e = PdfiumEngine::new(&root.join("vendor/pdfium/current")).unwrap();
+        let mut id = 400;
+        for rotate in [0, 90, 180, 270] {
+            for sub in ["Underline", "StrikeOut", "Squiggly"] {
+                let ctx = format!("rotate {rotate} {sub}");
+                id += 2;
+                e.open(DocId(id), 1, "t", turned_fixture(rotate).into())
+                    .unwrap();
+                let hit = e.search(DocId(id), "body text", false).unwrap()[0].rects[0];
+                let before = e.render_tile_with(DocId(id), 1, 1.0, 0, 0, true).unwrap();
+                let kind = if sub == "StrikeOut" {
+                    MarkupKind::Strikeout
+                } else {
+                    MarkupKind::Underline
+                };
+                e.add_markup(DocId(id), 1, kind, &[hit], [255, 0, 0], "")
+                    .unwrap();
+                let mut saved = e.save(DocId(id)).unwrap();
+                if sub == "Squiggly" {
+                    let mut doc = lopdf::Document::load_mem(&saved).unwrap();
+                    let page = doc.get_pages()[&2];
+                    let annots = doc.get_dictionary(page).unwrap().get(b"Annots").unwrap();
+                    let last = annots.as_array().unwrap().last().unwrap();
+                    let last = last.as_reference().unwrap();
+                    let d = doc.get_dictionary_mut(last).unwrap();
+                    d.set("Subtype", lopdf::Object::Name(b"Squiggly".to_vec()));
+                    saved.clear();
+                    doc.save_to(&mut saved).unwrap();
+                    saved = annots::stamp_last(&saved, 1, "").unwrap();
+                }
+                e.open(DocId(id + 1), 1, "s", saved.into()).unwrap();
+                let after = e
+                    .render_tile_with(DocId(id + 1), 1, 1.0, 0, 0, true)
+                    .unwrap();
+                let [x0, y0, x1, y1] = changed_box(&before, &after).map(|v| v as f32);
+                assert!(x0 <= x1, "{ctx}: not drawn");
+                assert!(
+                    x0 >= hit[0] - 2.0
+                        && y0 >= hit[1] - 2.0
+                        && x1 <= hit[0] + hit[2] + 2.0
+                        && y1 <= hit[1] + hit[3] + 2.0,
+                    "{ctx}: drawn at {:?}, hit {hit:?}",
+                    [x0, y0, x1, y1]
+                );
+                assert!(
+                    x1 - x0 >= hit[2] * 0.9,
+                    "{ctx}: line does not run along the text: {:?}, hit {hit:?}",
+                    [x0, y0, x1, y1]
+                );
+                let (mid, h) = ((y0 + y1) / 2.0, hit[3]);
+                let want = if sub == "StrikeOut" {
+                    (hit[1] + 0.3 * h, hit[1] + 0.7 * h)
+                } else {
+                    (hit[1] + 0.7 * h, hit[1] + h + 1.0)
+                };
+                assert!(
+                    mid >= want.0 && mid <= want.1,
+                    "{ctx}: drawn at {:?}, hit {hit:?}",
+                    [x0, y0, x1, y1]
+                );
+            }
+        }
+    }
+
     /// REQ-OCR-20, REQ-VIW-100: the OCR text layer of a turned page with an offset MediaBox runs along the
     /// displayed word box, so search finds the word where the image shows it.
     #[test]
