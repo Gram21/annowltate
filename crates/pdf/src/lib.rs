@@ -379,7 +379,15 @@ impl PdfiumEngine {
 }
 
 fn load<'a>(pdfium: &'a Pdfium, bytes: &[u8], password: Option<&str>) -> Result<PdfDocument<'a>> {
-    let shown = forms::display_appearances(bytes);
+    load_shown(pdfium, bytes, forms::display_appearances(bytes), password)
+}
+
+fn load_shown<'a>(
+    pdfium: &'a Pdfium,
+    bytes: &[u8],
+    shown: Option<Vec<u8>>,
+    password: Option<&str>,
+) -> Result<PdfDocument<'a>> {
     pdfium
         .load_pdf_from_byte_vec(shown.unwrap_or_else(|| bytes.to_vec()), password)
         .map_err(|e| match e {
@@ -416,21 +424,24 @@ fn open<'a>(
     bytes: Arc<[u8]>,
     password: Option<&str>,
 ) -> Result<DocInfo> {
-    let xfa = forms::has_xfa(&bytes);
-    let doc = load(pdfium, &bytes, password)?;
-    let pages = doc
-        .pages()
-        .iter()
-        .map(|p| PageSize {
-            width: p.width().value,
-            height: p.height().value,
+    let probe = forms::probe(&bytes);
+    let doc = load_shown(pdfium, &bytes, probe.shown, password)?;
+    let all = doc.pages();
+    let pages: Vec<PageSize> = (0..all.len())
+        .map_while(|i| all.page_size(i).ok())
+        .map(|r| PageSize {
+            width: r.width().value,
+            height: r.height().value,
         })
         .collect();
-    let labels = doc
-        .pages()
-        .iter()
-        .map(|p| p.label().unwrap_or_default().to_string())
-        .collect();
+    let labels = if probe.labels {
+        doc.pages()
+            .iter()
+            .map(|p| p.label().unwrap_or_default().to_string())
+            .collect()
+    } else {
+        vec![String::new(); pages.len()]
+    };
     let title = doc
         .metadata()
         .get(PdfDocumentMetadataTagType::Title)
@@ -444,7 +455,7 @@ fn open<'a>(
         title,
         pages,
         labels,
-        xfa,
+        xfa: probe.xfa,
     })
 }
 
