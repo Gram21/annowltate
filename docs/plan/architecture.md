@@ -29,7 +29,7 @@ flowchart LR
 
 | Crate | Role | Main dependencies | Must not depend on |
 |---|---|---|---|
-| `annowltate-domain` | Shared types (`DocId`, `DocInfo`, `Session`, `Settings`), `DomainError` codes, and the port traits `PdfEngine`, `Ocr`, `SourceMap`, `SourceFiles`, `SettingsStore`, `ComponentStore`. The only use-case code is `install`, `remove`, and `status` in `components.rs`. A `usecase` module does not exist yet. `SignatureProvider` is planned. | `serde`, `thiserror` | Every other crate, `tauri`, any FFI crate |
+| `annowltate-domain` | Shared types (`DocId`, `DocInfo`, `Session`, `Settings`), `DomainError` codes, and the port traits `PdfEngine`, `Ocr`, `SourceMap`, `SourceFiles`, `SettingsStore`, `ComponentStore`, `Downloader`. Exception: the `Downloader` adapter `Https` lives in `src-tauri/src/ocr_components.rs`, not in an adapter crate. The only use-case code is `install`, `remove`, and `status` in `components.rs`. A `usecase` module does not exist yet. `SignatureProvider` is planned. | `serde`, `thiserror` | Every other crate, `tauri`, any FFI crate |
 | `annowltate-pdf` | Implements `PdfEngine` as `PdfiumEngine` (pdfium-render, one render actor thread). Edits and saves use lopdf in several functions (annotations, forms, metadata, redaction, PDF/A). Planned: print file | `pdfium-render`, `lopdf`, `quick-xml`, `png` | Other adapters, `tauri` (`annowltate-ocr` is a dev-dependency only) |
 | `annowltate-watch` | Implements `SourceFiles` (`FsSource`), `SettingsStore` (`JsonSettings`: `settings.json` with recent files, session, allowed domains, signatures, SyncTeX editor, saved groups), and `ComponentStore` (`FsComponents`: SHA-256 check, safe unpack, staged install for the OCR components). Also `FileWatch` (live reload) and `atomic_write`. The only crate that opens files in production code. | `notify`, `notify-debouncer-full`, `blake3`, `sha2`, `tar`, `flate2`, `serde_json` | Other adapters, `tauri` |
 | `annowltate-ocr` | Implements `Ocr` as `TesseractCli`: bitmap in, words with boxes out | `annowltate-watch` (component paths), `png`, Tesseract CLI ([technology-choices.md](technology-choices.md#hard-features)) | Other adapters except `annowltate-watch`, `tauri` |
@@ -46,15 +46,15 @@ A later PAdES crate (for example `annowltate-pades`) implements `SignatureProvid
 | Layer | Content | May import |
 |---|---|---|
 | `model` | Types, zod schemas, pure functions: page layout, zoom math, history, command registry | nothing |
-| `platform` | The only code that imports `@tauri-apps/*`. IPC calls, event subscriptions, tile fetches | `model` |
+| `platform` | The only code that imports `@tauri-apps/*`. IPC calls, event subscriptions, tile fetches. Each subscription listens only for events to the current window. | `model` |
 | `state` | zustand stores per window: tabs and groups, document per tab, view per tab, tools, settings | `platform`, `model` |
-| `ui` | React components. No IPC | `state`, `model` |
+| `ui` | React components. No direct `platform` import. Some `state` exports pass `platform` calls through, for example `loadTile` in `store.ts` | `state`, `model` |
 
 The HTML file sets `<html lang="en">` as a static default. At runtime, `src/ui/App.tsx` sets `document.documentElement.lang` to the active locale.
 
 ## 2. IPC mapped to use cases
 
-Command names use `snake_case` like SaiLoR. The frontend never sends a file path for reading or writing. It sends a `DocId` (random 128-bit token) or asks the core to show a native dialog.
+Command names use `snake_case` like SaiLoR. The frontend never sends a file path for reading or writing. It sends a `DocId` (a sequential `u64` counter from `new_doc_id` in `src-tauri/src/main.rs`) or asks the core to show a native dialog.
 
 | IPC command or event | Use case | Requirements |
 |---|---|---|
@@ -73,8 +73,8 @@ Command names use `snake_case` like SaiLoR. The frontend never sends a file path
 | `doc_set_metadata` | `ApplyEdit` | MET-40, MET-50 |
 | `doc_page_edit`, `doc_pages_delete`, `doc_pages_move`, `doc_pages_insert_blank`, `doc_pages_insert_files`, `files_merge` (the core shows a file dialog and opens the merged PDF) | `ApplyEdit` | PGE-10--140 |
 | `app_print` | `PrintDocument` | VIW-360--389 |
-| `synctex_inverse { doc, page, x, y }`, `synctex_editor_get`, `synctex_editor_set` | `InverseSearch` | SYN-50--80, SYN-100--130 |
-| CLI `--synctex-forward` and second-instance argv, event `synctex:target { doc, page, rects }` | `ForwardSearch` | SYN-10--40, SYN-90--130 |
+| `synctex_inverse { doc, page, x, y }`, `synctex_editor_get`, `synctex_editor_set { editor, locale }` | `InverseSearch` | SYN-50--80, SYN-100--130 |
+| CLI `--synctex-forward` and second-instance argv, event `synctex:target { doc, page, rect }` | `ForwardSearch` | SYN-10--40, SYN-90--130 |
 | `doc_undo`, `doc_redo` | `Undo`, `Redo` | ANN-190, FRM-180, PGE-140 |
 | `doc_save`, `doc_save_as` | `SaveDocument` | PLT-70--100, SIG-130, MET-50--60 |
 | `doc_redact { doc, pages: [{ page, rects }], sanitize, confirmed, fill }`, `fill` is RGB 0--255, black by default: one call for all marked pages. Marks live in the UI store, not in core state (ANN-270). Returns `{ raster_pages }`. | `ApplyRedaction` | PGE-240--310 |
@@ -248,9 +248,9 @@ Planned: an `EditLog` in `annowltate-domain` with `apply` and `invert` commands 
 | Control | Design | Requirement |
 |---|---|---|
 | Path authorization | `App.authorized` holds the paths the user picked or passed in this session. `require_authorized` also accepts recent-files entries, session tabs, last-session tabs, and saved-group tabs. `write_new` checks the grant before each write. The WebView sends a `DocId`. | NFR-120 |
-| Editor command | The core starts the editor with `std::process::Command` and no shell. `%f`, `%l`, and `%c` are replaced in each argument. `%f` is the TeX source file that inverse search found. The WebView sends only `DocId` and a point. | SYN-80 |
+| Editor command | The core starts the editor with `std::process::Command` and no shell. `%f`, `%l`, and `%c` are replaced in each argument. `%f` is the TeX source file that inverse search found. For inverse search, the WebView sends only `DocId` and a point. `synctex_editor_set` gets the command from the WebView. If the command is new and not empty, the core shows a native dialog with the full command line before it saves it. If the user declines, the command returns `synctex.editor_declined`. The dialog text comes from the core locale files. The WebView selects only the locale. | SYN-80 |
 | No paths from the WebView | The frontend holds `DocId` tokens. Signatures are addressed by list index (`sig_remove { index }`). | NFR-120 |
-| Capabilities | One capability file, `default`, for the `main` and `doc-*` windows. It grants core event, window, and app defaults, window title, close and fullscreen, `updater:default`, and `process:allow-restart`. It grants no `fs`, `shell`, `opener`, or `dialog` permission to the WebView. | NFR-140 |
+| Capabilities | One capability file, `default`, for the `main`, `doc-*`, and `win-*` windows. It grants core event, window, and app defaults, window title, close and fullscreen, `updater:default`, and `process:allow-restart`. It grants no `fs`, `shell`, `opener`, or `dialog` permission to the WebView. | NFR-140 |
 | Links | `open_uri` checks the scheme in Rust (`http://`, `https://`, `mailto:`, case-insensitive) | VIW-270 |
 | Protocol | `owl://` serves tiles by `DocId` and `rev`. Rejects a scale outside 0.05--16 with 400, a stale `rev` or unknown document with 410, and a page outside the document with 404. | NFR-120 |
 | CSP | In `tauri.conf.json` `app.security.csp` (SaiLoR uses a meta tag): `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; connect-src ipc: http://ipc.localhost owl: http://owl.localhost; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'` | NFR-130 |
@@ -278,7 +278,7 @@ All checks run in CI and fail the build.
 |---|---|---|
 | Crate edges | `scripts/arch/c4.mjs` with `cargo metadata` | Every workspace edge is in `architecture/model.yaml` `allowed` |
 | Domain purity | same script | `annowltate-domain` external dependencies are a subset of `[serde, thiserror]` |
-| Single file access point | `clippy.toml` `disallowed-methods` for the `std::fs` functions read, read_to_string, write, copy, rename, remove_file, remove_dir, remove_dir_all, create_dir, create_dir_all, read_dir, metadata, canonicalize, set_permissions, `File::open`, `File::create`, `File::options`, `OpenOptions::open`, and `Path::exists`, `is_file`, `is_dir` | Production code allows them only in `annowltate-watch`, with `#[allow(clippy::disallowed_methods)]` (REQ-LIV-10). Test modules in `annowltate-pdf` also allow them. No `io` module exists |
+| Single file access point | `clippy.toml` `disallowed-methods` for the `std::fs` functions read, read_to_string, write, copy, rename, remove_file, remove_dir, remove_dir_all, create_dir, create_dir_all, read_dir, metadata, canonicalize, set_permissions, `File::open`, `File::create`, `File::options`, `OpenOptions::open`, and `Path::exists`, `is_file`, `is_dir` | Production code allows them only in `annowltate-watch`, with `#[allow(clippy::disallowed_methods)]` (REQ-LIV-10). Test modules in `annowltate-pdf` and `annowltate-ocr` also allow them. No `io` module exists |
 | Lints | `scripts/ci/rust.sh`: `cargo fmt --all --check` and `cargo clippy --workspace --all-targets -- -D warnings` | Warnings fail the build |
 | Licenses, bans, sources, advisories | `cargo-deny` | Allow list in [ci-cd.md](ci-cd.md#license-gate) |
 | Frontend layers | same script | Every import between `src/` folders is in `architecture/model.yaml` `allowed`. The script reads `../<folder>/` imports of non-test files. |

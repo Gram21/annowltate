@@ -21,7 +21,7 @@ Workflows:
 | Top-level `permissions: contents: read`. Jobs add only what they need. | Built in `ci.yml` and `deps.yml`. `release.yml` sets write permissions at top level. |
 | Cancel stale runs with `concurrency`. | Built in `ci.yml`. `release.yml` and `deps.yml` do not cancel runs. |
 | Triggers: `push` to every branch (skipped by the `gate` job when the branch has an open, mergeable pull request), every `pull_request`, `workflow_dispatch`, `workflow_call` (used by `release.yml`). | Built. `paths-ignore` for docs-only changes is planned. |
-| The header comment lists every job. | Built. The `ci.yml` header lists all six jobs. |
+| The header comment lists every job. | Built. The `ci.yml` header lists all seven jobs. |
 
 ## `ci.yml`
 
@@ -81,7 +81,7 @@ Planned jobs:
 
 ## Release build matrix
 
-`release.yml` builds five targets:
+`release.yml` builds four targets:
 
 | Target | Runner | `pdfium` platform |
 |---|---|---|
@@ -139,7 +139,7 @@ Secrets: see [Secrets and environment](#secrets-and-environment).
 | `check` | none | `ubuntu-latest` | 50 min | Permissions `actions: read`, `contents: read`. Checks out `scripts/ci/wait-ci.sh` only. Runs `scripts/ci/wait-ci.sh "$GITHUB_SHA"`. Sets output `passed`. |
 | `ci` | `check` | `ubuntu-latest` | Called workflow | Runs only when `check` output `passed` is not `true`. Calls `ci.yml` (`workflow_call`) on the tagged commit. |
 | `release` | `check`, `ci` | `ubuntu-latest` | Default | Runs only when `check` succeeded and either `passed` is `true` and `ci` was skipped, or `ci` succeeded. Checks that the tag equals `v` plus the `package.json` version. Checks the updater public key. Finds or creates a draft release at `$GITHUB_SHA`. Stops if the release is already published. |
-| `build` | `release` | 5-target matrix | Default | Runs in the `release` environment. Builds each target. See the steps below. |
+| `build` | `release` | 4-target matrix | Default | Runs in the `release` environment. Builds each target. See the steps below. |
 | `merge-updater-json` | `release`, `build` | `ubuntu-latest` | 5 min | Permissions `contents: write`. Merges the updater fragments into `latest.json` and uploads it. |
 | `check-updater-json` | `release`, `build`, `merge-updater-json` | `ubuntu-latest` | 5 min | Permissions `contents: write`. Checks `latest.json` with `check-updater.mjs feed`. |
 | `checksums` | `release`, `build`, `merge-updater-json` | `ubuntu-latest` | 10 min | Permissions `contents`, `id-token`, and `attestations` `write`. Runs the checks and uploads SBOMs, `SHA256SUMS.txt`, and build provenance. |
