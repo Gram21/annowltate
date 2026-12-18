@@ -26,6 +26,7 @@ export const Page = memo(function Page({ doc, rev, page, width, height, zoom: fi
   return (
     <div
       id={fixed === undefined ? `page-${page}` : undefined}
+      data-page={page}
       className="page"
       tabIndex={fixed === undefined ? (current ? 0 : -1) : undefined}
       onKeyDown={fixed === undefined ? (e) => keyboardPlacement(e, doc, page, { width, height }) : undefined}
