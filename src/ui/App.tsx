@@ -126,14 +126,15 @@ export function App() {
     if (mode === "grid" || !doc) return;
     useStore.getState().setScroll(doc.id, e.currentTarget.scrollTop);
     const top = e.currentTarget.getBoundingClientRect().top + 40;
-    let best = 0;
-    for (let i = 0; i < count; i++) {
-      const r = document.getElementById(`page-${i}`)?.getBoundingClientRect();
-      if (r && r.bottom > top) {
-        best = i;
-        break;
-      }
+    const below = (i: number) => (document.getElementById(`page-${i}`)?.getBoundingClientRect().bottom ?? -Infinity) > top;
+    let lo = 0;
+    let hi = count - 1;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (below(mid)) hi = mid;
+      else lo = mid + 1;
     }
+    const best = count > 0 && below(lo) ? lo : 0;
     if (best !== current) setCurrent(best);
   };
 
