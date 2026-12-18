@@ -209,7 +209,7 @@ function PageText({ doc, rev, page }: { doc: number; rev: number; page: number }
   const [text, setText] = useState("");
   useEffect(() => {
     let live = true;
-    void loadPageText(doc, page).then((t) => live && setText(t));
+    void loadPageText(doc, page, () => live).then((t) => live && setText(t));
     return () => {
       live = false;
     };

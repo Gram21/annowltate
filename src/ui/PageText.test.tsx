@@ -42,4 +42,20 @@ describe("Page text alternative", () => {
     await vi.waitFor(() => expect(ipc.docTextSpan).toHaveBeenCalled());
     expect(container.querySelector(".sr-only")).toBeNull();
   });
+
+  it("REQ-NFR-310 reads one page at a time and skips pages that unmounted", async () => {
+    const release: Array<() => void> = [];
+    ipc.docTextSpan.mockImplementation(() => new Promise((resolve) => release.push(() => resolve({ text: "t", rects: [], count: 1 }))));
+    const first = render(<Page doc={7} rev={0} page={0} width={100} height={100} />);
+    const second = render(<Page doc={7} rev={0} page={1} width={100} height={100} />);
+    const third = render(<Page doc={7} rev={0} page={2} width={100} height={100} />);
+    await vi.waitFor(() => expect(ipc.docTextSpan).toHaveBeenCalledTimes(1));
+    second.unmount();
+    release[0]!();
+    await vi.waitFor(() => expect(ipc.docTextSpan).toHaveBeenCalledTimes(2));
+    expect(ipc.docTextSpan).toHaveBeenLastCalledWith(7, 2, 0, TEXT_END);
+    release[1]!();
+    first.unmount();
+    third.unmount();
+  });
 });
