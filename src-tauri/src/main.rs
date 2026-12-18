@@ -2600,11 +2600,11 @@ fn main() {
         })
         .build(tauri::generate_context!())
         .expect("error while building annowltate")
-        .run(|app, event| match event {
+        .run(|_app, event| match event {
             #[cfg(any(target_os = "macos", target_os = "ios", target_os = "android"))]
             tauri::RunEvent::Opened { urls } => {
                 for p in opened_pdfs(&urls) {
-                    open_or_queue(app, p);
+                    open_or_queue(_app, p);
                 }
             }
             _ => {}
