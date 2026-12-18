@@ -19,3 +19,11 @@ Rust workspace (`crates/*`, `src-tauri`) plus a React frontend (`src/`). Start w
 - Run `make ci` before you push. Run `make arch` after you change dependencies.
 - Requirement IDs (`REQ-XXX-NN`) live in `docs/requirements/`. Cite them in tests.
 - Commits: Conventional Commits, no attribution.
+
+<!-- OPENWIKI:START -->
+
+## OpenWiki
+
+@AGENTS.md
+
+<!-- OPENWIKI:END -->

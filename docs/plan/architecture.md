@@ -29,7 +29,7 @@ flowchart LR
 
 | Crate | Role | Main dependencies | Must not depend on |
 |---|---|---|---|
-| `annowltate-domain` | Shared types (`DocId`, `DocInfo`, `Session`, `Settings`), `DomainError` codes, and the port traits `PdfEngine`, `Ocr`, `SourceMap`, `SourceFiles`, `SettingsStore`, `ComponentStore`. No use-case module exists yet. `SignatureProvider` is planned. | `serde`, `thiserror` | Every other crate, `tauri`, any FFI crate |
+| `annowltate-domain` | Shared types (`DocId`, `DocInfo`, `Session`, `Settings`), `DomainError` codes, and the port traits `PdfEngine`, `Ocr`, `SourceMap`, `SourceFiles`, `SettingsStore`, `ComponentStore`. The only use-case code is `install`, `remove`, and `status` in `components.rs`. A `usecase` module does not exist yet. `SignatureProvider` is planned. | `serde`, `thiserror` | Every other crate, `tauri`, any FFI crate |
 | `annowltate-pdf` | Implements `PdfEngine` as `PdfiumEngine` (pdfium-render, one render actor thread). Edits and saves use lopdf in several functions (annotations, forms, metadata, redaction, PDF/A). Planned: print file | `pdfium-render`, `lopdf`, `quick-xml`, `png` | Other adapters, `tauri` (`annowltate-ocr` is a dev-dependency only) |
 | `annowltate-watch` | Implements `SourceFiles` (`FsSource`), `SettingsStore` (`JsonSettings`: `settings.json` with recent files, session, allowed domains, signatures, SyncTeX editor, saved groups), and `ComponentStore` (`FsComponents`: SHA-256 check, safe unpack, staged install for the OCR components). Also `FileWatch` (live reload) and `atomic_write`. The only crate that opens files in production code. | `notify`, `notify-debouncer-full`, `blake3`, `sha2`, `tar`, `flate2`, `serde_json` | Other adapters, `tauri` |
 | `annowltate-ocr` | Implements `Ocr` as `TesseractCli`: bitmap in, words with boxes out | `annowltate-watch` (component paths), `png`, Tesseract CLI ([technology-choices.md](technology-choices.md#hard-features)) | Other adapters except `annowltate-watch`, `tauri` |
@@ -38,7 +38,7 @@ flowchart LR
 | `annowltate-print` (planned, no crate yet) | Port `Printer`: show the native print dialog and print a print file. One module per OS behind `cfg(target_os)` | `objc2-pdf-kit` (macOS), `windows` (Windows), `gtk` (Linux) ([technology-choices.md](technology-choices.md#print)) | Other adapters |
 | `src-tauri` (package `annowltate`) | Composition root. Tauri setup, IPC handlers, `owl://` protocol, menu, authz session, actor wiring, CLI parse, editor process start | all crates, `tauri`, plugins | Nothing above it |
 
-Target: use cases live in `annowltate-domain::usecase` and call ports only. This module does not exist yet. The IPC handlers in `src-tauri/src/main.rs` call the crates directly. Unit tests use fakes of the ports, for example `FakeStore` in `crates/domain/src/components.rs`.
+Target: use cases live in `annowltate-domain::usecase` and call ports only. This module does not exist yet. Current code: `components.rs` has the only use-case functions (`install`, `remove`, `status`). They call ports only. The other IPC handlers in `src-tauri/src/main.rs` call the crates directly. Unit tests use fakes of the ports, for example `FakeStore` in `crates/domain/src/components.rs`.
 A later PAdES crate (for example `annowltate-pades`) implements `SignatureProvider` and needs no change in other crates ([section 17](#17-signature-extension-point)). The trait does not exist yet.
 
 ### Frontend layers (`src/`)
@@ -59,7 +59,7 @@ Command names use `snake_case` like SaiLoR. The frontend never sends a file path
 | IPC command or event | Use case | Requirements |
 |---|---|---|
 | `doc_open` (no argument: the core shows the dialog) and `doc_unlock { doc, password }` return no value. If the file is already open, the core reuses its `DocId`. The core then emits `doc:opened` and `doc:focus`. The frontend reads the `DocId` from the event. | `OpenDocument` | VIW-10--80, LIV-10, TAB-10, TAB-30, TAB-210 |
-| `doc_close { doc }` (asks to save if dirty, then unloads the document), `tab_reopen`, `recent_list`, `recent_open`, `tab_load { doc }` (loads a deferred tab), `tab_relocate { doc }` (picks a new file for a deferred tab), `tab_detach { doc }` (opens the document in a new window), `tab_adopt { doc }` (reopens the document in the calling window and returns `DocInfo`) | `CloseDocument`, `OpenDocument` | PLT-120, TAB-40, TAB-120, TAB-130 |
+| `doc_close { doc }` (asks to save if dirty, then unloads the document), `tab_reopen`, `recent_list`, `recent_open`, `tab_load { doc }` (loads a deferred tab), `tab_relocate { doc }` (picks a new file for a deferred tab), `tab_detach { doc }` (opens the document in a new window), `tab_adopt { doc }` (reopens the document in the calling window and returns `DocInfo`), `tab_move { doc }` (moves a detached document back to the main window and emits `tab:incoming`), `window_new` (opens an empty window with its own tab bar) | `CloseDocument`, `OpenDocument` | PLT-120, TAB-40, TAB-120, TAB-130, TAB-140, VIW-310 |
 | `session_save { session }`, `session_start_get`, `session_start_set { mode }`, `session_ask_pending`, `session_restore_last` (returns the last session to reopen), `app_ready` (returns the session to restore) | `ManageSession` | TAB-160--180 |
 | `group_save`, `group_saved_list`, `group_saved_open`, `group_saved_delete` (saved tab groups in `settings.json`) | `ManageSession` | TAB-114 |
 | `doc_view`, `doc_set_view` (page and zoom of a document) | `ManageSession` | TAB-160--180 |
@@ -89,7 +89,7 @@ Command names use `snake_case` like SaiLoR. The frontend never sends a file path
 Events emitted by the core and not listed above: `doc:dirty` (`{ doc, dirty }`), `doc:password_required`, `doc:open_failed`, and `ocr:progress`.
 `doc:dirty` is the event that reports edit state. The frontend does not receive undo or redo flags.
 
-Planned, not in `main.rs`: `window_open`, `tab_transfer`, `doc_info`, `settings_get`, `settings_set`, `profile_*`, `pages_merge`, and the events `tab:received`, `search:hit`, `doc:changed`.
+Planned, not in `main.rs`: `doc_info`, `settings_get`, `settings_set`, `profile_*`, `pages_merge`, and the events `tab:received`, `search:hit`, `doc:changed`.
 
 ## 3. Rendering
 
@@ -296,7 +296,7 @@ Every window is one WebView with its own `state`. The core holds documents by `D
 | Tab store | `state/store.ts` | zustand store per window. Tabs are fields of the store. Calls `session_save` on change, debounced by 500 ms. |
 | Document registry | `src-tauri` (`App.docs`) | `DocId` to `DocEntry { rev, name, path, password, watch }`. Edit snapshots live in `App.edits` (type `Edits`). There are no reference counts. Opening an open path reuses the existing `DocId` (REQ-TAB-30, REQ-TAB-210). The check and the open run under the `App.opening` lock, so one path opens once. |
 | Watcher | `annowltate-watch` | One `FileWatch` per `DocId` (`DocEntry.watch`), not per tab. |
-| Detach | `tab_detach` in `main.rs` creates a WebView window per `DocId`. Planned: `window_open` and `tab:received`, which would send view state to the new window. Edits and undo stay in the core, so nothing is copied. |
+| Detach | `tab_detach` in `main.rs` creates a WebView window per `DocId`. `tab_move` hands a detached document back to the main window. Planned: `tab:received`, which would send view state to the new window. Edits and undo stay in the core, so nothing is copied. |
 | Session | `annowltate-domain` (`Session`), `annowltate-watch` (`JsonSettings`) | The `session` field of `settings.json` holds tabs, groups, the index of the active tab, and paths. It has no window data. The core sets the paths. |
 
 Background tabs load lazily on restore (REQ-TAB-180) through `tab_load`. Planned: the render actor serves the active tab of the focused window first.

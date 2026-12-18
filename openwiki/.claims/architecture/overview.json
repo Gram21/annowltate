@@ -1,0 +1,68 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:37b031318ee1f7588ef7ec3d3893bcc9fc621dfbe5de56050600b5d4954ae338",
+  "claims": [
+    {
+      "id": "claim_63b38ac6013148929b0161c6c3e69c5d",
+      "statement": "The Cargo workspace has six members: the domain, pdf, watch, ocr and synctex crates plus src-tauri.",
+      "evidence": [
+        {
+          "resource": "repo://Cargo.toml#L1-L3",
+          "version": "repo-lines-v1:sha256:21dd001b723769a045bd92425222ddd90de95ee384c43f1c9d83d25372fc062f:eyJzZWxlY3RlZExpbmVDb3VudCI6MywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNDM0ZTEwMmM4NjFmOTk0ZDJhYWNlOTExNGQzOTJkYmMxNjIxOTBlMDBiZThmZTM1N2Q0NzIxNTBjYTQzOTYxNCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMzE4NDA2MGNjZjgzMDQzZGVmNjlmMmMwNWE4NTQ0ZmIxYWY1ZDIwNDJmOGEwN2UzYzg1M2FjYmQxYzVjMWUxNSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjAsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNDI2YzUwNjZhZjRiNjhhNmZkY2NlZGNiMTQ0MzNmN2E5NzIyYjEwMzFiY2UwYzRiZjA4ZDgyOWRhMmU1YWZkZSJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_c7344200b6084c21a7db37a38c09b12e",
+      "statement": "architecture/model.yaml lists the only allowed dependency edges, and ui is allowed to depend on state and model but not on platform.",
+      "evidence": [
+        {
+          "resource": "repo://architecture/model.yaml#L28-L40",
+          "version": "repo-lines-v1:sha256:f4556727627212552bf583b0e6a74f87473577963cc6f50348e6f07445cdf305:eyJzZWxlY3RlZExpbmVDb3VudCI6MTMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjhhMjM4YTU5YTE0MTk3ZTBhOTAzNWE0ZmM0YzhiZWFmM2Q5YTc4OWYzNzY1NDRlMDQwZWE4NmVjMmY2NjkxMDciLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjZiYTkwNjUxYjFlZmU1MTNlNjMzNmQ3MjJjN2RhODRlNGJjZTAwYzc5NTdhMmI0MDJlNjQ0NTU5ZWMzZmZlOGEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjI2N2VlZDdhYjBjZTBkODg4MGYxMjk4MDZmZTQ4Y2MwMmRmMjg2ODBiNjcxMWMwMjg2YjJlNjQ0ZTU1NTk2MjYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjliNjg4ZGRkNDMyZjA3ODI4YTgyYjE2M2M5MTIwNTZlMDQyODk3ZTMyMGZlNDM2YTE2YzQzOWZlODIwNTdlOTkifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_a35a236e0eaa44e2ad6b437b9f4cf64d",
+      "statement": "clippy.toml forbids listed std::fs functions and Path::exists, is_file and is_dir workspace-wide, so code that needs them must opt out with an allow attribute, which annowltate-watch does per item.",
+      "evidence": [
+        {
+          "resource": "repo://clippy.toml#L1-L22",
+          "version": "repo-lines-v1:sha256:4815edb620cb57de8655e8de38b50609763caee68f8ef208a7ccfe73f6640955:eyJzZWxlY3RlZExpbmVDb3VudCI6MjIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImIyZDgzNjc3NDM2ZWQ5YTAyM2Y4ZjE0MmNkNjgxM2Y5ZDlmMzRhNTJmZWIzOGEyMTAzOGVkMDcyMGFiMTVkZDAiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImYzZGZhYTk1OGE1Y2NmNzZmYjJiMjI3NWFkMjM4YThlMTY1NWI2Nzk0ZGFhODcyNDllODE4NmI3YWViNDFlZTMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjowLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjoxLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImY5NDE2ZTA5Zjc4YmEzMTZjMDMyNTY4MjEzYjg1NWVlNzU2ZTQxNTY1ZDkxOGYwOTUxOWM4MWZkNjIwZjQwNjAifQ"
+        },
+        {
+          "resource": "repo://crates/watch/src/lib.rs#L18-L56",
+          "version": "repo-lines-v1:sha256:a3d536c8562c11c1d5faf8bbbe825f86d460d4e2f77db2af2fd381742cfa9e85:eyJzZWxlY3RlZExpbmVDb3VudCI6MzksImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjhlMzNiMzg3YmY3NzBjYWIyZGI0MWY0NWU0NGRjOWU2Yzc0NDNhNWI2ODUyMWUxNTIxNmRiMWFjMWNkY2M1NmUiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjZjNTlkMTM5N2I4M2IwNmQ2ZjhmNmM2NmQ4YzY3YWNhOTgwZWVkOWI0MTllOGJkYzNhZDRkY2MzZTA5MDQ3OGEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6Ijk0ZTY5ODk4YjcwNWIzNTgzODg5ZTkxNjJiNmQ5YjRkNzI5MTU5YTc1NmFkNjE1NjhlZDE4MDdkYzNiMGM5OTgifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_ac5da7edbe1447a7b5472ba3d09fa50f",
+      "statement": "scripts/ci/arch.sh regenerates the C4 diagrams and fails when docs/architecture differs from the committed copy, while make arch only runs the generator.",
+      "evidence": [
+        {
+          "resource": "repo://Makefile#L29-L30",
+          "version": "repo-lines-v1:sha256:f345154298f97f42d06fd18facb3adde0b4bd7ef4b5364af04c72aa063f415b0:eyJzZWxlY3RlZExpbmVDb3VudCI6MiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiODk4NTMzYTBlM2UzMWI1NjhkMmRmZDdhMTFlYWQyMGEwMWU2NGQ4MmFhZjljODg0NjI1OWRkMGI2MGYwMGM1OCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNDFjOTZlYjMwNzgzMjdiZDk1ZDhkYWRlZTQxOTBkMWEzMmVmZGJkYTViNWZmMGViYTc1ZTgwOGJhNjkyMzQ4ZSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMTFkMjU0YTU5M2IwMGZmYTBiYmZiMWZiYTMwNGU2YWI5OTNhODI0ZDNhMGMzNGYwNzdiMzVkNDU3MjRhZDNiZSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMzljMTQ3NGI3ODcwOGFiMWM4MThkMzI4MzU4NzU4YzU1MTJjY2ZmOWNkMDdlMTRhODg4YjJlMDI0NjI4ODliMCJ9"
+        },
+        {
+          "resource": "repo://scripts/ci/arch.sh#L1-L7",
+          "version": "repo-lines-v1:sha256:198e7b8d71a36ddc5dc9a431ae36c09d01b4dcc579992bf3e71f9b161c0a4c12:eyJzZWxlY3RlZExpbmVDb3VudCI6NywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMWQ5NWZjMDRhODBjOTUyZjQ5Y2U0MTg4NjI3YzUzYjBmYmU4YzQ0MDQxYjk1MmQ1OTJhY2QxZGU5OTg2MTQ2NiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNjU3NmU4OWJmNTA5YThhNGIxMWFlZjhmMDgxZDRiZjM3OThkZTM5ZDNjM2M1ZDdhZjUwYTAwN2JjZGRhZjNmOCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjAsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjAsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_c4206efaf47b420bab0633f4687aea91",
+      "statement": "`make ci` does not run the architecture check; developers run `make arch` separately after dependency changes, as DEVELOPMENT.md states.",
+      "evidence": [
+        {
+          "resource": "repo://DEVELOPMENT.md#L92-L92",
+          "version": "repo-lines-v1:sha256:0df02bef1dc21ce6bd65072662d66138f219dd267df0fed50cd648f7f449c3a9:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMGRmMDJiZWYxZGMyMWNlNmJkNjUwNzI2NjJkNjYxMzhmMjE5ZGQyNjdkZjBmZWQ1MGNkNjQ4ZjdmNDQ5YzNhOSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMGRmMDJiZWYxZGMyMWNlNmJkNjUwNzI2NjJkNjYxMzhmMjE5ZGQyNjdkZjBmZWQ1MGNkNjQ4ZjdmNDQ5YzNhOSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiM2Q0YzAzMTIxNzJjM2Y1YWY5ZGRjMGJkM2E0MjQ5MzI4ZTgwNDYxNWZlMGYxZTM0YjNjY2I3NjU0MTJhNjQ5NyIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiOTFkZjkzZjRmODcwZjZlMWNiMTlhODQ5NmMxNDZiYTQ1ZDc5MmI2MTkxMjExOWNmYTNkM2Q3NTM5YjE5Y2UwMyJ9"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.7.3",
+    "at": "2026-12-18T16:05:07.244Z"
+  }
+}

@@ -89,7 +89,7 @@ Run `make arch` after you change a dependency or an import. The command checks t
 
 Integration tests use the real pdfium binary and real files in `fixtures/`. The OCR integration test uses Tesseract only when `ANNOWLTATE_OCR_DIR` points to a component folder. Performance tests are ignored tests in `crates/pdf/tests/perf.rs`. Run them by hand on the reference machine.
 
-Before you push, run `make ci`. Run `make arch` after a dependency change.
+Before you push, run `make ci`. Run `make arch` after a dependency change. `make ci` does not run `arch.sh`, `lint.sh`, `audit.sh`, `sbom.sh`, or the conformance job. See [ci-cd.md](docs/plan/ci-cd.md#make-ci-and-the-ci-jobs).
 
 For the test levels, the fixture corpus, and the pinned veraPDF, read [docs/plan/testing.md](docs/plan/testing.md).
 
@@ -121,7 +121,7 @@ The `nfr.test.mjs` check fails CI when a `MUST` requirement has no test citation
 
 | Workflow | Trigger | Content |
 |---|---|---|
-| `.github/workflows/ci.yml` | Push to `main`, `dev`, or `release/**`, pull request, manual run | Jobs `web`, `test`, `arch`, `conformance`, `lint`, and `audit`. Each job calls a script in `scripts/`. |
+| `.github/workflows/ci.yml` | Push to any branch without an open pull request, pull request, manual run | Jobs `web`, `test`, `arch`, `conformance`, `lint`, and `audit`. Each job calls a script in `scripts/`. |
 | `.github/workflows/release.yml` | Tag `v*`, manual run | Builds the installers and a draft release. Runs the CI workflow as a gate. |
 | `.github/workflows/deps.yml` | Schedule and manual run | Weekly dependency update. Runs the checks, then opens a PR. |
 

@@ -1,0 +1,50 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:fe83737c9875ce80b48985b11535733f60947b7a0a39ea9667ff74fe3e6fda6c",
+  "claims": [
+    {
+      "id": "claim_e58bae268a5442079b621ec64a5b45a3",
+      "statement": "DomainError::code maps every error variant to a stable namespace.snake_case string that the frontend uses to tell failures apart.",
+      "evidence": [
+        {
+          "resource": "repo://crates/domain/src/lib.rs#L44-L68",
+          "version": "repo-lines-v1:sha256:97d2d3e4204efcc7edfd0cbcfc076c92734aaa17aaa0bd5d7bd48dc1f77f3580:eyJzZWxlY3RlZExpbmVDb3VudCI6MjUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImU0MDZiNGUwNjIyYzRhY2ZlMGQzYjY0NTVlYzU1NDAwNzhiYmVjYTdkNWNhZTlhZDQyZGJjNmFmZDRlYzFhN2UiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijg5OWEzMjc0YjE4OWJhMjQ4Y2RiYTYyZTZkMGZhODcxZGVmZDQyMGU0NzViZmVkZWVlMjZjZTgxMmU4NDIyZTgiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImU1ZmI1NWE5MTI0NDVhNjNlYWRhNjUzZTlkZjY4MjU4ZjEwMzA0OGNjYTAwYzNlNGM2YWE2ZWIxZWY0YTg2ZjciLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYTE1OGJhZDU1NGI2ZGExN2VlMzlhY2RlMWNhMGYwZmIwODlhN2E1NDJlZmZmNWRkNTNkZTRjZjI2MGZiMDQifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_ff2b82521b4d4005ad1dca651f7ef5c5",
+      "statement": "The WebView identifies documents only by DocId and never sees file paths.",
+      "evidence": [
+        {
+          "resource": "repo://crates/domain/src/lib.rs#L70-L73",
+          "version": "repo-lines-v1:sha256:d86319ab3fc6303790dc164e5cd3d268ef88e28c5e5901444d81ecb43c0f7975:eyJzZWxlY3RlZExpbmVDb3VudCI6NCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiOWFmNWI0Y2M2MzBjYzE3NjNjOWRiYWRjZTQ1NmFlNjM0NTA3OGM3YjdjYjAzZmIzMTVmYzc0NjgxMmRjYTYxMyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMzljYjQ1YTY2Yzc4ZjQ1MjQ2NmZmMzMyZGFiZjlhNGNiNWEzNzIzZjZmNTMyNDBjOGI3MmFjOTljZGY3ZDFlYyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNjVjYjhmOTZhMGQxNDkwZGZhMzEwNmNjMGZhZTIxOTI0NWYyMzNiYWI3NjJhZjhkZTJmYTJkMDg1YTg1YjFmYyIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiM2YwYWRjZDcyZGI0NDE0ZDA0MjU1MjNmNTA2MTY5NTY4MDhkODFkNmExZjZhNGZkY2NmYmE2OWM0ZGRlZDkwMCJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_05c370e995c64f24b2ae7b290fed0824",
+      "statement": "OCR component install checks that the URL is https on an allow-listed host, requires a manifest SHA-256, downloads with a size cap, and only then passes bytes and hash to the ComponentStore.",
+      "evidence": [
+        {
+          "resource": "repo://crates/domain/src/components.rs#L72-L137",
+          "version": "repo-lines-v1:sha256:0443da33ea9781d75eb5a92b9898b4130df0a58883c8a7a0c59137dd4ec1d451:eyJzZWxlY3RlZExpbmVDb3VudCI6NjYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjU1OWYyMDg3ZTkyZjM1MmNhYzVjNjczMGE4MWYxZmFlMjgxMzJiNjY1M2I2MTE0Y2IzMjZkZTUwM2EwZmNmNDciLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImU1OTczNTc0YzdjY2RkMDg0NzhlOTAxYWY1NTQ2ZGEyOTU3NmIzYjJhMDFhMjI4MzZkNjgxNGJhMDk2ZWZmODUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6Ijc1YjYyZjliNDFmZDcxNWIwOTM3OWY5ODRiMGFlNTllZGFiNTRjNmY2NzdjNjhlODhjNDM1MjdiMDJlOTM1ZDEifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_f0d3eef8403a435cb8cfc9ffe864c0f4",
+      "statement": "Settings accepts the legacy boolean restore_session key as an alias for SessionStart and clamps live-reload settle time between 100 and 5000 ms with a 300 ms default.",
+      "evidence": [
+        {
+          "resource": "repo://crates/domain/src/lib.rs#L284-L330",
+          "version": "repo-lines-v1:sha256:44aa0eaceac2d65173e68a593cf5e60f98265912537bf1a427e4e5a8b7df14de:eyJzZWxlY3RlZExpbmVDb3VudCI6NDcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImIzYmVhN2ZjMWE0NTdlMjNmNmZhODkzZmY1ZjQyNGI0NWEyY2Q1YTQzZmY1ZTQ0MjkyZjYxY2IyZDIyY2RiOWMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImMwZGExN2FkZmY1ZWE5MzI2ZGFlZTViNmU3M2EwNzRmMWNkMzdiNWQxMjUwMWJjMjdhNDQ2Y2Y1M2JkNjQ1NTUiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjY0Y2VhYWYyNWY5YjdhZDY0MDIxYjQwMjYzYWU5YTY0MWQzYjcwZWNiNjIwMTEwMmQzYTE3NzhlMjcyN2ZlNjEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImNkNDg2NjFhMzQzZWRlY2NkMmJiYjUyZGY5YzI2YWQwMDQxNjhhMjNiZWZlODFkMTY1MTU4OTQwZTBmMDhiYTcifQ"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.7.3",
+    "at": "2026-12-18T16:05:07.244Z"
+  }
+}

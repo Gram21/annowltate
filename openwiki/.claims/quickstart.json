@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:6004ebf4a885043c15aab5f8fafb01c13ef3492e728fb9da5de6f4064fa11814",
+  "claims": [
+    {
+      "id": "claim_d392f63f4c9644aeab7e96f038a784f2",
+      "statement": "make ci runs only the web, Rust lint and Rust test scripts; it does not run the architecture check, lint.sh, audits or the conformance suite.",
+      "evidence": [
+        {
+          "resource": "repo://Makefile#L36-L39",
+          "version": "repo-lines-v1:sha256:e43c0efb63567d8535fa0fa30bf5f277968c5990ec604dd420d6cd04d129f633:eyJzZWxlY3RlZExpbmVDb3VudCI6NCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMDI3MmM5MWI5NGY1NmUxMDA2MmEwNTNmZjM2ODE5MTQwNDkxZWM5ZDk4Nzk3OTk1NmUxNzNkNzIxMDNjYWI2ZiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNGE3YTk2MjZmOGYxZTQ5MGZjYzExNjJjZTg4MzA4ZmU2Yjg4MmQ2YjhmNThjZDc4YTVjMzkzZTQ2OGI2NDNkNCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZDc3OTQxZDE4NTIwMTM1Nzk4MWVjN2Q1ZmVmNGMzMmIxM2Q2MTQzOWYxYjlhNzUwZDdmYzBjNzU0OWM0Zjg3YSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiOTI3OWQ3ODA2MTdjM2JhOWVkOTEyMzJjOTY4OGExMjRjNTE3YzkyOTdlY2FkYzA0NjUyY2U5Mjk1Mjg0ZDg2YyJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_fcc009c39cb546d2bfea25c6328c8e37",
+      "statement": "make arch runs the C4 script that checks crate and frontend layer rules and regenerates the diagrams.",
+      "evidence": [
+        {
+          "resource": "repo://Makefile#L30-L31",
+          "version": "repo-lines-v1:sha256:b0c15ff6686f7a869a28eec41d8914141e6f9a558b539fa249277a230c018665:eyJzZWxlY3RlZExpbmVDb3VudCI6MiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNDFjOTZlYjMwNzgzMjdiZDk1ZDhkYWRlZTQxOTBkMWEzMmVmZGJkYTViNWZmMGViYTc1ZTgwOGJhNjkyMzQ4ZSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMDFiYTQ3MTljODBiNmZlOTExYjA5MWE3YzA1MTI0YjY0ZWVlY2U5NjRlMDljMDU4ZWY4Zjk4MDVkYWNhNTQ2YiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZmU2MmQ5MmY0NmU2NmMzMWM0ZmU1OGFlMDliOWRkNjAwNjlmYTFhZTFjMTA5MjFmNTg0ZWY3NjU3NTZhOWMyZCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMjVlNzdiYmJhNzc0MmEyOTg5NmVjMDFjOWUyMWZjNTBlYTIyMzg0NGUxZjliNzliNGNiYjYwY2M0NzBiNTViZSJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_0caa623ae1ac409e8289f39e7005cacb",
+      "statement": "make dev and make build first fetch the pinned pdfium build, and make dev starts Tauri with a separate dev config.",
+      "evidence": [
+        {
+          "resource": "repo://Makefile#L15-L22",
+          "version": "repo-lines-v1:sha256:db8b50f8e20093df59f71a22f66ea6ac5a41ac53db614fcebd1f76d43c68c9c5:eyJzZWxlY3RlZExpbmVDb3VudCI6OCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMDFiYTQ3MTljODBiNmZlOTExYjA5MWE3YzA1MTI0YjY0ZWVlY2U5NjRlMDljMDU4ZWY4Zjk4MDVkYWNhNTQ2YiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiM2FjYzVjY2M0ZWM4ODNlYWY1MzczNjBlMzU0ZTJhMjllZTAzNTZlNGIwNjA3NmM1ZjhlMGVkMDg4MDg5MWIzMSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiOWZmY2I0ZDQzYWU4MWIzNTUwMWFmM2ExMzdjMWQwMjVhOTIzMTZlMWY1M2M5NGUyNzFiMmM4N2M2MDQxYjY4YiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiYjMwNzFiNmIzZjVjNWY4YTQwNDRjOGViZmE4ODVjM2MxOTVlYzU5MTcwODA0MTIyYTkwZTg5ZGQ1YzgyYmU5NiJ9"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.7.3",
+    "at": "2026-12-18T15:53:34.552Z"
+  }
+}

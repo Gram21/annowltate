@@ -1,0 +1,100 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:d02a5d93e81ec25f5e93901a3bb87daa931ec316b94410a1729503926d001d47",
+  "claims": [
+    {
+      "id": "claim_b554097e1a8e43d7ba3264ec87217137",
+      "statement": "open_path_in reuses an already open document for the same path (emitting doc:focus), and open failures are reported as doc:open_failed events instead of errors returned to the caller.",
+      "evidence": [
+        {
+          "resource": "repo://src-tauri/src/main.rs#L227-L260",
+          "version": "repo-lines-v1:sha256:0987713a089d38c202ed63278af72dbbdc25d57610f06ce73f906f6a1c7e83d4:eyJzZWxlY3RlZExpbmVDb3VudCI6MzQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjhmNmVmZjlmYTI1Nzc3MWZiZGZlMDZlNTRjZTRjMjA1YTcxMTBlZTFhZTE1NTgxYTAwOTcxMWZmMDQzNjYwYTciLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQ3NzM2MDAxYzdjNDA3MjQ2YzBlMzcyNzFhYjZjNWIzYTQwYjdhMGQxNjkwODJjM2E0ZDE2YTdmNDA1MzM0MzgiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjNhZTU4NWNhMDE4OWNmZWY2MTI4Yjc1ODc1NWVkNmVjMDNjZGNmNDQyYWNhN2QwM2U0ZmY2ZDU4YmRjM2IzNDAiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImM5ODU2ZTIzNzU2NzUwZDk5Y2RlODg1OGEwZGQ1ZjQyYmJjM2I2MTQxYTNiZGRiYjgxMDc2YThiYTFiNmFlY2YifQ"
+        },
+        {
+          "resource": "repo://src-tauri/src/main.rs#L326-L345",
+          "version": "repo-lines-v1:sha256:01b30f908ad60e536f7e6ac873db68739a324d966f7a58d9111447f144981e20:eyJzZWxlY3RlZExpbmVDb3VudCI6MjAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijk2N2ZkMzJjMmMyYzE3MWU1ZGVlNDhlYmY0M2E4NmY4MWExMDJmNDczNjZiZGE0MGI0ZWRjYzJlMjA5YzliODEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjE5ZTc2MzU1Y2YxMTk5NDgwYzNmOTk4MzZiMTQ4NmM4NDFkODkxZmFhZDkwNGM2MDhlMDkzMDIyZDM3NTdhZWUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjczMTQ3NDkwYWE5NDdlMjYyMmUyMmMwMzQ5YTRlYjk1OWUzNmU4NTVhZTRhMDhlZGE5NjhlNzRhMjgzMzZjYzIifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_9a27027368a74031ba838c7d63f046b5",
+      "statement": "A password-required open stores the path as locked and emits doc:password_required; doc_unlock retries with the password and restores the locked entry on a wrong password.",
+      "evidence": [
+        {
+          "resource": "repo://src-tauri/src/main.rs#L326-L340",
+          "version": "repo-lines-v1:sha256:c0a9b774fa1a5672d48a6d9a53a5bd8389f612328b26ff7cc69b4d55c7ac25e1:eyJzZWxlY3RlZExpbmVDb3VudCI6MTUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijk2N2ZkMzJjMmMyYzE3MWU1ZGVlNDhlYmY0M2E4NmY4MWExMDJmNDczNjZiZGE0MGI0ZWRjYzJlMjA5YzliODEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjIyOTc1ZmM2MmNiOTU2MDIxYzY0OWUxYjhlNTE4MWQ3MzA4YmQxZGJiZjQ0YjE1ZWUwYTNkNTE5NzZjNzFiN2QiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjE5ZTc2MzU1Y2YxMTk5NDgwYzNmOTk4MzZiMTQ4NmM4NDFkODkxZmFhZDkwNGM2MDhlMDkzMDIyZDM3NTdhZWUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjY0NmFhYjliMzA2YzNlYmUwZDAxMDAyYmNhNGMyMDhiYmM3NTU3OTI1MjEyMjEyMGI2M2NlZTQ3YzA4Zjg3ZTMifQ"
+        },
+        {
+          "resource": "repo://src-tauri/src/main.rs#L417-L438",
+          "version": "repo-lines-v1:sha256:02ed92023954ce2c5c13b1aab7e1fe09bb69851231b1b5a057cf518c29e94023:eyJzZWxlY3RlZExpbmVDb3VudCI6MjIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjllMWVlMzNlZTk1ZmFlZTFjMTBlOWViZjNkM2RlNDFiYjE5MjUxNWNhZDc3Y2RhMjA1ZTU0NmRhMTcwMDFhNjQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImM1MTBjZGJkZTA0MjVlMWFiNGY1MWUxYzAyN2Q1NTA2ZTA2MjU3OWVmOWVjNDAwOGE3ZWMwMDMyMDVlNDE3NTgiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImQ1NGI2ODk4MTBkNTU1MjhlOGI5MTJiMWYwOGQ2OGJlMzE1YWNlNGIyYWMzNzNkNGQ3YzY5ODY2NmU5MjcxM2EifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_58ce108286ef4fa5bf795ee1857bf10e",
+      "statement": "The file watcher callback ignores the app's own writes, emits doc:conflict without changing anything when the document has unsaved edits, and otherwise clears undo history and reloads.",
+      "evidence": [
+        {
+          "resource": "repo://src-tauri/src/main.rs#L364-L388",
+          "version": "repo-lines-v1:sha256:00b28e527c4985ff8f71f6beb7c0821c52370e3cd85d3250ed801d5aae6a8eb4:eyJzZWxlY3RlZExpbmVDb3VudCI6MjUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImY3OGNhMjVkNTM2ZjEyOGYzM2JhMjU0Nzk2NGRlMGY2MWVjNmU3MzUzODlkYWZkNTRmN2FiMmI3MjhhYzc4YzciLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjY4YTVjYzZiMjE5MGUzZWMzZjIzODkyMjI1YTk5NWNlOGY2YTAwODJlY2E3NDM1N2U4YTU0NjJjZmNhNGJlNzYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6Ijg5NGViODJlNWQxYzllMWFiZjBlNGU3NzQ5MWM0YjAyMTcxMDMxMDNlNWNhZjZmZTI4YjdkMGFjMzg1ZGVkMGUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjFjODQzNWUyYWIwOGYyZDNmMjEzYjI0NjA1MDZiNTYwY2JhZjAyNTA2NDc3NDViNDExNTBlYmQ2NDc0YzIzZjcifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_296f199bf73847959f28e716a35d1911",
+      "statement": "Reloading increments the document revision and emits doc:reloaded or doc:reload_failed, which invalidates tile requests carrying the old revision.",
+      "evidence": [
+        {
+          "resource": "repo://src-tauri/src/main.rs#L2492-L2497",
+          "version": "repo-lines-v1:sha256:9b00ac63a9cf118439b5aa3e9a6c16db483acd778387316aba1ad9ec6436919f:eyJzZWxlY3RlZExpbmVDb3VudCI6NiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZjFjOGM0ZDE0YWNkNzM4ZjY4YzE4M2UzNTE5ZDc5NTNkNDYwZDVjOGQ0MzFhNjJjMGY2Zjc4MTEyZDcyOGQxYiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNmNjYmVlMDhkNjliMmE3YWUzZTBkYmVmOWRhOGMxMjUwY2MwYTVlYjhmMTkzZGFhOTVlZGRhYjJmYjAzZTUzZSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMjQ3ZWQxZGNlMjhkMmNmYWFjNzkwODA4ZmViODc3NGRkNTU2MWEyODAyMjI1ODFiZWMwZGRhYTQwMmE2ZDViZiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMWJhZjFkM2IzMzBjMzEyYTIyYjdlNjU4ZTc5ZDMzNGNkOWM3ZjFlOTE5M2QzMWVlZTIxZjNhY2I5MmYzMmJkOCJ9"
+        },
+        {
+          "resource": "repo://src-tauri/src/main.rs#L491-L525",
+          "version": "repo-lines-v1:sha256:2ec6f8ebbdd45d93a35532f5cb1a425bcfc62d730d173dc3c56b9168154130dc:eyJzZWxlY3RlZExpbmVDb3VudCI6MzUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImEyY2UyYWFhYjUyZTdmNmYzMzZjMDBhMGQ0OGQyNWI0NTc5ZDNjNzVlZGYzNmEzZTU0ZTRmZjJkODc1NjVlOTkiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjBjYzQ4NzZlODFkNTIwYzY3MDNhOTkwY2JjNWEzNDYzYmJlMDJiODUyY2FmYzk2ZGJjZmU0NDA4MzZiZDRiZmEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImRlOTVmNmJiZDgyYTdkOGI3MjY5MDMzZDNhMzIzODE4NjU1MGJkNmY0YWZlZjVlNjIzNTAzYjNlYjI0YzU2YzUifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_948ca5305f7a44b4896af245941ff7dd",
+      "statement": "Session restore opens only the active tab immediately and leaves other tabs deferred with Pending or Missing status until they are loaded on demand or relocated.",
+      "evidence": [
+        {
+          "resource": "repo://src-tauri/src/main.rs#L628-L646",
+          "version": "repo-lines-v1:sha256:2f308ce94bb1bee4265ffa8633325aba4fcdf84118cbe3d85bc78da333d50bbc:eyJzZWxlY3RlZExpbmVDb3VudCI6MTksImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImZjMzM5MTE5OTM0ZThmZDliYzZkZmVlMGZmODhkMzQzMTgxZGYwZjU2YjY5YWQ5ZWNhNGQyMTZiZWU0ZmVlMWUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjhhNzA1MWUwZWFiYjY2NDVkYTc5M2Q4ZmE5YjE0MDg3YmJhYzgzMDUyYWMyNjVlYWI5NWE0M2RlODI4MzhlZjYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjQzOWY5YTI4NTJmYjBiMjgyNzFkYmU4YjMzZGE3NDQ0YTdmYjgyYjNjMGE5ZTE4OWJjYWUyYTIwZGM0YTMwZWQifQ"
+        },
+        {
+          "resource": "repo://src-tauri/src/main.rs#L684-L765",
+          "version": "repo-lines-v1:sha256:39c4b431fd428e96096a4c4b2b7fc159a3cd64e46d19fd3b8785bfbd9f1b69c1:eyJzZWxlY3RlZExpbmVDb3VudCI6ODIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQwY2IwYTY2MjM5MTNjNzMzNmU5OTllMGFkYjE1ZDNkNjQ2NWZmY2E4MTBlYzU1ZTczZGY5ODQyYTU4MzY4MDciLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6Ijk4MTYxNTE1ODJmOTgyZTYzNWNhYmMzMmI5MzVlZTM2YWRjNDVhM2IzMDU1OTJlZjdkOTZhMTEwZGQyZmVmOWMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjM0ZGQwYTlmNGQyZmM0YjVlNzYyZTc2NDAwZmJlMTM2OTc0ZTA5YjM1YTU5NTg5ZWQyZThhNTBiZDUzNmZiNWYifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_6e7e030d5a0b4f40b0d332ecd36866b2",
+      "statement": "Startup behavior: queued startup paths and SyncTeX forward requests take precedence over session restore, and the Ask mode offers restore only when a last session exists and no file is open.",
+      "evidence": [
+        {
+          "resource": "repo://src-tauri/src/main.rs#L544-L593",
+          "version": "repo-lines-v1:sha256:3d89ed72139ba077deb6c41e02d448e689e8158d7b9bb8c1954f41c7049cabbb:eyJzZWxlY3RlZExpbmVDb3VudCI6NTAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjllMWVlMzNlZTk1ZmFlZTFjMTBlOWViZjNkM2RlNDFiYjE5MjUxNWNhZDc3Y2RhMjA1ZTU0NmRhMTcwMDFhNjQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjE5ZTc2MzU1Y2YxMTk5NDgwYzNmOTk4MzZiMTQ4NmM4NDFkODkxZmFhZDkwNGM2MDhlMDkzMDIyZDM3NTdhZWUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjU5NmRlYTA4ZGY5NjQwNDI2ZWM5NzdhNDhlMDQ3MDE3NGFiZGMyZmExYzMyMzA0N2RjNjBmZTI0NjBlYzJmNjIifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_933e03521e5442dfb043df0961f6ce9f",
+      "statement": "Closing a dirty document asks save, discard or cancel; discarding removes all per-document state, closes the engine document and records the path for reopening.",
+      "evidence": [
+        {
+          "resource": "repo://src-tauri/src/main.rs#L1549-L1604",
+          "version": "repo-lines-v1:sha256:813d7d66272eec752c594cd4e4c75f47011226e097e63a2e1d920bbfef00e7ba:eyJzZWxlY3RlZExpbmVDb3VudCI6NTYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImJjYTQxNGFkNWY3NDZjMmNjMTY1ZmY5NjczMDU1YTZmYzdkODg1YzdiZjgyOWVmMjU3NGUxNWVhYmU1OTM2ZTIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImI5ZGU3NjNlOGYwODJkYTk4Y2Y2N2RkYTcxNjk0ZDFjZTQxODJjNmYxNmQzYmJkNjFhNTY3N2JhNDExZDI3ZmEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImRiZWI1Mjk3ZTJlNGY0MDFjNDU5NTUzNmM3MTFhMWQ5N2FkNzJhNGUzMTI0MTEzMWYzMjFhOTkxYjc2MzllMjcifQ"
+        },
+        {
+          "resource": "repo://src-tauri/src/main.rs#L2463-L2467",
+          "version": "repo-lines-v1:sha256:41583b7ffc14ca248f9ab195c1071efea45c1ba4228e05776e032fcf204740d9:eyJzZWxlY3RlZExpbmVDb3VudCI6NSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiOWUxZWUzM2VlOTVmYWVlMWMxMGU5ZWJmM2QzZGU0MWJiMTkyNTE1Y2FkNzdjZGEyMDVlNTQ2ZGExNzAwMWE2NCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZmYxMzFmZmQ1NGFmNDg2MGVkMjMwYjhiNmY1ZmZkOGI5Njc0ZGJlNjE5MmJlNjZlNDEyM2ExNzQ1NzVmN2MxZiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMjhlMWMyZWZjNmE5YjdjNzcxN2RlYmI0NDlmYzdhZTc2YmYxYjZkMTQyMmRkMjU2MTI2MTU2NjQxYWJmNzRiYiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiYjM2Y2M2ZDg2MzA3M2JlZWNlZmFkYWQ1MjEyNjliZjk0OGZlN2JhNWMwN2ZmYzhlMTQwYzhhMjQ2Zjc4NmVlMiJ9"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.7.3",
+    "at": "2026-12-18T15:53:34.552Z"
+  }
+}

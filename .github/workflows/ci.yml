@@ -4,6 +4,7 @@ name: CI
 # release.yml calls this workflow (workflow_call) as a gate before a tagged release starts.
 #
 # Jobs:
+#   gate   - on push to a branch with an open, mergeable PR, skips the other jobs; the pull_request run covers that commit
 #   web    - frontend install, typecheck, unit tests, build (scripts/ci/web.sh)
 #   test   - Rust tests (scripts/ci/test.sh) on four platforms; the ubuntu-22.04 leg also runs rustfmt and clippy (scripts/ci/rust.sh)
 #   arch   - architecture diagrams are current (scripts/ci/arch.sh)
@@ -13,7 +14,7 @@ name: CI
 
 on:
   push:
-    branches: [main, dev, 'release/**']
+    branches: ['**']
   pull_request:
   workflow_dispatch:
   workflow_call:
@@ -26,7 +27,28 @@ permissions:
   contents: read
 
 jobs:
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      skip: ${{ steps.pr.outputs.skip }}
+    steps:
+      - id: pr
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          skip=false
+          if [ "$GITHUB_EVENT_NAME" = push ] && [ "$GITHUB_REF_TYPE" = branch ]; then
+            open=$(gh pr list --head "$GITHUB_REF_NAME" --state open --json mergeable,isCrossRepository \
+              --jq '[.[] | select(.isCrossRepository == false and .mergeable != "CONFLICTING")] | length')
+            if [ "$open" -gt 0 ]; then skip=true; fi
+          fi
+          echo "skip=$skip" >> "$GITHUB_OUTPUT"
+
   web:
+    needs: gate
+    if: needs.gate.outputs.skip != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -38,6 +60,8 @@ jobs:
       - run: scripts/ci/web.sh
 
   test:
+    needs: gate
+    if: needs.gate.outputs.skip != 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -69,6 +93,8 @@ jobs:
       - run: scripts/ci/test.sh
 
   arch:
+    needs: gate
+    if: needs.gate.outputs.skip != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -82,6 +108,8 @@ jobs:
       - run: scripts/ci/arch.sh
 
   conformance:
+    needs: gate
+    if: needs.gate.outputs.skip != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -100,6 +128,8 @@ jobs:
           CI: true
 
   lint:
+    needs: gate
+    if: needs.gate.outputs.skip != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -114,6 +144,8 @@ jobs:
       - run: scripts/ci/lint.sh
 
   audit:
+    needs: gate
+    if: needs.gate.outputs.skip != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
