@@ -29,6 +29,13 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Status:** Implemented
 - **Verification:** Unit. No fixture. Test `first_argument_is_the_startup_file` covers the path argument and the `--synctex-forward` flag. Gap: no automated check starts the application with a path. Manual check: start the application with the path of `multipage.pdf` and confirm that it opens.
 
+### REQ-VIW-35: Open via operating system open request
+- **Description:** When the operating system sends an open request for a PDF file, the application shall open that file, whether the application is starting or already running.
+- **Type:** Functional (ISO 25010: Functional Suitability)
+- **Priority:** SHOULD
+- **Status:** Implemented
+- **Verification:** Unit. Test `opened_pdf_urls_yield_pdf_paths_only` covers the URL filter. Test `open_before_frontend_ready_is_queued` covers the queue for a cold start. Gap: no automated check sends an Apple open-document event. Manual check: double-click `multipage.pdf` in Finder, or use "Open With", with a bundled macOS build, once with the application closed and once while it runs.
+
 ### REQ-VIW-40: Register as PDF handler
 - **Description:** Where the user enables the option during installation, the application shall register itself as a handler for the `.pdf` file type.
 - **Type:** Functional (ISO 25010: Compatibility)
