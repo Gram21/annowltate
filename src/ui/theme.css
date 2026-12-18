@@ -82,6 +82,15 @@ button.icon:disabled, button.icon[aria-disabled="true"] { color: var(--muted); o
 .sidebar.outline-panel { align-items: stretch; padding: 8px; gap: 0; }
 .outline { list-style: none; margin: 0; padding: 0; }
 .outline .outline { padding-left: 14px; }
+.sidebar-head { position: sticky; top: 0; z-index: 1; align-self: stretch; flex: none; display: flex; justify-content: space-between; align-items: center; padding: 0 6px; margin-top: -6px; background: var(--bar); }
+.sidebar-head [role="tablist"] { display: flex; gap: 2px; }
+.sidebar-tab { display: inline-grid; place-items: center; width: 28px; height: 28px; padding: 0; color: var(--muted); background: transparent; border: 0; border-radius: 4px; cursor: pointer; }
+.sidebar-tab:hover { background: var(--hover); }
+.sidebar-tab[aria-selected="true"] { color: var(--fg); box-shadow: inset 0 -2px var(--accent); }
+.outline-row { display: flex; align-items: center; }
+.outline-toggle { flex: none; width: 20px; height: 20px; padding: 0; display: inline-grid; place-items: center; color: var(--muted); }
+.outline button.outline-toggle { width: 20px; padding: 0; }
+.outline button.outline-toggle[aria-expanded="false"] svg { transform: rotate(-90deg); }
 .outline button { display: block; background: none; border: 0; font: inherit; font-size: 0.8125rem; cursor: pointer; width: 100%; text-align: left; padding: 4px 8px; border-radius: 6px; color: var(--fg); }
 .outline button:hover:not(:disabled) { background: var(--hover); }
 .outline button:disabled { color: var(--muted); }

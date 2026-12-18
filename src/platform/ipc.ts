@@ -65,6 +65,8 @@ export const docXmp = (doc: number) => invoke<string>("doc_xmp", { doc });
 export const setWindowTitle = async (title: string) => (await import("@tauri-apps/api/window")).getCurrentWindow().setTitle(title);
 export const windowLabel = () => getCurrentWindow().label;
 export const windowClose = () => getCurrentWindow().close();
+export const windowFocus = () => getCurrentWindow().setFocus();
+export const windowNew = () => invoke<void>("window_new");
 export const tabDetach = (doc: number) => invoke<void>("tab_detach", { doc });
 export const tabAdopt = async (doc: number) => DocInfo.parse(await invoke("tab_adopt", { doc }));
 // REQ-TAB-140

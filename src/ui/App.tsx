@@ -291,6 +291,14 @@ export function App() {
       <div className="body">
         {doc && sidebar && (
           <aside ref={sidebarEl} className={panel === "thumbs" ? "sidebar" : "sidebar outline-panel"} aria-label={t(panel === "thumbs" ? "panel.thumbs" : panel === "outline" ? "cmd.outline" : "cmd.annotations")}>
+            <div className="sidebar-head">
+              <div role="tablist" aria-label={t("sidebar.panels")}>
+                {([["thumbs", "view.grid", "panel.thumbs"], ["outline", "outline", "cmd.outline"], ["annotations", "annotations", "cmd.annotations"]] as const).map(([id, icon, label]) => (
+                  <button key={id} type="button" role="tab" className="sidebar-tab" aria-selected={panel === id} aria-label={t(label)} title={t(label)} onClick={() => useStore.setState({ panel: id })}><Icon name={icon} size={16} /></button>
+                ))}
+              </div>
+              <button type="button" className="dialog-close" aria-label={t("sidebar.close")} title={t("sidebar.close")} onClick={() => run("sidebar")}><Icon name="close" size={16} /></button>
+            </div>
             {panel === "outline" ? <Outline doc={doc.id} rev={doc.rev} empty={t("outline.none")} /> : panel === "annotations" ? <Annotations doc={doc.id} rev={doc.rev} t={t} /> : (
               <>
                 {doc.pages.map((p, i) => (

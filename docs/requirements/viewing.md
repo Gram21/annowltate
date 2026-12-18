@@ -296,6 +296,34 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Status:** Implemented
 - **Verification:** Unit. `src/ui/Outline.test.tsx` covers the current-entry mark, the move of the mark with the page, no repeated scroll on the same page, and reduced motion. `src/model/outline.test.ts` covers the entry for the current page. Gap: no automated test selects an entry and checks the destination. Manual: select an entry in `outline.pdf` and confirm that the page changes.
 
+### REQ-VIW-301: Collapsible outline
+- **Description:** Where an outline entry has children, the application shall hide the children until the user expands the entry, and shall expand the parents of the entry for the current page.
+- **Type:** Functional (ISO 25010: Functional Suitability)
+- **Priority:** SHOULD
+- **Status:** Implemented
+- **Verification:** Unit. `src/ui/Outline.test.tsx`.
+
+### REQ-VIW-302: Close and reopen the sidebar
+- **Description:** When the user selects the close button of the sidebar, the application shall hide the sidebar. When the user runs the command `sidebar`, the application shall show it again.
+- **Type:** Functional (ISO 25010: Usability)
+- **Priority:** SHOULD
+- **Status:** Implemented
+- **Verification:** Unit. `src/ui/a11y.test.tsx`.
+
+### REQ-VIW-303: Sidebar tabs
+- **Description:** The application shall show tabs in the sidebar that switch between page thumbnails, the outline, and annotations.
+- **Type:** Functional (ISO 25010: Usability)
+- **Priority:** SHOULD
+- **Status:** Implemented
+- **Verification:** Unit. `src/ui/a11y.test.tsx`.
+
+### REQ-VIW-310: New window
+- **Description:** When the user runs the command `window.new`, the application shall open an empty window with its own tab bar. A file that the user opens in a window shall open as a tab in that window. A file that is already open shall focus its tab and its window. Closing a window shall close its documents and shall not restore or overwrite the saved session.
+- **Type:** Functional (ISO 25010: Functional Suitability)
+- **Priority:** SHOULD
+- **Status:** Implemented
+- **Verification:** Unit. `src/ui/a11y.test.tsx` and `src-tauri/src/main.rs` (`open_in_window_*` tests) cover the routing. Gap: no real WebView run. Manual: run `window.new`, open a different file in each window, close one window, and confirm that the other window keeps its tabs.
+
 ## Text
 
 ### REQ-VIW-310: Select and copy text

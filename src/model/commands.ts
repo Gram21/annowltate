@@ -9,6 +9,7 @@ const list: Command[] = [
   { id: "file.print", label: "cmd.print", icon: "print", keys: ["mod+p"] },
   { id: "file.printSelection", label: "cmd.printSelection", icon: "printSelection" },
   { id: "session.restore", label: "cmd.sessionRestore", icon: "sessionRestore" },
+  { id: "window.new", label: "cmd.windowNew", icon: "windowNew", keys: ["mod+shift+n"] },
   { id: "tab.new", label: "cmd.tabNew", icon: "plus" },
   { id: "tab.close", label: "cmd.closeTab", icon: "tabClose", keys: ["mod+w"] },
   { id: "tab.reopenClosed", label: "cmd.reopenTab", icon: "tabReopen", keys: ["mod+shift+t"] },
@@ -103,7 +104,7 @@ const list: Command[] = [
 // REQ-CFG-125
 export const commands: Record<string, Command> = Object.fromEntries(list.map((c) => [c.id, c]));
 
-const docFree = new Set(["open", "session.restore", "tab.new", "tab.close", "tab.reopenClosed", "group.openSaved", "mergeFiles", "ocr.components", "theme", "view.invertPages", "settings", "settings.reset", "synctex.setEditor", "help.about", "help.checkUpdates"]);
+const docFree = new Set(["open", "window.new", "session.restore", "tab.new", "tab.close", "tab.reopenClosed", "group.openSaved", "mergeFiles", "ocr.components", "theme", "view.invertPages", "settings", "settings.reset", "synctex.setEditor", "help.about", "help.checkUpdates"]);
 // REQ-CFG-65
 export const needsDoc = (id: string) => !docFree.has(id);
 
@@ -120,7 +121,7 @@ export const defaultToolbar: string[][] = [
 export const separator = "-";
 
 export const defaultMenu: Record<string, string[]> = {
-  file: ["open", "session.restore", "-", "save", "saveAs", "annot.exportMarkdown", "-", "file.print", "file.printSelection"],
+  file: ["open", "window.new", "session.restore", "-", "save", "saveAs", "annot.exportMarkdown", "-", "file.print", "file.printSelection"],
   edit: ["undo", "redo", "-", "copy", "-", "find", "findNext", "findPrev"],
   view: ["view.continuous", "view.single", "view.spread", "view.grid", "-", "presentation", "-", "zoomIn", "zoomOut", "-", "sidebar", "outline", "annotations", "-", "prevPage", "nextPage", "back", "forward", "-", "liveReload", "view.invertPages", "theme"],
   tab: ["tab.new", "tab.close", "tab.reopenClosed", "-", "tab.next", "tab.prev", "-", "tab.pin", "tab.detach", "tab.moveToGroup", "-", "group.new", "group.rename", "group.setColor", "group.collapse", "group.saveClose", "group.openSaved"],

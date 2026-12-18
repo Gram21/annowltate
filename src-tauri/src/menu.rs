@@ -33,6 +33,7 @@ const MENUS: [(&str, Entries); 9] = [
     (
         "menu.file",
         &[
+            ("window.new", "cmd.windowNew"),
             ("open", "cmd.open"),
             ("session.restore", "cmd.sessionRestore"),
             SEP,

@@ -14,6 +14,7 @@ export const paths: Record<string, string> = {
   "theme.light": "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4",
   "theme.dark": "M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z",
   sidebar: "M4 5h16v14H4zM9 5v14",
+  windowNew: "M4 6h16v12H4zM4 10h16M12 12.5v4M10 14.5h4",
   outline: "M4 6h.01M8 6h12M8 12h.01M12 12h8M8 18h.01M12 18h8",
   search: "M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM15.5 15.5L20 20",
   back: "M10 6l-6 6 6 6M4 12h16",

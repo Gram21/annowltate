@@ -13,7 +13,7 @@ import { commands, needsDoc } from "../model/commands";
 import { DocInfo, type AnnotationItem } from "../model/doc";
 import { dropSlot, emptyPick, moveSlot, pick, splitEvery, splitGroups, target, type Pick } from "../model/pages";
 import { defaultPrintOptions, printPages, printSequence, type PageSource, type PrintOptions } from "../model/print";
-import { docLiveSet, docReloadDisk, settleGet, settleSet, appQuit, docRedo, docSave, docSaveAs, onCloseRequested, onConflict, onDirty, appPrint, docAnnotate, docAnnotationRemove, docAnnotationMove, docAnnotationResize, docAnnotationStyle, docSigned, docOcr, ocrLanguages, ocrCancel, onOcrProgress, sigList, sigAdd, sigRemove, docPlaceSignature, setWindowTitle, docMetadata, docProperties, docXmp, type DocProps, docSetMetadata, docRedact, docTextRects, docFormFields, docFormSet, docFormReset, docFormFlatten, type AnnotationSpec, docPageEdit, docPagesDelete, docPagesMove, docPagesInsertBlank, docPagesInsertFiles, docPagesExtract, docPagesSplit, filesMerge, docCharAt, docTextSpan, docUnitBounds, docMarkupRects, type TextSpan, docUndo, docMarkup, tabReopen, recentList, recentOpen, appReady, docSetView, docView, docClose, docLinks, docOutline, docSearch, openUri, docOpen, docUnlock, tabLoad, tabRelocate, fetchTile, onDoc, onReloadFailed, onPasswordRequired, onOpenFailed, onFocusDoc, sessionSave, sessionStartGet, sessionStartSet, sessionRestoreLast, sessionAskPending, groupSave, groupSavedDelete, groupSavedList, type SavedGroup, groupSavedOpen, type SessionStart, type SessionRestored, type SessionSave, tabDetach, tabAdopt, tabMove, onTabIncoming, windowLabel, windowClose, componentsStatus, componentsInstall, componentsRemove, componentsCancel, onComponentProgress } from "../platform/ipc";
+import { docLiveSet, docReloadDisk, settleGet, settleSet, appQuit, docRedo, docSave, docSaveAs, onCloseRequested, onConflict, onDirty, appPrint, docAnnotate, docAnnotationRemove, docAnnotationMove, docAnnotationResize, docAnnotationStyle, docSigned, docOcr, ocrLanguages, ocrCancel, onOcrProgress, sigList, sigAdd, sigRemove, docPlaceSignature, setWindowTitle, docMetadata, docProperties, docXmp, type DocProps, docSetMetadata, docRedact, docTextRects, docFormFields, docFormSet, docFormReset, docFormFlatten, type AnnotationSpec, docPageEdit, docPagesDelete, docPagesMove, docPagesInsertBlank, docPagesInsertFiles, docPagesExtract, docPagesSplit, filesMerge, docCharAt, docTextSpan, docUnitBounds, docMarkupRects, type TextSpan, docUndo, docMarkup, tabReopen, recentList, recentOpen, appReady, docSetView, docView, docClose, docLinks, docOutline, docSearch, openUri, docOpen, docUnlock, tabLoad, tabRelocate, fetchTile, onDoc, onReloadFailed, onPasswordRequired, onOpenFailed, onFocusDoc, sessionSave, sessionStartGet, sessionStartSet, sessionRestoreLast, sessionAskPending, groupSave, groupSavedDelete, groupSavedList, type SavedGroup, groupSavedOpen, type SessionStart, type SessionRestored, type SessionSave, tabDetach, tabAdopt, tabMove, onTabIncoming, windowLabel, windowClose, componentsStatus, componentsInstall, componentsRemove, componentsCancel, onComponentProgress, windowNew, windowFocus } from "../platform/ipc";
 import type { OcrStatus } from "../model/ocrComponents";
 import { docPdfaCheck, docPdfaConvert, type PdfaBlocker, type FormField } from "../platform/ipc";
 import { docAnnotations, docAnnotationDelete, docAnnotationContents, docAnnotationReply, authorGet, authorSet, languageGet, languageSet, menuSet, onMenuCommand } from "../platform/ipc";
@@ -718,6 +718,15 @@ export async function closeGroup(groupId: string) {
   for (const id of groupTabIds(useStore.getState(), groupId)) if (!(await closeDoc(id))) return;
 }
 
+async function closeSecondary() {
+  for (const tab of [...useStore.getState().tabs]) {
+    if (!useStore.getState().dirty[tab.id]) continue;
+    useStore.getState().activate(tab.id);
+    if (!(await closeDoc(tab.id))) return;
+  }
+  await windowClose();
+}
+
 async function closeAll() {
   for (const tab of [...useStore.getState().tabs]) {
     if (!useStore.getState().dirty[tab.id]) continue;
@@ -729,7 +738,9 @@ async function closeAll() {
 
 export function subscribeDocs(): () => void {
   const { upsert } = useStore.getState();
-  const detached = detachedDoc(windowLabel());
+  const label = windowLabel();
+  const detached = detachedDoc(label);
+  const secondary = label.startsWith("win-");
   const restore = async (id: number) => {
     const v = await docView(id).catch(() => null);
     if (!v || useStore.getState().active !== id) return;
@@ -748,9 +759,13 @@ export function subscribeDocs(): () => void {
     useStore.setState((st) => ({ [key]: on ? { ...st[key], [doc]: true } : Object.fromEntries(Object.entries(st[key]).filter(([k]) => Number(k) !== doc)) }));
   subs.push(onDirty((d) => { flag("dirty", d.doc, d.dirty); if (!d.dirty) flag("conflict", d.doc, false); }));
   subs.push(onConflict((doc) => flag("conflict", doc, true)));
-  subs.push(onFocusDoc((doc) => useStore.getState().activate(doc)));
+  subs.push(onFocusDoc((doc) => {
+    if (!useStore.getState().tabs.some((t) => t.id === doc)) return;
+    useStore.getState().activate(doc);
+    void windowFocus().catch(() => undefined);
+  }));
   subs.push(onTabIncoming((doc) => void tabAdopt(doc).then(opened, () => undefined)));
-  subs.push(onCloseRequested(() => void (detached === null ? closeAll() : closeDetached(detached))));
+  subs.push(onCloseRequested(() => void (detached !== null ? closeDetached(detached) : secondary ? closeSecondary() : closeAll())));
   subs.push(onReloadFailed((d) => useStore.getState().markStale(d.doc)));
   subs.push(onSynctexTarget((t) => {
     useStore.getState().activate(t.doc);
@@ -773,6 +788,7 @@ export function subscribeDocs(): () => void {
       if (!stopped) opened(info);
       return;
     }
+    if (secondary) return;
     const r = await appReady();
     if (stopped) return;
     if (r) applySession(r);
@@ -1033,6 +1049,7 @@ export function run(id: string) {
       else if (!t.pinned) void closeDoc(t.id);
     },
     "tab.pin": () => s.active !== null && s.pin(s.active, !s.tabs.find((x) => x.id === s.active)?.pinned),
+    "window.new": () => void windowNew(),
     "tab.detach": () => s.active !== null && void detachTab(s.active),
     "group.openSaved": () => useStore.setState({ groupEdit: { mode: "saved", tab: -1 } }),
     "group.saveClose": () => activeGroup !== undefined && void saveCloseGroup(activeGroup),

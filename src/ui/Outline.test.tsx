@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { OutlineItem } from "../model/doc";
 import { useStore } from "../state/store";
 import { Outline } from "./Outline";
@@ -60,5 +60,23 @@ describe("REQ-VIW-300 outline follows the current page", () => {
     vi.stubGlobal("matchMedia", (q: string) => ({ matches: q.includes("reduce"), media: q }));
     render(<Outline doc={1} rev={0} empty="none" />);
     await waitFor(() => expect(scrolls).toHaveBeenCalledWith("Intro", { block: "center", behavior: "auto" }));
+  });
+});
+
+describe("REQ-VIW-301 outline tree collapses", () => {
+  it("hides children until expanded and toggles", async () => {
+    render(<Outline doc={1} rev={0} empty="none" />);
+    await waitFor(() => expect(screen.getByText("Methods")).toBeTruthy());
+    expect(screen.queryByText("Setup")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /Expand Methods/ }));
+    expect(screen.getByText("Setup")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /Collapse Methods/ }));
+    expect(screen.queryByText("Setup")).toBeNull();
+  });
+
+  it("expands ancestors of the current entry", async () => {
+    useStore.setState({ current: 5 });
+    render(<Outline doc={1} rev={0} empty="none" />);
+    await waitFor(() => expect(screen.getByText("Setup")).toBeTruthy());
   });
 });

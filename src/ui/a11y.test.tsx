@@ -2,7 +2,7 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { act, fireEvent, render } from "@testing-library/react";
 import type { ComponentType } from "react";
-import { useStore } from "../state/store";
+import { run, useStore } from "../state/store";
 import { commands } from "../model/commands";
 import { activeProfile, bindingsOf, defaultRibbon, menuOf } from "../model/profiles";
 import { commandFor } from "../model/shortcuts";
@@ -194,4 +194,32 @@ test("REQ-NFR-370 settings headings start at level 2 and do not skip a level", (
   const levels = Array.from(container.querySelectorAll("h1, h2, h3, h4, h5, h6")).map((h) => Number(h.tagName[1]));
   expect(levels[0]).toBe(2);
   levels.slice(1).forEach((level, i) => expect(level - levels[i]!).toBeLessThanOrEqual(1));
+});
+
+test("REQ-VIW-302 the sidebar close button hides the sidebar and the sidebar command shows it again", () => {
+  openDoc();
+  const { container } = render(<App />);
+  fireEvent.click(container.querySelector<HTMLButtonElement>(".sidebar .dialog-close")!);
+  expect(useStore.getState().sidebar).toBe(false);
+  expect(container.querySelector(".sidebar")).toBeNull();
+  act(() => run("sidebar"));
+  expect(container.querySelector(".sidebar")).not.toBeNull();
+});
+
+test("REQ-VIW-303 sidebar tabs switch between pages, outline and annotations", () => {
+  openDoc();
+  const { container } = render(<App />);
+  const tabs = Array.from(container.querySelectorAll<HTMLButtonElement>(".sidebar [role=tab]"));
+  expect(tabs.map((b) => b.getAttribute("aria-selected"))).toEqual(["true", "false", "false"]);
+  fireEvent.click(tabs[1]!);
+  expect(useStore.getState().panel).toBe("outline");
+  fireEvent.click(tabs[2]!);
+  expect(useStore.getState().panel).toBe("annotations");
+  fireEvent.click(tabs[0]!);
+  expect(useStore.getState().panel).toBe("thumbs");
+});
+
+test("REQ-VIW-310 window.new is a command with a file menu entry", () => {
+  expect(commands["window.new"]).toBeTruthy();
+  expect(menuOf(activeProfile(useStore.getState().settings)).find(([m]) => m === "file")![1]).toContain("window.new");
 });
