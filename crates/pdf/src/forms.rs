@@ -865,3 +865,292 @@ pub fn flatten(bytes: &[u8]) -> Result<Vec<u8>> {
     doc.prune_objects();
     save(doc)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn page_doc() -> (Document, ObjectId) {
+        let mut doc = Document::with_version("1.5");
+        let pages = doc.new_object_id();
+        let page = doc.add_object(dictionary! {
+            "Type" => "Page",
+            "Parent" => pages,
+            "MediaBox" => vec![0.into(), 0.into(), 612.into(), 792.into()],
+        });
+        doc.objects.insert(
+            pages,
+            Object::Dictionary(
+                dictionary! { "Type" => "Pages", "Kids" => vec![page.into()], "Count" => 1 },
+            ),
+        );
+        let catalog = doc.add_object(dictionary! { "Type" => "Catalog", "Pages" => pages });
+        doc.trailer.set("Root", catalog);
+        (doc, page)
+    }
+
+    fn add_widget(doc: &mut Document, page: ObjectId, dict: Dictionary) -> ObjectId {
+        let id = doc.add_object(dict);
+        let mut annots: Vec<Object> = doc
+            .get_dictionary(page)
+            .unwrap()
+            .get(b"Annots")
+            .and_then(|o| o.as_array())
+            .cloned()
+            .unwrap_or_default();
+        annots.push(id.into());
+        doc.get_dictionary_mut(page).unwrap().set("Annots", annots);
+        id
+    }
+
+    fn appearance_widget(
+        doc: &mut Document,
+        page: ObjectId,
+        bbox: Vec<Object>,
+        rect: Vec<Object>,
+    ) -> ObjectId {
+        let form = doc.add_object(Stream::new(
+            dictionary! { "Type" => "XObject", "Subtype" => "Form", "BBox" => bbox },
+            Vec::new(),
+        ));
+        add_widget(
+            doc,
+            page,
+            dictionary! { "Type" => "Annot", "Subtype" => "Widget", "Rect" => rect, "AP" => dictionary! { "N" => form } },
+        )
+    }
+
+    fn text(s: Stream) -> String {
+        String::from_utf8(s.content).unwrap()
+    }
+
+    /// REQ-FRM-50
+    #[test]
+    fn text_appearance_uses_the_set_size_or_fits_the_box() {
+        assert!(text(text_appearance("x", [100.0, 14.0], 12.0, false)).contains("/Helv 12 Tf"));
+        assert!(text(text_appearance("x", [100.0, 14.0], 0.0, false)).contains("/Helv 10 Tf"));
+        assert!(text(text_appearance("x", [100.0, 40.0], 0.0, false)).contains("/Helv 12 Tf"));
+        assert!(text(text_appearance("x", [100.0, 8.0], 0.0, false)).contains("/Helv 6 Tf"));
+    }
+
+    /// REQ-FRM-50
+    #[test]
+    fn multiline_text_puts_each_wrapped_line_on_its_own_row() {
+        let content = text(text_appearance("ab cd", [24.0, 40.0], 10.0, true));
+        assert!(content.contains("Td (ab) Tj T* (cd) Tj ET Q EMC"));
+    }
+
+    #[test]
+    fn wrap_breaks_a_line_only_when_it_exceeds_the_width() {
+        assert_eq!(wrap("ab cd", 4), ["ab", "cd"]);
+        assert_eq!(wrap("ab cd", 5), ["ab cd"]);
+        assert_eq!(wrap("abcd", 4), ["abcd"]);
+    }
+
+    #[test]
+    fn frame_strokes_the_box_inset_by_half_a_point() {
+        assert_eq!(frame([20.0, 10.0]), "0.5 G 1 w 0.5 0.5 19 9 re S ");
+    }
+
+    #[test]
+    fn ellipse_path_is_four_curves_starting_at_the_right_point() {
+        let path = ellipse_path(10.0, 10.0, 5.0, 5.0);
+        assert!(path.starts_with("15 10 m "));
+        assert!(path.ends_with(" c h"));
+        assert_eq!(path.matches(" c").count(), 4);
+    }
+
+    #[test]
+    fn font_size_reads_the_number_before_tf_in_the_default_appearance() {
+        let mut doc = Document::with_version("1.5");
+        let with_da =
+            doc.add_object(dictionary! { "DA" => Object::string_literal("/Helv 12 Tf 0 g") });
+        let without = doc.add_object(Dictionary::new());
+        assert_eq!(font_size(&doc, &[with_da]), 12.0);
+        assert_eq!(font_size(&doc, &[without]), 0.0);
+    }
+
+    #[test]
+    fn widget_size_is_the_absolute_width_and_height_of_the_rect() {
+        let mut doc = Document::with_version("1.5");
+        let w = doc.add_object(
+            dictionary! { "Rect" => vec![50.into(), 600.into(), 250.into(), 620.into()] },
+        );
+        let reversed = doc.add_object(
+            dictionary! { "Rect" => vec![250.into(), 620.into(), 50.into(), 600.into()] },
+        );
+        assert_eq!(widget_size(&doc, w), Some([200.0, 20.0]));
+        assert_eq!(widget_size(&doc, reversed), Some([200.0, 20.0]));
+    }
+
+    #[test]
+    fn page_fields_reports_the_rect_from_the_top_left() {
+        let (mut doc, page) = page_doc();
+        add_widget(
+            &mut doc,
+            page,
+            dictionary! { "Type" => "Annot", "Subtype" => "Widget", "FT" => "Tx", "T" => Object::string_literal("name"), "Rect" => vec![50.into(), 600.into(), 250.into(), 620.into()] },
+        );
+        let fields = page_fields(&doc, page).unwrap();
+        assert_eq!(fields.len(), 1);
+        assert_eq!(fields[0].name, "name");
+        assert_eq!(fields[0].rect, [50.0, 172.0, 200.0, 20.0]);
+    }
+
+    #[test]
+    fn ancestors_stops_at_a_cycle_and_at_depth_33() {
+        let mut doc = Document::with_version("1.5");
+        let a = doc.new_object_id();
+        let w = doc.add_object(dictionary! { "Parent" => a });
+        doc.objects
+            .insert(a, Object::Dictionary(dictionary! { "Parent" => a }));
+        assert_eq!(ancestors(&doc, w), vec![w, a]);
+        let chain: Vec<ObjectId> = (0..40).map(|_| doc.new_object_id()).collect();
+        for pair in chain.windows(2) {
+            doc.objects.insert(
+                pair[0],
+                Object::Dictionary(dictionary! { "Parent" => pair[1] }),
+            );
+        }
+        doc.objects
+            .insert(chain[39], Object::Dictionary(Dictionary::new()));
+        assert_eq!(ancestors(&doc, chain[0]).len(), 33);
+    }
+
+    #[test]
+    fn kid_index_numbers_the_widget_among_its_holder_kids_from_one() {
+        let mut doc = Document::with_version("1.5");
+        let a = doc.add_object(Dictionary::new());
+        let b = doc.add_object(Dictionary::new());
+        let other = doc.add_object(Dictionary::new());
+        let holder = doc.add_object(dictionary! { "Kids" => vec![a.into(), b.into()] });
+        assert_eq!(kid_index(&doc, holder, a), 1);
+        assert_eq!(kid_index(&doc, holder, b), 2);
+        assert_eq!(kid_index(&doc, holder, other), 1);
+    }
+
+    #[test]
+    fn is_push_needs_a_button_field_with_the_push_flag() {
+        let mut doc = Document::with_version("1.5");
+        let push = doc.add_object(dictionary! { "FT" => "Btn", "Ff" => 1 << 16 });
+        let check = doc.add_object(dictionary! { "FT" => "Btn", "Ff" => 0 });
+        let text = doc.add_object(dictionary! { "FT" => "Tx", "Ff" => 1 << 16 });
+        assert!(is_push(&doc, &[push]));
+        assert!(!is_push(&doc, &[check]));
+        assert!(!is_push(&doc, &[text]));
+    }
+
+    /// REQ-FRM-20
+    #[test]
+    fn button_appearances_skip_text_widgets_and_keep_checkbox_states() {
+        let (mut doc, page) = page_doc();
+        let text_w = add_widget(
+            &mut doc,
+            page,
+            dictionary! { "Type" => "Annot", "Subtype" => "Widget", "FT" => "Tx", "Rect" => vec![50.into(), 600.into(), 250.into(), 620.into()] },
+        );
+        let on = add_widget(
+            &mut doc,
+            page,
+            dictionary! { "Type" => "Annot", "Subtype" => "Widget", "FT" => "Btn", "AS" => "Yes", "Rect" => vec![50.into(), 500.into(), 70.into(), 520.into()] },
+        );
+        let off = add_widget(
+            &mut doc,
+            page,
+            dictionary! { "Type" => "Annot", "Subtype" => "Widget", "FT" => "Btn", "AS" => "Off", "Rect" => vec![50.into(), 450.into(), 70.into(), 470.into()] },
+        );
+        build_button_appearances(&mut doc).unwrap();
+        assert!(!doc.get_dictionary(text_w).unwrap().has(b"AP"));
+        let state = |id: ObjectId| {
+            doc.get_dictionary(id)
+                .unwrap()
+                .get(b"AS")
+                .unwrap()
+                .as_name()
+                .unwrap()
+                .to_vec()
+        };
+        assert_eq!(state(on), b"Yes");
+        assert_eq!(state(off), b"Off");
+    }
+
+    /// REQ-FRM-190
+    #[test]
+    fn display_appearances_is_none_without_need_appearances() {
+        let (doc, _) = page_doc();
+        let bytes = save(doc).unwrap();
+        assert!(display_appearances(&bytes).is_none());
+    }
+
+    /// REQ-FRM-80
+    #[test]
+    fn appearance_maps_the_bbox_onto_the_widget_rect() {
+        let (mut doc, page) = page_doc();
+        let w = appearance_widget(
+            &mut doc,
+            page,
+            vec![10.into(), 20.into(), 60.into(), 120.into()],
+            vec![100.into(), 200.into(), 300.into(), 250.into()],
+        );
+        let (_, m) = appearance(&doc, w).unwrap();
+        assert_eq!(m, [4.0, 0.0, 0.0, 0.5, 60.0, 190.0]);
+    }
+
+    /// REQ-FRM-80
+    #[test]
+    fn appearance_is_none_for_a_flat_bbox_or_a_short_rect() {
+        let (mut doc, page) = page_doc();
+        let flat = appearance_widget(
+            &mut doc,
+            page,
+            vec![10.into(), 20.into(), 10.into(), 120.into()],
+            vec![100.into(), 200.into(), 300.into(), 250.into()],
+        );
+        let short = appearance_widget(
+            &mut doc,
+            page,
+            vec![10.into(), 20.into(), 60.into(), 120.into()],
+            vec![100.into(), 200.into(), 300.into()],
+        );
+        assert!(appearance(&doc, flat).is_none());
+        assert!(appearance(&doc, short).is_none());
+    }
+
+    /// REQ-FRM-80
+    #[test]
+    fn flatten_keeps_existing_xobjects_in_a_direct_or_indirect_dictionary() {
+        for indirect in [false, true] {
+            let (mut doc, page) = page_doc();
+            let keep = doc.add_object(Stream::new(
+                dictionary! { "Type" => "XObject", "Subtype" => "Form", "BBox" => vec![0.into(), 0.into(), 1.into(), 1.into()] },
+                Vec::new(),
+            ));
+            let xobjects: Object = if indirect {
+                doc.add_object(dictionary! { "Keep" => keep }).into()
+            } else {
+                dictionary! { "Keep" => keep }.into()
+            };
+            doc.get_dictionary_mut(page)
+                .unwrap()
+                .set("Resources", dictionary! { "XObject" => xobjects });
+            appearance_widget(
+                &mut doc,
+                page,
+                vec![0.into(), 0.into(), 50.into(), 20.into()],
+                vec![10.into(), 10.into(), 60.into(), 30.into()],
+            );
+            let flat = Document::load_mem(&flatten(&save(doc).unwrap()).unwrap()).unwrap();
+            let page = *flat.get_pages().get(&1).unwrap();
+            let resources = flat
+                .get_dictionary(page)
+                .unwrap()
+                .get(b"Resources")
+                .unwrap()
+                .as_dict()
+                .unwrap();
+            let names = resources.get(b"XObject").unwrap().as_dict().unwrap();
+            assert!(names.has(b"Keep"));
+            assert!(names.iter().any(|(k, _)| k.starts_with(b"AnnowltateFld")));
+        }
+    }
+}
