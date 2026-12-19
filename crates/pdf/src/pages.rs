@@ -824,4 +824,393 @@ mod tests {
         assert_eq!(page_count(&merge(&[&a]).unwrap()).unwrap(), 1);
         assert!(merge(&[]).is_err());
     }
+
+    fn fit(page: ObjectId) -> Object {
+        Object::Array(vec![page.into(), "Fit".into()])
+    }
+
+    fn save(mut doc: Document) -> Vec<u8> {
+        let mut out = Vec::new();
+        doc.save_to(&mut out).unwrap();
+        out
+    }
+
+    fn two_pages() -> Document {
+        Document::load_mem(&insert(&form_pdf("a"), 1, Some((&form_pdf("b"), &[]))).unwrap())
+            .unwrap()
+    }
+
+    fn annot(text: &str, subtype: &str, key: &str, value: Object) -> Dictionary {
+        let mut d = dictionary! {
+            "Type" => "Annot", "Subtype" => subtype, "Contents" => Object::string_literal(text),
+        };
+        d.set(key, value);
+        d
+    }
+
+    fn annotate(doc: &mut Document, page: ObjectId, annot: Dictionary) {
+        let id = doc.add_object(annot);
+        let mut list = doc
+            .get_dictionary(page)
+            .unwrap()
+            .get(b"Annots")
+            .unwrap()
+            .as_array()
+            .unwrap()
+            .clone();
+        list.push(id.into());
+        doc.get_dictionary_mut(page).unwrap().set("Annots", list);
+    }
+
+    fn name_leaf(doc: &mut Document, depth: usize, name: &str, page: ObjectId) -> ObjectId {
+        let mut node = doc.add_object(dictionary! {
+            "Names" => vec![Object::string_literal(name), fit(page)],
+        });
+        for _ in 1..depth {
+            node = doc.add_object(dictionary! { "Kids" => vec![node.into()] });
+        }
+        node
+    }
+
+    fn named_pair() -> (Document, ObjectId, ObjectId, ObjectId) {
+        let mut doc = two_pages();
+        let [a, b] = [1, 2].map(|n| doc.get_pages()[&n]);
+        let leaf = doc.add_object(dictionary! {
+            "Names" => vec![
+                Object::string_literal("name-a"), fit(a),
+                Object::string_literal("name-b"), fit(b),
+            ],
+        });
+        let mid = doc.add_object(dictionary! { "Kids" => vec![leaf.into()] });
+        let tree = doc.add_object(dictionary! { "Kids" => vec![mid.into()] });
+        let dests = dictionary! {
+            "dest-a" => fit(a),
+            "dest-b" => fit(b),
+            "dict-a" => Object::Dictionary(dictionary! { "D" => fit(a) }),
+        };
+        let cat = doc.catalog_mut().unwrap();
+        cat.set("Dests", Object::Dictionary(dests));
+        cat.set("Names", Object::Dictionary(dictionary! { "Dests" => tree }));
+        (doc, a, b, tree)
+    }
+
+    /// REQ-PGE-130: links to removed pages go in every destination form, the others stay.
+    #[test]
+    fn links_to_removed_pages_are_dropped_in_every_destination_form() {
+        let (mut doc, a, b, _) = named_pair();
+        let goto =
+            |page: ObjectId| Object::Dictionary(dictionary! { "S" => "GoTo", "D" => fit(page) });
+        let uri = Object::Dictionary(dictionary! { "S" => "URI", "D" => fit(a) });
+        for link in [
+            annot("kept-array", "Link", "Dest", fit(b)),
+            annot(
+                "kept-name",
+                "Link",
+                "Dest",
+                Object::Name(b"name-b".to_vec()),
+            ),
+            annot(
+                "kept-dests",
+                "Link",
+                "Dest",
+                Object::Name(b"dest-b".to_vec()),
+            ),
+            annot(
+                "kept-unknown",
+                "Link",
+                "Dest",
+                Object::Name(b"missing".to_vec()),
+            ),
+            annot("kept-uri", "Link", "A", uri),
+            annot("kept-text", "Text", "Dest", fit(a)),
+            annot("gone-array", "Link", "Dest", fit(a)),
+            annot(
+                "gone-dict",
+                "Link",
+                "Dest",
+                Object::Dictionary(dictionary! { "D" => fit(a) }),
+            ),
+            annot(
+                "gone-name",
+                "Link",
+                "Dest",
+                Object::Name(b"name-a".to_vec()),
+            ),
+            annot(
+                "gone-string",
+                "Link",
+                "Dest",
+                Object::string_literal("name-a"),
+            ),
+            annot(
+                "gone-dests",
+                "Link",
+                "Dest",
+                Object::Name(b"dest-a".to_vec()),
+            ),
+            annot(
+                "gone-dict-named",
+                "Link",
+                "Dest",
+                Object::Name(b"dict-a".to_vec()),
+            ),
+            annot("gone-goto", "Link", "A", goto(a)),
+        ] {
+            annotate(&mut doc, b, link);
+        }
+        let part = split(&save(doc), &[vec![1]]).unwrap().remove(0);
+        assert_eq!(
+            notes(&part),
+            [
+                "note-b",
+                "kept-array",
+                "kept-name",
+                "kept-dests",
+                "kept-unknown",
+                "kept-uri",
+                "kept-text",
+            ]
+        );
+    }
+
+    /// REQ-PGE-130: name lookup reaches name-tree nodes up to a fixed depth and no deeper.
+    #[test]
+    fn named_destinations_below_the_search_depth_are_not_found() {
+        let (mut doc, a, b, tree) = named_pair();
+        let shallow = name_leaf(&mut doc, 32, "shallow", a);
+        let deep = name_leaf(&mut doc, 33, "deep", a);
+        doc.get_dictionary_mut(tree)
+            .unwrap()
+            .set("Kids", vec![shallow.into(), deep.into()]);
+        annotate(
+            &mut doc,
+            b,
+            annot(
+                "shallow-link",
+                "Link",
+                "Dest",
+                Object::Name(b"shallow".to_vec()),
+            ),
+        );
+        annotate(
+            &mut doc,
+            b,
+            annot("deep-link", "Link", "Dest", Object::Name(b"deep".to_vec())),
+        );
+        let part = split(&save(doc), &[vec![1]]).unwrap().remove(0);
+        assert_eq!(notes(&part), ["note-b", "deep-link"]);
+    }
+
+    fn with_need_appearances(bytes: &[u8], inline: bool) -> Vec<u8> {
+        let mut doc = Document::load_mem(bytes).unwrap();
+        let form = doc
+            .catalog()
+            .unwrap()
+            .get(b"AcroForm")
+            .unwrap()
+            .as_reference()
+            .unwrap();
+        let mut d = doc.get_dictionary(form).unwrap().clone();
+        d.set("NeedAppearances", Object::Boolean(true));
+        if inline {
+            doc.catalog_mut()
+                .unwrap()
+                .set("AcroForm", Object::Dictionary(d));
+        } else {
+            doc.objects.insert(form, Object::Dictionary(d));
+        }
+        save(doc)
+    }
+
+    fn needs_appearances(bytes: &[u8]) -> bool {
+        let doc = Document::load_mem(bytes).unwrap();
+        let form = doc.catalog().unwrap().get(b"AcroForm").unwrap();
+        let form = doc.dereference(form).unwrap().1.as_dict().unwrap();
+        matches!(form.get(b"NeedAppearances"), Ok(Object::Boolean(true)))
+    }
+
+    /// REQ-PGE-120: a document whose form is a direct dictionary keeps its fields and settings on insert.
+    #[test]
+    fn insert_keeps_fields_and_settings_of_a_direct_acroform() {
+        let target = with_need_appearances(&form_pdf("a"), true);
+        let out = insert(&target, 1, Some((&form_pdf("b"), &[]))).unwrap();
+        assert_eq!(field_names(&out), ["a", "b"]);
+        assert!(needs_appearances(&out));
+    }
+
+    /// REQ-PGE-120: a document without a form gets the settings of the inserted form too.
+    #[test]
+    fn insert_creates_the_acroform_with_the_settings_of_the_inserted_form() {
+        let other = with_need_appearances(&form_pdf("b"), false);
+        let out = insert(&plain_pdf(), 0, Some((&other, &[]))).unwrap();
+        assert_eq!(field_names(&out), ["b"]);
+        assert!(needs_appearances(&out));
+    }
+
+    /// REQ-PGE-120: a kept page without its own MediaBox keeps the one it inherits from the page tree.
+    #[test]
+    fn kept_pages_keep_attributes_they_inherit_from_the_page_tree() {
+        let mut doc = Document::load_mem(&form_pdf("a")).unwrap();
+        let page = doc.get_pages()[&1];
+        let tree = doc
+            .get_dictionary(page)
+            .unwrap()
+            .get(b"Parent")
+            .unwrap()
+            .as_reference()
+            .unwrap();
+        doc.get_dictionary_mut(page).unwrap().remove(b"MediaBox");
+        doc.get_dictionary_mut(tree).unwrap().set(
+            "MediaBox",
+            Object::Array(vec![0.into(), 0.into(), 300.into(), 400.into()]),
+        );
+        let out = Document::load_mem(&rebuild(&save(doc), |_| vec![0]).unwrap()).unwrap();
+        let media = out
+            .get_dictionary(out.get_pages()[&1])
+            .unwrap()
+            .get(b"MediaBox")
+            .unwrap();
+        assert_eq!(
+            media,
+            &Object::Array(vec![0.into(), 0.into(), 300.into(), 400.into()])
+        );
+    }
+
+    fn outline_root(doc: &mut Document) -> ObjectId {
+        let root = doc.add_object(dictionary! { "Type" => "Outlines" });
+        doc.catalog_mut().unwrap().set("Outlines", root);
+        root
+    }
+
+    fn item(doc: &mut Document, page: ObjectId, count: Option<i64>) -> ObjectId {
+        let mut d = dictionary! { "Title" => Object::string_literal("t"), "Dest" => fit(page) };
+        if let Some(c) = count {
+            d.set("Count", c);
+        }
+        doc.add_object(d)
+    }
+
+    fn chain(doc: &mut Document, parent: ObjectId, items: &[ObjectId]) {
+        for pair in items.windows(2) {
+            doc.get_dictionary_mut(pair[0])
+                .unwrap()
+                .set("Next", pair[1]);
+        }
+        doc.get_dictionary_mut(parent)
+            .unwrap()
+            .set("First", items[0]);
+    }
+
+    fn reference(doc: &Document, id: ObjectId, key: &str) -> Option<ObjectId> {
+        doc.get_dictionary(id)
+            .unwrap()
+            .get(key.as_bytes())
+            .ok()?
+            .as_reference()
+            .ok()
+    }
+
+    fn count(doc: &Document, id: ObjectId) -> i64 {
+        doc.get_dictionary(id)
+            .unwrap()
+            .get(b"Count")
+            .unwrap()
+            .as_i64()
+            .unwrap()
+    }
+
+    /// REQ-PGE-130: outline entries to removed pages go and the live entries are relinked around them.
+    #[test]
+    fn outline_drops_dead_entries_and_relinks_the_live_ones() {
+        let mut doc = two_pages();
+        let [a, b] = [1, 2].map(|n| doc.get_pages()[&n]);
+        let root = outline_root(&mut doc);
+        let x = item(&mut doc, b, None);
+        let y = item(&mut doc, a, None);
+        let z = item(&mut doc, b, None);
+        chain(&mut doc, root, &[x, y, z]);
+        drop_dead_outline(&mut doc, &HashSet::from([b])).unwrap();
+        assert_eq!(reference(&doc, root, "First"), Some(x));
+        assert_eq!(reference(&doc, root, "Last"), Some(z));
+        assert_eq!(reference(&doc, x, "Next"), Some(z));
+        assert_eq!(reference(&doc, z, "Prev"), Some(x));
+        assert_eq!(reference(&doc, x, "Prev"), None);
+        assert_eq!(reference(&doc, z, "Next"), None);
+        assert_eq!(reference(&doc, z, "Parent"), Some(root));
+        assert_eq!(count(&doc, root), 2);
+        assert!(doc.catalog().unwrap().has(b"Outlines"));
+    }
+
+    /// REQ-PGE-130: a dead outline entry with live children stays, without its destination.
+    #[test]
+    fn outline_keeps_dead_parents_that_have_live_children() {
+        let mut doc = two_pages();
+        let [a, b] = [1, 2].map(|n| doc.get_pages()[&n]);
+        let root = outline_root(&mut doc);
+        let p = item(&mut doc, a, None);
+        let q = item(&mut doc, b, None);
+        let r = item(&mut doc, a, None);
+        let k = item(&mut doc, b, None);
+        let c1 = item(&mut doc, a, None);
+        let c2 = item(&mut doc, b, None);
+        chain(&mut doc, p, &[k]);
+        chain(&mut doc, q, &[c1, c2]);
+        chain(&mut doc, root, &[p, q, r]);
+        drop_dead_outline(&mut doc, &HashSet::from([b])).unwrap();
+        assert_eq!(reference(&doc, root, "First"), Some(p));
+        assert_eq!(reference(&doc, root, "Last"), Some(q));
+        assert_eq!(reference(&doc, p, "Next"), Some(q));
+        assert_eq!(reference(&doc, p, "First"), Some(k));
+        assert_eq!(reference(&doc, q, "First"), Some(c2));
+        assert!(doc.get_dictionary(p).unwrap().get(b"Dest").is_err());
+        assert_eq!(
+            (count(&doc, p), count(&doc, q), count(&doc, root)),
+            (1, 1, 4)
+        );
+    }
+
+    /// REQ-PGE-130: an outline entry closed in the file keeps a negative count, an open one a positive count.
+    #[test]
+    fn outline_keeps_closed_entries_closed() {
+        let mut doc = two_pages();
+        let b = doc.get_pages()[&2];
+        let root = outline_root(&mut doc);
+        let s = item(&mut doc, b, Some(-1));
+        let u = item(&mut doc, b, Some(0));
+        let t = item(&mut doc, b, None);
+        let v = item(&mut doc, b, None);
+        chain(&mut doc, s, &[t]);
+        chain(&mut doc, u, &[v]);
+        chain(&mut doc, root, &[s, u]);
+        drop_dead_outline(&mut doc, &HashSet::from([b])).unwrap();
+        assert_eq!(
+            (count(&doc, s), count(&doc, u), count(&doc, root)),
+            (-1, 1, 4)
+        );
+    }
+
+    /// REQ-PGE-130: an outline without any live entry is removed from the catalog.
+    #[test]
+    fn outline_without_live_entries_is_removed() {
+        let mut doc = two_pages();
+        let [a, b] = [1, 2].map(|n| doc.get_pages()[&n]);
+        let root = outline_root(&mut doc);
+        let x = item(&mut doc, a, None);
+        chain(&mut doc, root, &[x]);
+        drop_dead_outline(&mut doc, &HashSet::from([b])).unwrap();
+        assert!(!doc.catalog().unwrap().has(b"Outlines"));
+    }
+
+    /// REQ-PGE-130: a sibling walk stops after MAX_NODES entries, so a longer outline keeps only that many.
+    #[test]
+    fn outline_sibling_walk_stops_at_the_node_limit() {
+        let mut doc = Document::with_version("1.5");
+        let root = doc.add_object(dictionary! { "Type" => "Outlines" });
+        let items: Vec<ObjectId> = (0..=MAX_NODES)
+            .map(|_| doc.add_object(dictionary! {}))
+            .collect();
+        chain(&mut doc, root, &items);
+        let kept = prune(&mut doc, root, &HashSet::new(), &mut HashSet::new()).unwrap();
+        assert_eq!(kept, MAX_NODES as i64);
+    }
 }
