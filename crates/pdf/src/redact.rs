@@ -2296,4 +2296,620 @@ mod tests {
         assert!(leaks(&src), "fixture must contain the secret");
         assert!(!leaks(&flatten_fixture(&src)));
     }
+
+    /// REQ-PGE-290: a flattened page keeps the displayed size, and empty bitmaps are refused.
+    #[test]
+    fn flattened_page_keeps_display_size_and_checks_bitmap() {
+        let src = secret_page(false);
+        let rgba = vec![255u8; 400 * 200 * 4];
+        let out = flatten_page(&src, 0, &rgba, 400, 200, 2.0).unwrap();
+        let doc = Document::load_mem(&out).unwrap();
+        let page = doc.get_dictionary(doc.get_pages()[&1]).unwrap();
+        let media = nums::<4>(page.get(b"MediaBox").unwrap().as_array().unwrap()).unwrap();
+        assert_eq!(media, [0.0, 0.0, 200.0, 100.0]);
+        assert!(flatten_page(&src, 0, &[], 0, 5, 1.0).is_err());
+        assert!(flatten_page(&src, 0, &[], 5, 0, 1.0).is_err());
+    }
+
+    /// REQ-PGE-300: sanitize drops file attachments and script keys of stream objects, and keeps other annotations.
+    #[test]
+    fn sanitize_drops_only_attachments_and_script_keys() {
+        let src = edited("BT /F1 24 Tf 20 20 Td (keep me) Tj ET", |doc, page| {
+            let link = doc.add_object(dictionary! {
+                "Type" => "Annot", "Subtype" => "Link", "Rect" => vec![0.into(), 90.into(), 10.into(), 100.into()],
+            });
+            let file = doc.add_object(dictionary! {
+                "Type" => "Annot", "Subtype" => "FileAttachment", "Rect" => vec![0.into(), 0.into(), 10.into(), 10.into()],
+            });
+            doc.get_dictionary_mut(page)
+                .unwrap()
+                .set("Annots", vec![link.into(), file.into()]);
+            let stash = doc.add_object(Stream::new(
+                dictionary! { "JS" => Object::string_literal(SECRET) },
+                b"x".to_vec(),
+            ));
+            let root = doc.trailer.get(b"Root").unwrap().as_reference().unwrap();
+            doc.get_dictionary_mut(root).unwrap().set("Stash", stash);
+        });
+        assert!(leaks(&src), "fixture must contain the secret");
+        let out = sanitize(&src).unwrap();
+        assert!(!leaks(&out));
+        let doc = Document::load_mem(&out).unwrap();
+        let page = doc.get_pages()[&1];
+        let annots = doc
+            .get_dictionary(page)
+            .unwrap()
+            .get(b"Annots")
+            .unwrap()
+            .as_array()
+            .unwrap();
+        assert_eq!(annots.len(), 1);
+    }
+
+    /// REQ-PGE-270: annotations outside the mark stay, whether stored as references or as direct dictionaries.
+    #[test]
+    fn annotations_outside_the_mark_stay() {
+        let src = edited("BT /F1 24 Tf 20 20 Td (keep) Tj ET", |doc, page| {
+            let link = |rect: [i32; 4]| {
+                dictionary! { "Type" => "Annot", "Subtype" => "Link", "Rect" => rect.map(Object::from).to_vec() }
+            };
+            let outside = doc.add_object(link([150, 0, 190, 10]));
+            let inside = doc.add_object(link([20, 60, 30, 70]));
+            let direct = Object::Dictionary(link([0, 0, 5, 5]));
+            doc.get_dictionary_mut(page)
+                .unwrap()
+                .set("Annots", vec![outside.into(), direct, inside.into()]);
+        });
+        let out = remove_under_marks(&src, 0, &[MARK], BLACK)
+            .unwrap()
+            .expect("exact removal");
+        let doc = Document::load_mem(&out).unwrap();
+        let page = doc.get_pages()[&1];
+        let annots = doc
+            .get_dictionary(page)
+            .unwrap()
+            .get(b"Annots")
+            .unwrap()
+            .as_array()
+            .unwrap();
+        assert_eq!(annots.len(), 2);
+    }
+
+    /// REQ-PGE-270: resources of a page and its parent merge, and the page entry wins on a name clash.
+    #[test]
+    fn inherited_resources_merge_with_page_entries_first() {
+        let src = edited("", |doc, page| {
+            let pages = doc
+                .get_dictionary(page)
+                .unwrap()
+                .get(b"Parent")
+                .unwrap()
+                .as_reference()
+                .unwrap();
+            let own = doc.add_object(dictionary! { "Font" => dictionary! { "F1" => 1 } });
+            let parent =
+                doc.add_object(dictionary! { "Font" => dictionary! { "F1" => 2, "F2" => 3 } });
+            doc.get_dictionary_mut(page).unwrap().set("Resources", own);
+            doc.get_dictionary_mut(pages)
+                .unwrap()
+                .set("Resources", parent);
+        });
+        let doc = Document::load_mem(&src).unwrap();
+        let res = merged_resources(&doc, doc.get_pages()[&1]);
+        let fonts = res.get(b"Font").unwrap().as_dict().unwrap();
+        assert_eq!(fonts.get(b"F1").unwrap().as_i64().unwrap(), 1);
+        assert_eq!(fonts.get(b"F2").unwrap().as_i64().unwrap(), 3);
+    }
+
+    /// REQ-PGE-250: a form matrix places the form content, so text outside the mark stays and the form is kept.
+    #[test]
+    fn form_matrix_moves_content_out_of_the_mark() {
+        let src = with_resource("q /Fm0 Do Q", "XObject", "Fm0", |doc| {
+            let form = Stream::new(
+                dictionary! {
+                    "Type" => "XObject", "Subtype" => "Form",
+                    "BBox" => vec![0.into(), 0.into(), 200.into(), 100.into()],
+                    "Matrix" => vec![1.into(), 0.into(), 0.into(), 1.into(), 0.into(), (-100).into()],
+                    "Resources" => dictionary! { "Font" => dictionary! { "F1" => helvetica() } },
+                },
+                b"BT /F1 24 Tf 20 60 Td (keep) Tj ET".to_vec(),
+            );
+            doc.add_object(form).into()
+        });
+        assert!(remove_under_marks(&src, 0, &[MARK], BLACK)
+            .unwrap()
+            .is_some());
+    }
+
+    /// REQ-PGE-310: a soft mask that is neither the name None nor a dictionary falls back to raster.
+    #[test]
+    fn soft_mask_names_other_than_none_fall_back() {
+        let src = with_resource("/GS0 gs 30 60 20 20 re f", "ExtGState", "GS0", |_| {
+            dictionary! { "Type" => "ExtGState", "SMask" => "Luminosity" }.into()
+        });
+        assert!(remove_under_marks(&src, 0, &[MARK], BLACK)
+            .unwrap()
+            .is_none());
+    }
+
+    fn stream_bytes(bytes: &[u8]) -> Vec<Vec<u8>> {
+        Document::load_mem(bytes)
+            .unwrap()
+            .objects
+            .values()
+            .filter_map(|o| o.as_stream().ok())
+            .filter_map(|s| s.get_plain_content().ok())
+            .collect()
+    }
+
+    /// REQ-PGE-260: every image pixel under a mark takes the fill color.
+    #[test]
+    fn image_pixels_under_a_full_page_mark_all_take_the_fill() {
+        let src = with_resource("q 200 0 0 100 0 0 cm /Im1 Do Q", "XObject", "Im1", |doc| {
+            doc.add_object(Stream::new(rgb_image(2, 2), vec![7; 12]))
+                .into()
+        });
+        let out = remove_under_marks(&src, 0, &[[0.0, 0.0, 200.0, 100.0]], BLACK)
+            .unwrap()
+            .expect("exact removal");
+        assert!(stream_bytes(&out).contains(&vec![0; 12]));
+    }
+
+    /// REQ-PGE-280: gray and CMYK images take the fill in their own channel count.
+    #[test]
+    fn gray_and_cmyk_images_take_the_fill_in_their_channels() {
+        for (space, data, want) in [
+            ("DeviceGray", vec![0x80], vec![0]),
+            ("DeviceCMYK", vec![1, 2, 3, 4], vec![0, 0, 0, 255]),
+        ] {
+            let src = with_resource("q 60 0 0 60 10 40 cm /Im1 Do Q", "XObject", "Im1", |doc| {
+                let mut dict = rgb_image(1, 1);
+                dict.set("ColorSpace", space);
+                doc.add_object(Stream::new(dict, data)).into()
+            });
+            let out = remove_under_marks(&src, 0, &[MARK], BLACK)
+                .unwrap()
+                .expect(space);
+            assert!(stream_bytes(&out).contains(&want), "{space}");
+        }
+    }
+
+    /// REQ-PGE-310: images with a Flate filter stay exact, other filters and short data fall back to raster.
+    #[test]
+    fn image_filters_are_limited_to_flate() {
+        let flate = |array: bool| {
+            with_resource(
+                "q 60 0 0 60 10 40 cm /Im1 Do Q",
+                "XObject",
+                "Im1",
+                move |doc| {
+                    let mut stream = Stream::new(rgb_image(16, 16), vec![9; 768]);
+                    stream.compress().unwrap();
+                    assert!(stream.dict.has(b"Filter"));
+                    if array {
+                        stream.dict.set("Filter", vec!["FlateDecode".into()]);
+                    }
+                    doc.add_object(stream).into()
+                },
+            )
+        };
+        for array in [false, true] {
+            let src = flate(array);
+            assert!(
+                remove_under_marks(&src, 0, &[MARK], BLACK)
+                    .unwrap()
+                    .is_some(),
+                "{array}"
+            );
+        }
+        let hex = with_resource("q 60 0 0 60 10 40 cm /Im1 Do Q", "XObject", "Im1", |doc| {
+            let mut stream = Stream::new(rgb_image(1, 1), b"0A0B0C>".to_vec());
+            stream.dict.set("Filter", "ASCIIHexDecode");
+            doc.add_object(stream).into()
+        });
+        assert!(remove_under_marks(&hex, 0, &[MARK], BLACK)
+            .unwrap()
+            .is_none());
+        let hex_array = with_resource("q 60 0 0 60 10 40 cm /Im1 Do Q", "XObject", "Im1", |doc| {
+            let mut stream = Stream::new(rgb_image(1, 1), b"0A0B0C>".to_vec());
+            stream.dict.set("Filter", vec!["ASCIIHexDecode".into()]);
+            doc.add_object(stream).into()
+        });
+        assert!(remove_under_marks(&hex_array, 0, &[MARK], BLACK)
+            .unwrap()
+            .is_none());
+        let short = with_resource("q 60 0 0 60 10 40 cm /Im1 Do Q", "XObject", "Im1", |doc| {
+            doc.add_object(Stream::new(rgb_image(2, 2), vec![0; 6]))
+                .into()
+        });
+        assert!(remove_under_marks(&short, 0, &[MARK], BLACK)
+            .unwrap()
+            .is_none());
+    }
+
+    fn helvetica() -> Dictionary {
+        dictionary! {
+            "Type" => "Font", "Subtype" => "Type1", "BaseFont" => "Helvetica",
+            "FirstChar" => 32, "LastChar" => 126, "Widths" => vec![556.into(); 95],
+        }
+    }
+
+    const USER_MARK: [f32; 4] = [10.0, 50.0, 180.0, 90.0];
+
+    fn feed(w: &mut Walker<'_>, src: &str) {
+        for op in &Content::decode_strict(src.as_bytes()).unwrap().operations {
+            w.step(op).unwrap();
+        }
+    }
+
+    fn approx(got: &[f32], want: &[f32]) {
+        assert_eq!(got.len(), want.len(), "{got:?}");
+        for (g, w) in got.iter().zip(want) {
+            assert!((g - w).abs() < 1e-3, "{got:?} != {want:?}");
+        }
+    }
+
+    fn real(o: &Object) -> f32 {
+        match o {
+            Object::Real(v) => *v,
+            other => panic!("{other:?}"),
+        }
+    }
+
+    /// REQ-PGE-250: the state operators set the values that glyph and path boxes use.
+    #[test]
+    fn walker_tracks_text_and_stroke_state() {
+        let doc = Document::new();
+        let budget = Cell::new(MAX_CONTENT);
+        let mut w = Walker::new(&doc, vec![], vec![USER_MARK], BLACK, &budget);
+        feed(&mut w, "1 M 2 j 3 w 4 Tc 5 Tw 6 TL 7 Ts 8 Tz 9 Tr");
+        assert_eq!((w.gs.ml, w.gs.lj, w.gs.lw), (1.0, 2.0, 3.0));
+        assert_eq!((w.gs.tc, w.gs.tw, w.gs.tl, w.gs.ts), (4.0, 5.0, 6.0, 7.0));
+        assert_eq!((w.gs.th, w.gs.tr), (0.08, 9));
+    }
+
+    /// REQ-PGE-250: q and Q restore the matrix, BT resets the text matrix, and T* and TD move the line.
+    #[test]
+    fn walker_restores_state_and_moves_text_lines() {
+        let doc = Document::new();
+        let budget = Cell::new(MAX_CONTENT);
+        let mut w = Walker::new(&doc, vec![], vec![USER_MARK], BLACK, &budget);
+        feed(&mut w, "q 1 0 0 1 5 5 cm Q");
+        assert_eq!(w.gs.ctm, IDENTITY);
+        assert!(w.stack.is_empty());
+        feed(&mut w, "1 0 0 1 3 4 Tm BT");
+        assert_eq!((w.tm, w.tlm), (IDENTITY, IDENTITY));
+        assert!(w.text);
+        feed(&mut w, "ET");
+        assert!(!w.text);
+        feed(&mut w, "1 0 0 1 10 100 Tm 12 TL T*");
+        assert_eq!((w.tlm[4], w.tlm[5]), (10.0, 88.0));
+        feed(&mut w, "BT 10 20 TD");
+        assert_eq!((w.gs.tl, w.tlm[4], w.tlm[5]), (-20.0, 10.0, 20.0));
+    }
+
+    /// REQ-PGE-250: path operators record clips and rectangle corners.
+    #[test]
+    fn walker_records_clips_and_rectangles() {
+        let doc = Document::new();
+        let budget = Cell::new(MAX_CONTENT);
+        let mut w = Walker::new(&doc, vec![], vec![USER_MARK], BLACK, &budget);
+        feed(&mut w, "100 40 -50 20 re");
+        assert_eq!(w.path, Some([50.0, 40.0, 100.0, 60.0]));
+        for op in ["W", "W*"] {
+            let mut w = Walker::new(&doc, vec![], vec![USER_MARK], BLACK, &budget);
+            feed(&mut w, op);
+            assert!(w.clip, "{op}");
+        }
+    }
+
+    /// REQ-PGE-260: a stroke grows by half the line width times the join, in device space.
+    #[test]
+    fn stroke_box_grows_by_half_width_times_join() {
+        let doc = Document::new();
+        let budget = Cell::new(MAX_CONTENT);
+        let base = [1.0, 2.0, 11.0, 12.0];
+        let mut w = Walker::new(&doc, vec![], vec![USER_MARK], BLACK, &budget);
+        w.gs.lw = 2.0;
+        w.gs.ml = 10.0;
+        approx(&w.stroke(base), &[-9.0, -8.0, 21.0, 22.0]);
+        w.gs.ml = 1.0;
+        approx(
+            &w.stroke(base),
+            &[1.0 - SQRT_2, 2.0 - SQRT_2, 11.0 + SQRT_2, 12.0 + SQRT_2],
+        );
+        w.gs.lj = 1.0;
+        w.gs.ctm = [2.0, 0.0, 0.0, 3.0, 0.0, 0.0];
+        approx(
+            &w.stroke(base),
+            &[
+                1.0 - 2.0 * SQRT_2,
+                2.0 - 3.0 * SQRT_2,
+                11.0 + 2.0 * SQRT_2,
+                12.0 + 3.0 * SQRT_2,
+            ],
+        );
+    }
+
+    /// REQ-PGE-260, REQ-PGE-310: inline images and shadings under a mark fall back to raster.
+    #[test]
+    fn inline_images_and_shadings_under_the_mark_fall_back() {
+        let doc = Document::new();
+        let budget = Cell::new(MAX_CONTENT);
+        let mut w = Walker::new(&doc, vec![], vec![USER_MARK], BLACK, &budget);
+        w.gs.ctm = [100.0, 0.0, 0.0, 100.0, 20.0, 60.0];
+        assert!(w.step(&Operation::new("BI", vec![])).is_none());
+        w.gs.ctm = IDENTITY;
+        assert!(w.step(&Operation::new("BI", vec![])).is_some());
+        let shading = Operation::new("sh", vec![Object::Name(b"Sh0".to_vec())]);
+        assert!(w.step(&shading).is_none());
+        let mut open = Walker::new(&doc, vec![], vec![], BLACK, &budget);
+        assert!(open.step(&shading).is_some());
+    }
+
+    /// REQ-PGE-260: stroke and fill color operators end pattern paint for stroking.
+    #[test]
+    fn color_operators_end_pattern_stroke_paint() {
+        let doc = Document::new();
+        let budget = Cell::new(MAX_CONTENT);
+        for src in ["/DeviceRGB CS", "0 SC", "0.5 G", "0 0 0 K", "0 0 1 RG"] {
+            let mut w = Walker::new(&doc, vec![], vec![USER_MARK], BLACK, &budget);
+            w.gs.pattern = [true, true];
+            feed(&mut w, src);
+            assert_eq!(w.gs.pattern, [true, false], "{src}");
+        }
+    }
+
+    /// REQ-PGE-250, REQ-PGE-310: marked content with replacement text stays locked until its end marker.
+    #[test]
+    fn marked_content_locks_until_its_end_marker() {
+        let doc = Document::new();
+        let budget = Cell::new(MAX_CONTENT);
+        let mut w = Walker::new(&doc, vec![], vec![USER_MARK], BLACK, &budget);
+        feed(&mut w, "/Span << /ActualText (x) >> BDC");
+        assert!(w.locked());
+        feed(&mut w, "/Tag BMC EMC");
+        assert!(w.locked());
+        feed(&mut w, "EMC");
+        assert!(!w.locked());
+    }
+
+    fn show_walker<'a>(
+        doc: &'a Document,
+        res: &'a Dictionary,
+        budget: &'a Cell<usize>,
+    ) -> Walker<'a> {
+        let mut w = Walker::new(doc, vec![res], vec![USER_MARK], BLACK, budget);
+        w.gs.font = b"F1".to_vec();
+        w.gs.fs = 24.0;
+        w.tm = [1.0, 0.0, 0.0, 1.0, 20.0, 60.0];
+        w
+    }
+
+    /// REQ-PGE-250: removed glyphs leave offsets with their advance, and the text matrix moves by every advance.
+    #[test]
+    fn show_replaces_removed_glyphs_by_offsets_of_equal_advance() {
+        let doc = Document::new();
+        let res = dictionary! { "Font" => dictionary! { "F1" => helvetica() } };
+        let budget = Cell::new(MAX_CONTENT);
+        let mut w = show_walker(&doc, &res, &budget);
+        w.gs.tc = 2.0;
+        w.gs.tw = 3.0;
+        let (items, hit) = w.show(b"SE C").unwrap();
+        assert!(hit);
+        let offsets: Vec<f32> = items.iter().map(real).collect();
+        approx(&offsets, &[-639.3333, -639.3333, -764.3333, -639.3333]);
+        approx(&[w.tm[4]], &[84.376]);
+    }
+
+    /// REQ-PGE-250: text before the first removed glyph stays in place, in front of the offset.
+    #[test]
+    fn show_keeps_text_before_the_first_removed_glyph() {
+        let doc = Document::new();
+        let res = dictionary! { "Font" => dictionary! { "F1" => helvetica() } };
+        let budget = Cell::new(MAX_CONTENT);
+        let mut w = show_walker(&doc, &res, &budget);
+        w.tm = [1.0, 0.0, 0.0, 1.0, -20.0, 60.0];
+        let (items, hit) = w.show(b"keS").unwrap();
+        assert!(hit);
+        assert_eq!(items.len(), 2);
+        assert_eq!(items[0], string(b"ke".to_vec()));
+        approx(&[real(&items[1])], &[-556.0]);
+    }
+
+    /// REQ-PGE-250, REQ-PGE-310: glyph boxes use the font size and the horizontal scale, and a zero size fails.
+    #[test]
+    fn show_glyph_box_uses_font_size_and_scale() {
+        let doc = Document::new();
+        let res = dictionary! { "Font" => dictionary! { "F1" => helvetica() } };
+        let budget = Cell::new(MAX_CONTENT);
+        let mut w = show_walker(&doc, &res, &budget);
+        w.gs.th = 0.5;
+        w.tm = [1.0, 0.0, 0.0, 1.0, 0.0, 60.0];
+        let (_, hit) = w.show(b"S").unwrap();
+        assert!(!hit);
+        w.gs.th = 1.0;
+        w.tm = [1.0, 0.0, 0.0, 1.0, 20.0, 60.0];
+        w.gs.fs = f32::EPSILON;
+        assert_eq!(w.show(b"S").map(|(_, hit)| hit), Some(true));
+        w.gs.fs = 0.0;
+        assert!(w.show(b"S").is_none());
+    }
+
+    /// REQ-PGE-310: text rendered with a clipping mode falls back to raster.
+    #[test]
+    fn clipping_text_modes_fall_back() {
+        let doc = Document::new();
+        let res = dictionary! { "Font" => dictionary! { "F1" => helvetica() } };
+        let budget = Cell::new(MAX_CONTENT);
+        let mut w = show_walker(&doc, &res, &budget);
+        w.gs.tr = 0;
+        assert!(w.show(b"S").unwrap().1);
+        for mode in [4, 7] {
+            w.gs.tr = mode;
+            assert!(w.show(b"S").is_none(), "{mode}");
+        }
+    }
+
+    /// REQ-PGE-250: simple font widths cover only the codes from FirstChar to LastChar.
+    #[test]
+    fn simple_font_widths_stop_at_last_char() {
+        let doc = Document::new();
+        let dict = dictionary! {
+            "Subtype" => "TrueType", "FirstChar" => 32, "LastChar" => 34,
+            "Widths" => vec![500.into(); 10],
+        };
+        let (font, _) = load_font(&doc, &dict).unwrap();
+        assert!(font.glyphs(&[32]).is_some());
+        assert!(font.glyphs(&[34]).is_some());
+        assert!(font.glyphs(&[35]).is_none());
+    }
+
+    /// REQ-PGE-250: composite fonts need Identity-H and take widths from the descendant font.
+    #[test]
+    fn composite_font_widths_come_from_the_descendant() {
+        let doc = Document::new();
+        let cid = dictionary! {
+            "DW" => 900,
+            "W" => vec![1.into(), Object::Array(vec![500.into(), 600.into()])],
+        };
+        let dict = dictionary! {
+            "Subtype" => "Type0", "Encoding" => "Identity-H",
+            "DescendantFonts" => vec![Object::Dictionary(cid)],
+        };
+        let (font, _) = load_font(&doc, &dict).unwrap();
+        assert_eq!(
+            font.glyphs(&[0, 1, 0, 3]),
+            Some(vec![(vec![0, 1], false, 500.0), (vec![0, 3], false, 900.0)])
+        );
+        assert!(font.glyphs(&[0, 1, 0]).is_none());
+        let mut other = dict.clone();
+        other.set("Encoding", "UniJIS-UCS2-H");
+        assert!(load_font(&doc, &other).is_none());
+    }
+
+    /// REQ-PGE-250: CID width arrays accept the list form and the first-last form, within limits.
+    #[test]
+    fn cid_width_arrays_accept_lists_and_ranges() {
+        let doc = Document::new();
+        let widths = Object::Array(vec![
+            1.into(),
+            Object::Array(vec![500.into(), 600.into()]),
+            10.into(),
+            12.into(),
+            700.into(),
+            20.into(),
+            Object::Array(vec![800.into()]),
+            30.into(),
+            30.into(),
+            900.into(),
+        ]);
+        let want = HashMap::from([
+            (1, 500.0),
+            (2, 600.0),
+            (10, 700.0),
+            (11, 700.0),
+            (12, 700.0),
+            (20, 800.0),
+            (30, 900.0),
+        ]);
+        assert_eq!(cid_widths(&doc, &widths), Some(want));
+        let range =
+            |first: i32, last: i32| Object::Array(vec![first.into(), last.into(), 500.into()]);
+        for (first, last) in [(10, 5), (2, 70_002)] {
+            assert!(cid_widths(&doc, &range(first, last)).is_none());
+        }
+        assert_eq!(
+            cid_widths(&doc, &range(0, 65_535)).map(|m| m.len()),
+            Some(65_536)
+        );
+        assert_eq!(
+            cid_widths(&doc, &range(60_000, 70_000)).map(|m| m.len()),
+            Some(10_001)
+        );
+    }
+
+    /// REQ-PGE-250: glyph boxes use the font box, clamped to at least -0.3 and 1.0 em.
+    #[test]
+    fn glyph_box_uses_the_font_bounding_box() {
+        let doc = Document::new();
+        assert_eq!(extent(&doc, &dictionary! {}), [-0.3, 1.0]);
+        let tall = dictionary! {
+            "FontDescriptor" => dictionary! {
+                "FontBBox" => vec![0.into(), (-100).into(), 1000.into(), 2500.into()],
+            },
+        };
+        assert_eq!(extent(&doc, &tall), [-0.3, 2.5]);
+        let deep = dictionary! {
+            "FontDescriptor" => dictionary! {
+                "FontBBox" => vec![0.into(), (-2000).into(), 1000.into(), 500.into()],
+            },
+        };
+        assert_eq!(extent(&doc, &deep), [-2.0, 1.0]);
+    }
+
+    /// REQ-PGE-280: a box covers each pixel from its floored top left to its ceiled bottom right.
+    #[test]
+    fn burn_covers_pixels_touched_by_the_box() {
+        let mut rgba = vec![0u8; 10 * 10 * 4];
+        burn(&mut rgba, 10, 10, 2.0, &[[1.0, 1.0, 2.0, 2.0]], [9, 8, 7]);
+        for y in 0..10u32 {
+            for x in 0..10u32 {
+                let i = ((y * 10 + x) * 4) as usize;
+                let inside = (2..6).contains(&x) && (2..6).contains(&y);
+                let want: [u8; 4] = if inside { [9, 8, 7, 255] } else { [0, 0, 0, 0] };
+                assert_eq!(&rgba[i..i + 4], &want, "{x},{y}");
+            }
+        }
+    }
+
+    /// REQ-PGE-260: a path box is the transformed rectangle corners, and the page frame needs positive extent.
+    #[test]
+    fn transforms_and_frames_keep_their_corners() {
+        assert_eq!(
+            mul(
+                [1.0, 2.0, 3.0, 4.0, 5.0, 6.0],
+                [7.0, 8.0, 9.0, 10.0, 11.0, 12.0]
+            ),
+            [25.0, 28.0, 57.0, 64.0, 100.0, 112.0]
+        );
+        assert_eq!(
+            bbox([2.0, 1.0, 3.0, 4.0, 10.0, 20.0], [0.0, 0.0, 1.0, 1.0]),
+            [10.0, 20.0, 15.0, 25.0]
+        );
+        assert_eq!(
+            to_user([5.0, 5.0, 205.0, 105.0], [10.0, 20.0, 30.0, 40.0]),
+            [15.0, 45.0, 45.0, 85.0]
+        );
+        assert_eq!(
+            annot_rect(&dictionary! { "Rect" => vec![10.into(), 20.into(), 5.into(), 2.into()] }),
+            Some([5.0, 2.0, 10.0, 20.0])
+        );
+        assert_eq!(annot_rect(&dictionary! {}), None);
+    }
+
+    /// REQ-PGE-260: a matrix inverts exactly, and singular or subnormal determinants have no inverse.
+    #[test]
+    fn invert_matches_closed_form() {
+        let inv = invert([2.0, 1.0, 3.0, 4.0, 5.0, 6.0]).unwrap();
+        approx(&inv, &[0.8, -0.2, -0.6, 0.4, -0.4, -1.4]);
+        assert!(invert([1.0, 2.0, 2.0, 4.0, 0.0, 0.0]).is_none());
+        assert!(invert([1e-20, 0.0, 0.0, 1e-20, 0.0, 0.0]).is_none());
+    }
+
+    /// REQ-PGE-250: a page frame needs a positive width and height, inside both MediaBox and CropBox.
+    #[test]
+    fn page_frame_needs_positive_extent() {
+        fn frame_of(bytes: &[u8]) -> Option<[f32; 4]> {
+            let doc = Document::load_mem(bytes).unwrap();
+            page_frame(&doc, doc.get_pages()[&1])
+        }
+        assert_eq!(
+            frame_of(&boxed("", "MediaBox", [0, 0, 200, 100])),
+            Some([0.0, 0.0, 200.0, 100.0])
+        );
+        assert_eq!(frame_of(&boxed("", "MediaBox", [0, 0, 0, 100])), None);
+        assert_eq!(frame_of(&boxed("", "MediaBox", [0, 0, 200, 0])), None);
+        assert_eq!(frame_of(&boxed("", "CropBox", [50, 0, 50, 100])), None);
+    }
 }
