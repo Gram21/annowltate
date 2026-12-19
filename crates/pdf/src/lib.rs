@@ -3606,4 +3606,428 @@ mod tests {
         assert!(flatten_page(&multi, 9, &px, w, h, 2.0).is_err());
         assert!(flatten_page(&multi, 0, &px[..8], w, h, 2.0).is_err());
     }
+
+    fn dict<const N: usize>(pairs: [(&str, lopdf::Object); N]) -> lopdf::Dictionary {
+        let mut d = lopdf::Dictionary::new();
+        for (k, v) in pairs {
+            d.set(k, v);
+        }
+        d
+    }
+
+    fn rotation_of(bytes: &[u8]) -> i64 {
+        let doc = lopdf::Document::load_mem(bytes).unwrap();
+        let page = *doc.get_pages().get(&1).unwrap();
+        doc.get_dictionary(page)
+            .unwrap()
+            .get(b"Rotate")
+            .and_then(lopdf::Object::as_i64)
+            .unwrap_or(0)
+    }
+
+    /// REQ-PGE-110: each quarter turn adds 90 degrees, and four turns return to the start.
+    #[test]
+    fn quarter_turns_step_through_all_rotations_both_ways() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let e = PdfiumEngine::new(&root.join("vendor/pdfium/current")).unwrap();
+        let bytes = std::fs::read(root.join("fixtures/multipage.pdf")).unwrap();
+        e.open(DocId(1), 1, "m", bytes.into()).unwrap();
+        let turn = |edit: PageEdit| {
+            e.edit_page(DocId(1), 0, edit).unwrap();
+            rotation_of(&e.save(DocId(1)).unwrap())
+        };
+        let cw: Vec<i64> = (0..4).map(|_| turn(PageEdit::RotateCw)).collect();
+        assert_eq!(cw, [90, 180, 270, 0]);
+        let ccw: Vec<i64> = (0..4).map(|_| turn(PageEdit::RotateCcw)).collect();
+        assert_eq!(ccw, [270, 180, 90, 0]);
+    }
+
+    /// REQ-TAB-190: a closed document is gone, and its bytes are not rebuilt on the next request.
+    #[test]
+    fn closed_document_is_not_rebuilt_from_its_bytes() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let e = PdfiumEngine::new(&root.join("vendor/pdfium/current")).unwrap();
+        e.open(DocId(1), 1, "a.pdf", multipage_bytes()).unwrap();
+        e.close(DocId(1));
+        assert!(!e.handle_open(DocId(1)));
+        assert!(e.render(DocId(1), 0, 1.0).is_err());
+    }
+
+    /// REQ-TAB-190: closing one document leaves the least recently used order of the others intact.
+    #[test]
+    fn closing_a_document_keeps_eviction_order_of_the_others() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let e = PdfiumEngine::new(&root.join("vendor/pdfium/current")).unwrap();
+        let bytes = multipage_bytes();
+        for id in 1..=9 {
+            e.open(DocId(id), 0, "a.pdf", bytes.clone()).unwrap();
+        }
+        e.close(DocId(9));
+        for id in 10..=11 {
+            e.open(DocId(id), 0, "a.pdf", bytes.clone()).unwrap();
+        }
+        assert!(!e.handle_open(DocId(2)));
+        assert!(e.handle_open(DocId(3)));
+        assert!(e.handle_open(DocId(11)));
+    }
+
+    /// REQ-MET-10: a title of only whitespace shows the file name instead.
+    #[test]
+    fn blank_title_falls_back_to_the_file_name() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let e = PdfiumEngine::new(&root.join("vendor/pdfium/current")).unwrap();
+        let mut doc = lopdf::Document::load_mem(&multipage_bytes()).unwrap();
+        let info = doc.add_object(dict([("Title", lopdf::Object::string_literal("   "))]));
+        doc.trailer.set("Info", info);
+        let mut out = Vec::new();
+        doc.save_to(&mut out).unwrap();
+        let got = e.open(DocId(1), 1, "named.pdf", out.into()).unwrap();
+        assert_eq!(got.title, "named.pdf");
+    }
+
+    fn add_bookmarks(
+        doc: &mut lopdf::Document,
+        page: lopdf::ObjectId,
+        parent: lopdf::ObjectId,
+        count: usize,
+        depth: usize,
+    ) -> Option<(lopdf::ObjectId, lopdf::ObjectId)> {
+        let ids: Vec<lopdf::ObjectId> = (0..count).map(|_| doc.new_object_id()).collect();
+        for (i, &id) in ids.iter().enumerate() {
+            let mut item = lopdf::Dictionary::new();
+            item.set("Title", lopdf::Object::string_literal(format!("Mark {i}")));
+            item.set("Parent", parent);
+            item.set(
+                "Dest",
+                vec![page.into(), lopdf::Object::Name(b"Fit".to_vec())],
+            );
+            if i > 0 {
+                item.set("Prev", ids[i - 1]);
+            }
+            if let Some(&next) = ids.get(i + 1) {
+                item.set("Next", next);
+            }
+            if depth > 0 {
+                if let Some((first, last)) = add_bookmarks(doc, page, id, 1, depth - 1) {
+                    item.set("First", first);
+                    item.set("Last", last);
+                }
+            }
+            doc.set_object(id, item);
+        }
+        Some((*ids.first()?, *ids.last()?))
+    }
+
+    fn bookmarked_fixture(count: usize, depth: usize) -> Vec<u8> {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let mut doc =
+            lopdf::Document::load_mem(&std::fs::read(root.join("fixtures/multipage.pdf")).unwrap())
+                .unwrap();
+        let page = *doc.get_pages().get(&1).unwrap();
+        let outlines = doc.new_object_id();
+        let (first, last) = add_bookmarks(&mut doc, page, outlines, count, depth).unwrap();
+        doc.set_object(
+            outlines,
+            dict([
+                ("Type", "Outlines".into()),
+                ("First", first.into()),
+                ("Last", last.into()),
+            ]),
+        );
+        let catalog = doc.trailer.get(b"Root").unwrap().as_reference().unwrap();
+        doc.get_dictionary_mut(catalog)
+            .unwrap()
+            .set("Outlines", outlines);
+        let mut out = Vec::new();
+        doc.save_to(&mut out).unwrap();
+        out
+    }
+
+    fn outline_levels(items: &[OutlineItem]) -> usize {
+        items.first().map_or(0, |i| 1 + outline_levels(&i.children))
+    }
+
+    /// REQ-VIW-301: the outline keeps at most `OUTLINE_MAX_NODES` items and `OUTLINE_MAX_DEPTH + 1` levels.
+    #[test]
+    fn outline_stops_at_the_node_and_depth_limits() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let e = PdfiumEngine::new(&root.join("vendor/pdfium/current")).unwrap();
+        e.open(
+            DocId(1),
+            1,
+            "o",
+            bookmarked_fixture(OUTLINE_MAX_NODES + 1, 0).into(),
+        )
+        .unwrap();
+        assert_eq!(e.outline(DocId(1)).unwrap().len(), OUTLINE_MAX_NODES);
+        e.open(
+            DocId(2),
+            1,
+            "o",
+            bookmarked_fixture(1, OUTLINE_MAX_DEPTH + 3).into(),
+        )
+        .unwrap();
+        let levels = outline_levels(&e.outline(DocId(2)).unwrap());
+        assert_eq!(levels, OUTLINE_MAX_DEPTH + 1);
+    }
+
+    /// REQ-VIW-260, REQ-VIW-270: a web link keeps its box, and other link schemes are dropped.
+    #[test]
+    fn web_links_keep_their_box_and_other_schemes_are_dropped() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let e = PdfiumEngine::new(&root.join("vendor/pdfium/current")).unwrap();
+        let mut doc =
+            lopdf::Document::load_mem(&std::fs::read(root.join("fixtures/multipage.pdf")).unwrap())
+                .unwrap();
+        let page = *doc.get_pages().get(&1).unwrap();
+        let mut annots = Vec::new();
+        for (rect, uri) in [
+            ([100, 600, 200, 620], "https://example.com"),
+            ([100, 500, 200, 520], "javascript:app.alert(1)"),
+        ] {
+            let action = dict([
+                ("S", "URI".into()),
+                ("URI", lopdf::Object::string_literal(uri)),
+            ]);
+            let annot = doc.add_object(dict([
+                ("Type", "Annot".into()),
+                ("Subtype", "Link".into()),
+                (
+                    "Rect",
+                    rect.iter()
+                        .map(|&v| lopdf::Object::Integer(v))
+                        .collect::<Vec<_>>()
+                        .into(),
+                ),
+                ("A", lopdf::Object::Dictionary(action)),
+            ]));
+            annots.push(lopdf::Object::Reference(annot));
+        }
+        doc.get_dictionary_mut(page).unwrap().set("Annots", annots);
+        let mut out = Vec::new();
+        doc.save_to(&mut out).unwrap();
+        let info = e.open(DocId(2), 1, "l", out.into()).unwrap();
+        let page_h = info.pages[0].height;
+        let links = e.links(DocId(2), 0).unwrap();
+        let web = links
+            .iter()
+            .find(|l| matches!(&l.target, LinkTarget::Uri { uri } if uri == "https://example.com"))
+            .unwrap();
+        assert_rect_near(
+            &[web.x, web.y, web.width, web.height],
+            &[100.0, page_h - 620.0, 100.0, 20.0],
+            "web link",
+        );
+        assert!(!links.iter().any(
+            |l| matches!(&l.target, LinkTarget::Uri { uri } if uri.starts_with("javascript"))
+        ));
+    }
+
+    /// REQ-VIW-140: tiles at the right and bottom edge are cut to the remaining page size.
+    #[test]
+    fn edge_tiles_are_cut_to_the_remaining_page_size() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let e = PdfiumEngine::new(&root.join("vendor/pdfium/current")).unwrap();
+        let bytes = std::fs::read(root.join("fixtures/multipage.pdf")).unwrap();
+        let info = e.open(DocId(1), 1, "m", bytes.into()).unwrap();
+        let page = info.pages[0];
+        let (w, h) = (page.width.round() as u32, page.height.round() as u32);
+        let first = e.render_tile_with(DocId(1), 0, 1.0, 0, 0, true).unwrap();
+        assert_eq!((first.width, first.height), (TILE_SIZE, TILE_SIZE));
+        let edge = e.render_tile_with(DocId(1), 0, 1.0, 1, 1, true).unwrap();
+        assert_eq!((edge.width, edge.height), (w - TILE_SIZE, h - TILE_SIZE));
+    }
+
+    /// A US Letter page with Helvetica as `/F1` and the given content stream.
+    fn text_runs_fixture(content: &str) -> Vec<u8> {
+        let mut doc = lopdf::Document::with_version("1.5");
+        let pages = doc.new_object_id();
+        let font = doc.add_object(dict([
+            ("Type", "Font".into()),
+            ("Subtype", "Type1".into()),
+            ("BaseFont", "Helvetica".into()),
+        ]));
+        let contents = doc.add_object(lopdf::Stream::new(
+            lopdf::Dictionary::new(),
+            content.as_bytes().to_vec(),
+        ));
+        let fonts = dict([("F1", font.into())]);
+        let page = doc.add_object(dict([
+            ("Type", "Page".into()),
+            ("Parent", pages.into()),
+            (
+                "MediaBox",
+                vec![0.into(), 0.into(), 612.into(), 792.into()].into(),
+            ),
+            (
+                "Resources",
+                lopdf::Object::Dictionary(dict([("Font", lopdf::Object::Dictionary(fonts))])),
+            ),
+            ("Contents", contents.into()),
+        ]));
+        doc.set_object(
+            pages,
+            dict([
+                ("Type", "Pages".into()),
+                ("Kids", vec![page.into()].into()),
+                ("Count", 1.into()),
+            ]),
+        );
+        let catalog = doc.add_object(dict([("Type", "Catalog".into()), ("Pages", pages.into())]));
+        doc.trailer.set("Root", catalog);
+        let mut out = Vec::new();
+        doc.save_to(&mut out).unwrap();
+        out
+    }
+
+    fn text_lines_engine() -> PdfiumEngine {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let e = PdfiumEngine::new(&root.join("vendor/pdfium/current")).unwrap();
+        let content = "BT /F1 12 Tf 100 700 Td (Alpha Beta) Tj ET\n\
+            BT /F1 12 Tf 100 680 Td (Gamma Delta) Tj ET\n\
+            BT /F1 24 Tf 100 600 Td [(Big) 1361.7 (x)] TJ ET\n\
+            BT /F1 12 Tf 100 550 Td (Echo) Tj ET\n\
+            BT /F1 12 Tf 420 550 Td (Zed) Tj ET\n\
+            BT /F1 12 Tf 160 550 Td (Foxtrot) Tj ET\n\
+            BT /F1 24 Tf 100 400 Td (Big) Tj ET\n\
+            BT /F1 12 Tf 100 500 Td (Hotel India) Tj 0 -20 Td (Juliet) Tj ET\n\
+            BT /F1 24 Tf 100 300 Td [(Big)] TJ 8 Ts [1361.7 (x)] TJ 0 Ts ET\n";
+        e.open(DocId(1), 1, "t", text_runs_fixture(content).into())
+            .unwrap();
+        e
+    }
+
+    fn first_hit(e: &PdfiumEngine, query: &str) -> [f32; 4] {
+        e.search(DocId(1), query, false).unwrap()[0].rects[0]
+    }
+
+    /// REQ-ANN-10, REQ-ANN-30: a snapped rect holds each text line in the drag and no text outside it.
+    #[test]
+    fn snapped_lines_stay_inside_the_drag_and_apart_from_each_other() {
+        let e = text_lines_engine();
+        let (alpha, gamma, beta) = (
+            first_hit(&e, "Alpha Beta"),
+            first_hit(&e, "Gamma Delta"),
+            first_hit(&e, "Beta"),
+        );
+        let both = [
+            90.0,
+            alpha[1] - 2.0,
+            300.0,
+            gamma[1] + gamma[3] - alpha[1] + 4.0,
+        ];
+        let lines = e.snap_text(DocId(1), 0, both).unwrap();
+        assert_eq!(lines.len(), 2);
+        for (line, hit) in lines.iter().zip([alpha, gamma]) {
+            assert!(line[1] <= hit[1] + 0.5 && line[1] + line[3] >= hit[1] + hit[3] - 0.5);
+            assert!(line[0] <= hit[0] + 0.5 && line[0] + line[2] >= hit[0] + hit[2] - 0.5);
+        }
+        let one = [90.0, alpha[1] - 2.0, 300.0, alpha[3] + 4.0];
+        assert_eq!(e.snap_text(DocId(1), 0, one).unwrap().len(), 1);
+        let left = [90.0, alpha[1] - 2.0, beta[0] - 91.0, alpha[3] + 4.0];
+        let cut = e.snap_text(DocId(1), 0, left).unwrap();
+        assert_eq!(cut.len(), 1);
+        assert!(
+            cut[0][0] + cut[0][2] <= beta[0] + 0.5,
+            "{cut:?} runs into Beta at {beta:?}"
+        );
+    }
+
+    /// REQ-ANN-10: the line box grows to cover glyphs of other sizes and overlapping glyphs.
+    #[test]
+    fn snapped_line_box_covers_mixed_size_and_overlapping_glyphs() {
+        let e = text_lines_engine();
+        let mixed = e
+            .snap_text(DocId(1), 0, [90.0, 160.0, 300.0, 50.0])
+            .unwrap();
+        let solo = e
+            .snap_text(DocId(1), 0, [90.0, 360.0, 300.0, 50.0])
+            .unwrap();
+        assert_eq!(mixed.len(), 1);
+        assert_eq!(solo.len(), 1);
+        assert_rect_near(
+            &[mixed[0][0], mixed[0][1] + 200.0, mixed[0][2], mixed[0][3]],
+            &solo[0],
+            "line box",
+        );
+    }
+
+    /// REQ-ANN-10: text outside the drag ends a run, so later text on the same baseline starts a new rect.
+    #[test]
+    fn text_outside_the_drag_splits_a_line() {
+        let e = text_lines_engine();
+        let (echo, foxtrot) = (first_hit(&e, "Echo"), first_hit(&e, "Foxtrot"));
+        let runs = e
+            .snap_text(DocId(1), 0, [90.0, echo[1] - 2.0, 290.0, echo[3] + 4.0])
+            .unwrap();
+        assert_eq!(runs.len(), 2);
+        assert!(runs[0][0] + runs[0][2] < foxtrot[0]);
+        assert!((runs[1][0] - 160.0).abs() < 0.5, "{runs:?} vs {foxtrot:?}");
+    }
+
+    /// REQ-ANN-10: a new text line inside one text object still ends the snapped run.
+    #[test]
+    fn snap_breaks_lines_within_one_text_object() {
+        let e = text_lines_engine();
+        let (hotel, juliet) = (first_hit(&e, "Hotel India"), first_hit(&e, "Juliet"));
+        let lines = e
+            .snap_text(
+                DocId(1),
+                0,
+                [
+                    90.0,
+                    hotel[1] - 2.0,
+                    300.0,
+                    juliet[1] + juliet[3] - hotel[1] + 4.0,
+                ],
+            )
+            .unwrap();
+        assert_eq!(lines.len(), 2);
+        assert!(lines[0][1] < lines[1][1]);
+        assert!(
+            lines[0][1] <= hotel[1] + 0.5
+                && lines[1][1] + lines[1][3] >= juliet[1] + juliet[3] - 0.5
+        );
+    }
+
+    /// REQ-ANN-10: a snapped rect around one glyph is as wide as the glyph advance.
+    #[test]
+    fn snap_of_one_glyph_is_its_advance_width() {
+        let e = text_lines_engine();
+        let zed = first_hit(&e, "Zed");
+        let z = e
+            .snap_text(DocId(1), 0, [415.0, zed[1] - 2.0, 10.0, zed[3] + 4.0])
+            .unwrap();
+        assert_eq!(z.len(), 1);
+        assert!((z[0][2] - 7.332).abs() < 0.5, "{z:?}");
+    }
+
+    /// REQ-VIW-310: text_in starts a new line between text lines, and a zero-sized region selects nothing.
+    #[test]
+    fn text_in_breaks_lines_and_ignores_zero_sized_regions() {
+        let e = text_lines_engine();
+        let (alpha, gamma, beta) = (
+            first_hit(&e, "Alpha Beta"),
+            first_hit(&e, "Gamma Delta"),
+            first_hit(&e, "Beta"),
+        );
+        let region = [
+            90.0,
+            alpha[1] - 2.0,
+            300.0,
+            gamma[1] + gamma[3] - alpha[1] + 4.0,
+        ];
+        assert_eq!(
+            e.text_in(DocId(1), 0, region).unwrap(),
+            "Alpha Beta\nGamma Delta"
+        );
+        assert_eq!(
+            e.text_in(DocId(1), 0, [90.0, 460.0, 200.0, 40.0]).unwrap(),
+            "Big\n \nx"
+        );
+        let (x, y) = (beta[0] + 2.0, beta[1] + beta[3] / 2.0);
+        assert_eq!(e.text_in(DocId(1), 0, [x, y, 0.0, 0.0]).unwrap(), "Beta");
+        assert_eq!(e.text_in(DocId(1), 0, [x, y, 0.0, 5.0]).unwrap(), "");
+        assert_eq!(e.text_in(DocId(1), 0, [x, y, 5.0, 0.0]).unwrap(), "");
+    }
 }
