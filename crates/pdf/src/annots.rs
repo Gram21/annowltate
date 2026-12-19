@@ -3174,4 +3174,994 @@ mod tests {
 
         let _ = std::fs::remove_dir_all(&base);
     }
+
+    fn numbers(s: &str) -> Vec<f32> {
+        s.split_whitespace()
+            .filter_map(|t| t.parse().ok())
+            .collect()
+    }
+
+    fn assert_near(got: &[f32], want: &[f32]) {
+        assert_eq!(got.len(), want.len(), "{got:?} != {want:?}");
+        for (g, w) in got.iter().zip(want) {
+            assert!((g - w).abs() < 1e-3, "{got:?} != {want:?}");
+        }
+    }
+
+    fn display_of(bytes: &[u8], page: u32, x: f32, y: f32) -> (f32, f32) {
+        let doc = Document::load_mem(bytes).unwrap();
+        geometry(&doc, *doc.get_pages().get(&(page + 1)).unwrap())
+            .unwrap()
+            .unmap(x, y)
+    }
+
+    fn subtypes(bytes: &[u8], page: u32) -> Vec<String> {
+        page_dicts(bytes, page)
+            .iter()
+            .map(|d| {
+                String::from_utf8_lossy(d.get(b"Subtype").and_then(Object::as_name).unwrap())
+                    .into_owned()
+            })
+            .collect()
+    }
+
+    fn last_ap_dict(bytes: &[u8], page: u32) -> Dictionary {
+        let doc = Document::load_mem(bytes).unwrap();
+        let (d, _) = last_annot(bytes, page);
+        let n = d
+            .get(b"AP")
+            .and_then(Object::as_dict)
+            .and_then(|a| a.get(b"N"))
+            .unwrap();
+        doc.dereference(n)
+            .unwrap()
+            .1
+            .as_stream()
+            .unwrap()
+            .dict
+            .clone()
+    }
+
+    fn appearance_of(d: &Dictionary) -> (String, Dictionary) {
+        let mut doc = Document::new();
+        let Some(Object::Reference(id)) = appearance(&mut doc, d).unwrap() else {
+            panic!("no appearance");
+        };
+        let st = doc.get_object(id).unwrap().as_stream().unwrap().clone();
+        (
+            String::from_utf8(st.decompressed_content().unwrap()).unwrap(),
+            st.dict,
+        )
+    }
+
+    fn form_count(bytes: &[u8]) -> usize {
+        Document::load_mem(bytes)
+            .unwrap()
+            .objects
+            .values()
+            .filter(|o| {
+                o.as_stream().is_ok_and(|s| {
+                    s.dict
+                        .get(b"Subtype")
+                        .and_then(Object::as_name)
+                        .is_ok_and(|n| n == b"Form")
+                })
+            })
+            .count()
+    }
+
+    fn with_annots_at(bytes: &[u8], page: u32, annots: Vec<Dictionary>, indirect: bool) -> Vec<u8> {
+        let mut doc = Document::load_mem(bytes).unwrap();
+        let page_id = *doc.get_pages().get(&(page + 1)).unwrap();
+        let ids: Vec<Object> = annots
+            .into_iter()
+            .map(|d| doc.add_object(d).into())
+            .collect();
+        let annots = if indirect {
+            Object::Reference(doc.add_object(Object::Array(ids)))
+        } else {
+            Object::Array(ids)
+        };
+        doc.get_dictionary_mut(page_id)
+            .unwrap()
+            .set("Annots", annots);
+        let mut out = Vec::new();
+        doc.save_to(&mut out).unwrap();
+        out
+    }
+
+    fn png_bytes(
+        w: u32,
+        h: u32,
+        color: png::ColorType,
+        depth: png::BitDepth,
+        data: &[u8],
+    ) -> Vec<u8> {
+        let mut out = Vec::new();
+        {
+            let mut enc = png::Encoder::new(&mut out, w, h);
+            enc.set_color(color);
+            enc.set_depth(depth);
+            enc.write_header().unwrap().write_image_data(data).unwrap();
+        }
+        out
+    }
+
+    fn jpeg_bytes(width: u16, height: u16, components: u8) -> Vec<u8> {
+        let mut v = vec![0xFF, 0xD8, 0xFF, 0xC0, 0x00, 0x11, 0x08];
+        v.extend(height.to_be_bytes());
+        v.extend(width.to_be_bytes());
+        v.push(components);
+        v.extend([0u8; 9]);
+        v
+    }
+
+    #[test]
+    fn crop_box_only_limits_the_shown_area_when_it_overlaps_the_media() {
+        let cases = [
+            ([100.0, 100.0, 300.0, 300.0], [100.0, 100.0, 300.0, 300.0]),
+            ([500.0, 700.0, 700.0, 900.0], [500.0, 700.0, 612.0, 792.0]),
+            ([700.0, 100.0, 800.0, 200.0], [0.0, 0.0, 612.0, 792.0]),
+            ([612.0, 100.0, 700.0, 200.0], [0.0, 0.0, 612.0, 792.0]),
+            ([100.0, 800.0, 300.0, 900.0], [0.0, 0.0, 612.0, 792.0]),
+            ([100.0, 792.0, 300.0, 900.0], [0.0, 0.0, 612.0, 792.0]),
+        ];
+        for (crop, shown) in cases {
+            let mut doc = Document::load_mem(&fixture()).unwrap();
+            let page_id = *doc.get_pages().get(&2).unwrap();
+            let page = doc.get_dictionary_mut(page_id).unwrap();
+            page.set("MediaBox", nums(&[0.0, 0.0, 612.0, 792.0]));
+            page.set("CropBox", nums(&crop));
+            let g = geometry(&doc, page_id).unwrap();
+            assert_eq!([g.x0, g.y0, g.x0 + g.w, g.y0 + g.h], shown, "crop {crop:?}");
+        }
+    }
+
+    #[test]
+    fn pdf_string_keeps_latin1_and_masks_wider_characters() {
+        assert_eq!(pdf_string("ÿĀ"), vec![0xFF, b'?']);
+    }
+
+    #[test]
+    fn escape_backslashes_delimiters_and_folds_line_breaks() {
+        assert_eq!(escape(b"a(b)c\\d"), b"a\\(b\\)c\\\\d".to_vec());
+        assert_eq!(escape(b"x\r\ny"), b"x  y".to_vec());
+    }
+
+    #[test]
+    fn underline_strikeout_and_highlight_draw_inside_the_quad() {
+        let quad = [100.0, 514.0, 200.0, 514.0, 100.0, 500.0, 200.0, 500.0];
+        assert_eq!(
+            markup_body(b"Underline", &[quad], [0.0, 0.0, 1.0]),
+            "0 0 1 RG 1 w 100 500.5 m 200 500.5 l S\n"
+        );
+        assert_eq!(
+            markup_body(b"StrikeOut", &[quad], [0.0, 0.0, 1.0]),
+            "0 0 1 RG 1 w 100 507 m 200 507 l S\n"
+        );
+        assert_eq!(
+            markup_body(b"Highlight", &[quad], [0.0, 0.0, 1.0]),
+            "0 0 1 rg 100 500 100 14 re f\n"
+        );
+    }
+
+    #[test]
+    fn markup_line_follows_the_quad_direction() {
+        let flat = [100.0, 514.0, 200.0, 514.0, 100.0, 500.0, 200.0, 500.0];
+        let degenerate = [100.0, 514.0, 100.0, 514.0, 100.0, 500.0, 200.0, 500.0];
+        let rotated = [100.0, 500.0, 100.0, 600.0, 114.0, 500.0, 114.0, 600.0];
+        assert_eq!(
+            markup_body(b"Underline", &[degenerate], [0.0, 0.0, 1.0]),
+            markup_body(b"Underline", &[flat], [0.0, 0.0, 1.0])
+        );
+        assert_eq!(
+            markup_body(b"Underline", &[rotated], [0.0, 0.0, 0.0]),
+            "0 0 0 RG 1 w 113.5 500 m 113.5 600 l S\n"
+        );
+    }
+
+    #[test]
+    fn squiggle_zigzags_between_the_baseline_and_the_amplitude() {
+        let quad = [100.0, 514.0, 200.0, 514.0, 100.0, 500.0, 200.0, 500.0];
+        let body = markup_body(b"Squiggly", &[quad], [0.0, 0.0, 1.0]);
+        assert!(body.starts_with("0 0 1 RG 1 w 100 500 m 102.33"), "{body}");
+        assert_eq!(body.matches(" l ").count(), 43, "{body}");
+        assert!(body.ends_with("200 501.75 l S\n"), "{body}");
+    }
+
+    #[test]
+    fn font_size_reads_the_da_string_and_ignores_zero() {
+        let da = |s: &str| dictionary! { "DA" => Object::string_literal(s) };
+        assert_eq!(font_size(&da("/Helv 9.5 Tf 0 0 0 rg")), 9.5);
+        assert_eq!(font_size(&da("/Helv 0 Tf 0 0 0 rg")), DEFAULT_FONT_SIZE);
+        assert_eq!(font_size(&Dictionary::new()), DEFAULT_FONT_SIZE);
+    }
+
+    #[test]
+    fn only_an_open_arrow_end_style_counts_as_arrow() {
+        let le = |second: &[u8]| {
+            dictionary! { "LE" => vec![Object::Name(b"None".to_vec()), Object::Name(second.to_vec())] }
+        };
+        assert!(is_arrow(&le(b"OpenArrow")));
+        assert!(!is_arrow(&le(b"None")));
+        assert!(!is_arrow(&Dictionary::new()));
+    }
+
+    #[test]
+    fn arrow_head_has_two_barbs_of_the_stroke_scaled_length() {
+        let body = line_body([(0.0, 0.0), (20.0, 0.0)], true, 2.0, [0.0; 3]);
+        let lines: Vec<&str> = body.lines().collect();
+        assert_eq!(lines.len(), 3, "{body}");
+        assert_eq!(lines[0], "0 0 0 RG 2 w 1 J 0 0 m 20 0 l S");
+        let barbs = [[9.6077, 6.0], [9.6077, -6.0]];
+        for (line, want) in lines[1..].iter().zip(barbs) {
+            let p = numbers(line);
+            assert_near(&p[..2], &[20.0, 0.0]);
+            assert_near(&p[2..4], &want);
+        }
+    }
+
+    #[test]
+    fn arrow_barbs_open_thirty_degrees_away_from_the_line_at_any_angle() {
+        let (start, tip) = ((10.0f32, 30.0f32), (40.0f32, 5.0f32));
+        let body = line_body([start, tip], true, 1.0, [0.0; 3]);
+        let len = (start.0 - tip.0).hypot(start.1 - tip.1);
+        let back = [(start.0 - tip.0) / len, (start.1 - tip.1) / len];
+        for line in body.lines().skip(1) {
+            let p = numbers(line);
+            let barb = [p[2] - tip.0, p[3] - tip.1];
+            let reach = barb[0].hypot(barb[1]);
+            assert!((reach - 9.0).abs() < 1e-3, "{line}");
+            let cos = (barb[0] * back[0] + barb[1] * back[1]) / reach;
+            assert!((cos - 0.8660254).abs() < 1e-4, "{line}");
+        }
+    }
+
+    #[test]
+    fn free_text_stream_lays_out_one_line_per_text_line_from_the_top() {
+        let st = free_text_appearance(
+            "ab\ncd",
+            [100.0, 50.0],
+            [1.0, 0.0, 0.0],
+            10.0,
+            [1.0, 0.0, 0.0, 1.0, 5.0, 6.0],
+            "",
+        );
+        assert_eq!(
+            String::from_utf8(st.content.clone()).unwrap(),
+            "BT /Helv 10 Tf 1 0 0 rg 12 TL 2 38 Td\n(ab) Tj T*\n(cd) Tj T*\nET"
+        );
+        assert_eq!(dnums(&st.dict, b"BBox"), vec![0.0, 0.0, 100.0, 50.0]);
+        assert_eq!(
+            dnums(&st.dict, b"Matrix"),
+            vec![1.0, 0.0, 0.0, 1.0, 5.0, 6.0]
+        );
+    }
+
+    #[test]
+    fn old_appearance_matrix_is_the_stored_form_matrix() {
+        let bytes = add(
+            &fixture(),
+            1,
+            &Shape::FreeText("note".into()),
+            [60.0, 300.0, 100.0, 50.0],
+            [20, 20, 20],
+            2.0,
+            1.0,
+            "",
+        )
+        .unwrap();
+        let doc = Document::load_mem(&bytes).unwrap();
+        let page_id = *doc.get_pages().get(&2).unwrap();
+        let id = last_of(&doc, 1, "FreeText");
+        let want = geometry(&doc, page_id)
+            .unwrap()
+            .form_matrix(60.0, 300.0, 50.0);
+        assert_eq!(
+            old_ap_matrix(&doc, doc.get_dictionary(id).unwrap()),
+            Some(want)
+        );
+    }
+
+    #[test]
+    fn square_and_circle_appearances_follow_the_rect_and_border_width() {
+        let square = dictionary! {
+            "Subtype" => "Square",
+            "Rect" => nums(&[10.0, 20.0, 110.0, 70.0]),
+            "C" => nums(&[1.0, 0.0, 0.0]),
+            "BS" => dictionary! { "W" => 2.0 },
+        };
+        let (body, dict) = appearance_of(&square);
+        assert_eq!(body, "1 0 0 RG 2 w 11 21 98 48 re S\n");
+        assert_eq!(dnums(&dict, b"BBox"), vec![10.0, 20.0, 110.0, 70.0]);
+        let mut filled = square.clone();
+        filled.set("IC", nums(&[0.0, 1.0, 0.0]));
+        assert_eq!(
+            appearance_of(&filled).0,
+            "0 1 0 rg 1 0 0 RG 2 w 11 21 98 48 re b\n"
+        );
+
+        let circle = dictionary! {
+            "Subtype" => "Circle",
+            "Rect" => nums(&[0.0, 0.0, 100.0, 100.0]),
+            "C" => nums(&[0.0, 0.0, 0.0]),
+            "BS" => dictionary! { "W" => 2.0 },
+        };
+        let (body, _) = appearance_of(&circle);
+        let path = numbers(&body);
+        assert_near(
+            &path[4..],
+            &[
+                99.0, 50.0, 99.0, 77.0627, 77.0627, 99.0, 50.0, 99.0, 22.9373, 99.0, 1.0, 77.0627,
+                1.0, 50.0, 1.0, 22.9373, 22.9373, 1.0, 50.0, 1.0, 77.0627, 1.0, 99.0, 22.9373,
+                99.0, 50.0,
+            ],
+        );
+        assert!(body.ends_with("c h S\n"), "{body}");
+    }
+
+    #[test]
+    fn note_ink_line_and_free_text_appearances_have_their_own_streams() {
+        let note = dictionary! {
+            "Subtype" => "Text",
+            "Rect" => nums(&[0.0, 0.0, 24.0, 24.0]),
+            "C" => nums(&[0.0, 0.0, 0.0]),
+        };
+        let (body, dict) = appearance_of(&note);
+        assert_eq!(body, "0 0 0 rg 0 0 0 RG 1 w 0.5 0.5 23 23 re b\n");
+        assert_eq!(dnums(&dict, b"BBox"), vec![0.0, 0.0, 24.0, 24.0]);
+        let moved_note = dictionary! {
+            "Subtype" => "Text",
+            "Rect" => nums(&[10.0, 20.0, 34.0, 44.0]),
+            "C" => nums(&[0.0, 0.0, 0.0]),
+        };
+        let (body, dict) = appearance_of(&moved_note);
+        assert_eq!(body, "0 0 0 rg 0 0 0 RG 1 w 0.5 0.5 23 23 re b\n");
+        assert_eq!(dnums(&dict, b"BBox"), vec![0.0, 0.0, 24.0, 24.0]);
+
+        let ink = dictionary! {
+            "Subtype" => "Ink",
+            "Rect" => nums(&[0.0, 0.0, 100.0, 100.0]),
+            "C" => nums(&[0.0, 0.0, 0.0]),
+            "BS" => dictionary! { "W" => 2.0 },
+            "InkList" => vec![Object::Array(nums(&[10.0, 20.0, 30.0, 40.0]))],
+        };
+        assert_eq!(
+            appearance_of(&ink).0,
+            "0 0 0 RG 2 w 1 J 1 j\n10 20 m\n30 40 l\nS\n"
+        );
+
+        let line = dictionary! {
+            "Subtype" => "Line",
+            "Rect" => nums(&[10.0, 20.0, 30.0, 40.0]),
+            "C" => nums(&[0.0, 0.0, 0.0]),
+            "BS" => dictionary! { "W" => 2.0 },
+            "L" => nums(&[10.0, 20.0, 30.0, 40.0]),
+        };
+        assert_eq!(
+            appearance_of(&line).0,
+            "0 0 0 RG 2 w 1 J 10 20 m 30 40 l S\n"
+        );
+
+        let free = dictionary! {
+            "Subtype" => "FreeText",
+            "Rect" => nums(&[0.0, 0.0, 100.0, 50.0]),
+            "C" => nums(&[0.0, 0.0, 0.0]),
+            "Contents" => Object::string_literal("ab"),
+            "DA" => Object::string_literal("/Helv 10 Tf 0 0 0 rg"),
+        };
+        assert_eq!(
+            appearance_of(&free).0,
+            "BT /Helv 10 Tf 0 0 0 rg 12 TL 2 38 Td\n(ab) Tj T*\nET"
+        );
+        let mut bordered = free.clone();
+        bordered.set(
+            "DA",
+            Object::string_literal("/Helv 10 Tf 0 0 0 rg 0 0 1 RG"),
+        );
+        assert!(appearance_of(&bordered).0.starts_with(
+            "0 0 1 RG 1 w 0.5 0.5 99 49 re S\nBT /Helv 10 Tf 0 0 0 rg 12 TL 2 38 Td\n"
+        ));
+    }
+
+    #[test]
+    fn arrow_line_box_grows_by_its_head_reach() {
+        let plain = add(
+            &fixture(),
+            1,
+            &Shape::Line([[60.0, 300.0], [200.0, 340.0]], false),
+            [0.0; 4],
+            [200, 0, 0],
+            2.0,
+            1.0,
+            "",
+        )
+        .unwrap();
+        let arrow = add(
+            &fixture(),
+            1,
+            &Shape::Line([[60.0, 300.0], [200.0, 340.0]], true),
+            [0.0; 4],
+            [200, 0, 0],
+            2.0,
+            1.0,
+            "",
+        )
+        .unwrap();
+        let p = dnums(&last_annot(&plain, 1).0, b"Rect");
+        let a = dnums(&last_annot(&arrow, 1).0, b"Rect");
+        let reach = 6.0 + 3.0 * 2.0;
+        assert_near(
+            &a,
+            &[p[0] - reach, p[1] - reach, p[2] + reach, p[3] + reach],
+        );
+    }
+
+    #[test]
+    fn point_must_lie_inside_the_rect_on_both_axes() {
+        let bytes = highlight_page();
+        let (u, v) = display_of(&bytes, 1, 150.0, 600.0);
+        assert!(remove_at(&bytes, 1, u, v).unwrap().is_none());
+        let (u, v) = display_of(&bytes, 1, 50.0, 510.0);
+        assert!(remove_at(&bytes, 1, u, v).unwrap().is_none());
+        let (u, v) = display_of(&bytes, 1, 150.0, 510.0);
+        assert!(remove_at(&bytes, 1, u, v).unwrap().is_some());
+    }
+
+    #[test]
+    fn links_are_not_removed_by_a_click() {
+        let link = dictionary! {
+            "Type" => "Annot",
+            "Subtype" => "Link",
+            "Rect" => nums(&[100.0, 500.0, 200.0, 520.0]),
+        };
+        let bytes = with_raw_annot(&highlight_page(), 1, link);
+        let (u, v) = display_of(&bytes, 1, 150.0, 510.0);
+        let out = remove_at(&bytes, 1, u, v).unwrap().unwrap();
+        assert_eq!(subtypes(&out, 1), ["Link"]);
+    }
+
+    /// REQ-ANN-100
+    #[test]
+    fn removal_keeps_popups_and_children_of_other_annotations() {
+        let rect = [100.0, 500.0, 200.0, 520.0];
+        let mut doc = Document::load_mem(&fixture()).unwrap();
+        let page_id = *doc.get_pages().get(&2).unwrap();
+        let parent = doc.add_object(markup(b"Highlight", rect));
+        let other = doc.add_object(markup(b"Highlight", [300.0, 500.0, 400.0, 520.0]));
+        let own_popup = doc.add_object(dictionary! {
+            "Type" => "Annot", "Subtype" => "Popup", "Parent" => parent,
+            "Rect" => nums(&[210.0, 500.0, 300.0, 560.0]),
+        });
+        let foreign_popup = doc.add_object(dictionary! {
+            "Type" => "Annot", "Subtype" => "Popup", "Parent" => other,
+            "Rect" => nums(&[410.0, 500.0, 500.0, 560.0]),
+        });
+        let child = doc.add_object(dictionary! {
+            "Type" => "Annot", "Subtype" => "Text", "Parent" => parent,
+            "Rect" => nums(&[600.0, 600.0, 620.0, 620.0]),
+        });
+        doc.get_dictionary_mut(page_id).unwrap().set(
+            "Annots",
+            vec![
+                parent.into(),
+                foreign_popup.into(),
+                child.into(),
+                own_popup.into(),
+            ],
+        );
+        let mut bytes = Vec::new();
+        doc.save_to(&mut bytes).unwrap();
+        let (u, v) = display_center(&bytes, 1, rect);
+        let out = remove_at(&bytes, 1, u, v).unwrap().unwrap();
+        assert_eq!(subtypes(&out, 1), ["Popup", "Text"]);
+    }
+
+    #[test]
+    fn removal_keeps_an_indirect_annots_array_indirect() {
+        let bytes = with_annots_at(
+            &fixture(),
+            1,
+            vec![
+                markup(b"Highlight", [100.0, 500.0, 200.0, 520.0]),
+                markup(b"Highlight", [300.0, 500.0, 400.0, 520.0]),
+            ],
+            true,
+        );
+        let out = remove_index(&bytes, 1, 0).unwrap();
+        let doc = Document::load_mem(&out).unwrap();
+        let page_id = *doc.get_pages().get(&2).unwrap();
+        assert!(matches!(
+            doc.get_dictionary(page_id).unwrap().get(b"Annots"),
+            Ok(Object::Reference(_))
+        ));
+        assert_eq!(subtypes(&out, 1), ["Highlight"]);
+    }
+
+    #[test]
+    fn new_annotation_is_appended_after_existing_annots() {
+        for indirect in [false, true] {
+            let bytes = with_annots_at(
+                &fixture(),
+                1,
+                vec![markup(b"Highlight", [100.0, 500.0, 200.0, 520.0])],
+                indirect,
+            );
+            let out = add(
+                &bytes,
+                1,
+                &Shape::Rect,
+                [60.0, 100.0, 120.0, 40.0],
+                [200, 0, 0],
+                2.0,
+                0.5,
+                "Ada",
+            )
+            .unwrap();
+            assert_eq!(
+                subtypes(&out, 1),
+                ["Highlight", "Square"],
+                "indirect {indirect}"
+            );
+        }
+    }
+
+    /// REQ-ANN-110
+    #[test]
+    fn moving_a_shape_replaces_its_appearance_stream() {
+        let bytes = sample(&Shape::Rect, "Ada");
+        let rect: [f32; 4] = dnums(&last_annot(&bytes, 1).0, b"Rect").try_into().unwrap();
+        let (u, v) = display_center(&bytes, 1, rect);
+        let moved = move_at(&bytes, 1, u, v, 5.0, 5.0).unwrap().unwrap();
+        assert_eq!(form_count(&moved), form_count(&bytes));
+    }
+
+    /// REQ-ANN-70
+    #[test]
+    fn free_text_comment_edit_redraws_the_stream_at_the_box_size() {
+        let bytes = sample(&Shape::FreeText("note".into()), "Ada");
+        let index = list(&bytes).unwrap().last().unwrap().index;
+        let out = set_contents(&bytes, 1, index, "other").unwrap();
+        let (_, ap) = last_annot(&out, 1);
+        assert!(ap.unwrap().contains("(other) Tj"));
+        assert_near(
+            &dnums(&last_ap_dict(&out, 1), b"BBox"),
+            &[0.0, 0.0, 120.0, 40.0],
+        );
+    }
+
+    /// REQ-ANN-230
+    #[test]
+    fn comment_adds_a_popup_only_to_notes_and_markup_with_text() {
+        let markup_bytes = highlight_page();
+        let index = list(&markup_bytes).unwrap().last().unwrap().index;
+        let empty = set_contents(&markup_bytes, 1, index, "").unwrap();
+        assert_eq!(subtypes(&empty, 1), ["Highlight"]);
+
+        let square = sample(&Shape::Rect, "Ada");
+        let index = list(&square).unwrap()[0].index;
+        let commented = set_contents(&square, 1, index, "hi").unwrap();
+        assert_eq!(subtypes(&commented, 1), ["Square"]);
+        let (_, ap) = last_annot(&commented, 1);
+        assert!(ap.unwrap().ends_with("re S\n"));
+
+        let note = with_raw_annot(
+            &fixture(),
+            1,
+            dictionary! {
+                "Type" => "Annot",
+                "Subtype" => "Text",
+                "Rect" => nums(&[100.0, 500.0, 124.0, 524.0]),
+                "Contents" => Object::string_literal(""),
+            },
+        );
+        let index = list(&note).unwrap()[0].index;
+        let commented = set_contents(&note, 1, index, "hi").unwrap();
+        assert_eq!(subtypes(&commented, 1), ["Text", "Popup"]);
+    }
+
+    /// REQ-FRM-150
+    #[test]
+    fn arrow_resize_without_drag_keeps_the_head_reach_around_the_ends() {
+        let bytes = with_raw_annot(
+            &fixture(),
+            1,
+            dictionary! {
+                "Type" => "Annot",
+                "Subtype" => "Line",
+                "Rect" => nums(&[100.0, 500.0, 200.0, 540.0]),
+                "L" => nums(&[100.0, 500.0, 200.0, 540.0]),
+                "BS" => dictionary! { "W" => 2.0 },
+                "LE" => vec![Object::Name(b"None".to_vec()), Object::Name(b"OpenArrow".to_vec())],
+                "C" => nums(&[0.0, 0.0, 0.0]),
+                "CA" => 1.0,
+                "F" => 4,
+            },
+        );
+        let (u, v) = display_center(&bytes, 1, [100.0, 500.0, 200.0, 540.0]);
+        let out = resize_at(&bytes, 1, u, v, 0.0, 0.0).unwrap().unwrap();
+        assert_near(
+            &dnums(&last_annot(&out, 1).0, b"Rect"),
+            &[86.0, 486.0, 214.0, 554.0],
+        );
+    }
+
+    /// REQ-FRM-150
+    #[test]
+    fn resize_needs_a_box_of_at_least_one_point_on_both_sides() {
+        let square = |rect: [f32; 4]| {
+            with_raw_annot(
+                &fixture(),
+                1,
+                dictionary! {
+                    "Type" => "Annot",
+                    "Subtype" => "Square",
+                    "Rect" => nums(&rect),
+                    "C" => nums(&[0.0, 0.0, 0.0]),
+                    "CA" => 1.0,
+                    "F" => 4,
+                },
+            )
+        };
+        let thin = [100.0, 500.0, 101.0, 550.0];
+        let (u, v) = display_center(&square(thin), 1, thin);
+        let grown = resize_at(&square(thin), 1, u, v, 10.0, 0.0)
+            .unwrap()
+            .unwrap();
+        let r = dnums(&last_annot(&grown, 1).0, b"Rect");
+        assert_near(&[r[2] - r[0], r[3] - r[1]], &[11.0, 50.0]);
+
+        let sliver = [100.0, 500.0, 100.5, 550.0];
+        let (u, v) = display_center(&square(sliver), 1, sliver);
+        let same = resize_at(&square(sliver), 1, u, v, 10.0, 0.0)
+            .unwrap()
+            .unwrap();
+        assert_near(&dnums(&last_annot(&same, 1).0, b"Rect"), &sliver);
+
+        let flat = [100.0, 500.0, 150.0, 501.0];
+        let (u, v) = display_center(&square(flat), 1, flat);
+        let taller = resize_at(&square(flat), 1, u, v, 0.0, 10.0)
+            .unwrap()
+            .unwrap();
+        let r = dnums(&last_annot(&taller, 1).0, b"Rect");
+        assert_near(&[r[2] - r[0], r[3] - r[1]], &[50.0, 11.0]);
+    }
+
+    /// REQ-FRM-150
+    #[test]
+    fn resize_without_drag_leaves_a_plain_line_unchanged() {
+        let bytes = with_raw_annot(
+            &fixture(),
+            1,
+            dictionary! {
+                "Type" => "Annot",
+                "Subtype" => "Line",
+                "Rect" => nums(&[100.0, 500.0, 200.0, 540.0]),
+                "L" => nums(&[100.0, 500.0, 200.0, 540.0]),
+                "BS" => dictionary! { "W" => 2.0 },
+                "C" => nums(&[0.0, 0.0, 0.0]),
+                "CA" => 1.0,
+                "F" => 4,
+            },
+        );
+        let (u, v) = display_center(&bytes, 1, [100.0, 500.0, 200.0, 540.0]);
+        let out = resize_at(&bytes, 1, u, v, 0.0, 0.0).unwrap().unwrap();
+        assert_near(
+            &dnums(&last_annot(&out, 1).0, b"Rect"),
+            &[100.0, 500.0, 200.0, 540.0],
+        );
+    }
+
+    /// REQ-FRM-150
+    #[test]
+    fn stamp_resize_keeps_the_aspect_of_the_dominant_drag() {
+        let base = [100.0, 500.0, 150.0, 550.0];
+        let size_after = |du: f32, dv: f32| {
+            let bytes = with_raw_annot(
+                &fixture(),
+                1,
+                dictionary! { "Type" => "Annot", "Subtype" => "Stamp", "Rect" => nums(&base), "F" => 4 },
+            );
+            let (u, v) = display_center(&bytes, 1, base);
+            let out = resize_at(&bytes, 1, u, v, du, dv).unwrap().unwrap();
+            let r = dnums(&last_annot(&out, 1).0, b"Rect");
+            vec![r[2] - r[0], r[3] - r[1]]
+        };
+        assert_near(&size_after(10.0, 0.0), &[60.0, 60.0]);
+        assert_near(&size_after(0.0, 20.0), &[70.0, 70.0]);
+        assert_near(&size_after(12.5, -12.5), &[62.5, 62.5]);
+        assert_near(&size_after(-1000.0, 0.0), &[5.0, 5.0]);
+    }
+
+    /// REQ-FRM-100
+    #[test]
+    fn restyle_writes_free_text_style_only_on_free_text() {
+        let square = sample(&Shape::Rect, "Ada");
+        let rect: [f32; 4] = dnums(&last_annot(&square, 1).0, b"Rect")
+            .try_into()
+            .unwrap();
+        let (u, v) = display_center(&square, 1, rect);
+        let out = restyle_at(
+            &square,
+            1,
+            u,
+            v,
+            Some([0, 0, 255]),
+            None,
+            2.0,
+            1.0,
+            Some(20.0),
+            None,
+        )
+        .unwrap()
+        .unwrap();
+        assert!(last_annot(&out, 1).0.get(b"DA").is_err());
+    }
+
+    /// REQ-FRM-100
+    #[test]
+    fn restyle_width_grows_the_box_by_the_stroke_and_head_reach() {
+        let arrow = with_raw_annot(
+            &fixture(),
+            1,
+            dictionary! {
+                "Type" => "Annot",
+                "Subtype" => "Line",
+                "Rect" => nums(&[86.0, 486.0, 214.0, 554.0]),
+                "L" => nums(&[100.0, 500.0, 200.0, 540.0]),
+                "BS" => dictionary! { "W" => 2.0 },
+                "LE" => vec![Object::Name(b"None".to_vec()), Object::Name(b"OpenArrow".to_vec())],
+                "C" => nums(&[0.0, 0.0, 0.0]),
+                "CA" => 1.0,
+                "F" => 4,
+            },
+        );
+        let (u, v) = display_center(&arrow, 1, [86.0, 486.0, 214.0, 554.0]);
+        let out = restyle_at(&arrow, 1, u, v, None, None, 4.0, 1.0, None, None)
+            .unwrap()
+            .unwrap();
+        assert_near(
+            &dnums(&last_annot(&out, 1).0, b"Rect"),
+            &[78.0, 478.0, 222.0, 562.0],
+        );
+
+        let plain = with_raw_annot(
+            &fixture(),
+            1,
+            dictionary! {
+                "Type" => "Annot",
+                "Subtype" => "Line",
+                "Rect" => nums(&[100.0, 500.0, 200.0, 540.0]),
+                "L" => nums(&[100.0, 500.0, 200.0, 540.0]),
+                "BS" => dictionary! { "W" => 2.0 },
+                "C" => nums(&[0.0, 0.0, 0.0]),
+                "CA" => 1.0,
+                "F" => 4,
+            },
+        );
+        let (u, v) = display_center(&plain, 1, [100.0, 500.0, 200.0, 540.0]);
+        let out = restyle_at(&plain, 1, u, v, None, None, 4.0, 1.0, None, None)
+            .unwrap()
+            .unwrap();
+        assert_near(
+            &dnums(&last_annot(&out, 1).0, b"Rect"),
+            &[98.0, 498.0, 202.0, 542.0],
+        );
+    }
+
+    /// REQ-ANN-110
+    #[test]
+    fn pdf_date_handles_month_ends_leap_centuries_and_2038() {
+        let at = |secs: u64| pdf_date(UNIX_EPOCH + std::time::Duration::from_secs(secs));
+        assert_eq!(at(946_684_799), "D:19991231235959Z");
+        assert_eq!(at(946_684_800), "D:20000101000000Z");
+        assert_eq!(at(951_782_400), "D:20000229000000Z");
+        assert_eq!(at(951_868_800), "D:20000301000000Z");
+        assert_eq!(at(978_307_199), "D:20001231235959Z");
+        assert_eq!(at(4_107_542_400), "D:21000301000000Z");
+        assert_eq!(at(2_147_483_648), "D:20380119031408Z");
+    }
+
+    #[test]
+    fn jpeg_header_gives_size_and_color_space() {
+        let rgb = jpeg(&jpeg_bytes(300, 200, 3)).unwrap();
+        assert_eq!((rgb.width, rgb.height), (300, 200));
+        assert_eq!(
+            rgb.dict.get(b"ColorSpace").unwrap().as_name().unwrap(),
+            b"DeviceRGB"
+        );
+        let gray = jpeg(&jpeg_bytes(7, 9, 1)).unwrap();
+        assert_eq!((gray.width, gray.height), (7, 9));
+        assert_eq!(
+            gray.dict.get(b"ColorSpace").unwrap().as_name().unwrap(),
+            b"DeviceGray"
+        );
+        assert!(jpeg(&jpeg_bytes(7, 9, 4)).is_err());
+
+        let mut progressive = jpeg_bytes(7, 9, 3);
+        progressive[3] = 0xC2;
+        assert_eq!(jpeg(&progressive).unwrap().width, 7);
+
+        let mut with_app0 = vec![0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x04, 0x00, 0x00];
+        with_app0.extend_from_slice(&jpeg_bytes(300, 200, 3)[2..]);
+        let skipped = jpeg(&with_app0).unwrap();
+        assert_eq!((skipped.width, skipped.height), (300, 200));
+
+        let mut with_long_segment = vec![0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x04, 0x00, 0x00];
+        with_long_segment.extend_from_slice(&[0xFF, 0xE1, 0x01, 0x02]);
+        with_long_segment.extend(std::iter::repeat_n(0u8, 256));
+        with_long_segment.extend_from_slice(&jpeg_bytes(200, 300, 3)[2..]);
+        let long = jpeg(&with_long_segment).unwrap();
+        assert_eq!((long.width, long.height), (200, 300));
+
+        let mut no_marker = jpeg_bytes(7, 9, 3);
+        no_marker[2] = 0x00;
+        assert!(jpeg(&no_marker).is_err());
+
+        let truncated = [
+            0xFF, 0xD8, 0xFF, 0xC0, 0x00, 0x11, 0x08, 0x00, 0x0A, 0x00, 0x0A,
+        ];
+        assert!(jpeg(&truncated).is_err());
+    }
+
+    #[test]
+    fn png_is_decoded_to_eight_bit_rgb_with_alpha_only_when_translucent() {
+        let sixteen = png_bytes(
+            1,
+            1,
+            png::ColorType::Rgb,
+            png::BitDepth::Sixteen,
+            &[0x12, 0x34, 0x56, 0x78, 0x9a, 0xbc],
+        );
+        let img = decode_png(&sixteen).unwrap();
+        assert_eq!(img.data, vec![0x12, 0x56, 0x9a]);
+        assert!(img.alpha.is_none());
+
+        let opaque = png_bytes(
+            1,
+            1,
+            png::ColorType::Rgba,
+            png::BitDepth::Eight,
+            &[1, 2, 3, 255],
+        );
+        assert!(decode_png(&opaque).unwrap().alpha.is_none());
+
+        let translucent = png_bytes(
+            2,
+            1,
+            png::ColorType::Rgba,
+            png::BitDepth::Eight,
+            &[1, 2, 3, 128, 4, 5, 6, 255],
+        );
+        let img = decode_png(&translucent).unwrap();
+        assert_eq!(img.data, vec![1, 2, 3, 4, 5, 6]);
+        assert_eq!(img.alpha, Some(vec![128, 255]));
+
+        let gray = png_bytes(
+            2,
+            1,
+            png::ColorType::GrayscaleAlpha,
+            png::BitDepth::Eight,
+            &[10, 255, 20, 128],
+        );
+        let img = decode_png(&gray).unwrap();
+        assert_eq!(img.data, vec![10, 10, 10, 20, 20, 20]);
+        assert_eq!(img.alpha, Some(vec![255, 128]));
+    }
+
+    /// REQ-FRM-170
+    #[test]
+    fn stamp_image_is_fitted_into_the_rect_at_its_aspect_ratio() {
+        let wide = png_bytes(4, 2, png::ColorType::Rgb, png::BitDepth::Eight, &[0; 24]);
+        let bbox = |rect: [f32; 4]| {
+            let bytes = add_image(&fixture(), 1, rect, &wide, "Ada").unwrap();
+            dnums(&last_ap_dict(&bytes, 1), b"BBox")
+        };
+        assert_near(&bbox([10.0, 10.0, 100.0, 100.0]), &[0.0, 0.0, 100.0, 50.0]);
+        assert_near(&bbox([10.0, 10.0, 200.0, 50.0]), &[0.0, 0.0, 100.0, 50.0]);
+        assert_near(&bbox([10.0, 10.0, 2.0, 2.0]), &[0.0, 0.0, 8.0, 4.0]);
+    }
+
+    #[test]
+    fn image_size_must_be_within_the_limit() {
+        let rect = [10.0, 10.0, 50.0, 50.0];
+        let too_wide = png_bytes(
+            4097,
+            1,
+            png::ColorType::Rgb,
+            png::BitDepth::Eight,
+            &vec![0; 4097 * 3],
+        );
+        let too_tall = png_bytes(
+            1,
+            4097,
+            png::ColorType::Rgb,
+            png::BitDepth::Eight,
+            &vec![0; 4097 * 3],
+        );
+        let at_limit = png_bytes(
+            4096,
+            1,
+            png::ColorType::Rgb,
+            png::BitDepth::Eight,
+            &vec![0; 4096 * 3],
+        );
+        assert!(add_image(&fixture(), 1, rect, &too_wide, "").is_err());
+        assert!(add_image(&fixture(), 1, rect, &too_tall, "").is_err());
+        assert!(add_image(&fixture(), 1, rect, &at_limit, "").is_ok());
+        let tall_at_limit = png_bytes(
+            1,
+            4096,
+            png::ColorType::Rgb,
+            png::BitDepth::Eight,
+            &vec![0; 4096 * 3],
+        );
+        assert!(add_image(&fixture(), 1, rect, &tall_at_limit, "").is_ok());
+        assert!(add_image(&fixture(), 1, rect, &jpeg_bytes(0, 10, 3), "").is_err());
+    }
+
+    /// REQ-SIG-110
+    #[test]
+    fn embedded_image_keeps_resources_and_names_its_form_uniquely() {
+        for indirect in [false, true] {
+            let mut doc = Document::load_mem(&fixture()).unwrap();
+            let page_id = *doc.get_pages().get(&2).unwrap();
+            let existing = dictionary! { "AnnowltateSig0" => Object::Null };
+            let xobjects = if indirect {
+                Object::Reference(doc.add_object(existing))
+            } else {
+                Object::Dictionary(existing)
+            };
+            doc.get_dictionary_mut(page_id).unwrap().set(
+                "Resources",
+                dictionary! { "Font" => dictionary! { "F9" => Object::Null }, "XObject" => xobjects },
+            );
+            let mut bytes = Vec::new();
+            doc.save_to(&mut bytes).unwrap();
+            let png = png_bytes(1, 1, png::ColorType::Rgb, png::BitDepth::Eight, &[1, 2, 3]);
+            let out = embed_image(&bytes, 1, [10.0, 10.0, 50.0, 50.0], &png).unwrap();
+            let doc = Document::load_mem(&out).unwrap();
+            let page_id = *doc.get_pages().get(&2).unwrap();
+            let resources = page_resources(&doc, page_id).unwrap();
+            assert!(resources.has(b"Font"), "indirect {indirect}");
+            let xo = doc
+                .dereference(resources.get(b"XObject").unwrap())
+                .unwrap()
+                .1
+                .as_dict()
+                .unwrap();
+            assert!(
+                xo.has(b"AnnowltateSig0") && xo.has(b"AnnowltateSig1"),
+                "indirect {indirect}"
+            );
+        }
+    }
+
+    /// REQ-SIG-110
+    #[test]
+    fn embedded_image_is_drawn_after_every_existing_content_stream() {
+        for single in [false, true] {
+            let mut doc = Document::load_mem(&fixture()).unwrap();
+            let page_id = *doc.get_pages().get(&2).unwrap();
+            let a = doc.add_object(Stream::new(Dictionary::new(), b"BT ET".to_vec()));
+            let b = doc.add_object(Stream::new(Dictionary::new(), b"BT ET".to_vec()));
+            let contents = if single {
+                Object::Reference(a)
+            } else {
+                Object::Array(vec![a.into(), b.into()])
+            };
+            doc.get_dictionary_mut(page_id)
+                .unwrap()
+                .set("Contents", contents);
+            let before = page_contents(&doc, doc.get_dictionary(page_id).unwrap()).len();
+            let mut bytes = Vec::new();
+            doc.save_to(&mut bytes).unwrap();
+            let png = png_bytes(1, 1, png::ColorType::Rgb, png::BitDepth::Eight, &[1, 2, 3]);
+            let out = embed_image(&bytes, 1, [10.0, 10.0, 50.0, 50.0], &png).unwrap();
+            let doc = Document::load_mem(&out).unwrap();
+            let page_id = *doc.get_pages().get(&2).unwrap();
+            let after = page_contents(&doc, doc.get_dictionary(page_id).unwrap()).len();
+            assert_eq!(after, before + 2, "single {single}");
+        }
+    }
 }
