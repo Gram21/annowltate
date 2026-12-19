@@ -898,6 +898,502 @@ mod tests {
         assert!(built);
     }
 
+    fn page_tree(doc: &mut Document, pages: Vec<Dictionary>) -> Vec<ObjectId> {
+        let pages_id = doc.new_object_id();
+        let ids: Vec<ObjectId> = pages
+            .into_iter()
+            .map(|mut p| {
+                p.set("Type", "Page");
+                p.set("Parent", pages_id);
+                doc.add_object(p)
+            })
+            .collect();
+        let kids: Vec<Object> = ids.iter().map(|id| (*id).into()).collect();
+        doc.set_object(
+            pages_id,
+            dictionary! { "Type" => "Pages", "Kids" => kids, "Count" => ids.len() as i64 },
+        );
+        let catalog = doc.add_object(dictionary! { "Type" => "Catalog", "Pages" => pages_id });
+        doc.trailer.set("Root", catalog);
+        ids
+    }
+
+    fn page_with(doc: &mut Document, contents: Stream) -> Dictionary {
+        dictionary! { "Contents" => doc.add_object(contents) }
+    }
+
+    fn rect(c: [i64; 4]) -> Object {
+        Object::Array(c.into_iter().map(Object::Integer).collect())
+    }
+
+    fn inspected(d: Dictionary) -> Vec<&'static str> {
+        let mut found = Found::new();
+        inspect(&Document::new(), &d, Some(0), &mut found, false);
+        found.iter().map(|(_, code, _, _)| *code).collect()
+    }
+
+    fn repaired(mut d: Dictionary) -> (Dictionary, Vec<&'static str>) {
+        let mut fixes = Vec::new();
+        repair(&mut d, &HashMap::new(), &mut |c| fixes.push(c));
+        (d, fixes)
+    }
+
+    fn icc_table(icc: &[u8]) -> Vec<([u8; 4], usize, usize)> {
+        let word = |at: usize| u32::from_be_bytes(icc[at..at + 4].try_into().unwrap()) as usize;
+        (0..word(128))
+            .map(|i| {
+                let e = 132 + 12 * i;
+                (icc[e..e + 4].try_into().unwrap(), word(e + 4), word(e + 8))
+            })
+            .collect()
+    }
+
+    fn s15(bytes: &[u8]) -> f64 {
+        i32::from_be_bytes(bytes.try_into().unwrap()) as f64 / 65536.0
+    }
+
+    /// REQ-PDA-50: each forbidden action type is named; a named action is only allowed for page navigation.
+    #[test]
+    fn action_code_names_forbidden_actions_only() {
+        let action = |s: &str| dictionary! { "S" => s };
+        assert_eq!(action_code(&action("JavaScript")), Some("javascript"));
+        assert_eq!(action_code(&action("Launch")), Some("launch"));
+        assert_eq!(action_code(&action("Sound")), Some("action"));
+        assert_eq!(action_code(&action("GoTo3DView")), Some("action"));
+        assert_eq!(action_code(&action("GoTo")), None);
+        assert_eq!(action_code(&action("Named")), Some("action"));
+        assert_eq!(
+            action_code(&dictionary! { "S" => "Named", "N" => "NextPage" }),
+            None
+        );
+        assert_eq!(
+            action_code(&dictionary! { "S" => "Named", "N" => "Custom" }),
+            Some("action")
+        );
+    }
+
+    /// REQ-PDA-50: a forbidden action is found inside an array or through a reference.
+    #[test]
+    fn bad_action_finds_forbidden_action_in_arrays_and_references() {
+        let mut actions: HashMap<ObjectId, &'static str> = HashMap::new();
+        actions.insert((7, 0), "launch");
+        let nested = Object::Array(vec![
+            Object::Integer(1),
+            Object::Dictionary(dictionary! { "S" => "JavaScript" }),
+        ]);
+        assert_eq!(bad_action(&nested, &HashMap::new()), Some("javascript"));
+        assert_eq!(
+            bad_action(&Object::Reference((7, 0)), &actions),
+            Some("launch")
+        );
+        assert_eq!(
+            bad_action(&Object::Array(vec![Object::Integer(1)]), &actions),
+            None
+        );
+    }
+
+    #[test]
+    fn walk_visits_dictionaries_inside_arrays_and_streams() {
+        let root = Object::Array(vec![
+            Object::Dictionary(dictionary! { "Tag" => "array" }),
+            Object::Stream(Stream::new(dictionary! { "Tag" => "stream" }, Vec::new())),
+            Object::Dictionary(dictionary! {
+                "Kids" => vec![Object::Dictionary(dictionary! { "Tag" => "nested" })]
+            }),
+        ]);
+        let mut tags = Vec::new();
+        walk(&root, &mut |d| {
+            tags.push(String::from_utf8_lossy(name(d, b"Tag").unwrap_or_default()).into_owned())
+        });
+        assert_eq!(tags, ["array", "stream", "", "nested"]);
+    }
+
+    #[test]
+    fn walk_mut_reaches_dictionaries_inside_arrays_and_streams() {
+        let mut root = Object::Array(vec![
+            Object::Dictionary(dictionary! { "Tag" => "array" }),
+            Object::Stream(Stream::new(dictionary! { "Tag" => "stream" }, Vec::new())),
+        ]);
+        walk_mut(&mut root, &mut |d| d.set("Seen", true));
+        let Object::Array(items) = &root else {
+            unreachable!()
+        };
+        assert!(items[0].as_dict().unwrap().has(b"Seen"));
+        assert!(items[1].as_stream().unwrap().dict.has(b"Seen"));
+    }
+
+    #[test]
+    fn is_cmyk_matches_device_cmyk_name_or_array_member() {
+        assert!(is_cmyk(&Object::from("DeviceCMYK")));
+        assert!(is_cmyk(&Object::Array(vec![
+            Object::from("ICCBased"),
+            Object::from("DeviceCMYK"),
+        ])));
+        assert!(!is_cmyk(&Object::from("DeviceRGB")));
+        assert!(!is_cmyk(&Object::Array(vec![Object::from("DeviceGray")])));
+        assert!(!is_cmyk(&Object::Integer(1)));
+    }
+
+    #[test]
+    fn cmyk_ops_detects_cmyk_colour_operators() {
+        let op = |o: &str, operands: Vec<Object>| Operation::new(o, operands);
+        assert!(cmyk_ops(&[op("k", vec![0.into(); 4])]));
+        assert!(cmyk_ops(&[op("K", vec![0.into(); 4])]));
+        assert!(cmyk_ops(&[op("cs", vec![Object::from("DeviceCMYK")])]));
+        assert!(cmyk_ops(&[op("CS", vec![Object::from("DeviceCMYK")])]));
+        assert!(!cmyk_ops(&[op("cs", vec![Object::from("DeviceRGB")])]));
+        assert!(!cmyk_ops(&[op("cs", vec![])]));
+        assert!(!cmyk_ops(&[op("rg", vec![0.into(); 3])]));
+    }
+
+    #[test]
+    fn deref_dict_resolves_references_to_dictionaries_only() {
+        let mut doc = Document::with_version("1.7");
+        let id = doc.add_object(dictionary! { "Marker" => "referenced" });
+        let direct = Object::Dictionary(dictionary! { "Marker" => "direct" });
+        assert_eq!(
+            deref_dict(&doc, &direct).and_then(|d| name(d, b"Marker")),
+            Some(&b"direct"[..])
+        );
+        assert_eq!(
+            deref_dict(&doc, &Object::Reference(id)).and_then(|d| name(d, b"Marker")),
+            Some(&b"referenced"[..])
+        );
+        assert!(deref_dict(&doc, &Object::Integer(1)).is_none());
+    }
+
+    #[test]
+    fn page_map_attributes_annotations_to_their_page() {
+        let mut doc = Document::with_version("1.7");
+        let annot = doc.add_object(dictionary! { "Type" => "Annot", "Subtype" => "Link" });
+        let pages = page_tree(
+            &mut doc,
+            vec![
+                dictionary! {},
+                dictionary! { "Annots" => vec![annot.into()] },
+            ],
+        );
+        let map = page_map(&doc);
+        assert_eq!(map.get(&pages[0]), Some(&0));
+        assert_eq!(map.get(&pages[1]), Some(&1));
+        assert_eq!(map.get(&annot), Some(&1));
+    }
+
+    /// REQ-PDA-10: an annotation without a normal appearance is listed unless its rectangle is empty.
+    #[test]
+    fn inspect_flags_annotations_without_appearance_unless_rect_is_empty() {
+        let widget = |c: [i64; 4]| dictionary! { "Subtype" => "Widget", "Rect" => rect(c) };
+        assert_eq!(inspected(widget([0, 0, 10, 10])), ["annotation_appearance"]);
+        assert_eq!(inspected(widget([0, 0, 10, 5])), ["annotation_appearance"]);
+        assert_eq!(inspected(widget([10, 0, 10, 5])), ["annotation_appearance"]);
+        assert!(inspected(widget([10, 10, 10, 10])).is_empty());
+        assert!(inspected(dictionary! {
+            "Subtype" => "Widget",
+            "Rect" => rect([0, 0, 10, 10]),
+            "AP" => dictionary! { "N" => 1 },
+        })
+        .is_empty());
+        assert!(
+            inspected(dictionary! { "Subtype" => "Popup", "Rect" => rect([0, 0, 10, 10]) })
+                .is_empty()
+        );
+        assert!(
+            inspected(dictionary! { "Subtype" => "Link", "Rect" => rect([0, 0, 10, 10]) })
+                .is_empty()
+        );
+        assert!(inspected(dictionary! { "Rect" => rect([0, 0, 10, 10]) }).is_empty());
+    }
+
+    /// REQ-PDA-10: PostScript, transfer functions, LZW, embedded files, CMYK and optional content are listed.
+    #[test]
+    fn inspect_flags_forbidden_objects_by_key() {
+        assert_eq!(inspected(dictionary! { "Subtype" => "PS" }), ["postscript"]);
+        assert_eq!(
+            inspected(dictionary! { "Subtype2" => "PS" }),
+            ["postscript"]
+        );
+        assert_eq!(
+            inspected(dictionary! { "TR" => "Identity" }),
+            ["transfer_function"]
+        );
+        assert_eq!(
+            inspected(dictionary! { "TR2" => "Identity" }),
+            ["transfer_function"]
+        );
+        assert!(inspected(dictionary! { "TR2" => "Default" }).is_empty());
+        assert_eq!(inspected(dictionary! { "Filter" => "LZWDecode" }), ["lzw"]);
+        assert_eq!(
+            inspected(
+                dictionary! { "Filter" => vec![Object::from("FlateDecode"), Object::from("LZWDecode")] }
+            ),
+            ["lzw"]
+        );
+        assert!(inspected(dictionary! { "Filter" => "FlateDecode" }).is_empty());
+        assert_eq!(inspected(dictionary! { "EF" => 1 }), ["embedded_file"]);
+        assert_eq!(
+            inspected(dictionary! { "EmbeddedFiles" => 1 }),
+            ["embedded_file"]
+        );
+        assert_eq!(
+            inspected(dictionary! { "OCProperties" => 1 }),
+            ["optional_content"]
+        );
+        assert_eq!(
+            inspected(dictionary! { "ColorSpace" => "DeviceCMYK" }),
+            ["cmyk"]
+        );
+        assert!(inspected(dictionary! { "Alternate" => "DeviceCMYK" }).is_empty());
+    }
+
+    #[test]
+    fn strip_states_removes_down_and_rollover_appearances() {
+        let mut ap = dictionary! { "N" => 1, "D" => 2, "R" => 3 };
+        assert!(strip_states(&mut ap));
+        assert!(ap.has(b"N") && !ap.has(b"D") && !ap.has(b"R"));
+        assert!(strip_states(&mut dictionary! { "D" => 2 }));
+        assert!(strip_states(&mut dictionary! { "R" => 3 }));
+        assert!(!strip_states(&mut dictionary! { "N" => 1 }));
+    }
+
+    /// REQ-PDA-50: annotation flags keep only print and clear the invisible, hidden, no-view and locked bits.
+    #[test]
+    fn repair_sets_annotation_flags_to_print_only() {
+        let cases: [(Option<i64>, i64); 8] = [
+            (None, 4),
+            (Some(4), 4),
+            (Some(1), 4),
+            (Some(2), 4),
+            (Some(32), 4),
+            (Some(256), 4),
+            (Some(291), 4),
+            (Some(8), 12),
+        ];
+        for (before, after) in cases {
+            let mut d = dictionary! { "Subtype" => "Widget", "Rect" => rect([0, 0, 10, 10]) };
+            if let Some(f) = before {
+                d.set("F", f);
+            }
+            let (d, fixes) = repaired(d);
+            assert_eq!(d.get(b"F").unwrap().as_i64().unwrap(), after, "{before:?}");
+            assert_eq!(fixes.contains(&"annotation_flags"), before != Some(after));
+        }
+    }
+
+    /// REQ-PDA-50: `NeedAppearances` is removed and `Interpolate` is set to false, each reported.
+    #[test]
+    fn repair_clears_form_and_image_settings() {
+        let (d, fixes) = repaired(dictionary! {
+            "NeedAppearances" => true,
+            "Interpolate" => true,
+        });
+        assert!(!d.has(b"NeedAppearances"));
+        assert!(!d.get(b"Interpolate").unwrap().as_bool().unwrap());
+        assert_eq!(fixes, ["need_appearances", "interpolate"]);
+    }
+
+    /// REQ-PDA-10: a page whose content cannot be read or holds CMYK is reported on that page.
+    #[test]
+    fn fix_reports_cmyk_and_unreadable_content_per_page() {
+        let mut doc = Document::with_version("1.7");
+        let clean = page_with(&mut doc, Stream::new(dictionary! {}, b"0 0 1 rg".to_vec()));
+        let cmyk = page_with(&mut doc, Stream::new(dictionary! {}, b"0 0 0 1 k".to_vec()));
+        let broken = page_with(&mut doc, Stream::new(dictionary! {}, b"BI".to_vec()));
+        page_tree(&mut doc, vec![clean, cmyk, broken]);
+        let found = fix(&mut doc, false);
+        assert_eq!(
+            found
+                .iter()
+                .map(|b| (b.page, b.code.as_str()))
+                .collect::<Vec<_>>(),
+            [(Some(1), "cmyk"), (Some(2), "content")]
+        );
+    }
+
+    /// REQ-PDA-10: only form XObjects have their content checked for CMYK and decodability.
+    #[test]
+    fn fix_inspects_only_form_xobject_content() {
+        let mut doc = Document::with_version("1.7");
+        doc.add_object(Stream::new(
+            dictionary! { "Subtype" => "Form" },
+            b"0 0 1 rg".to_vec(),
+        ));
+        doc.add_object(Stream::new(
+            dictionary! { "Subtype" => "Form" },
+            b"0 0 0 1 k".to_vec(),
+        ));
+        doc.add_object(Stream::new(
+            dictionary! { "Subtype" => "Image", "Filter" => "FlateDecode" },
+            b"not zlib".to_vec(),
+        ));
+        page_tree(&mut doc, vec![dictionary! {}]);
+        let found = fix(&mut doc, false);
+        assert_eq!(codes(&found), ["cmyk"]);
+        assert_eq!(found[0].page, None);
+        let mut rgb_only = Document::with_version("1.7");
+        rgb_only.add_object(Stream::new(
+            dictionary! { "Subtype" => "Form" },
+            b"0 0 1 rg".to_vec(),
+        ));
+        page_tree(&mut rgb_only, vec![dictionary! {}]);
+        assert!(fix(&mut rgb_only, false).is_empty());
+    }
+
+    /// REQ-PDA-40: the PDF/A claim is read from the catalog metadata only when it names pdfaid:part.
+    #[test]
+    fn claims_pdfa_checks_pdfaid_in_catalog_metadata() {
+        let mut doc = Document::load_mem(&fixture("pdfa-candidate-embedded.pdf")).unwrap();
+        let mut save_with_xmp = |xmp: &[u8]| -> Vec<u8> {
+            let id = doc.add_object(
+                Stream::new(
+                    dictionary! { "Type" => "Metadata", "Subtype" => "XML" },
+                    xmp.to_vec(),
+                )
+                .with_compression(false),
+            );
+            doc.catalog_mut().unwrap().set("Metadata", id);
+            let mut out = Vec::new();
+            doc.save_to(&mut out).unwrap();
+            out
+        };
+        assert!(!claims_pdfa(&save_with_xmp(
+            b"<x:xmpmeta>plain</x:xmpmeta>"
+        )));
+        assert!(claims_pdfa(&save_with_xmp(b"<pdfaid:part>2</pdfaid:part>")));
+    }
+
+    /// REQ-PDA-20: PDF dates become ISO 8601 only when the zone and length are valid.
+    #[test]
+    fn iso_date_keeps_zone_only_after_seconds_and_validates_it() {
+        assert_eq!(iso_date("D:20240102").as_deref(), Some("2024-01-02"));
+        assert_eq!(iso_date("D:20240102Z").as_deref(), Some("2024-01-02"));
+        assert_eq!(
+            iso_date("D:20240102030405+05").as_deref(),
+            Some("2024-01-02T03:04:05+05:00")
+        );
+        assert_eq!(
+            iso_date("D:20240102030405+05'30'").as_deref(),
+            Some("2024-01-02T03:04:05+05:30")
+        );
+        assert!(iso_date("D:20240102030405+0X").is_none());
+        assert!(iso_date("D:20240102030405+X5").is_none());
+        assert!(iso_date("D:20240102030405+05a5").is_none());
+        assert!(iso_date("D:20240102030405+05ab").is_none());
+    }
+
+    /// REQ-PDA-20: each Info field becomes its XMP element; `Trapped` is dropped.
+    #[test]
+    fn xmp_writes_each_info_field_to_its_element() {
+        let mut doc = Document::with_version("1.7");
+        let info = doc.add_object(dictionary! {
+            "Title" => Object::string_literal("Doc"),
+            "Author" => Object::string_literal("Jane"),
+            "Subject" => Object::string_literal("Subj"),
+            "Keywords" => Object::string_literal("k1"),
+            "Creator" => Object::string_literal("App"),
+            "Producer" => Object::string_literal("Prod"),
+            "CreationDate" => Object::string_literal("D:20240102030405Z"),
+            "ModDate" => Object::string_literal("D:20240103"),
+            "Trapped" => "True",
+        });
+        doc.trailer.set("Info", info);
+        let body = xmp(&mut doc, false);
+        for line in [
+            "<dc:title><rdf:Alt><rdf:li xml:lang=\"x-default\">Doc</rdf:li></rdf:Alt></dc:title>",
+            "<dc:creator><rdf:Seq><rdf:li>Jane</rdf:li></rdf:Seq></dc:creator>",
+            "<dc:description><rdf:Alt><rdf:li xml:lang=\"x-default\">Subj</rdf:li></rdf:Alt></dc:description>",
+            "<pdf:Keywords>k1</pdf:Keywords>",
+            "<xmp:CreatorTool>App</xmp:CreatorTool>",
+            "<pdf:Producer>Prod</pdf:Producer>",
+            "<xmp:CreateDate>2024-01-02T03:04:05Z</xmp:CreateDate>",
+            "<xmp:ModifyDate>2024-01-03</xmp:ModifyDate>",
+        ] {
+            assert!(body.contains(line), "missing {line}");
+        }
+        assert!(!doc.get_dictionary(info).unwrap().has(b"Trapped"));
+    }
+
+    /// REQ-PDA-20: control characters are removed from the XMP value and from the Info entry.
+    #[test]
+    fn xmp_stores_control_free_info_values_back_in_info() {
+        let mut doc = Document::with_version("1.7");
+        let info = doc.add_object(dictionary! {
+            "Title" => Object::string_literal(encode("A\u{1}B")),
+        });
+        doc.trailer.set("Info", info);
+        let body = xmp(&mut doc, false);
+        assert!(body.contains("<rdf:li xml:lang=\"x-default\">AB</rdf:li>"));
+        let title = doc
+            .get_dictionary(info)
+            .unwrap()
+            .get(b"Title")
+            .unwrap()
+            .as_str()
+            .unwrap();
+        assert_eq!(decode(title), "AB");
+    }
+
+    /// REQ-PDA-20: the embedded sRGB profile has well-formed tags with the expected types and sizes.
+    #[test]
+    fn srgb_icc_tag_table_points_to_typed_bodies() {
+        let icc = srgb_icc();
+        let table = icc_table(&icc);
+        let expected = [
+            (b"desc", b"desc"),
+            (b"cprt", b"text"),
+            (b"wtpt", b"XYZ "),
+            (b"rXYZ", b"XYZ "),
+            (b"gXYZ", b"XYZ "),
+            (b"bXYZ", b"XYZ "),
+            (b"rTRC", b"curv"),
+            (b"gTRC", b"curv"),
+            (b"bTRC", b"curv"),
+        ];
+        assert_eq!(table.len(), expected.len());
+        for ((sig, at, len), (want_sig, want_type)) in table.iter().zip(expected) {
+            assert_eq!(sig, want_sig);
+            assert_eq!(&icc[*at..*at + 4], want_type);
+            assert_eq!(&icc[*at + 4..*at + 8], [0u8; 4]);
+            assert_eq!(len % 4, 0);
+            assert!(at + len <= icc.len());
+        }
+        assert_eq!(table[0].2, 108);
+    }
+
+    /// REQ-PDA-20: the sRGB primaries, white point and transfer curve hold the IEC 61966-2-1 values.
+    #[test]
+    fn srgb_icc_colorants_and_curve_match_iec_61966() {
+        let icc = srgb_icc();
+        let table = icc_table(&icc);
+        let body = |sig: &[u8; 4]| {
+            let (_, at, len) = table.iter().find(|(s, _, _)| s == sig).unwrap();
+            &icc[*at..*at + *len]
+        };
+        let xyz = |sig: &[u8; 4]| {
+            let b = body(sig);
+            [s15(&b[8..12]), s15(&b[12..16]), s15(&b[16..20])]
+        };
+        let close =
+            |got: [f64; 3], want: [f64; 3]| got.iter().zip(want).all(|(g, w)| (g - w).abs() < 1e-4);
+        assert!(close(xyz(b"wtpt"), [0.9642, 1.0, 0.8249]));
+        assert!(close(xyz(b"rXYZ"), [0.4360747, 0.2225045, 0.0139322]));
+        assert!(close(xyz(b"gXYZ"), [0.3850649, 0.7168786, 0.0971045]));
+        assert!(close(xyz(b"bXYZ"), [0.1430804, 0.0606169, 0.7141733]));
+        let curve = body(b"rTRC");
+        assert_eq!(u32::from_be_bytes(curve[8..12].try_into().unwrap()), 1024);
+        for i in 0..1024 {
+            let x = i as f64 / 1023.0;
+            let y = if x <= 0.04045 {
+                x / 12.92
+            } else {
+                ((x + 0.055) / 1.055).powf(2.4)
+            };
+            assert_eq!(
+                &curve[12 + 2 * i..14 + 2 * i],
+                ((y * 65535.0).round() as u16).to_be_bytes()
+            );
+        }
+    }
+
     #[test]
     #[ignore]
     #[allow(clippy::disallowed_methods)]
