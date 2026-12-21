@@ -183,8 +183,8 @@ export function App() {
         {activeProfile(settings).toolbar.map((group, g) => (
           <div key={g} className="group">
             {group.map((id) => (id === "viewMode" ? <ViewModeMenu key={id} disabled={!doc} shortcuts={shortcuts(id)} /> : id.startsWith("@") ? widget(id) : (
-                <Tip key={id} label={t(commands[id]!.label)} shortcuts={shortcuts(id)}>
-                  <button className="icon" aria-pressed={commands[id]!.icon && (tool === id || (id === "select" && tool === null)) ? true : undefined} aria-label={t(commands[id]!.label)} disabled={needsDoc(id) && !doc} onClick={() => run(id)}>
+                <Tip key={id} label={t(id === "theme" ? `cmd.theme.${theme}` : commands[id]!.label)} shortcuts={shortcuts(id)}>
+                  <button className="icon" aria-pressed={commands[id]!.icon && (tool === id || (id === "select" && tool === null)) ? true : undefined} aria-label={t(id === "theme" ? `cmd.theme.${theme}` : commands[id]!.label)} disabled={needsDoc(id) && !doc} onClick={() => run(id)}>
                     <Icon name={id === "theme" ? `theme.${theme}` : commands[id]!.icon ?? "plus"} />
                   </button>
                 </Tip>
@@ -213,8 +213,8 @@ export function App() {
         {ribbonGroups(ribbon).map((group, g) => (
           <div key={g} className="group">
             {group.map((id) => (
-                <Tip key={id} label={t(commands[id]!.label)} shortcuts={shortcuts(id)}>
-                  <button className="icon" aria-pressed={commands[id]!.icon && (tool === id || (id === "select" && tool === null)) ? true : undefined} aria-label={t(commands[id]!.label)} disabled={needsDoc(id) && !doc} onClick={() => run(id)}>
+                <Tip key={id} label={t(id === "theme" ? `cmd.theme.${theme}` : commands[id]!.label)} shortcuts={shortcuts(id)}>
+                  <button className="icon" aria-pressed={commands[id]!.icon && (tool === id || (id === "select" && tool === null)) ? true : undefined} aria-label={t(id === "theme" ? `cmd.theme.${theme}` : commands[id]!.label)} disabled={needsDoc(id) && !doc} onClick={() => run(id)}>
                     <Icon name={id === "theme" ? `theme.${theme}` : commands[id]!.icon ?? "plus"} />
                   </button>
                 </Tip>

@@ -10,7 +10,7 @@ export const paths: Record<string, string> = {
   "view.single": "M7 4h10v16H7z",
   "view.spread": "M4 5h7v14H4zM13 5h7v14h-7z",
   "view.grid": "M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z",
-  "theme.system": "M3 5h18v11H3zM9 20h6M12 16v4",
+  "theme.system": "M12 4a8 8 0 0 0 0 16 10 10 0 0 1 0-16zM12 9a3 3 0 0 1 0 6M12 2v2M12 20v2M16.5 12h4.5M15.5 8.5L18.5 5.5M15.5 15.5l3 3",
   "theme.light": "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4",
   "theme.dark": "M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z",
   sidebar: "M4 5h16v14H4zM9 5v14",
