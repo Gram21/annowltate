@@ -182,11 +182,16 @@ fn opened_pdfs(urls: &[tauri::Url]) -> Vec<PathBuf> {
         .collect()
 }
 
+static EARLY_OPENS: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
+
 /// Opens the path now when the frontend is ready, otherwise keeps it for `app_ready`.
 fn open_or_queue<R: Runtime>(app: &AppHandle<R>, path: PathBuf) {
+    let mut early = EARLY_OPENS.lock().unwrap();
     let Some(state) = app.try_state::<App>() else {
+        early.push(path);
         return;
     };
+    drop(early);
     let mut startup = state.startup.lock().unwrap();
     if state.ready.load(Ordering::SeqCst) {
         drop(startup);
@@ -2760,6 +2765,8 @@ fn main() {
                     &std::env::args().collect::<Vec<_>>(),
                 )),
             });
+            let early = std::mem::take(&mut *EARLY_OPENS.lock().unwrap());
+            app.state::<App>().startup.lock().unwrap().extend(early);
             Ok(())
         })
         .build(tauri::generate_context!())
@@ -3044,6 +3051,17 @@ mod tests {
                 PathBuf::from("/a/second.pdf")
             ]
         );
+    }
+
+    /// REQ-VIW-35: a file opened before the app state exists is kept for setup.
+    #[test]
+    fn open_before_state_is_kept_for_setup() {
+        let app = tauri::test::mock_app();
+        let path = PathBuf::from("/a/early.pdf");
+        open_or_queue(app.handle(), path.clone());
+        let mut early = crate::EARLY_OPENS.lock().unwrap();
+        assert!(early.contains(&path));
+        early.retain(|p| p != &path);
     }
 
     fn mock_app_with_state(dir: &Path) -> tauri::App<tauri::test::MockRuntime> {
