@@ -25,6 +25,7 @@ pub(crate) fn num(o: &Object) -> Option<f32> {
     }
 }
 
+#[derive(Clone, Copy)]
 pub(crate) struct Geometry {
     x0: f32,
     y0: f32,
@@ -61,6 +62,17 @@ impl Geometry {
             270 => (self.x0 + self.w - v, self.y0 + self.h - u),
             _ => (self.x0 + u, self.y0 + self.h - v),
         }
+    }
+
+    /// REQ-VIW-250, REQ-VIW-285: distance of a destination's top edge from the top of the displayed page, for
+    /// a user-space point of which only `x` or `y` may be known. On a page turned by 90 or 270 degrees the
+    /// displayed vertical comes from `x`, so a view that names only `y` (`/FitH`) has no top there.
+    pub(crate) fn shown_top(&self, x: Option<f32>, y: Option<f32>) -> Option<f32> {
+        let (v, height) = match self.rotate {
+            90 | 270 => (self.unmap(x?, self.y0).1, self.w),
+            _ => (self.unmap(self.x0, y?).1, self.h),
+        };
+        Some(v.clamp(0.0, height))
     }
 
     pub(crate) fn user_rect(&self, u: f32, v: f32, w: f32, h: f32) -> [f32; 4] {

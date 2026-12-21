@@ -280,7 +280,14 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Type:** Functional (ISO 25010: Usability)
 - **Priority:** SHOULD
 - **Status:** Implemented
-- **Verification:** E2E. `multipage.pdf`. Component test of the link title (native tooltip).
+- **Verification:** E2E. `multipage.pdf`. Component test of the link title (native tooltip) of web links and the accessible name of internal links. Internal links show their target as a preview (REQ-VIW-285).
+
+### REQ-VIW-285: Internal link hover preview
+- **Description:** While the pointer rests on a link or an outline entry whose destination is in the same document, the application shall show the part of the destination page around the destination position in a popup without navigating, and shall close the popup when the user presses Escape, scrolls, clicks, or moves focus away from the window.
+- **Type:** Functional (ISO 25010: Usability)
+- **Priority:** SHOULD
+- **Status:** Implemented
+- **Verification:** Unit. `crates/pdf/src/lib.rs` reads the destination position from `/XYZ`, `/FitH`, `/FitBH`, `/FitR` and `/Fit` views on pages turned by 0, 90, 180 and 270 degrees with an offset MediaBox. `src/model/linkPreview.test.ts` covers band, scale bounds, fit to the window, tiles, placement and the cache. `src/ui/LinkPreview.test.tsx` covers the delay, Escape until the pointer leaves, closing on scroll, wheel, click and window blur, web links without preview, and a new document revision. `src/ui/Outline.test.tsx` covers outline entries. Gap: no automated visual check of the popup in the running app.
 
 ### REQ-VIW-290: Back and forward history
 - **Description:** When the user runs `back` or `forward`, the application shall return to the view position before or after the last jump by link, outline, go-to-page, or search.

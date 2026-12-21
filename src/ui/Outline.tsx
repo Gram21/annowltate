@@ -4,6 +4,7 @@ import { translate } from "../model/i18n";
 import { currentOutlinePath, samePath } from "../model/outline";
 import { loadOutline, useStore } from "../state/store";
 import { Icon } from "./icons";
+import { useLinkPreview } from "./LinkPreview";
 import { useRevealCurrent } from "./useRevealCurrent";
 
 export function Outline({ doc, rev, empty }: { doc: number; rev: number; empty: string }) {
@@ -27,13 +28,12 @@ export function Outline({ doc, rev, empty }: { doc: number; rev: number; empty: 
   }
   const toggle = (k: string) => setOpen((o) => (o.has(k) ? new Set([...o].filter((x) => x !== k)) : new Set([...o, k])));
   useRevealCurrent(box, key);
-  return <div ref={box}>{items.length ? <Tree items={items} active={active} open={open} toggle={toggle} /> : <p className="muted">{empty}</p>}</div>;
+  return <div ref={box}>{items.length ? <Tree doc={doc} rev={rev} items={items} active={active} open={open} toggle={toggle} /> : <p className="muted">{empty}</p>}</div>;
 }
 
-type TreeProps = { items: OutlineItem[]; active: number[] | null; open: ReadonlySet<string>; toggle: (k: string) => void; prefix?: number[] };
+type TreeProps = { doc: number; rev: number; items: OutlineItem[]; active: number[] | null; open: ReadonlySet<string>; toggle: (k: string) => void; prefix?: number[] };
 
-function Tree({ items, active, open, toggle, prefix = [] }: TreeProps) {
-  const jumpTo = useStore((s) => s.jumpTo);
+function Tree({ doc, rev, items, active, open, toggle, prefix = [] }: TreeProps) {
   const locale = useStore((s) => s.locale);
   return (
     <ul className="outline">
@@ -51,12 +51,27 @@ function Tree({ items, active, open, toggle, prefix = [] }: TreeProps) {
               ) : (
                 <span className="outline-toggle" />
               )}
-              <button disabled={it.page === null} aria-current={samePath(active, path) ? "location" : undefined} onClick={() => it.page !== null && jumpTo(it.page)}>{it.title}</button>
+              <Entry doc={doc} rev={rev} item={it} current={samePath(active, path)} />
             </div>
-            {expanded && it.children.length > 0 && <Tree items={it.children} active={active} open={open} toggle={toggle} prefix={path} />}
+            {expanded && it.children.length > 0 && <Tree doc={doc} rev={rev} items={it.children} active={active} open={open} toggle={toggle} prefix={path} />}
           </li>
         );
       })}
     </ul>
+  );
+}
+
+/** REQ-VIW-300, REQ-VIW-285: an outline entry jumps to its destination and previews it while the pointer rests on it. */
+function Entry({ doc, rev, item, current }: { doc: number; rev: number; item: OutlineItem; current: boolean }) {
+  const jumpTo = useStore((s) => s.jumpTo);
+  const { page, top } = item;
+  const preview = useLinkPreview(doc, rev, page === null ? null : { page, top });
+  return (
+    <>
+      <button disabled={page === null} aria-current={current ? "location" : undefined} {...preview.handlers} onClick={() => page !== null && jumpTo(page, top)}>
+        {item.title}
+      </button>
+      {preview.popup}
+    </>
   );
 }

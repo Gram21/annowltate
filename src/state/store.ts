@@ -11,6 +11,7 @@ import { annotationsMarkdown } from "../model/annotations";
 import { activeProfile, defaultSettings, exportProfile, hexToRgb, parseSettings, type Profile, type Settings } from "../model/profiles";
 import { commands, needsDoc } from "../model/commands";
 import { DocInfo, type AnnotationItem } from "../model/doc";
+import { scrollToDestination } from "../model/linkPreview";
 import { dropSlot, emptyPick, moveSlot, pick, splitEvery, splitGroups, target, type Pick } from "../model/pages";
 import { defaultPrintOptions, printPages, printSequence, type PageSource, type PrintOptions } from "../model/print";
 import { docLiveSet, docReloadDisk, settleGet, settleSet, appQuit, docRedo, docSave, docSaveAs, onCloseRequested, onConflict, onDirty, appPrint, docAnnotate, docAnnotationRemove, docAnnotationMove, docAnnotationResize, docAnnotationStyle, docSigned, docOcr, ocrLanguages, ocrCancel, onOcrProgress, sigList, sigAdd, sigRemove, docPlaceSignature, setWindowTitle, docMetadata, docProperties, docXmp, type DocProps, docSetMetadata, docRedact, docTextRects, docFormFields, docFormSet, docFormReset, docFormFlatten, type AnnotationSpec, docPageEdit, docPagesDelete, docPagesMove, docPagesInsertBlank, docPagesInsertFiles, docPagesExtract, docPagesSplit, filesMerge, docCharAt, docTextSpan, docUnitBounds, docMarkupRects, type TextSpan, docUndo, docMarkup, tabReopen, recentList, recentOpen, appReady, docSetView, docView, docClose, docLinks, docOutline, docSearch, openUri, docOpen, docUnlock, tabLoad, tabRelocate, fetchTile, onDoc, onReloadFailed, onPasswordRequired, onOpenFailed, onFocusDoc, sessionSave, sessionStartGet, sessionStartSet, sessionRestoreLast, sessionAskPending, groupSave, groupSavedDelete, groupSavedList, type SavedGroup, groupSavedOpen, type SessionStart, type SessionRestored, type SessionSave, tabDetach, tabAdopt, tabMove, onTabIncoming, windowLabel, windowClose, componentsStatus, componentsInstall, componentsRemove, componentsCancel, onComponentProgress, windowNew, windowFocus } from "../platform/ipc";
@@ -107,7 +108,8 @@ type Store = TabsState & {
   views: Record<number, { page: number; zoom: number }>;
   scroll: Record<number, number>;
   setScroll: (id: number, top: number) => void;
-  jumpTo: (page: number) => void;
+  /** `top` is the destination's top edge in points from the top of the page. */
+  jumpTo: (page: number, top?: number | null) => void;
   cycleTheme: () => void;
   setZoom: (z: number) => void;
   upsert: (info: DocInfo, isNew: boolean) => void;
@@ -143,6 +145,14 @@ function switchTo(s: Store, active: number | null): Partial<Store> {
 function withoutKey<T>(m: Record<number, T>, id: number): Record<number, T> {
   const { [id]: _gone, ...rest } = m;
   return rest;
+}
+
+/** REQ-VIW-250: scrolls the view so that `top` points of `page` sit at its top edge, once the page is laid out. */
+function showDestination(page: number, top: number) {
+  const el = document.getElementById(`page-${page}`);
+  const view = el?.closest<HTMLElement>(".view");
+  if (!el || !view) return;
+  view.scrollTop = scrollToDestination(view.scrollTop, el.getBoundingClientRect().top - view.getBoundingClientRect().top, top, useStore.getState().zoom);
 }
 
 const showCurrentLater = () => setTimeout(() => useStore.getState().goPage(useStore.getState().current), 0);
@@ -230,10 +240,11 @@ export const useStore = create<Store>((set, get) => ({
   views: {},
   scroll: {},
   setScroll: (id, top) => set((s) => ({ scroll: { ...s.scroll, [id]: top } })),
-  jumpTo: (page) => {
+  jumpTo: (page, top) => {
     const from = get().current;
     get().goPage(page);
     set((s) => ({ history: jump(s.history, from, s.current) }));
+    if (top) requestAnimationFrame(() => showDestination(get().current, top));
   },
   goPage: (page) => {
     const s = get();
