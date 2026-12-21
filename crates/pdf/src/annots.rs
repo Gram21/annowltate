@@ -1190,6 +1190,37 @@ fn remap(d: &mut lopdf::Dictionary, f: &dyn Fn(f32, f32) -> (f32, f32)) {
     }
 }
 
+fn sync_popup(doc: &mut Document, id: ObjectId) {
+    let Ok(d) = doc.get_dictionary(id) else {
+        return;
+    };
+    let (popup, r) = (
+        d.get(b"Popup").and_then(Object::as_reference),
+        floats(d, b"Rect"),
+    );
+    if let (Ok(popup), [_, _, x1, y1]) = (popup, &r[..]) {
+        if let Ok(p) = doc.get_dictionary_mut(popup) {
+            p.set("Rect", nums(&[*x1, *y1 - 100.0, *x1 + 200.0, *y1]));
+        }
+    }
+}
+
+fn is_resized_note(doc: &Document, d: &Dictionary) -> bool {
+    let size = |v: Vec<f32>| (v.len() == 4).then(|| ((v[2] - v[0]).abs(), (v[3] - v[1]).abs()));
+    let bbox = d
+        .get(b"AP")
+        .and_then(Object::as_dict)
+        .and_then(|a| a.get(b"N"))
+        .and_then(Object::as_reference)
+        .and_then(|r| doc.get_object(r))
+        .and_then(Object::as_stream)
+        .map(|s| floats(&s.dict, b"BBox"));
+    match (size(floats(d, b"Rect")), bbox.ok().and_then(size)) {
+        (Some(r), Some(b)) => (r.0 - b.0).abs() > 0.01 || (r.1 - b.1).abs() > 0.01,
+        _ => true,
+    }
+}
+
 fn refresh_appearance(doc: &mut Document, id: ObjectId) -> Result<()> {
     let mut d = doc.get_dictionary(id).map_err(bad)?.clone();
     let sub = d
@@ -1197,7 +1228,11 @@ fn refresh_appearance(doc: &mut Document, id: ObjectId) -> Result<()> {
         .and_then(Object::as_name)
         .map_err(bad)?
         .to_vec();
-    if !matches!(sub.as_slice(), b"Square" | b"Circle" | b"Ink" | b"Line") {
+    if !matches!(
+        sub.as_slice(),
+        b"Square" | b"Circle" | b"Ink" | b"Line" | b"Text"
+    ) || (sub.as_slice() == b"Text" && !is_resized_note(doc, &d))
+    {
         return Ok(());
     }
     let old = match d
@@ -1239,6 +1274,7 @@ fn edit_at(
     change(&g, doc.get_dictionary_mut(id).map_err(bad)?);
     touch(doc.get_dictionary_mut(id).map_err(bad)?);
     refresh_appearance(&mut doc, id)?;
+    sync_popup(&mut doc, id);
     let mut out = Vec::new();
     doc.save_to(&mut out).map_err(bad)?;
     Ok(Some(out))
@@ -2838,6 +2874,43 @@ mod tests {
         let doc = Document::load_mem(&bytes).unwrap();
         assert_eq!(doc.get_dictionary(link).unwrap(), &popup);
         assert_eq!(dnums(&popup, b"Rect").len(), 4);
+    }
+
+    /// REQ-ANN-90, REQ-ANN-95
+    #[test]
+    fn moving_or_resizing_a_note_keeps_popup_and_icon_in_step() {
+        let bytes = sample(&Shape::Note("remember".into()), "Ada");
+        let (_, before, _) = parent_and_popup(&bytes);
+        let moved = move_at(&bytes, 1, 72.0, 112.0, 10.0, 20.0)
+            .unwrap()
+            .unwrap();
+        let (_, note, popup) = parent_and_popup(&moved);
+        let (r, p) = (dnums(&note, b"Rect"), dnums(&popup, b"Rect"));
+        assert!((r[0] - dnums(&before, b"Rect")[0] - 10.0).abs() < 0.01);
+        assert_eq!(p, vec![r[2], r[3] - 100.0, r[2] + 200.0, r[3]]);
+        let grown = resize_at(&moved, 1, 82.0, 132.0, 10.0, 6.0)
+            .unwrap()
+            .unwrap();
+        let (_, note, popup) = parent_and_popup(&grown);
+        let r = dnums(&note, b"Rect");
+        assert!(((r[2] - r[0]) - 34.0).abs() < 0.01 && ((r[3] - r[1]) - 30.0).abs() < 0.01);
+        assert_eq!(dnums(&popup, b"Rect")[0], r[2]);
+        let doc = Document::load_mem(&grown).unwrap();
+        let ap = doc
+            .get_object(
+                note.get(b"AP")
+                    .unwrap()
+                    .as_dict()
+                    .unwrap()
+                    .get(b"N")
+                    .unwrap()
+                    .as_reference()
+                    .unwrap(),
+            )
+            .unwrap()
+            .as_stream()
+            .unwrap();
+        assert_eq!(floats(&ap.dict, b"BBox"), vec![0.0, 0.0, 34.0, 30.0]);
     }
 
     /// REQ-ANN-230
