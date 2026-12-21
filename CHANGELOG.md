@@ -5,13 +5,33 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-21
+
 ### Added
 
 - Preview the target of an internal link or outline entry while the pointer rests on it.
+- Edit, move and resize sticky notes with the select tool.
+- Show the system icon and the current mode in the tooltip of the theme button.
+
+### Changed
+
+- Mount page tiles, thumbnails and overlays only near the viewport. Open documents without loading every page.
+- Read page text for assistive technology one page at a time.
+- Cap the undo history by size.
 
 ### Fixed
 
 - Jump to the position of an internal link or outline entry, not only to its page.
+- Move the popup with its note. Redraw a resized note icon.
+- Move a note at a point that no other object covers. Label the note editor.
+- Keep files that the user opens before the app state exists. Open them at startup.
+- Remove linked annotations, form fields and tags when redacting, extracting or splitting pages.
+- Honor page rotation and the MediaBox origin. Keep page resources and text.
+- Draw underline, strikeout and squiggly along rotated text.
+- Rewrite the file fully after redaction. Confirm changes to the SyncTeX editor command.
+- Harden settings, atomic write, SyncTeX, OCR download and engine install.
+- Restore the OCR engine after an interrupted reinstall.
+- Scope events to the current window. Report save and undo errors.
 
 ## [0.6.0] - 2026-12-18
 
