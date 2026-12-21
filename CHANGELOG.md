@@ -5,6 +5,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.7.1] - 2026-12-21
+
+### Fixed
+
+- Open web links and close documents with unsaved changes. Map custom dialog button labels.
+- Keep the sidebar tab bar flush at the top of the scroll area.
+- Use one sidebar width for thumbnails, outline and annotations.
+
 ## [0.7.0] - 2026-12-21
 
 ### Added

@@ -4,7 +4,7 @@
 
 annowltate is a free PDF reader and editor. It is open source under GPL-3.0-only. It needs no account and no subscription.
 
-Status: version 0.7.0, early development. The features below work and have automated tests. The interface has not had a full visual review on all platforms.
+Status: version 0.7.1, early development. The features below work and have automated tests. The interface has not had a full visual review on all platforms.
 
 ## Features
 
