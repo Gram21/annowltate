@@ -90,12 +90,26 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Status:** Implemented
 - **Verification:** Unit and component test. `multipage.pdf`.
 
+### REQ-ANN-85: Edit sticky note text
+- **Description:** While the select tool is active, when the user clicks a sticky note, the application shall open its text for editing and store the changed text as the note contents.
+- **Type:** Functional (ISO 25010: Functional Suitability)
+- **Priority:** MUST
+- **Status:** Implemented
+- **Verification:** Component test. `multipage.pdf`.
+
 ### REQ-ANN-90: Move sticky note
-- **Description:** When the user drags a sticky note, the application shall move the note to the drop point on the same page.
+- **Description:** While the select tool is active, when the user drags a sticky note, the application shall move the note by the drag distance and keep it on the same page.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** SHOULD
 - **Status:** Implemented
 - **Verification:** E2E. `multipage.pdf`.
+
+### REQ-ANN-95: Resize sticky note
+- **Description:** While the select tool is active, when the user drags the corner grip of a sticky note, the application shall resize the note by the drag distance.
+- **Type:** Functional (ISO 25010: Functional Suitability)
+- **Priority:** SHOULD
+- **Status:** Implemented
+- **Verification:** Component test. `multipage.pdf`.
 
 ### REQ-ANN-100: Delete annotation
 - **Description:** When the user deletes a selected annotation, the application shall remove the annotation and its popup.

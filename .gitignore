@@ -5,3 +5,4 @@ vendor/
 graphify-out/
 src-tauri/gen/
 .DS_Store
+DECISIONS.local.md
