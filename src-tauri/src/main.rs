@@ -1256,6 +1256,16 @@ fn link_host(uri: &str) -> String {
         .to_owned()
 }
 
+/// The dialog plugin reports a custom-labelled button as `Custom(label)`, so map the answer back to a button index.
+fn dialog_choice(answer: MessageDialogResult, labels: &[String; 3]) -> Option<usize> {
+    match answer {
+        MessageDialogResult::Yes => Some(0),
+        MessageDialogResult::No => Some(1),
+        MessageDialogResult::Custom(label) => labels.iter().position(|l| *l == label),
+        _ => None,
+    }
+}
+
 /// REQ-VIW-260, REQ-VIW-270
 #[tauri::command]
 async fn open_uri(
@@ -1276,6 +1286,7 @@ async fn open_uri(
         .allowed_domains
         .contains(&host);
     if !known {
+        let shown = labels.clone();
         let [open, always, cancel] = labels;
         let a = app.clone();
         let text = format!("{message}\n\n{uri}");
@@ -1290,9 +1301,9 @@ async fn open_uri(
         })
         .await
         .map_err(|_| "link.open_failed")?;
-        match answer {
-            MessageDialogResult::Yes => {}
-            MessageDialogResult::No => {
+        match dialog_choice(answer, &shown) {
+            Some(0) => {}
+            Some(1) => {
                 let state = app.state::<App>();
                 let mut s = state.settings.lock().unwrap();
                 s.allow_domain(&host);
@@ -1621,15 +1632,16 @@ async fn doc_close(
         .is_some_and(Edits::dirty);
     if dirty {
         let a = app.clone();
+        let shown = labels.clone();
         let answer = tauri::async_runtime::spawn_blocking(move || ask_unsaved(&a, message, labels))
             .await
             .map_err(|e| IpcError {
                 code: "dialog.failed",
                 detail: e.to_string(),
             })?;
-        match answer {
-            MessageDialogResult::Yes => save_doc(&app, id)?,
-            MessageDialogResult::No => {}
+        match dialog_choice(answer, &shown) {
+            Some(0) => save_doc(&app, id)?,
+            Some(1) => {}
             _ => return Ok(false),
         }
     }
@@ -2867,9 +2879,9 @@ mod tests {
         open_path, pdfium_dir, write_new, App, Edits,
     };
     use super::{
-        dedup_session_tabs, doc_for_path, is_authorized, is_pdf, is_web_uri, link_host,
-        offer_restore, pdf_filter, redact_page, redact_pages, remember_session, restore_status,
-        saved_bytes, startup_path, RedactPage, RestoreStatus,
+        dedup_session_tabs, dialog_choice, doc_for_path, is_authorized, is_pdf, is_web_uri,
+        link_host, offer_restore, pdf_filter, redact_page, redact_pages, remember_session,
+        restore_status, saved_bytes, startup_path, RedactPage, RestoreStatus,
     };
     use super::{docs_of, is_secondary, open_path_in, open_target, owner_of, MAIN};
     use super::{store_saved_group, take_saved_group};
@@ -3388,6 +3400,18 @@ mod tests {
             link_host("mailto:me@Mail.example.org?subject=x"),
             "mail.example.org"
         );
+    }
+
+    /// REQ-VIW-260, REQ-VIW-270
+    #[test]
+    fn custom_button_label_maps_to_its_index() {
+        use tauri_plugin_dialog::MessageDialogResult as R;
+        let labels = ["Open".to_owned(), "Always".to_owned(), "Cancel".to_owned()];
+        assert_eq!(dialog_choice(R::Custom("Open".into()), &labels), Some(0));
+        assert_eq!(dialog_choice(R::Custom("Always".into()), &labels), Some(1));
+        assert_eq!(dialog_choice(R::Custom("Cancel".into()), &labels), Some(2));
+        assert_eq!(dialog_choice(R::Yes, &labels), Some(0));
+        assert_eq!(dialog_choice(R::Cancel, &labels), None);
     }
 
     /// REQ-VIW-260, REQ-VIW-270
