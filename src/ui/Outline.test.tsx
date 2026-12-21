@@ -12,6 +12,7 @@ vi.mock("../state/store", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../state/store")>()),
   loadOutline: vi.fn(async () => items),
   loadTile,
+  loadTextWords: vi.fn(async () => []),
 }));
 
 const item = (title: string, page: number | null, children: OutlineItem[] = []): OutlineItem => ({ title, page, children });
@@ -85,14 +86,14 @@ describe("REQ-VIW-301 outline tree collapses", () => {
 
 describe("REQ-VIW-285 outline entries preview their destination", () => {
   it("shows the band of the target page while the pointer rests on an entry, and jumps to the destination's position", async () => {
-    items.splice(0, items.length, { title: "Results", page: 2, top: 400, children: [] });
+    items.splice(0, items.length, { title: "Results", page: 2, left: 72, top: 400, children: [] });
     const jumpTo = vi.fn();
     useStore.setState({ docs: { 1: { id: 1, rev: 0, title: "t", pages: [0, 1, 2].map(() => ({ width: 595, height: 842 })) } }, jumpTo });
     HTMLCanvasElement.prototype.getContext = vi.fn(() => ({ putImageData: vi.fn() })) as unknown as HTMLCanvasElement["getContext"];
     render(<Outline doc={1} rev={0} empty="none" />);
     const entry = await screen.findByRole("button", { name: "Results" });
     fireEvent.pointerEnter(entry);
-    await waitFor(() => expect(screen.getByTestId("link-preview").textContent).toBe("p. 3"));
+    await waitFor(() => expect(screen.getByTestId("link-preview").querySelector("canvas")).not.toBeNull());
     expect(loadTile).toHaveBeenCalledWith(1, 0, 2, expect.any(Number), 0, expect.any(Number));
     fireEvent.pointerDown(entry);
     fireEvent.click(entry);

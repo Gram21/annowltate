@@ -82,13 +82,12 @@ button.icon:disabled, button.icon[aria-disabled="true"] { color: var(--muted); o
 
 .link { position: absolute; cursor: pointer; border-radius: 2px; }
 .link:hover { background: color-mix(in srgb, var(--accent) 18%, transparent); outline: 1px solid var(--accent); }
-/* REQ-VIW-285: hover preview of an internal link. It takes no pointer events, so the link underneath stays clickable, and
-   it has no animation, so reduced motion needs nothing more. The page band wears the page filter of inverted pages. */
-.link-preview { position: fixed; z-index: 95; box-sizing: content-box; overflow: hidden; pointer-events: none; border: 1px solid var(--control); border-radius: 6px; box-shadow: var(--shadow); background: #fff; }
-.link-preview-page canvas { display: block; }
+/* REQ-VIW-285: hover preview of an internal link, framed like SaiLoR's: a strip of the target page on the page's own
+   background. Padding plus border (5px) is LINK_PREVIEW.frame. It takes no pointer events, so the link underneath stays
+   clickable, and it has no animation, so reduced motion needs nothing more. The page wears the filter of inverted pages. */
+.link-preview { position: fixed; z-index: 95; padding: 4px; border-radius: 6px; background: var(--bar); border: 1px solid var(--line); box-shadow: 0 4px 18px rgba(0, 0, 0, 0.35); pointer-events: none; }
+.link-preview-page canvas { display: block; border-radius: 3px; background: #fff; }
 :root[data-invert] .link-preview-page { filter: invert(1) hue-rotate(180deg); }
-.link-preview-marker { position: absolute; left: 0; right: 0; height: 2px; background: var(--accent); opacity: 0.8; }
-.link-preview-label { position: absolute; top: 0; right: 0; padding: 1px 6px; border-bottom-left-radius: 6px; background: rgba(0, 0, 0, 0.6); color: #fff; font-size: 0.625rem; line-height: 1.5; }
 
 .sidebar.outline-panel { align-items: stretch; padding: 8px; gap: 0; }
 .outline { list-style: none; margin: 0; padding: 0; }

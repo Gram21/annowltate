@@ -1,5 +1,5 @@
 //! Character-index text selection. Indices count every character of the page text, as pdfium does.
-use annowltate_domain::{DocId, DomainError, Result, TextSpan, TextUnit};
+use annowltate_domain::{DocId, DomainError, Result, TextSpan, TextUnit, TextWord};
 use pdfium_render::prelude::*;
 use std::collections::HashMap;
 
@@ -108,6 +108,49 @@ fn span_in(glyphs: &[Option<Glyph>], start: u32, end: u32) -> TextSpan {
     TextSpan { text, rects, count }
 }
 
+/// REQ-VIW-285: words of the page. A word ends at white space, at a character without a box, where the next
+/// character starts another line or runs backwards, and at a gap wider than half the character height, so
+/// text of two columns never joins.
+fn words_in(glyphs: &[Option<Glyph>]) -> Vec<TextWord> {
+    let mut out = Vec::new();
+    let mut word: Option<(String, [f32; 4])> = None;
+    let flush = |word: &mut Option<(String, [f32; 4])>, out: &mut Vec<TextWord>| {
+        if let Some((text, [l, t, r, b])) = word.take() {
+            out.push(TextWord {
+                text,
+                rect: [l, t, r - l, b - t],
+            });
+        }
+    };
+    for g in glyphs {
+        let Some(g) = g.filter(|g| !empty(g.rect) && !g.ch.is_whitespace()) else {
+            flush(&mut word, &mut out);
+            continue;
+        };
+        let joins = word.as_ref().is_some_and(|(_, w)| {
+            let height = g.rect[3] - g.rect[1];
+            same_line(*w, g.rect) && g.rect[0] >= w[0] && g.rect[0] - w[2] <= height / 2.0
+        });
+        if !joins {
+            flush(&mut word, &mut out);
+        }
+        match &mut word {
+            Some((text, w)) => {
+                text.push(g.ch);
+                *w = [
+                    w[0].min(g.rect[0]),
+                    w[1].min(g.rect[1]),
+                    w[2].max(g.rect[2]),
+                    w[3].max(g.rect[3]),
+                ];
+            }
+            None => word = Some((g.ch.to_string(), g.rect)),
+        }
+    }
+    flush(&mut word, &mut out);
+    out
+}
+
 fn unit_bounds_in(glyphs: &[Option<Glyph>], index: u32, unit: TextUnit) -> Option<[u32; 2]> {
     let i = index as usize;
     let seed = glyphs.get(i)?.as_ref()?;
@@ -145,6 +188,15 @@ pub fn text_span(
 ) -> Result<TextSpan> {
     let page = page_of(docs.get(&id).ok_or(DomainError::UnknownDoc)?, page)?;
     Ok(span_in(&glyphs(&page)?, start, end))
+}
+
+pub fn text_words(
+    docs: &HashMap<DocId, PdfDocument<'_>>,
+    id: DocId,
+    page: u32,
+) -> Result<Vec<TextWord>> {
+    let page = page_of(docs.get(&id).ok_or(DomainError::UnknownDoc)?, page)?;
+    Ok(words_in(&glyphs(&page)?))
 }
 
 pub fn unit_bounds(
@@ -232,5 +284,30 @@ mod tests {
                 .trim(),
             "Body text of page 2."
         );
+    }
+
+    /// REQ-VIW-285: a word ends at a space, at a new line and at a gap as wide as a column gutter.
+    #[test]
+    fn words_split_at_spaces_lines_and_gutters() {
+        let g = |ch: char, x: f32, y: f32| {
+            Some(Glyph {
+                ch,
+                rect: [x, y, x + 5.0, y + 10.0],
+            })
+        };
+        let glyphs = [
+            g('a', 0.0, 0.0),
+            g('b', 5.0, 0.0),
+            g(' ', 10.0, 0.0),
+            g('c', 15.0, 0.0),
+            g('d', 60.0, 0.0),
+            g('e', 0.0, 20.0),
+            None,
+            g('f', 5.0, 20.0),
+        ];
+        let words = words_in(&glyphs);
+        let texts: Vec<&str> = words.iter().map(|w| w.text.as_str()).collect();
+        assert_eq!(texts, ["ab", "c", "d", "e", "f"]);
+        assert_eq!(words[0].rect, [0.0, 0.0, 10.0, 10.0]);
     }
 }

@@ -64,15 +64,26 @@ impl Geometry {
         }
     }
 
-    /// REQ-VIW-250, REQ-VIW-285: distance of a destination's top edge from the top of the displayed page, for
-    /// a user-space point of which only `x` or `y` may be known. On a page turned by 90 or 270 degrees the
-    /// displayed vertical comes from `x`, so a view that names only `y` (`/FitH`) has no top there.
-    pub(crate) fn shown_top(&self, x: Option<f32>, y: Option<f32>) -> Option<f32> {
-        let (v, height) = match self.rotate {
-            90 | 270 => (self.unmap(x?, self.y0).1, self.w),
-            _ => (self.unmap(self.x0, y?).1, self.h),
+    /// REQ-VIW-250, REQ-VIW-285: a destination point as `(left, top)` from the top-left of the displayed page,
+    /// for a user-space point of which only `x` or `y` may be known. On a page turned by 90 or 270 degrees the
+    /// displayed vertical comes from `x` and the horizontal from `y`, so `/FitH` names a left there, not a top.
+    pub(crate) fn shown_point(&self, x: Option<f32>, y: Option<f32>) -> (Option<f32>, Option<f32>) {
+        let turned = matches!(self.rotate, 90 | 270);
+        let (width, height) = if turned {
+            (self.h, self.w)
+        } else {
+            (self.w, self.h)
         };
-        Some(v.clamp(0.0, height))
+        let (u, v) = self.unmap(x.unwrap_or(self.x0), y.unwrap_or(self.y0));
+        let (u_known, v_known) = if turned {
+            (y.is_some(), x.is_some())
+        } else {
+            (x.is_some(), y.is_some())
+        };
+        (
+            u_known.then(|| u.clamp(0.0, width)),
+            v_known.then(|| v.clamp(0.0, height)),
+        )
     }
 
     pub(crate) fn user_rect(&self, u: f32, v: f32, w: f32, h: f32) -> [f32; 4] {

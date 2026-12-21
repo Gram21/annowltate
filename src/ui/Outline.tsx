@@ -64,8 +64,8 @@ function Tree({ doc, rev, items, active, open, toggle, prefix = [] }: TreeProps)
 /** REQ-VIW-300, REQ-VIW-285: an outline entry jumps to its destination and previews it while the pointer rests on it. */
 function Entry({ doc, rev, item, current }: { doc: number; rev: number; item: OutlineItem; current: boolean }) {
   const jumpTo = useStore((s) => s.jumpTo);
-  const { page, top } = item;
-  const preview = useLinkPreview(doc, rev, page === null ? null : { page, top });
+  const { page, left, top } = item;
+  const preview = useLinkPreview(doc, rev, page === null ? null : { page, left, top });
   return (
     <>
       <button disabled={page === null} aria-current={current ? "location" : undefined} {...preview.handlers} onClick={() => page !== null && jumpTo(page, top)}>

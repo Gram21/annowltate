@@ -1,70 +1,86 @@
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from "react";
 import { createPortal } from "react-dom";
-import { translate } from "../model/i18n";
-import { BandCache, bandKey, bandTiles, LINK_PREVIEW, placePreview, previewBand, type Band, type Size } from "../model/linkPreview";
+import type { PreviewTextItem } from "../model/entryBox";
+import { BandCache, cropKey, cropTiles, LINK_PREVIEW, placePreview, previewCrop, type Crop, type Size } from "../model/linkPreview";
 import { tileScale } from "../model/zoom";
-import { loadTile, useStore } from "../state/store";
+import { loadTextWords, loadTile, useStore } from "../state/store";
 
-/** An internal link target: a 0-based page and the destination's top in points from the top of that page. */
-export type PreviewTarget = { page: number; top?: number | null };
-type Rendered = { canvas: HTMLCanvasElement; band: Band };
+/** An internal link target: a 0-based page and the destination's top-left corner in points from the top-left of that page. */
+export type PreviewTarget = { page: number; left?: number | null; top?: number | null };
+type Rendered = { canvas: HTMLCanvasElement; crop: Crop };
 
-const bands = new BandCache<Rendered>();
+const rendered = new BandCache<Rendered>();
+const pageWords = new BandCache<PreviewTextItem[]>();
 const pane = (): Size => ({ width: window.innerWidth, height: window.innerHeight });
 
-/**
- * REQ-VIW-285: composes the band of the target page from the tiles it crosses, so only that part of the page is
- * rendered. A band with a missing tile (a stale revision) is neither shown nor kept.
- */
-async function renderBand(doc: number, rev: number, page: number, size: Size, band: Band): Promise<Rendered | null> {
-  const pixelScale = tileScale(band.scale, window.devicePixelRatio || 1);
-  const key = bandKey(page, band, pixelScale);
-  const hit = bands.get(doc, rev, key);
+/** REQ-VIW-285: the words of the target page, fetched once per page and revision. A failed fetch is not kept, and the preview falls back to a plain window. */
+async function wordsOf(doc: number, rev: number, page: number): Promise<PreviewTextItem[]> {
+  const key = String(page);
+  const hit = pageWords.get(doc, rev, key);
   if (hit) return hit;
-  const plan = bandTiles(band, size, pixelScale);
-  const images = await Promise.all(plan.tiles.map((t) => loadTile(doc, rev, page, pixelScale, t.x, t.y).catch(() => null)));
+  try {
+    const words = (await loadTextWords(doc, page)).map(({ text, rect: [x, y, w, h] }) => ({ str: text, x, y, w, h }));
+    pageWords.set(doc, rev, key, words);
+    return words;
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * REQ-VIW-285: renders the crop of the target page fitted to the destination's entry, composed from the tiles it crosses
+ * at the device pixel ratio, so only that part of the page is rendered and the preview stays sharp. A crop with a
+ * missing tile (a stale revision) is neither shown nor kept.
+ */
+async function renderPreview(doc: number, rev: number, target: PreviewTarget, size: Size, zoom: number): Promise<Rendered | null> {
+  const crop = previewCrop(await wordsOf(doc, rev, target.page), size, target.left, target.top, zoom, pane());
+  if (!crop) return null;
+  const pixelScale = tileScale(crop.scale, window.devicePixelRatio || 1);
+  const key = cropKey(target.page, crop, pixelScale);
+  const hit = rendered.get(doc, rev, key);
+  if (hit) return hit;
+  const plan = cropTiles(crop, size, pixelScale);
+  const images = await Promise.all(plan.tiles.map((t) => loadTile(doc, rev, target.page, pixelScale, t.x, t.y).catch(() => null)));
   if (images.some((img) => !img)) return null;
   const canvas = document.createElement("canvas");
   canvas.width = plan.width;
   canvas.height = plan.height;
-  canvas.style.width = `${band.width}px`;
-  canvas.style.height = `${band.height}px`;
+  canvas.style.width = `${crop.width}px`;
+  canvas.style.height = `${crop.height}px`;
   const ctx = canvas.getContext("2d");
   plan.tiles.forEach((t, i) => ctx?.putImageData(images[i]!, t.left, t.top));
-  const out = { canvas, band };
-  bands.set(doc, rev, key, out);
+  const out = { canvas, crop };
+  rendered.set(doc, rev, key, out);
   return out;
 }
 
 function Popup({ doc, rev, target, anchor }: { doc: number; rev: number; target: PreviewTarget; anchor: DOMRect }) {
   const size = useStore((s) => s.docs[doc]?.pages[target.page]);
-  const label = useStore((s) => s.docs[doc]?.labels?.[target.page]) || String(target.page + 1);
-  const locale = useStore((s) => s.locale);
+  const zoom = useStore((s) => s.zoom);
   const [shown, setShown] = useState<Rendered | null>(null);
   const holder = useRef<HTMLDivElement>(null);
-  const { page, top } = target;
+  const { page, left, top } = target;
   useEffect(() => {
     if (!size) return;
     let live = true;
-    renderBand(doc, rev, page, size, previewBand(size, top, pane())).then(
+    renderPreview(doc, rev, { page, left, top }, size, zoom).then(
       (r) => live && setShown(r),
       () => live && setShown(null),
     );
     return () => {
       live = false;
     };
-  }, [doc, rev, page, top, size]);
+  }, [doc, rev, page, left, top, size, zoom]);
   useLayoutEffect(() => {
     if (shown) holder.current?.replaceChildren(shown.canvas);
   }, [shown]);
   if (!shown) return null;
-  const { band } = shown;
-  const at = placePreview(anchor, band, pane());
+  const { crop } = shown;
+  const frame = 2 * LINK_PREVIEW.frame;
+  const at = placePreview(anchor, { width: crop.width + frame, height: crop.height + frame }, pane());
   return createPortal(
-    <div className="link-preview" data-testid="link-preview" aria-hidden="true" style={{ left: at.left, top: at.top, width: band.width, height: band.height }}>
+    <div className="link-preview" data-testid="link-preview" aria-hidden="true" style={{ left: at.left, top: at.top }}>
       <div ref={holder} className="link-preview-page" />
-      {band.marker !== null && band.marker <= band.height && <div className="link-preview-marker" style={{ top: Math.round(band.marker) }} />}
-      <div className="link-preview-label">{translate(locale, "link.previewPage").replace("{}", label)}</div>
     </div>,
     document.body,
   );
