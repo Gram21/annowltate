@@ -2,7 +2,7 @@
 
 use annowltate_domain::{
     Bitmap, DocId, DocInfo, DomainError, MarkupKind, PageEdit, PdfEngine, Session, SessionGroup,
-    SessionStart, SessionTab, Settings, SettingsStore, SourceFiles, TextSpan, TextUnit,
+    SessionStart, SessionTab, Settings, SettingsStore, SourceFiles, TextSpan, TextUnit, TextWord,
 };
 use annowltate_pdf::PdfiumEngine;
 use annowltate_watch::{path_exists, FileWatch, FsSource, JsonSettings};
@@ -1348,6 +1348,12 @@ fn doc_text_span(
         .text_span(DocId(doc), page, start, end)?)
 }
 
+/// REQ-VIW-285: words of a page, to fit the link preview to the destination's entry.
+#[tauri::command]
+fn doc_text_words(app: AppHandle, doc: u64, page: u32) -> Result<Vec<TextWord>, IpcError> {
+    Ok(app.state::<App>().engine.text_words(DocId(doc), page)?)
+}
+
 #[tauri::command]
 fn doc_unit_bounds(
     app: AppHandle,
@@ -2608,6 +2614,7 @@ fn main() {
             settings_export,
             doc_char_at,
             doc_text_span,
+            doc_text_words,
             doc_unit_bounds,
             doc_markup_rects,
             doc_text_rects,

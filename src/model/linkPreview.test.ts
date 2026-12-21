@@ -1,97 +1,110 @@
 import { describe, expect, it } from "vitest";
-import { BandCache, bandKey, bandTiles, LINK_PREVIEW, placePreview, previewBand, scrollToDestination } from "./linkPreview";
+import type { PreviewTextItem } from "./entryBox";
+import { BandCache, cropKey, cropTiles, LINK_PREVIEW, placePreview, previewCrop, scrollToDestination, type Crop } from "./linkPreview";
 
 const A4 = { width: 595, height: 842 };
 const wide = { width: 1600, height: 1000 };
 
-describe("REQ-VIW-285 link preview band", () => {
-  it("draws the page as wide as the popup and starts the headroom above the destination", () => {
-    const b = previewBand(A4, 300, wide);
-    expect(b.scale).toBeCloseTo(LINK_PREVIEW.width / A4.width);
-    expect(b.width).toBeCloseTo(LINK_PREVIEW.width);
-    expect(b.height).toBe(LINK_PREVIEW.height);
-    expect(b.offset).toBeCloseTo(300 * b.scale - LINK_PREVIEW.headroom);
-    expect(b.marker).toBeCloseTo(LINK_PREVIEW.headroom);
+const line = (y: number, x: number, words: string[], wordW = 30): PreviewTextItem[] => words.map((str, i) => ({ str, x: x + i * (wordW + 4), y, w: wordW, h: 10 }));
+
+/** A numbered reference list: entries at x=50, hanging-indent continuations at x=65. */
+const references = (): PreviewTextItem[] => [
+  ...line(100, 50, ["12.", "Author,", "A.:", "Earlier", "work"]),
+  ...line(130, 50, ["13.", "Stacy,", "W.,", "Macmillan,", "J.:", "Cognitive"]),
+  ...line(144, 65, ["bias", "in", "software", "engineering.", "Commun.", "ACM"]),
+  ...line(158, 65, ["38(6),", "57-63", "(1995)"]),
+  ...line(172, 50, ["14.", "Tang,", "A.:", "Software", "designers,", "are"]),
+];
+
+describe("REQ-VIW-285 link preview crop", () => {
+  it("fits the crop to the destination's entry and shows it at the viewer zoom", () => {
+    const crop = previewCrop(references(), A4, 50, 128, 1.5, wide)!;
+    expect(crop.y).toBeLessThanOrEqual(130);
+    expect(crop.y + crop.h).toBeGreaterThanOrEqual(168);
+    expect(crop.y + crop.h).toBeLessThanOrEqual(172);
+    expect(crop.x).toBeLessThanOrEqual(50);
+    expect(crop.scale).toBe(1.5);
+    expect(crop.width).toBe(Math.round(crop.w * 1.5));
+    expect(crop.height).toBe(Math.round(crop.h * 1.5));
   });
 
-  it("starts at the page top where the destination names no position or sits near the top", () => {
-    expect(previewBand(A4, null, wide)).toMatchObject({ offset: 0, marker: null });
-    expect(previewBand(A4, undefined, wide).offset).toBe(0);
-    const near = previewBand(A4, 10, wide);
-    expect(near.offset).toBe(0);
-    expect(near.marker).toBeCloseTo(10 * near.scale);
+  it("scales a large crop down to the size cap and keeps all of it", () => {
+    const crop = previewCrop(references(), A4, 50, 128, 4, wide)!;
+    expect(crop.width).toBeLessThanOrEqual(LINK_PREVIEW.maxWidth);
+    expect(crop.height).toBeLessThanOrEqual(LINK_PREVIEW.maxHeight);
+    expect(crop.w).toBeCloseTo(previewCrop(references(), A4, 50, 128, 1, wide)!.w);
+    expect(crop.scale).toBeCloseTo(crop.width / crop.w, 1);
   });
 
-  it("keeps the band on the page near its bottom", () => {
-    const b = previewBand(A4, 840, wide);
-    expect(b.offset).toBeCloseTo(A4.height * b.scale - b.height);
-    expect(b.marker!).toBeGreaterThan(LINK_PREVIEW.headroom);
+  it("scales the crop down to fit a small window", () => {
+    const crop = previewCrop([], A4, 0, 0, 1, { width: 300, height: 600 })!;
+    expect(crop.width + 2 * LINK_PREVIEW.frame).toBeLessThanOrEqual(300 - LINK_PREVIEW.edgeLeft - LINK_PREVIEW.edgeRight);
+    expect(crop.w).toBe(A4.width);
   });
 
-  it("clamps the scale for unusual page sizes", () => {
-    expect(previewBand({ width: 100, height: 100 }, 0, wide).scale).toBe(LINK_PREVIEW.maxScale);
-    const poster = previewBand({ width: 5000, height: 3000 }, 0, wide);
-    expect(poster.scale).toBe(LINK_PREVIEW.minScale);
-    expect(poster.width).toBe(LINK_PREVIEW.width);
+  it("falls back to a window from the destination to the right page edge in the size cap's aspect ratio", () => {
+    const crop = previewCrop([], A4, 100, 200, 1, wide)!;
+    expect(crop.x).toBe(100 - LINK_PREVIEW.pad);
+    expect(crop.y).toBe(200 - LINK_PREVIEW.pad);
+    expect(crop.w).toBe(A4.width - crop.x);
+    expect(crop.h).toBeCloseTo(crop.w * (LINK_PREVIEW.maxHeight / LINK_PREVIEW.maxWidth));
+    expect(crop.width).toBe(Math.round(crop.w));
   });
 
-  it("zooms out to fit a small window less the gap on each side, rather than cropping the page", () => {
-    const b = previewBand(A4, 300, { width: 300, height: 200 });
-    expect(b.width).toBe(300 - 2 * LINK_PREVIEW.gap);
-    expect(b.scale).toBeCloseTo((300 - 2 * LINK_PREVIEW.gap) / A4.width);
-    expect(b.height).toBe(200 - 2 * LINK_PREVIEW.gap);
+  it("starts the fallback at the page's top-left where the destination names no position", () => {
+    const crop = previewCrop([], A4, null, null, 1, wide)!;
+    expect(crop).toMatchObject({ x: 0, y: 0, w: A4.width, width: LINK_PREVIEW.maxWidth, height: LINK_PREVIEW.maxHeight });
   });
 
-  it("is no taller than a short page", () => {
-    const b = previewBand({ width: 595, height: 100 }, 50, wide);
-    expect(b.height).toBeCloseTo(100 * b.scale);
-    expect(b.offset).toBe(0);
+  it("keeps the fallback on the page and shows nothing for a destination at the very page edge", () => {
+    const low = previewCrop([], A4, 0, 830, 1, wide)!;
+    expect(low.y + low.h).toBeCloseTo(A4.height);
+    expect(previewCrop([], A4, 0, 840, 1, wide)).toBeNull();
+    expect(previewCrop([], A4, 580, 100, 1, wide)).toBeNull();
   });
 });
 
-describe("REQ-VIW-285 band tiles", () => {
-  it("asks only for the tiles the band crosses and places them on the band's canvas", () => {
-    const band = { scale: 1, width: 400, height: 300, offset: 400, marker: 28 };
-    const plan = bandTiles(band, A4, 2);
-    expect(plan).toMatchObject({ width: 800, height: 600 });
-    expect(plan.tiles).toEqual([
-      { x: 0, y: 1, left: 0, top: -288 },
-      { x: 1, y: 1, left: 512, top: -288 },
-      { x: 0, y: 2, left: 0, top: 224 },
-      { x: 1, y: 2, left: 512, top: 224 },
-    ]);
+describe("REQ-VIW-285 crop tiles", () => {
+  it("asks only for the tiles the crop crosses and places them on the crop's canvas", () => {
+    const crop: Crop = { x: 300, y: 400, w: 300, h: 100, scale: 1, width: 300, height: 100 };
+    expect(cropTiles(crop, A4, 2)).toEqual({
+      width: 600,
+      height: 200,
+      tiles: [
+        { x: 1, y: 1, left: -88, top: -288 },
+        { x: 2, y: 1, left: 424, top: -288 },
+      ],
+    });
   });
 
   it("stays inside the page's tile grid", () => {
-    const band = previewBand(A4, 840, wide);
-    const plan = bandTiles(band, A4, band.scale);
-    const rows = Math.ceil(Math.round(A4.height * band.scale) / 512);
-    expect(plan.tiles.every((t) => t.y < rows && t.x === 0)).toBe(true);
-    expect(plan.tiles.length).toBeGreaterThan(0);
+    const crop: Crop = { x: 0, y: 800, w: 595, h: 42, scale: 1, width: 595, height: 42 };
+    const plan = cropTiles(crop, A4, 1);
+    expect(plan.tiles.map((t) => [t.x, t.y])).toEqual([[0, 1], [1, 1]]);
   });
 });
 
 describe("REQ-VIW-285 popup placement", () => {
   const pane = { width: 1000, height: 800 };
-  const size = { width: 400, height: 300 };
+  const size = { width: 300, height: 200 };
 
-  it("goes below the link with a gap", () => {
-    expect(placePreview({ left: 100, top: 100, right: 150, bottom: 110 }, size, pane)).toEqual({ left: 100, top: 120 });
+  it("sits left-aligned with the link, below it", () => {
+    expect(placePreview({ left: 100, top: 100, right: 150, bottom: 110 }, size, pane)).toEqual({ left: 100, top: 116 });
   });
 
-  it("goes above the link where it does not fit below", () => {
-    expect(placePreview({ left: 100, top: 600, right: 150, bottom: 610 }, size, pane)).toEqual({ left: 100, top: 290 });
+  it("goes above the link when the room below is short and there is more room above", () => {
+    expect(placePreview({ left: 100, top: 690, right: 150, bottom: 700 }, size, pane)).toEqual({ left: 100, top: 484 });
+    expect(placePreview({ left: 100, top: 50, right: 150, bottom: 600 }, size, pane).top).toBe(606);
   });
 
-  it("stays inside the pane", () => {
-    expect(placePreview({ left: 900, top: 100, right: 950, bottom: 110 }, size, pane).left).toBe(1000 - 400 - 10);
-    expect(placePreview({ left: -5, top: 100, right: 5, bottom: 110 }, size, pane).left).toBe(10);
-    expect(placePreview({ left: 100, top: 50, right: 150, bottom: 700 }, size, pane).top).toBe(10);
+  it("keeps its left edge inside the window", () => {
+    expect(placePreview({ left: 900, top: 100, right: 950, bottom: 110 }, size, pane).left).toBe(1000 - 300 - 16);
+    expect(placePreview({ left: 2, top: 100, right: 20, bottom: 110 }, size, pane).left).toBe(8);
   });
 });
 
-describe("REQ-VIW-285 band cache", () => {
-  it("keeps the most recently used bands per document", () => {
+describe("REQ-VIW-285 preview cache", () => {
+  it("keeps the most recently used entries per document", () => {
     const cache = new BandCache<string>(2);
     cache.set(1, 0, "a", "A");
     cache.set(1, 0, "b", "B");
@@ -104,7 +117,7 @@ describe("REQ-VIW-285 band cache", () => {
     expect(cache.get(2, 0, "a")).toBe("other");
   });
 
-  it("drops a document's bands when its revision changes", () => {
+  it("drops a document's entries when its revision changes", () => {
     const cache = new BandCache<string>();
     cache.set(1, 0, "a", "A");
     expect(cache.get(1, 1, "a")).toBeUndefined();
@@ -112,11 +125,11 @@ describe("REQ-VIW-285 band cache", () => {
     expect(cache.get(1, 0, "a")).toBeUndefined();
   });
 
-  it("keys a band by page, offset, scale and size", () => {
-    const band = previewBand(A4, 300, wide);
-    expect(bandKey(3, band, 1.5)).not.toBe(bandKey(4, band, 1.5));
-    expect(bandKey(3, band, 1.5)).not.toBe(bandKey(3, band, 2));
-    expect(bandKey(3, band, 1.5)).not.toBe(bandKey(3, previewBand(A4, 400, wide), 1.5));
+  it("keys a crop by page, rectangle and scale", () => {
+    const crop: Crop = { x: 1, y: 2, w: 3, h: 4, scale: 1, width: 3, height: 4 };
+    expect(cropKey(3, crop, 1.5)).not.toBe(cropKey(4, crop, 1.5));
+    expect(cropKey(3, crop, 1.5)).not.toBe(cropKey(3, crop, 2));
+    expect(cropKey(3, crop, 1.5)).not.toBe(cropKey(3, { ...crop, y: 3 }, 1.5));
   });
 });
 

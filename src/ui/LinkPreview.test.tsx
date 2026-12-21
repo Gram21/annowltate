@@ -5,16 +5,27 @@ import { LINK_PREVIEW } from "../model/linkPreview";
 import { useStore } from "../state/store";
 import { Links } from "./Page";
 
-const { loadTile } = vi.hoisted(() => ({ loadTile: vi.fn() }));
+const { loadTile, loadTextWords } = vi.hoisted(() => ({ loadTile: vi.fn(), loadTextWords: vi.fn() }));
 
 vi.mock("../state/store", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../state/store")>()),
   loadLinks: vi.fn(async () => [
     { x: 0, y: 0, width: 10, height: 10, target: { kind: "uri", uri: "https://example.org/a" } },
-    { x: 0, y: 20, width: 10, height: 10, target: { kind: "page", page: 4, top: 300 } },
+    { x: 0, y: 20, width: 10, height: 10, target: { kind: "page", page: 4, left: 50, top: 128 } },
   ]),
   loadTile,
+  loadTextWords,
 }));
+
+const line = (y: number, x: number, words: string[]) => words.map((text, i) => ({ text, rect: [x + i * 34, y, 30, 10] }));
+/** Entry 13 of a reference list spans y 130 to 168, x 50 to 265; entry 14 starts at y 172. */
+const references = [
+  ...line(100, 50, ["12.", "Author,", "A.:", "Earlier", "work"]),
+  ...line(130, 50, ["13.", "Stacy,", "W.,", "Macmillan,", "J.:", "Cognitive"]),
+  ...line(144, 65, ["bias", "in", "software", "engineering.", "Commun.", "ACM"]),
+  ...line(158, 65, ["38(6),", "57-63", "(1995)"]),
+  ...line(172, 50, ["14.", "Tang,", "A.:", "Software", "designers,", "are"]),
+];
 
 const page = { width: 595, height: 842 };
 const putImageData = vi.fn();
@@ -44,7 +55,10 @@ beforeEach(() => {
     docs: { [doc]: { id: doc, rev: 0, title: "t", pages: Array.from({ length: 6 }, () => page), labels: ["i", "ii", "1", "2", "3", "4"] } },
     jumpTo,
     locale: "en",
+    zoom: 1,
   });
+  loadTextWords.mockReset();
+  loadTextWords.mockImplementation(async () => references);
   loadTile.mockReset();
   loadTile.mockImplementation(async () => ({ width: 512, height: 512 }));
   putImageData.mockReset();
@@ -58,7 +72,7 @@ afterEach(() => {
 });
 
 describe("REQ-VIW-285 internal link preview", () => {
-  it("opens after the pointer rests on the link, with the band of the target page and its label", async () => {
+  it("opens after the pointer rests on the link, with the destination's entry cropped from the target page", async () => {
     Object.assign(window, { devicePixelRatio: 2 });
     const { internal } = await show();
     fireEvent.pointerEnter(internal);
@@ -67,18 +81,27 @@ describe("REQ-VIW-285 internal link preview", () => {
     await wait(1);
     expect(popup()).not.toBeNull();
     expect(popup()!.getAttribute("aria-hidden")).toBe("true");
-    expect(popup()!.textContent).toBe("p. 3");
-    expect(popup()!.querySelector("canvas")).not.toBeNull();
-    expect(popup()!.querySelector(".link-preview-marker")).not.toBeNull();
-    // At two device px per CSS px the band is 800 x 600 device px and, 300 pt down, crosses the first two rows and columns.
-    expect(loadTile.mock.calls.map((c) => [c[0], c[1], c[2], c[4], c[5]])).toEqual([
-      [doc, 0, 4, 0, 0],
-      [doc, 0, 4, 1, 0],
-      [doc, 0, 4, 0, 1],
-      [doc, 0, 4, 1, 1],
+    expect(loadTextWords).toHaveBeenCalledWith(doc, 4);
+    // The entry box with 4 pt padding is x 46 to 269 and y 126 to 172: at two device px per point it lies in the first
+    // tile row and the first two columns.
+    expect(loadTile.mock.calls.map((c) => [c[0], c[1], c[2], c[3], c[4], c[5]])).toEqual([
+      [doc, 0, 4, 2, 0, 0],
+      [doc, 0, 4, 2, 1, 0],
     ]);
-    expect(putImageData).toHaveBeenCalledTimes(4);
-    expect(popup()!.querySelector("canvas")!.width).toBeCloseTo(800, -1);
+    expect(putImageData).toHaveBeenCalledWith({ width: 512, height: 512 }, -92, -252);
+    const canvas = popup()!.querySelector("canvas")!;
+    expect([canvas.width, canvas.height]).toEqual([446, 92]);
+    expect([canvas.style.width, canvas.style.height]).toEqual(["223px", "46px"]);
+  });
+
+  it("falls back to a page-wide window from the destination when the page has no entry there", async () => {
+    loadTextWords.mockImplementation(async () => []);
+    const { internal } = await show();
+    await open(internal);
+    const canvas = popup()!.querySelector("canvas")!;
+    // From 6 pt left of the destination to the right page edge, 551 pt wide, at the cap's 560 : 240.
+    expect(canvas.style.width).toBe("551px");
+    expect(canvas.style.height).toBe(`${Math.round((551 * 240) / 560)}px`);
   });
 
   it("leaves a web link with its native tooltip and no preview", async () => {
@@ -143,17 +166,19 @@ describe("REQ-VIW-285 internal link preview", () => {
     const { internal } = await show();
     await open(internal);
     fireEvent.click(internal);
-    expect(jumpTo).toHaveBeenCalledWith(4, 300);
+    expect(jumpTo).toHaveBeenCalledWith(4, 128);
   });
 
-  it("reuses a rendered band and renders it again after the document revision changes", async () => {
+  it("reuses the page words and the rendered crop, and fetches both again after the document revision changes", async () => {
     const { internal, view } = await show(0);
     await open(internal);
     expect(loadTile).toHaveBeenCalledTimes(1);
+    expect(loadTextWords).toHaveBeenCalledTimes(1);
     fireEvent.pointerLeave(internal);
     await open(internal);
     expect(popup()).not.toBeNull();
     expect(loadTile).toHaveBeenCalledTimes(1);
+    expect(loadTextWords).toHaveBeenCalledTimes(1);
     fireEvent.pointerLeave(internal);
     view.rerender(<Links doc={doc} rev={1} page={0} zoom={1} />);
     await act(async () => {});
@@ -161,6 +186,7 @@ describe("REQ-VIW-285 internal link preview", () => {
     expect(popup()).not.toBeNull();
     expect(loadTile).toHaveBeenCalledTimes(2);
     expect(loadTile.mock.calls[1]![1]).toBe(1);
+    expect(loadTextWords).toHaveBeenCalledTimes(2);
   });
 
   it("shows nothing and keeps nothing when a tile is gone, as for a stale revision", async () => {

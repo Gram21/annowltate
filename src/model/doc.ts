@@ -16,17 +16,21 @@ export const Link = z.object({
   width: z.number(),
   height: z.number(),
   target: z.discriminatedUnion("kind", [
-    z.object({ kind: z.literal("page"), page: z.number(), top: z.number().nullable().optional() }),
+    z.object({ kind: z.literal("page"), page: z.number(), left: z.number().nullable().optional(), top: z.number().nullable().optional() }),
     z.object({ kind: z.literal("uri"), uri: z.string() }),
   ]),
 });
 export type Link = z.infer<typeof Link>;
 
-/** `top` is the destination's top edge in points from the top of the page, or absent where the destination names none. */
-export type OutlineItem = { title: string; page: number | null; top?: number | null; children: OutlineItem[] };
+/** `left` and `top` are the destination's top-left corner in points from the top-left of the page, each absent where the destination leaves it open. */
+export type OutlineItem = { title: string; page: number | null; left?: number | null; top?: number | null; children: OutlineItem[] };
 export const OutlineItem: z.ZodType<OutlineItem> = z.lazy(() =>
-  z.object({ title: z.string(), page: z.number().nullable(), top: z.number().nullable().optional(), children: z.array(OutlineItem) }),
+  z.object({ title: z.string(), page: z.number().nullable(), left: z.number().nullable().optional(), top: z.number().nullable().optional(), children: z.array(OutlineItem) }),
 );
+
+/** A word of the page text; `rect` is `[x, y, width, height]` in points from the top-left of the page. */
+export const TextWord = z.object({ text: z.string(), rect: z.tuple([z.number(), z.number(), z.number(), z.number()]) });
+export type TextWord = z.infer<typeof TextWord>;
 
 export const AnnotationItem = z.object({
   page: z.number(),

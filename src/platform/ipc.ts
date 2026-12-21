@@ -2,7 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { z } from "zod";
-import { AnnotationItem, DocInfo, Link, OutlineItem, SearchHit, ReloadFailed } from "../model/doc";
+import { AnnotationItem, DocInfo, Link, OutlineItem, SearchHit, ReloadFailed, TextWord } from "../model/doc";
 import { OcrStatus } from "../model/ocrComponents";
 
 const listenHere = <T>(event: string, cb: (e: { payload: T }) => void) => listen<T>(event, cb, { target: getCurrentWindow().label });
@@ -88,6 +88,8 @@ export const docRedact = (doc: number, pages: RedactPage[], sanitize: boolean, c
 export type TextSpan = { text: string; rects: [number, number, number, number][]; count: number };
 export const docCharAt = (doc: number, page: number, point: [number, number]) => invoke<number | null>("doc_char_at", { doc, page, point });
 export const docTextSpan = (doc: number, page: number, start: number, end: number) => invoke<TextSpan>("doc_text_span", { doc, page, start, end });
+// REQ-VIW-285
+export const docTextWords = async (doc: number, page: number) => z.array(TextWord).parse(await invoke("doc_text_words", { doc, page }));
 export const docUnitBounds = (doc: number, page: number, index: number, unit: "word" | "line") => invoke<[number, number] | null>("doc_unit_bounds", { doc, page, index, unit });
 export const docMarkupRects = (doc: number, page: number, kind: "highlight" | "underline" | "strikeout", rects: [number, number, number, number][], rgb: number[]) =>
   invoke<void>("doc_markup_rects", { doc, page, kind, rects, rgb });

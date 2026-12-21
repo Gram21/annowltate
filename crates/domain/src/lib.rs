@@ -124,13 +124,19 @@ pub struct Link {
     pub target: LinkTarget,
 }
 
-/// Where a link leads. `top` is the top edge of the destination view in PDF points from the top of the
-/// displayed target page, or `None` where the view names no position (`/Fit`, the vertical fits).
+/// Where a link leads. `left` and `top` are the top-left corner of the destination view in PDF points from the
+/// top-left of the displayed target page, each `None` where the view leaves it open (`/Fit` names neither).
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum LinkTarget {
-    Page { page: u32, top: Option<f32> },
-    Uri { uri: String },
+    Page {
+        page: u32,
+        left: Option<f32>,
+        top: Option<f32>,
+    },
+    Uri {
+        uri: String,
+    },
 }
 
 /// A search match. Rects are in PDF points from the top-left corner of the page.
@@ -150,6 +156,14 @@ pub struct TextSpan {
     pub count: u32,
 }
 
+/// A word of the page text. `rect` is `[x, y, width, height]` in PDF points from the top-left corner of the
+/// displayed page.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct TextWord {
+    pub text: String,
+    pub rect: [f32; 4],
+}
+
 /// Unit that `unit_bounds` expands a character index to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -162,7 +176,8 @@ pub enum TextUnit {
 pub struct OutlineItem {
     pub title: String,
     pub page: Option<u32>,
-    /// Top of the destination view, as in [`LinkTarget::Page`].
+    /// Left and top of the destination view, as in [`LinkTarget::Page`].
+    pub left: Option<f32>,
     pub top: Option<f32>,
     pub children: Vec<OutlineItem>,
 }
@@ -235,6 +250,8 @@ pub trait PdfEngine: Send + Sync {
     fn char_at(&self, id: DocId, page: u32, point: [f32; 2]) -> Result<Option<u32>>;
     /// Text and line rects of the characters `start..=end`. The end is clamped to the page.
     fn text_span(&self, id: DocId, page: u32, start: u32, end: u32) -> Result<TextSpan>;
+    /// REQ-VIW-285: the words of the page in text order, split at white space, line breaks and wide gaps.
+    fn text_words(&self, id: DocId, page: u32) -> Result<Vec<TextWord>>;
     /// Inclusive character range of the word or line that holds character `index`. `None` if that character has no text.
     fn unit_bounds(
         &self,
