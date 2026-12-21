@@ -133,7 +133,7 @@ Verification names a file from the fixture corpus in `fixtures/`. [testing.md](.
 | Live reload (LIV) | 13 |
 | Tabs (TAB) | 31 |
 | SyncTeX (SYN) | 13 |
-| Annotations (ANN) | 29 |
+| Annotations (ANN) | 31 |
 | Forms and drawing (FRM) | 20 |
 | Signatures (SIG) | 14 |
 | Page operations and redaction (PGE) | 26 |
@@ -143,6 +143,6 @@ Verification names a file from the fixture corpus in `fixtures/`. [testing.md](.
 | UI customization (CFG) | 22 |
 | Platform (PLT) | 15 |
 | Non-functional (NFR) | 38 |
-| **Total** | **311 (310 active)** |
+| **Total** | **313 (312 active)** |
 
 Recount with `grep -h '^### REQ-' docs/requirements/*.md | wc -l` and `grep -h '^- \*\*Status:' docs/requirements/*.md | sort | uniq -c`. Update this table and the Counts line in the same commit.

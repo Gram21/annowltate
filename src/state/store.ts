@@ -381,6 +381,8 @@ export async function commentMarkAt(doc: number, page: number, x: number, y: num
   const hit = (await docAnnotations(doc).catch(() => [])).filter((a) => a.page === page && a.editable && markupTypes.includes(a.kind) && x >= a.rect[0] && x <= a.rect[0] + a.rect[2] && y >= a.rect[1] && y <= a.rect[1] + a.rect[3]).pop();
   if (hit) useStore.setState({ markComment: toComment(doc, hit) });
 }
+export const loadNotes = (doc: number, page: number) => docAnnotations(doc).then((l) => l.filter((a) => a.page === page && a.editable && a.kind === "Text"));
+export const editNote = (doc: number, a: AnnotationItem) => useStore.setState({ markComment: toComment(doc, a) });
 export function saveMarkComment(text: string) {
   const c = useStore.getState().markComment;
   useStore.setState({ markComment: null });

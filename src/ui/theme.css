@@ -160,6 +160,10 @@ button.icon:disabled, button.icon[aria-disabled="true"] { color: var(--muted); o
 .textmenu button:hover, .textmenu button:focus-visible { background: var(--hover); outline: 2px solid var(--accent); outline-offset: -2px; }
 .trail { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .trail polyline { fill: none; stroke: #1e78ff; stroke-width: 2; }
+.notehit { position: absolute; cursor: grab; touch-action: none; }
+.notehit:hover, .notehit:focus-visible { outline: 1px solid #1e78ff; }
+.notegrip { position: absolute; right: -4px; bottom: -4px; width: 8px; height: 8px; background: #1e78ff; cursor: nwse-resize; display: none; }
+.notehit:hover .notegrip, .notehit:focus-visible .notegrip { display: block; }
 .notebox { position: absolute; font: inherit; font-size: 0.8125rem; padding: 4px; background: #fffbe6; color: #111; border: 1px solid #c9a400; border-radius: 3px; resize: both; }
 .metabox { position: fixed; inset: 0; display: grid; place-items: center; background: rgba(0,0,0,.4); z-index: 50; }
 .metabox form, .metabox > div:not([class]) { display: grid; gap: 8px; padding: 20px; min-width: 320px; background: var(--bar); color: var(--fg); border: 1px solid var(--line); border-radius: 8px; box-shadow: var(--shadow); }

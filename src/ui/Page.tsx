@@ -3,10 +3,10 @@ import { translate } from "../model/i18n";
 import { tileGrid, TILE_SIZE } from "../model/tiles";
 import { tileScale } from "../model/zoom";
 import { resizeKeepingAspect, signatureRect } from "../model/signature";
-import { moveAnnotation, resizeAnnotation, restyleAnnotation, annotate, deleteAnnotation, eraseAt, markArea, markText, loadFields, setField, placeSignature, applyMarkup, loadLinks, openLink, loadTile, inverseSearch, setCursor, hitText, loadTextRects, loadPageText, selectUnit, announceSelection, selectPage, copySelection, markSelection, moveSelection, commentMarkAt, saveMarkComment, selectionWords, run, useStore } from "../state/store";
+import { moveAnnotation, resizeAnnotation, restyleAnnotation, annotate, deleteAnnotation, eraseAt, markArea, markText, loadFields, setField, placeSignature, applyMarkup, loadLinks, openLink, loadTile, inverseSearch, setCursor, hitText, loadTextRects, loadPageText, selectUnit, announceSelection, selectPage, copySelection, markSelection, moveSelection, commentMarkAt, saveMarkComment, loadNotes, editNote, selectionWords, run, useStore } from "../state/store";
 import { isCollapsed, pageRanges, type CharPos } from "../model/textsel";
 import { isInverseClick } from "../model/synctex";
-import type { Link } from "../model/doc";
+import type { AnnotationItem, Link } from "../model/doc";
 import type { FormField } from "../state/store";
 import { isMarkup, isShape, NOTE_SIZE, regionOf, toPoints, type MarkupKind, type Pt, type ShapeKind, type Tool } from "../model/markup";
 import { addPt, arrowDelta, boundsOf, clampPt, movedRect, pngAspect, resizedRect, shapeFromPoints } from "../model/keyboard";
@@ -55,6 +55,7 @@ export const Page = memo(function Page({ doc, rev, page, width, height, zoom: fi
           <Links {...{ doc, rev, page, zoom }} />
           <Fields {...{ doc, rev, page, zoom }} />
           <Drag {...{ doc, page, zoom }} />
+          <Notes {...{ doc, rev, page, zoom, width, height }} />
           <SignGhost {...{ doc, page, zoom }} />
           <Marks {...{ doc, page, zoom }} />
           <RedactMarks {...{ doc, page, zoom }} />
@@ -374,6 +375,65 @@ function TextLayer({ doc, rev, page, zoom }: { doc: number; rev: number; page: n
           onBlur={(e) => saveMarkComment(e.currentTarget.value)}
         />
       )}
+    </>
+  );
+}
+
+/** REQ-ANN-85, REQ-ANN-90, REQ-ANN-95: with the select tool, click a sticky note to edit its text, drag it to move it, drag its corner to resize it. */
+export function Notes({ doc, rev, page, zoom, width, height }: { doc: number; rev: number; page: number; zoom: number; width: number; height: number }) {
+  const tool = useStore((s) => s.tool);
+  const locale = useStore((s) => s.locale);
+  const [notes, setNotes] = useState<AnnotationItem[]>([]);
+  const [grab, setGrab] = useState<{ i: number; px: number; py: number; dx: number; dy: number; size: boolean } | null>(null);
+  useEffect(() => {
+    let live = true;
+    loadNotes(doc, page).then((l) => live && setNotes(l), () => live && setNotes([]));
+    return () => {
+      live = false;
+    };
+  }, [doc, rev, page]);
+  if (tool && tool !== "select") return null;
+  return (
+    <>
+      {notes.map((n, i) => {
+        const [x, y, w, h] = n.rect;
+        const g = grab?.i === i ? grab : null;
+        const [dx, dy] = g ? [g.dx, g.dy] : [0, 0];
+        const clamp = (v: number, lo: number, hi: number) => Math.min(Math.max(v, lo), hi);
+        const start = (size: boolean) => (e: React.PointerEvent<HTMLElement>) => {
+          e.stopPropagation();
+          e.currentTarget.setPointerCapture(e.pointerId);
+          setGrab({ i, px: e.clientX, py: e.clientY, dx: 0, dy: 0, size });
+        };
+        return (
+          <div
+            key={n.index}
+            role="button"
+            tabIndex={0}
+            className="notehit"
+            aria-label={`${translate(locale, "note.text")}: ${n.contents}`}
+            style={{ left: x * zoom + (g?.size ? 0 : dx), top: y * zoom + (g?.size ? 0 : dy), width: w * zoom + (g?.size ? dx : 0), height: h * zoom + (g?.size ? dy : 0) }}
+            onPointerDown={start(false)}
+            onPointerMove={(e) => {
+              if (!g) return;
+              const mx = e.clientX - g.px;
+              const my = e.clientY - g.py;
+              setGrab(g.size ? { ...g, dx: Math.max(mx, 8 - w * zoom), dy: Math.max(my, 8 - h * zoom) } : { ...g, dx: clamp(mx, -x * zoom, (width - x - w) * zoom), dy: clamp(my, -y * zoom, (height - y - h) * zoom) });
+            }}
+            onPointerUp={() => {
+              setGrab(null);
+              if (!g) return;
+              const by = [g.dx / zoom, g.dy / zoom];
+              if (g.size) resizeAnnotation(doc, page, [x + w / 2, y + h / 2], by);
+              else if (Math.hypot(g.dx, g.dy) < 3) editNote(doc, n);
+              else moveAnnotation(doc, page, [x + w / 2, y + h / 2], by);
+            }}
+            onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), editNote(doc, n))}
+          >
+            <span className="notegrip" onPointerDown={start(true)} />
+          </div>
+        );
+      })}
     </>
   );
 }
