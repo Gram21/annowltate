@@ -116,6 +116,11 @@ test("REQ-NFR-320 toolbar, ribbon tabs and thumbnail sidebar fit a 320 px window
   expect(declarations(".sidebar")).toContain("width: min(240px, 40vw)");
 });
 
+test("sidebar tab bar and close button keep one position across panels", () => {
+  expect(declarations(".sidebar")).toContain("scrollbar-gutter: stable");
+  expect(declarations(".sidebar.outline-panel .sidebar-head")).not.toContain("padding");
+});
+
 test("REQ-NFR-380 reduced motion removes animation and transition durations", () => {
   expect(css).toContain("@media (prefers-reduced-motion: reduce) {");
   expect(css).toContain("animation-duration: 0.01ms !important");
