@@ -60,6 +60,18 @@ describe("sticky note editing", () => {
     expect(useStore.getState().markComment).toBeNull();
   });
 
+  it("REQ-ANN-90 moves at a point of the note that no later annotation covers", async () => {
+    ipc.docAnnotations.mockResolvedValue([item, { ...item, index: 6, kind: "Square", rect: [20, 30, 12, 12] }]);
+    const view = render(<Notes doc={1} rev={0} page={2} zoom={2} width={600} height={800} />);
+    const note = (await view.findAllByRole("button", { name: /old/ }))[0] as HTMLElement;
+    note.setPointerCapture = vi.fn();
+    ipc.docAnnotationMove.mockClear();
+    fireEvent.pointerDown(note, { clientX: 50, clientY: 50 });
+    fireEvent.pointerMove(note, { clientX: 70, clientY: 50 });
+    fireEvent.pointerUp(note, { clientX: 70, clientY: 50 });
+    expect(ipc.docAnnotationMove).toHaveBeenCalledWith(1, 2, [38, 36], [10, 0]);
+  });
+
   it("REQ-ANN-95 resizes the note from its corner grip", async () => {
     const { note, grip, resize } = await setup();
     note.setPointerCapture = grip.setPointerCapture = vi.fn();

@@ -363,7 +363,7 @@ function TextLayer({ doc, rev, page, zoom }: { doc: number; rev: number; page: n
       {comment && (
         <textarea
           className="notebox"
-          aria-label={t("mark.comment")}
+          aria-label={t(comment.kind === "Text" ? "note.text" : "mark.comment")}
           autoFocus
           defaultValue={comment.contents}
           style={{ left: comment.rect[0] * zoom, top: (comment.rect[1] + comment.rect[3]) * zoom + 2, width: 220, height: 56 }}
@@ -383,7 +383,7 @@ function TextLayer({ doc, rev, page, zoom }: { doc: number; rev: number; page: n
 export function Notes({ doc, rev, page, zoom, width, height }: { doc: number; rev: number; page: number; zoom: number; width: number; height: number }) {
   const tool = useStore((s) => s.tool);
   const locale = useStore((s) => s.locale);
-  const [notes, setNotes] = useState<AnnotationItem[]>([]);
+  const [notes, setNotes] = useState<Awaited<ReturnType<typeof loadNotes>>>([]);
   const [grab, setGrab] = useState<{ i: number; px: number; py: number; dx: number; dy: number; size: boolean } | null>(null);
   useEffect(() => {
     let live = true;
@@ -424,9 +424,9 @@ export function Notes({ doc, rev, page, zoom, width, height }: { doc: number; re
               setGrab(null);
               if (!g) return;
               const by = [g.dx / zoom, g.dy / zoom];
-              if (g.size) resizeAnnotation(doc, page, [x + w / 2, y + h / 2], by);
+              if (g.size) resizeAnnotation(doc, page, n.at, by);
               else if (Math.hypot(g.dx, g.dy) < 3) editNote(doc, n);
-              else moveAnnotation(doc, page, [x + w / 2, y + h / 2], by);
+              else moveAnnotation(doc, page, n.at, by);
             }}
             onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), editNote(doc, n))}
           >

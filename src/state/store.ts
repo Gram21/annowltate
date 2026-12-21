@@ -99,7 +99,7 @@ type Store = TabsState & {
   findOpen: boolean;
   history: History;
   annotSel: { doc: number; page: number; index: number; rect: AnnotationItem["rect"] } | null;
-  markComment: { doc: number; page: number; index: number; rect: AnnotationItem["rect"]; contents: string } | null;
+  markComment: { doc: number; page: number; index: number; kind: string; rect: AnnotationItem["rect"]; contents: string } | null;
   ribbonHidden: boolean;
   selectAnnot: (sel: NonNullable<Store["annotSel"]>) => void;
   keys: { doc: number; page: number; x: number; y: number; draft: { kind: Tool; points: Pt[] } | null } | null;
@@ -375,13 +375,25 @@ export async function copySelection() {
 }
 const markupTypes = ["Highlight", "Underline", "StrikeOut", "Squiggly"];
 const markupType: Record<MarkupKind, string> = { highlight: "Highlight", underline: "Underline", strikeout: "StrikeOut" };
-const toComment = (doc: number, a: AnnotationItem) => ({ doc, page: a.page, index: a.index, rect: a.rect, contents: a.contents });
+const toComment = (doc: number, a: AnnotationItem) => ({ doc, page: a.page, index: a.index, kind: a.kind, rect: a.rect, contents: a.contents });
 // REQ-ANN-11
 export async function commentMarkAt(doc: number, page: number, x: number, y: number) {
   const hit = (await docAnnotations(doc).catch(() => [])).filter((a) => a.page === page && a.editable && markupTypes.includes(a.kind) && x >= a.rect[0] && x <= a.rect[0] + a.rect[2] && y >= a.rect[1] && y <= a.rect[1] + a.rect[3]).pop();
   if (hit) useStore.setState({ markComment: toComment(doc, hit) });
 }
-export const loadNotes = (doc: number, page: number) => docAnnotations(doc).then((l) => l.filter((a) => a.page === page && a.editable && a.kind === "Text"));
+const inRect = (r: AnnotationItem["rect"], [x = 0, y = 0]: number[]) => x >= r[0] && x <= r[0] + r[2] && y >= r[1] && y <= r[1] + r[3];
+export const loadNotes = (doc: number, page: number) =>
+  docAnnotations(doc).then((all) => {
+    const here = all.filter((a) => a.page === page && !["Link", "Widget", "Popup"].includes(a.kind));
+    return here
+      .filter((n) => n.editable && n.kind === "Text")
+      .map((n) => {
+        const over = here.filter((o) => o.index > n.index);
+        const [x, y, w, h] = n.rect;
+        const spots = [[0.5, 0.5], [0.25, 0.25], [0.75, 0.25], [0.25, 0.75], [0.75, 0.75]].map(([u, v]) => [x + w * u!, y + h * v!]);
+        return { ...n, at: spots.find((p) => !over.some((o) => inRect(o.rect, p))) ?? spots[0]! };
+      });
+  });
 export const editNote = (doc: number, a: AnnotationItem) => useStore.setState({ markComment: toComment(doc, a) });
 export function saveMarkComment(text: string) {
   const c = useStore.getState().markComment;
