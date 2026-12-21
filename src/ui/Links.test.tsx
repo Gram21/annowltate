@@ -12,10 +12,10 @@ vi.mock("../state/store", async (importOriginal) => ({
 }));
 
 describe("Links", () => {
-  it("REQ-VIW-280 shows the web address or the target page as the link title", async () => {
+  it("REQ-VIW-280 shows the web address as the link title and names the target page of an internal link", async () => {
     await act(async () => void render(<Links doc={1} rev={0} page={0} zoom={1} />));
     const [web, internal] = screen.getAllByRole("link");
     expect(web!.getAttribute("title")).toBe("https://example.org/a");
-    expect(internal!.getAttribute("title")).toMatch(/5$/);
+    expect(internal!.getAttribute("aria-label")).toMatch(/5$/);
   });
 });

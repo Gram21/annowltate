@@ -458,16 +458,80 @@ fn open<'a>(
     })
 }
 
-fn target_page(dest: Option<PdfDestination<'_>>, action: Option<PdfAction<'_>>) -> Option<u32> {
-    let dest_index =
-        |d: &PdfDestination<'_>| d.page_index().ok().and_then(|p| u32::try_from(p).ok());
+/// A destination inside the document: its 0-based page and, where pdfium reads it, the view it asks for.
+fn target_view(
+    dest: Option<PdfDestination<'_>>,
+    action: Option<PdfAction<'_>>,
+) -> Option<(u32, Option<PdfDestinationViewSettings>)> {
+    let read = |d: &PdfDestination<'_>| {
+        let page = d.page_index().ok().and_then(|p| u32::try_from(p).ok())?;
+        Some((page, d.view_settings().ok()))
+    };
     match dest {
-        Some(d) => dest_index(&d),
+        Some(d) => read(&d),
         None => action
             .as_ref()
             .and_then(|a| a.as_local_destination_action())
             .and_then(|l| l.destination().ok())
-            .and_then(|d| dest_index(&d)),
+            .and_then(|d| read(&d)),
+    }
+}
+
+/// REQ-VIW-250, REQ-VIW-285: the top edge of a destination view in points from the top of the displayed
+/// target page. `/XYZ`, `/FitH`, `/FitBH` and `/FitR` name one; `/Fit` and the vertical fits show the whole
+/// page and give `None`. `geometry` is only asked for when the view names a position.
+fn view_top(
+    view: PdfDestinationViewSettings,
+    geometry: impl FnOnce() -> Option<annots::Geometry>,
+) -> Option<f32> {
+    use PdfDestinationViewSettings as V;
+    let value = |p: Option<PdfPoints>| p.map(|p| p.value);
+    match view {
+        V::SpecificCoordinatesAndZoom(x, y, _) => geometry()?.shown_top(value(x), value(y)),
+        V::FitPageHorizontallyToWindow(y) | V::FitBoundsHorizontallyToWindow(y) => {
+            geometry()?.shown_top(None, value(y))
+        }
+        V::FitPageToRectangle(r) => {
+            let g = geometry()?;
+            [(r.left(), r.top()), (r.right(), r.bottom())]
+                .into_iter()
+                .filter_map(|(x, y)| g.shown_top(Some(x.value), Some(y.value)))
+                .reduce(f32::min)
+        }
+        _ => None,
+    }
+}
+
+/// Resolves destinations of one document to a page and a top. Each target page is loaded at most once.
+struct Targets<'a, 'b> {
+    pages: &'a PdfPages<'b>,
+    geometry: HashMap<u32, Option<annots::Geometry>>,
+}
+
+impl<'a, 'b> Targets<'a, 'b> {
+    fn new(pages: &'a PdfPages<'b>) -> Self {
+        Self {
+            pages,
+            geometry: HashMap::new(),
+        }
+    }
+
+    fn resolve(
+        &mut self,
+        dest: Option<PdfDestination<'_>>,
+        action: Option<PdfAction<'_>>,
+    ) -> Option<(u32, Option<f32>)> {
+        let (page, view) = target_view(dest, action)?;
+        let pages = self.pages;
+        let top = view.and_then(|v| {
+            view_top(v, || {
+                *self.geometry.entry(page).or_insert_with(|| {
+                    let p = pages.get(i32::try_from(page).ok()?).ok()?;
+                    page_geometry(&p).ok()
+                })
+            })
+        });
+        Some((page, top))
     }
 }
 
@@ -548,8 +612,9 @@ const OUTLINE_MAX_NODES: usize = 5000;
 fn outline(docs: &HashMap<DocId, PdfDocument<'_>>, id: DocId) -> Result<Vec<OutlineItem>> {
     let doc = docs.get(&id).ok_or(DomainError::UnknownDoc)?;
     let mut budget = OUTLINE_MAX_NODES;
+    let mut targets = Targets::new(doc.pages());
     Ok(match doc.bookmarks().root() {
-        Some(first) => outline_level(Some(first), 0, &mut budget),
+        Some(first) => outline_level(Some(first), 0, &mut budget, &mut targets),
         None => Vec::new(),
     })
 }
@@ -558,6 +623,7 @@ fn outline_level(
     first: Option<PdfBookmark<'_>>,
     depth: usize,
     budget: &mut usize,
+    targets: &mut Targets<'_, '_>,
 ) -> Vec<OutlineItem> {
     let mut out = Vec::new();
     let mut cur = first;
@@ -566,15 +632,18 @@ fn outline_level(
             break;
         }
         *budget -= 1;
-        let page = target_page(b.destination(), b.action());
+        let (page, top) = targets
+            .resolve(b.destination(), b.action())
+            .map_or((None, None), |(p, t)| (Some(p), t));
         let children = if depth < OUTLINE_MAX_DEPTH {
-            outline_level(b.first_child(), depth + 1, budget)
+            outline_level(b.first_child(), depth + 1, budget, targets)
         } else {
             Vec::new()
         };
         out.push(OutlineItem {
             title: b.title().unwrap_or_default(),
             page,
+            top,
             children,
         });
         cur = b.next_sibling();
@@ -797,6 +866,7 @@ fn links(docs: &HashMap<DocId, PdfDocument<'_>>, id: DocId, page: u32) -> Result
         .get(i32::try_from(page).map_err(|_| DomainError::PageOutOfRange)?)
         .map_err(|_| DomainError::PageOutOfRange)?;
     let g = page_geometry(&page)?;
+    let mut targets = Targets::new(doc.pages());
     let mut out = Vec::new();
     for link in page.links().iter() {
         let Ok(rect) = link.rect() else { continue };
@@ -815,9 +885,8 @@ fn links(docs: &HashMap<DocId, PdfDocument<'_>>, id: DocId, page: u32) -> Result
             }
             LinkTarget::Uri { uri }
         } else {
-            let index = target_page(link.destination(), action);
-            match index {
-                Some(page) => LinkTarget::Page { page },
+            match targets.resolve(link.destination(), action) {
+                Some((page, top)) => LinkTarget::Page { page, top },
                 None => continue,
             }
         };
@@ -1334,7 +1403,7 @@ mod tests {
         let links = e.links(DocId(1), 0).unwrap();
         assert!(links
             .iter()
-            .any(|l| l.target == LinkTarget::Page { page: 2 } && l.width > 0.0));
+            .any(|l| matches!(l.target, LinkTarget::Page { page: 2, .. }) && l.width > 0.0));
     }
 
     /// REQ-VIW-300
@@ -1348,6 +1417,7 @@ mod tests {
         assert_eq!(o.len(), 2);
         assert_eq!((o[0].title.as_str(), o[0].page), ("Chapter 1", Some(0)));
         assert_eq!((o[1].title.as_str(), o[1].page), ("Chapter 2", Some(1)));
+        assert_eq!(o[0].top, None, "a /Fit destination starts at the page top");
         assert_eq!(o[0].children.len(), 1);
         assert_eq!(o[0].children[0].page, Some(1));
         let none = std::fs::read(root.join("fixtures/multipage.pdf")).unwrap();
@@ -1368,7 +1438,7 @@ mod tests {
         assert_eq!(open(20, moved).pages.len(), 4);
         assert!(links_of(20)
             .iter()
-            .any(|l| l.target == LinkTarget::Page { page: 1 }));
+            .any(|l| matches!(l.target, LinkTarget::Page { page: 1, .. })));
 
         let dropped = rebuild(&multi, |_| vec![0, 1, 3]).unwrap();
         assert_eq!(open(21, dropped).pages.len(), 3);
@@ -2036,18 +2106,29 @@ mod tests {
 
     /// The multipage fixture on a MediaBox at (100, 50) with a /Rotate. Content and annotation rects are
     /// counter-turned, so each displayed page looks like the original page.
+    /// The matrix `turned_fixture` draws the content of `multipage.pdf` with.
+    fn turn_matrix(rotate: i64) -> [f32; 6] {
+        match rotate {
+            90 => [0.0, 1.0, -1.0, 0.0, 892.0, 50.0],
+            180 => [-1.0, 0.0, 0.0, -1.0, 712.0, 842.0],
+            270 => [0.0, -1.0, 1.0, 0.0, -80.0, 842.0],
+            _ => [1.0, 0.0, 0.0, 1.0, 100.0, 50.0],
+        }
+    }
+
+    /// Where a point of `multipage.pdf` lands in the user space of `turned_fixture(rotate)`.
+    fn turned_point(rotate: i64) -> impl Fn(f32, f32) -> (f32, f32) {
+        let [a, b, c, d, e, f] = turn_matrix(rotate);
+        move |x, y| (a * x + c * y + e, b * x + d * y + f)
+    }
+
     fn turned_fixture(rotate: i64) -> Vec<u8> {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
         let mut doc =
             lopdf::Document::load_mem(&std::fs::read(root.join("fixtures/multipage.pdf")).unwrap())
                 .unwrap();
-        let [a, b, c, d, e, f]: [f32; 6] = match rotate {
-            90 => [0.0, 1.0, -1.0, 0.0, 892.0, 50.0],
-            180 => [-1.0, 0.0, 0.0, -1.0, 712.0, 842.0],
-            270 => [0.0, -1.0, 1.0, 0.0, -80.0, 842.0],
-            _ => [1.0, 0.0, 0.0, 1.0, 100.0, 50.0],
-        };
-        let at = |x: f32, y: f32| (a * x + c * y + e, b * x + d * y + f);
+        let [a, b, c, d, e, f] = turn_matrix(rotate);
+        let at = turned_point(rotate);
         for page in doc.get_pages().into_values() {
             let p = doc.get_dictionary(page).unwrap().clone();
             let contents = p.get(b"Contents").unwrap().as_reference().unwrap();
@@ -2085,6 +2166,89 @@ mod tests {
         let mut out = Vec::new();
         doc.save_to(&mut out).unwrap();
         out
+    }
+
+    /// `turned_fixture(rotate)` with the link on the first page sent to the third page with `view`.
+    fn turned_link_to(rotate: i64, view: Vec<lopdf::Object>) -> Vec<u8> {
+        let mut doc = lopdf::Document::load_mem(&turned_fixture(rotate)).unwrap();
+        let pages = doc.get_pages();
+        let (first, third) = (pages[&1], pages[&3]);
+        let annot = doc
+            .get_dictionary(first)
+            .unwrap()
+            .get(b"Annots")
+            .unwrap()
+            .as_array()
+            .unwrap()[0]
+            .as_reference()
+            .unwrap();
+        let dest: Vec<lopdf::Object> = std::iter::once(third.into()).chain(view).collect();
+        doc.get_dictionary_mut(annot).unwrap().set(
+            "A",
+            lopdf::Object::Dictionary(dict([("S", "GoTo".into()), ("D", dest.into())])),
+        );
+        let mut out = Vec::new();
+        doc.save_to(&mut out).unwrap();
+        out
+    }
+
+    /// REQ-VIW-250, REQ-VIW-285: a link to a page carries the top of its destination view, measured from the
+    /// top of the displayed target page, also on turned pages with an offset MediaBox. `/Fit` names no top,
+    /// and neither does `/FitH` on a page turned by 90 or 270 degrees, where its coordinate runs across.
+    #[test]
+    fn link_destinations_carry_the_top_of_their_view() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let e = PdfiumEngine::new(&root.join("vendor/pdfium/current")).unwrap();
+        let name = |n: &str| lopdf::Object::Name(n.as_bytes().to_vec());
+        let num = |v: f32| lopdf::Object::Real(v);
+        for (i, rotate) in [0, 90, 180, 270].into_iter().enumerate() {
+            let at = turned_point(rotate);
+            let upright = rotate % 180 == 0;
+            // 92 pt below the top of the shown page, and a box whose top edge is 142 pt below it.
+            let (x, y) = at(72.0, 700.0);
+            let (p, q) = (at(72.0, 500.0), at(300.0, 650.0));
+            let fit_r = [p.0.min(q.0), p.1.min(q.1), p.0.max(q.0), p.1.max(q.1)];
+            let views = [
+                (
+                    vec![name("XYZ"), num(x), num(y), lopdf::Object::Null],
+                    Some(92.0),
+                ),
+                (
+                    vec![name("FitH"), num(if upright { y } else { x })],
+                    upright.then_some(92.0),
+                ),
+                (
+                    vec![name("FitBH"), num(if upright { y } else { x })],
+                    upright.then_some(92.0),
+                ),
+                (
+                    std::iter::once(name("FitR"))
+                        .chain(fit_r.map(num))
+                        .collect(),
+                    Some(142.0),
+                ),
+                (vec![name("Fit")], None),
+                (vec![name("FitV"), num(x)], None),
+            ];
+            for (j, (view, want)) in views.into_iter().enumerate() {
+                let ctx = format!("rotate {rotate}, {view:?}");
+                let id = DocId(330 + 10 * i as u64 + j as u64);
+                e.open(id, 1, "t", turned_link_to(rotate, view).into())
+                    .unwrap();
+                let links = e.links(id, 0).unwrap();
+                let Some(LinkTarget::Page { page, top }) = links.first().map(|l| l.target.clone())
+                else {
+                    panic!("{ctx}: no internal link in {links:?}");
+                };
+                assert_eq!(page, 2, "{ctx}");
+                match (top, want) {
+                    (Some(got), Some(want)) => {
+                        assert!((got - want).abs() < 0.5, "{ctx}: top {got}")
+                    }
+                    (got, want) => assert_eq!(got, want, "{ctx}"),
+                }
+            }
+        }
     }
 
     fn assert_rect_near(got: &[f32], want: &[f32], ctx: &str) {

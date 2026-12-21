@@ -124,10 +124,12 @@ pub struct Link {
     pub target: LinkTarget,
 }
 
+/// Where a link leads. `top` is the top edge of the destination view in PDF points from the top of the
+/// displayed target page, or `None` where the view names no position (`/Fit`, the vertical fits).
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum LinkTarget {
-    Page { page: u32 },
+    Page { page: u32, top: Option<f32> },
     Uri { uri: String },
 }
 
@@ -160,6 +162,8 @@ pub enum TextUnit {
 pub struct OutlineItem {
     pub title: String,
     pub page: Option<u32>,
+    /// Top of the destination view, as in [`LinkTarget::Page`].
+    pub top: Option<f32>,
     pub children: Vec<OutlineItem>,
 }
 

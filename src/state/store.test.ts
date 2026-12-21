@@ -366,3 +366,24 @@ test("REQ-TAB-30 activating an id that is not a tab of this window changes nothi
   useStore.getState().activate(9);
   expect(useStore.getState()).toMatchObject({ active: 1 });
 });
+
+test("REQ-VIW-250 a link jump puts the destination's position at the top of the view", () => {
+  const { useStore } = store;
+  open(1);
+  useStore.setState({ zoom: 2 });
+  const main = { scrollTop: 1000, getBoundingClientRect: () => ({ top: 50 }) };
+  const page = { scrollIntoView: vi.fn(), getBoundingClientRect: () => ({ top: 60 }), closest: () => main };
+  const before = document;
+  vi.stubGlobal("document", { ...before, getElementById: (id: string) => (id === "page-3" ? page : null) });
+  vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => (cb(0), 0));
+  try {
+    useStore.getState().jumpTo(3);
+    expect(main.scrollTop).toBe(1000);
+    useStore.getState().jumpTo(3, 100);
+    expect(page.scrollIntoView).toHaveBeenCalledWith({ block: "start" });
+    expect(main.scrollTop).toBe(1000 + 10 + 100 * 2);
+    expect(useStore.getState().current).toBe(3);
+  } finally {
+    vi.stubGlobal("document", before);
+  }
+});

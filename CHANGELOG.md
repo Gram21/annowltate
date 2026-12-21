@@ -5,6 +5,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- Preview the target of an internal link or outline entry while the pointer rests on it.
+
+### Fixed
+
+- Jump to the position of an internal link or outline entry, not only to its page.
+
 ## [0.6.0] - 2026-12-18
 
 ### Added

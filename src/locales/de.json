@@ -263,6 +263,7 @@
   "link.open": "Öffnen",
   "link.always": "{} immer erlauben",
   "link.toPage": "Gehe zu Seite",
+  "link.previewPage": "S. {}",
   "print.title": "Drucken",
   "print.pages": "Seiten",
   "print.source.all": "Alle Seiten ({})",
