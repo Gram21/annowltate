@@ -201,7 +201,8 @@ describe("windowed pages", () => {
     act(() => useStore.setState({ tabs: [{ id: 7, title: "a.pdf" }], active: 7, current: 0, sidebar: true, panel: "thumbs", docs: { 7: { id: 7, rev: 1, title: "a.pdf", pages } } }));
     render(<App />);
     const canvases = (el: Element | null) => el!.querySelectorAll("canvas").length;
-    const show = (root: Element, n: number) => act(() => watchers.find((w) => w.root === root)!.cb(watchers.find((w) => w.root === root)!.els.map((target) => ({ target, isIntersecting: (target as HTMLElement).dataset.page === String(n) }))));
+    const near = (root: Element) => watchers.find((w) => w.root === root && w.els.some((el) => el.matches(".page")))!;
+    const show = (root: Element, n: number) => act(() => near(root).cb(near(root).els.map((target) => ({ target, isIntersecting: (target as HTMLElement).dataset.page === String(n) }))));
     const main = document.querySelector("main")!;
     const side = document.querySelector("aside")!;
     const thumb = (n: number) => side.querySelector(`[data-page="${n}"]`);

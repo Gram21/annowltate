@@ -464,7 +464,7 @@ function TileCanvas({ doc, rev, page, scale, x, y, w, h, css }: Omit<Props, "wid
   useEffect(() => {
     const c = ref.current;
     if (!c) return;
-    const io = new IntersectionObserver(([e]) => e?.isIntersecting && setSeen(true), { rootMargin: "200px" });
+    const io = new IntersectionObserver(([e]) => e?.isIntersecting && setSeen(true), { root: c.closest(".view, .sidebar"), rootMargin: "200px" });
     io.observe(c);
     return () => io.disconnect();
   }, []);

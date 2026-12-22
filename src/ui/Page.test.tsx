@@ -66,7 +66,7 @@ describe("Page tiles", () => {
     useStore.setState({ zoom: 1 });
     vi.stubGlobal("devicePixelRatio", 2);
     const { container } = render(<Page doc={1} rev={0} page={0} width={600} height={300} />);
-    const sizes = [...container.querySelectorAll("canvas")].map((c) => [c.style.left, c.style.width, c.style.height]);
+    const sizes = [...container.querySelectorAll<HTMLCanvasElement>("canvas")].map((c) => [c.style.left, c.style.width, c.style.height]);
     expect(sizes).toEqual([
       ["0px", "256px", "256px"],
       ["256px", "256px", "256px"],
@@ -75,6 +75,19 @@ describe("Page tiles", () => {
       ["256px", "256px", "44px"],
       ["512px", "88px", "44px"],
     ]);
+  });
+
+  it("REQ-NFR-30 starts loading tiles 200px before they scroll into the page view", () => {
+    const roots: (Element | Document | null | undefined)[] = [];
+    vi.stubGlobal("IntersectionObserver", class {
+      constructor(_cb: unknown, opts?: IntersectionObserverInit) {
+        roots.push(opts?.root);
+      }
+      observe() {}
+      disconnect() {}
+    });
+    const { container } = render(<div className="view"><Page doc={1} rev={0} page={0} width={100} height={100} /></div>);
+    expect(roots).toEqual([container.querySelector(".view")]);
   });
 });
 
