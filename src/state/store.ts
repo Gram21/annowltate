@@ -327,7 +327,29 @@ export const useStore = create<Store>((set, get) => ({
 }));
 
 export const openDialog = () => void docOpen();
-export const loadTile = fetchTile;
+const TILE_SLOTS = 2;
+let tilesBusy = 0;
+const tilesWaiting: (() => void)[] = [];
+const nextTile = () => {
+  while (tilesBusy < TILE_SLOTS && tilesWaiting.length) tilesWaiting.pop()!();
+};
+// REQ-NFR-30: the engine renders one tile at a time, so newest requests go first and dead ones never reach it.
+export function loadTile(doc: number, rev: number, page: number, scale: number, x: number, y: number, annotations = true, live: () => boolean = () => true): Promise<ImageData | null> {
+  return new Promise((resolve) => {
+    tilesWaiting.push(() => {
+      if (!live()) return resolve(null);
+      tilesBusy++;
+      fetchTile(doc, rev, page, scale, x, y, annotations)
+        .catch(() => null)
+        .then((img) => {
+          tilesBusy--;
+          resolve(img);
+          nextTile();
+        });
+    });
+    nextTile();
+  });
+}
 export const loadLinks = docLinks;
 export const loadTextWords = docTextWords;
 export function openLink(uri: string) {

@@ -471,7 +471,7 @@ function TileCanvas({ doc, rev, page, scale, x, y, w, h, css }: Omit<Props, "wid
   useEffect(() => {
     if (!seen) return;
     let live = true;
-    loadTile(doc, rev, page, scale, x, y).then((img) => {
+    loadTile(doc, rev, page, scale, x, y, true, () => live).then((img) => {
       const c = ref.current;
       if (!live || !img || !c) return;
       c.width = img.width;
