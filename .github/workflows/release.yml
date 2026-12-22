@@ -105,7 +105,11 @@ jobs:
           cache: npm
       - name: Install Linux dependencies
         if: runner.os == 'Linux'
-        run: scripts/ci/linux-deps.sh
+        timeout-minutes: 10
+        uses: awalsh128/cache-apt-pkgs-action@e2386ded6683564b40299d8b8e2ecd74275cd899 # v2.1.0
+        with:
+          packages: libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev
+          version: 1
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
         with:
           toolchain: stable
@@ -136,6 +140,10 @@ jobs:
         env:
           TAG: ${{ needs.release.outputs.tag }}
         run: node scripts/ocr/make-manifest.mjs --tag "$TAG" --dir vendor/tesseract
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: vendor/pdfium
+          key: pdfium-${{ matrix.pdfium }}-${{ hashFiles('pdfium.lock') }}
       - name: Fetch pinned pdfium for the target
         run: scripts/pdfium/fetch.sh "${{ matrix.pdfium }}"
       - uses: tauri-apps/tauri-action@1deb371b0cd8bd54025b384f1cd735e725c4060f # v1
