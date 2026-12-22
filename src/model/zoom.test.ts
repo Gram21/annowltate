@@ -22,6 +22,7 @@ test("REQ-VIW-120 fit width and fit page use the limiting side", () => {
   expect(fitPage(600, 1200, 300, 600)).toBe(2);
 });
 test("REQ-VIW-140 tile scale follows zoom and device pixel ratio", () => {
-  expect(tileScale(1.333, 2)).toBe(2.67);
+  expect(tileScale(1.333, 2)).toBe(2.666);
+  expect(1.25 ** 3 / tileScale(1.25 ** 3, 2)).toBe(1 / 2);
   expect(tileScale(8, 3)).toBe(16);
 });

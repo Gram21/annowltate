@@ -14,4 +14,4 @@ export const fitWidth = (viewWidth: number, pageWidth: number) => clampZoom(view
 export const fitPage = (viewWidth: number, viewHeight: number, pageWidth: number, pageHeight: number) => clampZoom(Math.min(viewWidth / pageWidth, viewHeight / pageHeight));
 export const MAX_TILE_SCALE = 16;
 // REQ-VIW-140
-export const tileScale = (zoom: number, dpr: number) => Math.min(MAX_TILE_SCALE, Math.round(zoom * dpr * 100) / 100);
+export const tileScale = (zoom: number, dpr: number) => Math.min(MAX_TILE_SCALE, zoom * dpr);
