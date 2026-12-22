@@ -113,7 +113,7 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Type:** Functional (ISO 25010: Functional Suitability)
 - **Priority:** MUST
 - **Status:** Implemented
-- **Verification:** Golden. `multipage.pdf`.
+- **Verification:** Unit `REQ-VIW-140` in `src/model/zoom.test.ts` checks that the tile scale is the zoom times the device pixel ratio without rounding. One tile pixel then fills one device pixel. Test `edge_tiles_are_cut_to_the_remaining_page_size` in `crates/pdf/src/lib.rs` checks that edge tiles are cut to the page size. Manual check on 2026-12-22: at 195 percent zoom, text has no doubled stems. Gap: no golden image test exists. Above a tile scale of 16, the browser scales the tiles up, so text is not sharp.
 
 ## View modes
 

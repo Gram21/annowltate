@@ -48,7 +48,7 @@ A later PAdES crate (for example `annowltate-pades`) implements `SignatureProvid
 | `model` | Types, zod schemas, pure functions: page layout, zoom math, history, command registry | nothing |
 | `platform` | The only code that imports `@tauri-apps/*`. IPC calls, event subscriptions, tile fetches. Each subscription listens only for events to the current window. | `model` |
 | `state` | zustand stores per window: tabs and groups, document per tab, view per tab, tools, settings | `platform`, `model` |
-| `ui` | React components. No direct `platform` import. Some `state` exports pass `platform` calls through, for example `loadTile` in `store.ts` | `state`, `model` |
+| `ui` | React components. No direct `platform` import. Some `state` exports pass `platform` calls through, for example `loadLinks` in `store.ts`. `loadTile` adds a queue in front of the `platform` tile fetch | `state`, `model` |
 
 The HTML file sets `<html lang="en">` as a static default. At runtime, `src/ui/App.tsx` sets `document.documentElement.lang` to the active locale.
 
