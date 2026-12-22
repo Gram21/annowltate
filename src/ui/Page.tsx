@@ -45,6 +45,7 @@ export const Page = memo(function Page({ doc, rev, page, width, height, zoom: fi
         }
       }}
     >
+      {active && fixed === undefined && <Backdrop {...{ doc, rev, page, width, height }} />}
       {active && tileGrid(width, height, scale).map(({ x, y, w, h }) => (
         <TileCanvas key={`${scale}-${x}-${y}`} {...{ doc, rev, page, scale, x, y, w, h, css }} />
       ))}
@@ -456,6 +457,24 @@ function SyncMark({ doc, page, zoom }: { doc: number; page: number; zoom: number
   if (!sync || sync.doc !== doc || sync.page !== page) return null;
   const [x, y, w, ht] = sync.rect;
   return <span className="mark cur" style={{ left: x * zoom, top: y * zoom, width: w * zoom, height: Math.max(ht, 2) * zoom }} />;
+}
+
+function Backdrop({ doc, rev, page, width, height }: Omit<Props, "zoom" | "active">) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    let live = true;
+    loadTile(doc, rev, page, TILE_SIZE / Math.max(width, height), 0, 0, true, () => live).then((img) => {
+      const c = ref.current;
+      if (!live || !img || !c) return;
+      c.width = img.width;
+      c.height = img.height;
+      c.getContext("2d")!.putImageData(img, 0, 0);
+    });
+    return () => {
+      live = false;
+    };
+  }, [doc, rev, page, width, height]);
+  return <canvas ref={ref} className="backdrop" style={{ position: "absolute", left: 0, top: 0, width: "100%", height: "100%" }} />;
 }
 
 function TileCanvas({ doc, rev, page, scale, x, y, w, h, css }: Omit<Props, "width" | "height" | "zoom"> & { scale: number; x: number; y: number; w: number; h: number; css: number }) {

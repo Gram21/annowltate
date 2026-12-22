@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
-import { useStore } from "../state/store";
+import { loadTile, useStore } from "../state/store";
 import { Drag, Page } from "./Page";
 
 const spies = vi.hoisted(() => ({ annotate: vi.fn(), inverseSearch: vi.fn(), move: vi.fn(), resize: vi.fn(), remove: vi.fn(), erase: vi.fn(), sign: vi.fn(), markup: vi.fn(), redact: vi.fn(), style: vi.fn(), hit: vi.fn(), unit: vi.fn(), rects: vi.fn(), markSel: vi.fn(), copy: vi.fn(), selectPage: vi.fn(), moveSel: vi.fn() }));
@@ -66,7 +66,7 @@ describe("Page tiles", () => {
     useStore.setState({ zoom: 1 });
     vi.stubGlobal("devicePixelRatio", 2);
     const { container } = render(<Page doc={1} rev={0} page={0} width={600} height={300} />);
-    const sizes = [...container.querySelectorAll<HTMLCanvasElement>("canvas")].map((c) => [c.style.left, c.style.width, c.style.height]);
+    const sizes = [...container.querySelectorAll<HTMLCanvasElement>("canvas:not(.backdrop)")].map((c) => [c.style.left, c.style.width, c.style.height]);
     expect(sizes).toEqual([
       ["0px", "256px", "256px"],
       ["256px", "256px", "256px"],
@@ -75,6 +75,18 @@ describe("Page tiles", () => {
       ["256px", "256px", "44px"],
       ["512px", "88px", "44px"],
     ]);
+  });
+
+  it("REQ-NFR-30 keeps one low-resolution page image under the tiles across zoom changes, so no white area shows while tiles load", () => {
+    useStore.setState({ zoom: 1 });
+    vi.mocked(loadTile).mockClear();
+    const { container } = render(<Page doc={1} rev={0} page={0} width={600} height={300} />);
+    const backdrop = container.querySelector("canvas.backdrop");
+    expect(backdrop).toBe(container.querySelector("canvas"));
+    expect(vi.mocked(loadTile).mock.calls[0]?.slice(0, 6)).toEqual([1, 0, 0, 512 / 600, 0, 0]);
+    act(() => useStore.setState({ zoom: 2 }));
+    expect(container.querySelector("canvas.backdrop")).toBe(backdrop);
+    expect(loadTile).toHaveBeenCalledTimes(1);
   });
 
   it("REQ-NFR-30 starts loading tiles 200px before they scroll into the page view", () => {
