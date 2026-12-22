@@ -5,6 +5,23 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.7.2] - 2026-12-22
+
+### Added
+
+- Show a low-resolution page image under the tiles. Zoom and scroll show no white area.
+
+### Changed
+
+- Queue tile requests newest first. Drop requests for tiles that left the view.
+
+### Fixed
+
+- Render tiles at the exact device pixel scale. Text stays sharp at every zoom.
+- Size tile canvases before loading. Partly visible tiles render.
+- Observe tiles against the scrolling view. Tiles load 200 px before they become visible.
+- Keep the sidebar tab bar and close button at one position across panels.
+
 ## [0.7.1] - 2026-12-21
 
 ### Fixed
