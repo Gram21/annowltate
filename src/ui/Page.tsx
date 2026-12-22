@@ -45,8 +45,8 @@ export const Page = memo(function Page({ doc, rev, page, width, height, zoom: fi
         }
       }}
     >
-      {active && tileGrid(width, height, scale).map(({ x, y }) => (
-        <TileCanvas key={`${scale}-${x}-${y}`} {...{ doc, rev, page, scale, x, y, css }} />
+      {active && tileGrid(width, height, scale).map(({ x, y, w, h }) => (
+        <TileCanvas key={`${scale}-${x}-${y}`} {...{ doc, rev, page, scale, x, y, w, h, css }} />
       ))}
       {fixed === undefined && <PageText {...{ doc, rev, page }} />}
       {active && fixed === undefined && (
@@ -458,7 +458,7 @@ function SyncMark({ doc, page, zoom }: { doc: number; page: number; zoom: number
   return <span className="mark cur" style={{ left: x * zoom, top: y * zoom, width: w * zoom, height: Math.max(ht, 2) * zoom }} />;
 }
 
-function TileCanvas({ doc, rev, page, scale, x, y, css }: Omit<Props, "width" | "height" | "zoom"> & { scale: number; x: number; y: number; css: number }) {
+function TileCanvas({ doc, rev, page, scale, x, y, w, h, css }: Omit<Props, "width" | "height" | "zoom"> & { scale: number; x: number; y: number; w: number; h: number; css: number }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const [seen, setSeen] = useState(false);
   useEffect(() => {
@@ -484,7 +484,7 @@ function TileCanvas({ doc, rev, page, scale, x, y, css }: Omit<Props, "width" | 
       live = false;
     };
   }, [seen, doc, rev, page, scale, x, y, css]);
-  return <canvas ref={ref} style={{ position: "absolute", left: x * TILE_SIZE * css, top: y * TILE_SIZE * css }} />;
+  return <canvas ref={ref} style={{ position: "absolute", left: x * TILE_SIZE * css, top: y * TILE_SIZE * css, width: w * css, height: h * css }} />;
 }
 
 export function Links({ doc, rev, page, zoom }: { doc: number; rev: number; page: number; zoom: number }) {

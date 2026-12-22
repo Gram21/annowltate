@@ -61,6 +61,23 @@ describe("Page inverse search", () => {
   });
 });
 
+describe("Page tiles", () => {
+  it("REQ-NFR-30 sizes each tile canvas to its tile before it loads, so any visible part of it triggers the load", () => {
+    useStore.setState({ zoom: 1 });
+    vi.stubGlobal("devicePixelRatio", 2);
+    const { container } = render(<Page doc={1} rev={0} page={0} width={600} height={300} />);
+    const sizes = [...container.querySelectorAll("canvas")].map((c) => [c.style.left, c.style.width, c.style.height]);
+    expect(sizes).toEqual([
+      ["0px", "256px", "256px"],
+      ["256px", "256px", "256px"],
+      ["512px", "88px", "256px"],
+      ["0px", "256px", "44px"],
+      ["256px", "256px", "44px"],
+      ["512px", "88px", "44px"],
+    ]);
+  });
+});
+
 describe("Drag", () => {
   const specs: [string, string, string][] = [
     ["REQ-FRM-120", "rect", "rectangle"],
