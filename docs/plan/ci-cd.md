@@ -25,7 +25,7 @@ Workflows:
 
 ## `ci.yml`
 
-Triggers: `push` to every branch (skipped by the `gate` job when the branch has an open, mergeable pull request), `pull_request`, `workflow_dispatch`, and `workflow_call`.
+Triggers: `push` to every branch (skipped by the `gate` job when the branch has an open, mergeable pull request), `pull_request`, `workflow_dispatch`, and `workflow_call`. A push or pull request that changes only `README.md` files does not start a run. If a release tags such a commit, `release.yml` calls `ci.yml`.
 
 A push to `dev` and a pull request from `dev` each start a run. The two runs use different concurrency groups, so neither cancels the other. The same applies to `main` today.
 
@@ -40,7 +40,8 @@ Job names are the job IDs in the table.
 | Job | Runner | Timeout | Script | Work |
 |---|---|---|---|---|
 | `web` | `ubuntu-latest` | 15 min | `scripts/ci/web.sh` | Node 24 with npm cache. The script runs `npm ci`, `npm run typecheck`, `npm test` (`vitest run`), and `npm run build`. |
-| `test` | `macos-15`, `windows-latest`, `ubuntu-22.04`, `ubuntu-24.04-arm` | 45 min per leg | `scripts/ci/test.sh` | Node 24 with npm cache. Runs `npm ci && npm run build`. On Linux, runs `scripts/ci/linux-deps.sh` (5 min limit). Installs Rust stable with clippy and rustfmt, and a Rust cache. On `ubuntu-22.04` only, runs `scripts/ci/rust.sh` (`cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`). Then runs `scripts/ci/test.sh`. The script runs `scripts/pdfium/fetch.sh` and `cargo test --workspace`. |
+| `test` | `macos-15`, `windows-latest`, `ubuntu-22.04`, `ubuntu-24.04-arm` | 45 min per leg | `scripts/ci/test.sh` | Node 24 with npm cache. Runs `npm ci && npm run build`. On Linux, caches the apt `.deb` files and runs `scripts/ci/linux-deps.sh` (5 min limit). Installs Rust stable and a Rust cache. Runs `scripts/ci/test.sh`. The script runs `scripts/pdfium/fetch.sh` and `cargo test --workspace`. |
+| `clippy` | `ubuntu-22.04` | 20 min | `scripts/ci/rust.sh` | Linux dependencies as in `test`. Installs Rust stable with clippy and rustfmt, and a Rust cache. Runs `cargo fmt --all --check` and `cargo clippy --workspace --all-targets -- -D warnings`. |
 | `arch` | `ubuntu-latest` | 10 min | `scripts/ci/arch.sh` | Node 24 and Rust stable. The script runs `npm ci`, `node scripts/arch/c4.mjs`, and `git diff --exit-code -- docs/architecture`. |
 | `conformance` | `ubuntu-latest` | 30 min | `scripts/conformance/run.sh` | Rust stable with a Rust cache. Temurin Java 17 with `setup-java`. Installs qpdf, mupdf-tools, and poppler-utils with apt. Sets `CI: true`. The script writes the save-path outputs, then runs `qpdf --check`, `mutool info`, `pdftoppm`, and veraPDF on `pdfa-*.pdf`. It runs `scripts/conformance/install-verapdf.sh` for veraPDF. The veraPDF version is pinned in `scripts/conformance/verapdf.env`. |
 | `lint` | `ubuntu-latest` | 10 min | `scripts/ci/lint.sh` | Installs `actionlint` 1.7.7 and checks its SHA-256. The script runs `actionlint` on the workflows and `shellcheck -x` on every `*.sh` under `scripts/`, at any depth. |
@@ -58,7 +59,7 @@ The `arch` job fails when `docs/architecture/` changes after the run.
 
 ### `make ci` and the CI jobs
 
-`make ci` runs `web.sh`, `rust.sh`, and `test.sh`. `web.sh` matches the `web` job. `rust.sh` and `test.sh` match the `test` job.
+`make ci` runs `web.sh`, `rust.sh`, and `test.sh`. `web.sh` matches the `web` job. `rust.sh` matches the `clippy` job. `test.sh` matches the `test` job.
 `make ci` runs `test.sh` on the local host only. The `test` job runs it on four operating systems.
 `make ci` does not run `arch.sh`, `lint.sh`, `audit.sh`, `sbom.sh`, or the `conformance` job.
 `make test` runs `pdfium`, then `test.sh`, then `npm test`.

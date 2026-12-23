@@ -6,16 +6,20 @@ name: CI
 # Jobs:
 #   gate   - on push to a branch with an open, mergeable PR, skips the other jobs; the pull_request run covers that commit
 #   web    - frontend install, typecheck, unit tests, build (scripts/ci/web.sh)
-#   test   - Rust tests (scripts/ci/test.sh) on four platforms; the ubuntu-22.04 leg also runs rustfmt and clippy (scripts/ci/rust.sh)
+#   test   - Rust tests (scripts/ci/test.sh) on four platforms
+#   clippy - rustfmt and clippy (scripts/ci/rust.sh); a separate job so it has its own rust-cache
 #   arch   - architecture diagrams are current (scripts/ci/arch.sh)
 #   conformance - qpdf, mutool, pdftoppm and veraPDF on the saved outputs (scripts/conformance/run.sh)
 #   lint   - actionlint and shellcheck (scripts/ci/lint.sh)
 #   audit  - npm and cargo advisories, licences, SBOM (scripts/ci/audit.sh, scripts/ci/sbom.sh)
+# README-only pushes and PRs skip CI. If a release tags such a commit, release.yml runs this workflow itself.
 
 on:
   push:
     branches: ['**']
+    paths-ignore: ['**/README.md']
   pull_request:
+    paths-ignore: ['**/README.md']
   workflow_dispatch:
   workflow_call:
 
@@ -78,19 +82,47 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci && npm run build
+      - name: Cache apt packages
+        if: runner.os == 'Linux'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/apt
+          key: apt-${{ matrix.os }}-${{ hashFiles('scripts/ci/linux-deps.sh') }}
       - name: Install Linux dependencies
         if: runner.os == 'Linux'
         timeout-minutes: 5
         run: scripts/ci/linux-deps.sh
+        env:
+          APT_CACHE_DIR: ${{ runner.temp }}/apt
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+      - run: scripts/ci/test.sh
+
+  clippy:
+    needs: gate
+    if: needs.gate.outputs.skip != 'true'
+    runs-on: ubuntu-22.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Cache apt packages
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/apt
+          key: apt-ubuntu-22.04-${{ hashFiles('scripts/ci/linux-deps.sh') }}
+      - name: Install Linux dependencies
+        timeout-minutes: 5
+        run: scripts/ci/linux-deps.sh
+        env:
+          APT_CACHE_DIR: ${{ runner.temp }}/apt
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
         with:
           toolchain: stable
           components: clippy, rustfmt
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
-      - name: Lint
-        if: matrix.os == 'ubuntu-22.04'
-        run: scripts/ci/rust.sh
-      - run: scripts/ci/test.sh
+      - run: scripts/ci/rust.sh
 
   arch:
     needs: gate
