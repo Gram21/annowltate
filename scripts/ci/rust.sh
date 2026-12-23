@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Rust lint: rustfmt and clippy (needs the frontend build in dist/ for tauri::generate_context).
+# Rust lint: rustfmt and clippy. tauri::generate_context needs dist/ to exist; an empty one is enough.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 mkdir -p dist vendor/pdfium/current
