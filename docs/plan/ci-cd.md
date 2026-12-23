@@ -25,7 +25,7 @@ Workflows:
 
 ## `ci.yml`
 
-Triggers: `push` to every branch (skipped by the `gate` job when the branch has an open, mergeable pull request), `pull_request`, `workflow_dispatch`, and `workflow_call`.
+Triggers: `push` to every branch (skipped by the `gate` job when the branch has an open, mergeable pull request), `pull_request`, `workflow_dispatch`, and `workflow_call`. A push or pull request that changes only `README.md` files does not start a run. If a release tags such a commit, `release.yml` calls `ci.yml`.
 
 A push to `dev` and a pull request from `dev` each start a run. The two runs use different concurrency groups, so neither cancels the other. The same applies to `main` today.
 
