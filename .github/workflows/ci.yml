@@ -79,10 +79,18 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci && npm run build
+      - name: Cache apt packages
+        if: runner.os == 'Linux'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/apt
+          key: apt-${{ matrix.os }}-${{ hashFiles('scripts/ci/linux-deps.sh') }}
       - name: Install Linux dependencies
         if: runner.os == 'Linux'
         timeout-minutes: 5
         run: scripts/ci/linux-deps.sh
+        env:
+          APT_CACHE_DIR: ${{ runner.temp }}/apt
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
         with:
           toolchain: stable
@@ -96,9 +104,16 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Cache apt packages
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/apt
+          key: apt-ubuntu-22.04-${{ hashFiles('scripts/ci/linux-deps.sh') }}
       - name: Install Linux dependencies
         timeout-minutes: 5
         run: scripts/ci/linux-deps.sh
+        env:
+          APT_CACHE_DIR: ${{ runner.temp }}/apt
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
         with:
           toolchain: stable
