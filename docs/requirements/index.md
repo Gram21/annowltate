@@ -39,7 +39,7 @@ The format adds the fields `Priority` and `Verification`.
 | Description | One EARS sentence with `shall` | Patterns below. One behavior per requirement. |
 | Type | `Functional` or `Non-functional`, plus the ISO 25010 characteristic | Same labels as SaiLoR |
 | Priority | `MUST`, `SHOULD`, `COULD` | MoSCoW without `WON'T`. Out-of-scope items go to [ASSUMPTIONS.md](../../ASSUMPTIONS.md). |
-| Status | `Planned`, `Implemented`, `Dropped` | New entries start as `Planned`. Counts: 299 `Implemented`, 21 `Planned`, 1 `Dropped`. |
+| Status | `Planned`, `Implemented`, `Dropped` | New entries start as `Planned`. Counts: 301 `Implemented`, 21 `Planned`, 1 `Dropped`. |
 | Verification | Method plus fixture, then any verification gap | Methods below |
 
 Status rule: `Status` says whether the code implements the requirement. Use `Implemented` when the feature exists in the code, even if a test or check is missing. Use `Planned` when the code does not implement the feature.
@@ -141,8 +141,8 @@ Verification names a file from the fixture corpus in `fixtures/`. [testing.md](.
 | Metadata (MET) | 7 |
 | PDF/A (PDA) | 7 |
 | UI customization (CFG) | 22 |
-| Platform (PLT) | 15 |
+| Platform (PLT) | 17 |
 | Non-functional (NFR) | 38 |
-| **Total** | **313 (312 active)** |
+| **Total** | **315 (314 active)** |
 
 Recount with `grep -h '^### REQ-' docs/requirements/*.md | wc -l` and `grep -h '^- \*\*Status:' docs/requirements/*.md | sort | uniq -c`. Update this table and the Counts line in the same commit.

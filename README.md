@@ -50,7 +50,17 @@ Caution: The maintainer has not tested the Linux and Windows installers. Test th
 
 ### Install on macOS
 
-The app has no Apple notarization. macOS blocks the first start.
+Use the install script or Homebrew. Both need Apple silicon, and both skip the macOS warning.
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/Gram21/annowltate/main/scripts/install-macos.sh | sh
+```
+
+```sh
+brew install --cask gram21/tap/annowltate
+```
+
+To install the DMG by hand, use the steps below. The app has no Apple notarization. macOS blocks the first start.
 
 1. Open the downloaded DMG. Drag annowltate to Applications.
 2. Start annowltate. Click Done when macOS shows the warning.

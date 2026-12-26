@@ -42,6 +42,20 @@ See the [index](index.md) for the glossary, fields, and fixtures.
 - **Status:** Implemented
 - **Verification:** Unit: `scripts/ci/release.test.mjs` (bundle targets, resources, build matrix, installer suffixes). Inspection of release assets by the `check-release` step in the `checksums` job of `release.yml`.
 
+### REQ-PLT-42: macOS install script
+- **Description:** When the user runs the install script on an Apple silicon Mac, the application release shall be installed only if its checksum matches `SHA256SUMS.txt`.
+- **Type:** Functional (ISO 25010: Portability)
+- **Priority:** SHOULD
+- **Status:** Implemented
+- **Verification:** Unit: `scripts/ci/mac-install.test.mjs` (install from a local dmg, wrong checksum). The test runs only on Apple silicon Macs. Gap: no test downloads from GitHub.
+
+### REQ-PLT-45: Homebrew cask
+- **Description:** When a full release is published, the release process shall update the `annowltate` cask in `Gram21/homebrew-tap`.
+- **Type:** Functional (ISO 25010: Portability)
+- **Priority:** SHOULD
+- **Status:** Implemented
+- **Verification:** Unit: `scripts/ci/mac-install.test.mjs` (cask generator). Gap: no test runs the workflow `homebrew.yml`.
+
 ### REQ-PLT-50: Self-update
 - **Description:** When a newer release exists and the user agrees, the application shall download, verify the signature of, and install the update.
 - **Type:** Functional (ISO 25010: Maintainability)
