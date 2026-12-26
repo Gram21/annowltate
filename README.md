@@ -12,7 +12,7 @@ Status: version 0.7.2, early development. The features below work and have autom
 |---|---|
 | Viewing | Opens PDFs in tabs. Shows continuous, single-page, side-by-side, grid, and presentation views. Offers zoom, outline, page grid, history navigation, text search, and text copy. |
 | Live reload | Reloads a file when another program changes it on disk. The app does not lock the file. |
-| Tabs | Groups tabs by name and color. Pins tabs. Restores the last session. |
+| Tabs | Groups tabs by name and color. Pins tabs. Moves a tab to its own window. Restores the last session. |
 | SyncTeX | Jumps from a LaTeX source line to the PDF position, and back. Works with your editor. |
 | Annotations | Highlights, underlines, strikes out, draws rectangles, ellipses, ink, sticky notes, and free text. Writes standard PDF annotations. |
 | Forms | Fills text fields, check boxes, radio buttons, and choice fields. Resets and flattens forms. |
@@ -25,52 +25,88 @@ Status: version 0.7.2, early development. The features below work and have autom
 | Printing | Prints through the system print dialog. Prints annotations and form values on request. |
 | Interface | Uses English or German. Offers light and dark themes. Lets you change the menu, toolbar, and shortcuts. Undoes and redoes edits. |
 
-Planned, not built yet: install-time PDF file association, moving tabs between windows, self-update, and PAdES digital signatures. The [requirements](docs/requirements/index.md) list the status of each item.
+Planned, not built yet: install-time PDF file association, dragging tabs onto another window, and PAdES digital signatures. The [requirements](docs/requirements/index.md) list the status of each item.
 
-## Platforms
+## Install
 
-| System | Minimum version |
-|---|---|
-| macOS | macOS 12 or later on Apple silicon. The release has no Intel build. |
-| Windows | Windows 10 version 1809 or later, or Windows 11, with WebView2. |
-| Linux | x64 or arm64, glibc 2.35 or later, and WebKitGTK 4.1. |
+| System | Quickest way | Minimum version |
+|---|---|---|
+| [macOS](#macos) (Apple silicon) | Install script or Homebrew | macOS 12 |
+| [Windows](#windows) (x64) | Run `annowltate_<version>_x64-setup.exe` | Windows 10 1809, with WebView2 |
+| [Linux](#linux) (x64, arm64) | AppImage, deb, or rpm package | glibc 2.35, WebKitGTK 4.1 |
+
+Downloads are on the [latest release](https://github.com/Gram21/annowltate/releases/latest) page.
+You do not need the `.sig`, `.app.tar.gz`, `tesseract-*`, `latest.json`, or `sbom-*` files. The app uses some of them.
+`SHA256SUMS.txt` lists the checksums.
+
+The releases have no Apple or Microsoft code signature. macOS and Windows warn about downloaded installers.
 
 Caution: The maintainer has not tested the Linux and Windows installers. Test them before you rely on them.
 
-## Download and install
+### macOS
 
-1. Open the [GitHub releases page](https://github.com/Gram21/annowltate/releases).
-2. Download the installer for your system:
+The release has no Intel build. Use one of these commands. Both open the app without the macOS warning.
 
-| System | File |
-|---|---|
-| macOS | DMG |
-| Windows | NSIS installer (`.exe`) |
-| Linux | AppImage, deb, or rpm package |
-
-### Install on macOS
-
-Use the install script or Homebrew. Both need Apple silicon, and both skip the macOS warning.
+Install script:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/Gram21/annowltate/main/scripts/install-macos.sh | sh
 ```
 
+The script checks the download against `SHA256SUMS.txt`. It installs to `/Applications`, or to `~/Applications` if `/Applications` is not writable. Run it again to update.
+
+Homebrew:
+
 ```sh
 brew install --cask gram21/tap/annowltate
 ```
 
-To install the DMG by hand, use the steps below. The app has no Apple notarization. macOS blocks the first start.
+<details>
+<summary>Install the DMG by hand</summary>
 
-1. Open the downloaded DMG. Drag annowltate to Applications.
-2. Start annowltate. Click Done when macOS shows the warning.
-3. Open System Settings > Privacy & Security.
-4. Scroll down. Click Open Anyway next to annowltate.
-5. Confirm with your password.
+1. Download `annowltate_<version>_aarch64.dmg`.
+2. Open the DMG. Drag annowltate to Applications.
+3. Start annowltate. Click Done when macOS shows the warning.
+4. Open System Settings > Privacy & Security.
+5. Scroll down. Click Open Anyway next to annowltate.
+6. Confirm with your password.
 
 If macOS reports that the app is damaged, run `xattr -dr com.apple.quarantine /Applications/annowltate.app`.
 
 Caution: Run the `xattr` command only for a release that you downloaded from the releases page.
+
+</details>
+
+### Windows
+
+1. Download `annowltate_<version>_x64-setup.exe`.
+2. Run the file.
+3. If Windows SmartScreen shows a warning, click More info, then Run anyway.
+
+### Linux
+
+Download the file for your system. For the AppImage, make the file executable and run it:
+
+```sh
+chmod +x annowltate_*.AppImage
+./annowltate_*.AppImage
+```
+
+For the deb or rpm package, use your package manager.
+
+### Update
+
+The app checks for a new version at startup and asks before it installs it. You can turn off the check in Settings.
+The deb and rpm packages do not update in the app. Install the new package yourself.
+
+### Uninstall
+
+| Installed with | Remove with |
+|---|---|
+| Homebrew | `brew uninstall --cask annowltate`. Add `--zap` to remove settings and downloaded OCR components. |
+| Install script or DMG | Move `annowltate.app` to the Trash. |
+| Windows installer | Settings > Apps > annowltate > Uninstall |
+| deb or rpm | Your package manager |
 
 ### Use OCR
 
