@@ -1,12 +1,14 @@
 //! On-demand OCR components under one root: `engine/` (the Tesseract tree) and `tessdata/` (language files).
-use crate::{atomic_write, existing_file, file_names};
-use annowltate_domain::components::{ComponentKind, ComponentStore, ENGINE_ID};
+use crate::fs::{
+    atomic_write, existing_file, file_names, io_err, path_exists, remove_file, traineddata_langs,
+    unique_temp_name,
+};
+use annowltate_domain::components::{is_valid_id, ComponentKind, ComponentStore, ENGINE_ID};
 use annowltate_domain::{DomainError, Result};
 use flate2::read::GzDecoder;
 use sha2::{Digest, Sha256};
 use std::io::Read;
 use std::path::{Component, Path, PathBuf};
-use std::time::{SystemTime, UNIX_EPOCH};
 
 #[cfg(not(test))]
 const MAX_EXTRACTED: u64 = 256 << 20;
@@ -28,12 +30,8 @@ pub fn tessdata_dir(root: &Path) -> PathBuf {
 
 pub struct FsComponents(pub PathBuf);
 
-fn io(e: impl std::fmt::Display) -> DomainError {
-    DomainError::FileUnreadable(e.to_string())
-}
-
 fn valid_id(id: &str) -> Result<()> {
-    if !id.is_empty() && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
+    if is_valid_id(id) {
         Ok(())
     } else {
         Err(DomainError::ComponentUnavailable)
@@ -46,16 +44,15 @@ impl ComponentStore for FsComponents {
         if existing_file(&engine_exe(&self.0)).is_some() {
             ids.push(ENGINE_ID.to_string());
         }
-        ids.extend(
-            file_names(&tessdata_dir(&self.0))
-                .into_iter()
-                .filter_map(|n| n.strip_suffix(".traineddata").map(str::to_owned)),
-        );
+        ids.extend(traineddata_langs(&tessdata_dir(&self.0)));
         ids
     }
 
     fn install(&self, kind: ComponentKind, id: &str, bytes: &[u8], sha256: &str) -> Result<()> {
         valid_id(id)?;
+        if kind == ComponentKind::Engine && id != ENGINE_ID {
+            return Err(DomainError::ComponentUnavailable);
+        }
         if format!("{:x}", Sha256::digest(bytes)) != sha256 {
             return Err(DomainError::ComponentHashMismatch);
         }
@@ -63,7 +60,7 @@ impl ComponentStore for FsComponents {
             ComponentKind::Language => {
                 let dir = tessdata_dir(&self.0);
                 create_dir_all(&dir)?;
-                atomic_write(&dir.join(format!("{id}.traineddata")), bytes).map_err(io)
+                atomic_write(&dir.join(format!("{id}.traineddata")), bytes).map_err(io_err)
             }
             ComponentKind::Engine => install_engine(&self.0, bytes),
         }
@@ -76,7 +73,7 @@ impl ComponentStore for FsComponents {
             ComponentKind::Language => {
                 let file = tessdata_dir(&self.0).join(format!("{id}.traineddata"));
                 match remove_file(&file) {
-                    Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(io(e)),
+                    Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(io_err(e)),
                     _ => Ok(()),
                 }
             }
@@ -88,11 +85,7 @@ impl ComponentStore for FsComponents {
 fn install_engine(root: &Path, bytes: &[u8]) -> Result<()> {
     create_dir_all(root)?;
     recover(root)?;
-    let nanos = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_nanos();
-    let staging = root.join(format!(".engine-{}-{nanos}.tmp", std::process::id()));
+    let staging = root.join(unique_temp_name(".engine-", ".tmp"));
     let result = unpack(bytes, &staging).and_then(|()| {
         if existing_file(&staging.join("bin").join(EXE)).is_none() {
             return Err(DomainError::ComponentUnsafeArchive(
@@ -108,17 +101,23 @@ fn install_engine(root: &Path, bytes: &[u8]) -> Result<()> {
 }
 
 /// Repairs a swap that a crash cut short: restores `engine.old` if `engine` is missing, else drops it.
+/// Also removes stale `.engine-*.tmp` staging folders.
 pub fn recover(root: &Path) -> Result<()> {
     let target = root.join("engine");
     let aside = root.join("engine.old");
-    if !crate::path_exists(&aside) {
-        return Ok(());
+    if path_exists(&aside) {
+        if path_exists(&target) {
+            remove_dir_all(&aside)?;
+        } else {
+            rename(&aside, &target)?;
+        }
     }
-    if crate::path_exists(&target) {
-        remove_dir_all(&aside)
-    } else {
-        rename(&aside, &target)
+    for name in file_names(root) {
+        if name.starts_with(".engine-") && name.ends_with(".tmp") {
+            let _ = remove_dir_all(&root.join(name));
+        }
     }
+    Ok(())
 }
 
 /// Moves the old tree aside, renames the new one in, then drops the old one. On failure the old tree comes back.
@@ -127,7 +126,7 @@ fn swap_in(new: &Path, target: &Path) -> Result<()> {
     aside.push(".old");
     let aside = PathBuf::from(aside);
     remove_dir_all(&aside)?;
-    let had_old = crate::path_exists(target);
+    let had_old = path_exists(target);
     if had_old {
         rename(target, &aside)?;
     }
@@ -208,25 +207,20 @@ fn extract(stream: &mut Capped<GzDecoder<&[u8]>>, dest: &Path) -> Result<()> {
 
 #[allow(clippy::disallowed_methods)]
 fn create_dir_all(path: &Path) -> Result<()> {
-    std::fs::create_dir_all(path).map_err(io)
+    std::fs::create_dir_all(path).map_err(io_err)
 }
 
 #[allow(clippy::disallowed_methods)]
 fn remove_dir_all(path: &Path) -> Result<()> {
     match std::fs::remove_dir_all(path) {
-        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(io(e)),
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(io_err(e)),
         _ => Ok(()),
     }
 }
 
 #[allow(clippy::disallowed_methods)]
-fn remove_file(path: &Path) -> std::io::Result<()> {
-    std::fs::remove_file(path)
-}
-
-#[allow(clippy::disallowed_methods)]
 fn rename(from: &Path, to: &Path) -> Result<()> {
-    std::fs::rename(from, to).map_err(io)
+    std::fs::rename(from, to).map_err(io_err)
 }
 
 #[cfg(test)]
@@ -392,9 +386,11 @@ mod tests {
 
         std::fs::create_dir_all(root.join("engine.old")).unwrap();
         std::fs::write(root.join("engine.old").join("f"), b"1").unwrap();
+        std::fs::create_dir_all(root.join(".engine-123-0.tmp")).unwrap();
         recover(root).unwrap();
         assert!(root.join("engine").join("f").exists());
         assert!(!root.join("engine.old").exists());
+        assert!(!root.join(".engine-123-0.tmp").exists());
 
         std::fs::create_dir_all(root.join("engine.old")).unwrap();
         recover(root).unwrap();
@@ -425,6 +421,10 @@ mod tests {
         let (_dir, store) = fixture();
         assert_eq!(
             store.install(ComponentKind::Language, "../x", b"", &sha(b"")),
+            Err(DomainError::ComponentUnavailable)
+        );
+        assert_eq!(
+            store.install(ComponentKind::Engine, "other", b"", &sha(b"")),
             Err(DomainError::ComponentUnavailable)
         );
         assert_eq!(

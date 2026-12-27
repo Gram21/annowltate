@@ -1,10 +1,12 @@
-import { useEffect, useRef, useState } from "react";
-import { setMarkColor, useStore } from "../state/store";
+import { useCallback, useRef, useState } from "react";
+import { useShallow } from "zustand/react/shallow";
 import { translate, type Key } from "../model/i18n";
 import { hexToRgb, isMarkup, markupColor, styleColors, withColor, type AnnotationStyle, type MarkupKind, type Tool } from "../model/markup";
+import { setMarkColor, useStore } from "../state/store";
 import { DialogHeader } from "./DialogHeader";
-import { useDialog } from "./useDialog";
 import { Tip } from "./Tooltip";
+import { useDialog } from "./useDialog";
+import { useDismiss } from "./useDismiss";
 import "./StylePanel.css";
 
 type Rgb = [number, number, number];
@@ -45,12 +47,15 @@ const setStyle = (k: StyleKey, v: unknown) => {
   useStore.setState((s) => ({ style: { ...s.style, [k]: v } as AnnotationStyle }));
 };
 const same = (current: Rgb | null | undefined, c: Rgb) => current != null && c.every((v, i) => v === current[i]);
-const effectiveStyle = (style: AnnotationStyle, tool: Tool | null, marks: Partial<Record<MarkupKind, Rgb>> = {}): AnnotationStyle => (isMarkup(tool) ? { ...style, rgb: marks[tool] ?? markupColor[tool] } : style);
+const effectiveStyle = (style: AnnotationStyle, tool: Tool | null, marks: Partial<Record<MarkupKind, Rgb>> = {}): AnnotationStyle =>
+  isMarkup(tool) ? { ...style, rgb: marks[tool] ?? markupColor[tool] } : style;
 const percent = (o: number) => Math.round(o * 100);
 
 function Row({ field, full, t, onPick }: { field: Field; full: boolean; t: (k: Key) => string; onPick?: () => void }) {
-  const { style: raw, customColors, tool, settings } = useStore();
-  const style = effectiveStyle(raw, tool, settings.markColors);
+  const { style: raw, customColors, tool, markColors } = useStore(
+    useShallow((s) => ({ style: s.style, customColors: s.customColors, tool: s.tool, markColors: s.settings.markColors })),
+  );
+  const style = effectiveStyle(raw, tool, markColors);
   const id = `style-${field}-${full ? "dialog" : "inline"}`;
   const key = fieldKey[field];
   const label = <span id={id} className="stylepanel-label">{t(fieldLabel[field])}</span>;
@@ -70,7 +75,7 @@ function Row({ field, full, t, onPick }: { field: Field; full: boolean; t: (k: K
   if (none) {
     const mark = isMarkup(tool) && field === "color";
     const value = style[key] as Rgb | null | undefined;
-    const explicit = mark ? settings.markColors?.[tool] : value;
+    const explicit = mark ? markColors?.[tool] : value;
     const palette: Rgb[] = full ? [...styleColors, ...customColors] : [...commonColors, ...customColors];
     return group(
       <>
@@ -124,8 +129,10 @@ function Row({ field, full, t, onPick }: { field: Field; full: boolean; t: (k: K
 }
 
 function Value({ field }: { field: Field }) {
-  const { style: raw, tool, settings } = useStore();
-  const style = effectiveStyle(raw, tool, settings.markColors);
+  const { style: raw, tool, markColors } = useStore(
+    useShallow((s) => ({ style: s.style, tool: s.tool, markColors: s.settings.markColors })),
+  );
+  const style = effectiveStyle(raw, tool, markColors);
   const value = style[fieldKey[field]];
   if (field === "color" || field === "fill" || field === "border") {
     const c = value as Rgb | null | undefined;
@@ -136,7 +143,7 @@ function Value({ field }: { field: Field }) {
 }
 
 function CustomColor({ t }: { t: (k: Key) => string }) {
-  const { customColors } = useStore();
+  const customColors = useStore((s) => s.customColors);
   const [custom, setCustom] = useState("#ff8800");
   const palette: Rgb[] = [...styleColors, ...customColors];
   return (
@@ -181,33 +188,21 @@ function StyleDialog({ fields, t, onClose }: { fields: Field[]; t: (k: Key) => s
 
 /** REQ-ANN-45 REQ-FRM-140 */
 export function StylePanel() {
-  const { locale, tool } = useStore();
+  const { locale, tool } = useStore(useShallow((s) => ({ locale: s.locale, tool: s.tool })));
   const [more, setMore] = useState(false);
   const [open, setOpen] = useState<Field | null>(null);
   const root = useRef<HTMLDivElement>(null);
   const t = (k: Key) => translate(locale, k);
   const fields = fieldsFor(tool);
-  useEffect(() => {
-    if (!open) return;
-    const away = (e: PointerEvent) => {
-      if (!root.current?.contains(e.target as Node)) setOpen(null);
-    };
-    document.addEventListener("pointerdown", away);
-    return () => document.removeEventListener("pointerdown", away);
-  }, [open]);
+
+  const closeChip = useCallback(() => setOpen(null), []);
+  const restoreChip = useCallback(() => root.current?.querySelector<HTMLElement>('.chip[aria-expanded="true"]') ?? null, []);
+  useDismiss(open !== null && !more, root, closeChip, { restoreFocus: restoreChip, stopEscape: true });
+
   return (
     <div ref={root} className="stylepanel stylepanel-bar" role="group" aria-label={t("style.options")}>
       {fields.map((f) => (
-        <div
-          key={f}
-          className="chip-wrap"
-          onKeyDown={(e) => {
-            if (e.key !== "Escape" || open !== f) return;
-            e.stopPropagation();
-            setOpen(null);
-            e.currentTarget.querySelector<HTMLElement>(".chip")?.focus();
-          }}
-        >
+        <div key={f} className="chip-wrap">
           <button type="button" className="chip" aria-haspopup="true" aria-expanded={open === f} onClick={() => setOpen(open === f ? null : f)}>
             <span className="stylepanel-label">{t(fieldLabel[f])}</span>
             <Value field={f} />

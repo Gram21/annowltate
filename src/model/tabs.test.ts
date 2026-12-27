@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { windowTitle, addTab,adjacentTab, closeTab, detachedDoc, dropTab, editGroup, emptyTabs, groupTabIds, moveTab, moveToGroup, newGroup, pinTab, placeTabs, renameTab, reopenTab, sortTabs, tabLabel, toggleGroup, type TabsState } from "./tabs";
+import { windowTitle, addTab, adjacentTab, closeTab, detachedDoc, dropTab, dropTargetAt, editGroup, emptyTabs, groupTabIds, moveTab, moveToGroup, newGroup, pinTab, placeTabs, renameTab, reopenTab, sortTabs, tabLabel, toggleGroup, type TabsState } from "./tabs";
 
 const three = (): TabsState => [1, 2, 3].reduce((s, id) => addTab(s, { id, title: `t${id}` }), emptyTabs);
 const ids = (s: TabsState) => s.tabs.map((t) => t.id);
@@ -196,4 +196,18 @@ describe("sortTabs", () => {
     expect(ids(sortTabs(base, "opened", true, () => 0))).toEqual([4, 5, 3, 2, 1]);
     expect(ids(sortTabs(base, "pages", false, (id) => 10 - id))).toEqual([4, 5, 3, 2, 1]);
   });
+});
+
+test("dropTargetAt maps pointer position to edge and group-join state", () => {
+  const slots = [
+    { id: 1, left: 0, width: 100 },
+    { id: 2, left: 100, width: 100, groupId: "g" },
+  ];
+  expect(dropTargetAt(50, 1, slots)).toBeNull();
+  expect(dropTargetAt(250, 1, slots)).toBeNull();
+  expect(dropTargetAt(110, 1, slots)).toEqual({ id: 2, edge: "before", joinGroup: false });
+  expect(dropTargetAt(140, 1, slots)).toEqual({ id: 2, edge: "before", joinGroup: true });
+  expect(dropTargetAt(160, 1, slots)).toEqual({ id: 2, edge: "after", joinGroup: true });
+  expect(dropTargetAt(190, 1, slots)).toEqual({ id: 2, edge: "after", joinGroup: false });
+  expect(dropTargetAt(160, 1, slots, true)).toEqual({ id: 2, edge: "after", joinGroup: false });
 });

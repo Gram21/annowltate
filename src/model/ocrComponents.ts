@@ -1,8 +1,8 @@
 import { z } from "zod";
-import en from "../locales/en.json";
-import { formatNumber, type Key } from "./i18n";
+import { formatNumber, hasKey, type Key } from "./i18n";
 
 export const ENGINE_ID = "tesseract";
+export const DEFAULT_LANGS = ["eng", "deu"] as const;
 
 export const ComponentState = z.object({
   id: z.string(),
@@ -20,9 +20,15 @@ export const OcrStatus = z.object({
 });
 export type OcrStatus = z.infer<typeof OcrStatus>;
 
-export const componentErrorKey = (code: string): Key => (`ocr.error.${code}` in en ? (`ocr.error.${code}` as Key) : "ocr.error.other");
+export const componentErrorKey = (code: string): Key => {
+  const k = `ocr.error.${code}`;
+  return hasKey(k) ? k : "ocr.error.other";
+};
 
-export const languageKey = (id: string): Key | undefined => (`ocr.lang.${id}` in en ? (`ocr.lang.${id}` as Key) : undefined);
+export const languageKey = (id: string): Key | undefined => {
+  const k = `ocr.lang.${id}`;
+  return hasKey(k) ? k : undefined;
+};
 
 export const allComponents = (s: OcrStatus): ComponentState[] => (s.engine ? [s.engine, ...s.languages] : s.languages);
 
@@ -38,6 +44,6 @@ export const downloadBytes = (s: OcrStatus, ids: string[]): number => {
     .reduce((sum, c) => sum + c.size, 0);
 };
 
-export const defaultSelection = (s: OcrStatus): string[] => missingIds(s, [ENGINE_ID, "eng", "deu"]);
+export const defaultSelection = (s: OcrStatus): string[] => missingIds(s, [ENGINE_ID, ...DEFAULT_LANGS]);
 
 export const formatMegabytes = (locale: string, bytes: number): string => `${formatNumber(locale, bytes / 1_000_000)} MB`;

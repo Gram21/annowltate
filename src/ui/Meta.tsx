@@ -55,7 +55,7 @@ export function Meta() {
           </dl>
         )}
         <div className="actions">
-          <button type="button" onClick={() => useStore.setState({ meta: null, props: null })}>{t("meta.cancel")}</button>
+          <button type="button" onClick={close}>{t("meta.cancel")}</button>
           <button type="submit">{t("meta.save")}</button>
         </div>
       </form>

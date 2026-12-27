@@ -1,5 +1,5 @@
 //! REQ-NFR-80: truncated and garbled input returns an error and never panics.
-use crate::{annots, forms, meta, ocr, pages, pdfa};
+use crate::{annots, forms, incremental, meta, ocr, pages, pdfa, xmp};
 use annowltate_domain::OcrWord;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 
@@ -57,100 +57,75 @@ fn mutants(seed: &[u8]) -> Vec<Vec<u8>> {
     out
 }
 
-type Call<'a> = (&'static str, Box<dyn Fn() + 'a>);
+type Case = (&'static str, fn(&[u8]));
 
-fn exercise(bytes: &[u8]) -> Vec<Call<'_>> {
-    let word = OcrWord {
-        text: "scan".into(),
-        rect: [10.0, 10.0, 60.0, 20.0],
-    };
-    vec![
-        (
-            "page_count",
-            Box::new(move || drop(pages::page_count(bytes))),
-        ),
-        (
-            "rebuild",
-            Box::new(move || drop(pages::rebuild(bytes, |n| (0..n).rev().collect()))),
-        ),
-        (
-            "insert",
-            Box::new(move || drop(pages::insert(bytes, 0, Some((bytes, &[]))))),
-        ),
-        ("metadata", Box::new(move || drop(meta::metadata(bytes)))),
-        (
-            "set_metadata",
-            Box::new(move || drop(meta::set_metadata(bytes, &Default::default()))),
-        ),
-        (
-            "has_digital_signature",
-            Box::new(move || drop(meta::has_digital_signature(bytes))),
-        ),
-        (
-            "form_fields",
-            Box::new(move || drop(forms::fields(bytes, 0))),
-        ),
-        (
-            "set_form_field",
-            Box::new(move || drop(forms::set_field(bytes, 1, "v"))),
-        ),
-        (
-            "annot_add",
-            Box::new(move || {
-                drop(annots::add(
-                    bytes,
-                    0,
-                    &annots::Shape::Ink(vec![[0.0, 0.0], [5.0, 5.0]]),
-                    [0.0, 0.0, 10.0, 10.0],
-                    [0, 0, 0],
-                    1.0,
-                    1.0,
-                    "",
-                ))
-            }),
-        ),
-        (
-            "annot_move",
-            Box::new(move || drop(annots::move_at(bytes, 0, 1.0, 1.0, 2.0, 2.0))),
-        ),
-        (
-            "annot_remove",
-            Box::new(move || drop(annots::remove_at(bytes, 0, 1.0, 1.0))),
-        ),
-        (
-            "ocr_text_layer",
-            Box::new(move || {
-                drop(ocr::add_text_layer(
-                    bytes,
-                    0,
-                    std::slice::from_ref(&word),
-                    1.0,
-                ))
-            }),
-        ),
-        (
-            "pdfa_check",
-            Box::new(move || drop(pdfa::check(bytes, false))),
-        ),
-        (
-            "pdfa_convert",
-            Box::new(move || drop(pdfa::convert(bytes, false))),
-        ),
-        (
-            "pdfa_claims",
-            Box::new(move || {
-                pdfa::claims_pdfa(bytes);
-            }),
-        ),
-    ]
-}
+const CASES: &[Case] = &[
+    ("page_count", |b| {
+        let _ = pages::page_count(b);
+    }),
+    ("rebuild", |b| {
+        let _ = pages::rebuild(b, |n| (0..n).rev().collect());
+    }),
+    ("insert", |b| {
+        let _ = pages::insert(b, 0, Some((b, &[])));
+    }),
+    ("metadata", |b| {
+        let _ = meta::metadata(b);
+    }),
+    ("set_metadata", |b| {
+        let _ = meta::set_metadata(b, &Default::default());
+    }),
+    ("has_digital_signature", |b| {
+        let _ = incremental::has_digital_signature(b);
+    }),
+    ("form_fields", |b| {
+        let _ = forms::fields(b, 0);
+    }),
+    ("set_form_field", |b| {
+        let _ = forms::set_field(b, 1, "v");
+    }),
+    ("annot_add", |b| {
+        let _ = annots::add(
+            b,
+            0,
+            &annots::Shape::Ink(vec![[0.0, 0.0], [5.0, 5.0]]),
+            [0.0, 0.0, 10.0, 10.0],
+            [0, 0, 0],
+            1.0,
+            1.0,
+            "",
+        );
+    }),
+    ("annot_move", |b| {
+        let _ = annots::move_at(b, 0, 1.0, 1.0, 2.0, 2.0);
+    }),
+    ("annot_remove", |b| {
+        let _ = annots::remove_at(b, 0, 1.0, 1.0);
+    }),
+    ("ocr_text_layer", |b| {
+        let word = OcrWord {
+            text: "scan".into(),
+            rect: [10.0, 10.0, 60.0, 20.0],
+        };
+        let _ = ocr::add_text_layer(b, 0, std::slice::from_ref(&word), 1.0);
+    }),
+    ("pdfa_check", |b| {
+        let _ = pdfa::check(b, false);
+    }),
+    ("pdfa_convert", |b| {
+        let _ = pdfa::convert(b, false);
+    }),
+    ("pdfa_claims", |b| {
+        let _ = xmp::claims_pdfa(b);
+    }),
+];
 
 #[test]
 fn garbled_fixtures_never_panic() {
     for fixture in FIXTURES {
         for input in mutants(fixture) {
-            for (name, call) in exercise(&input) {
-                if catch_unwind(AssertUnwindSafe(call)).is_err() {
+            for &(name, call) in CASES {
+                if catch_unwind(AssertUnwindSafe(|| call(&input))).is_err() {
                     panic!("{name} panicked on a {}-byte input", input.len());
                 }
             }

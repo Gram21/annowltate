@@ -41,8 +41,8 @@ export function resizedRect(rect: [number, number, number, number], delta: Pt): 
 
 export const movedRect = (rect: [number, number, number, number], delta: Pt): [number, number, number, number] => [rect[0] + delta.x, rect[1] + delta.y, rect[2], rect[3]];
 
-export function pngAspect(base64: string): number {
-  const bytes = atob(base64.slice(0, 32));
-  const u32 = (o: number) => ((bytes.charCodeAt(o) << 24) | (bytes.charCodeAt(o + 1) << 16) | (bytes.charCodeAt(o + 2) << 8) | bytes.charCodeAt(o + 3)) >>> 0;
-  return u32(16) / u32(20);
+export function clientToPage(clientX: number, clientY: number, rect: { left: number; top: number }, zoom: number): [number, number] {
+  return [(clientX - rect.left) / zoom, (clientY - rect.top) / zoom];
 }
+
+export { pngAspect } from "./signature";

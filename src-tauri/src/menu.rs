@@ -1,9 +1,12 @@
 use std::collections::HashMap;
+use std::sync::OnceLock;
 use tauri::menu::{Menu, MenuEvent, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::{AppHandle, Emitter, Manager};
 
 const EN: &str = include_str!("../../src/locales/en.json");
 const DE: &str = include_str!("../../src/locales/de.json");
+static EN_LABELS: OnceLock<HashMap<String, String>> = OnceLock::new();
+static DE_LABELS: OnceLock<HashMap<String, String>> = OnceLock::new();
 pub const COMMAND_EVENT: &str = "menu:command";
 const WINDOW_CLOSE: &str = "window.close";
 const SEP: (&str, &str) = ("-", "");
@@ -146,13 +149,16 @@ const MENUS: [(&str, Entries); 9] = [
     ("menu.help", &[("help.checkUpdates", "cmd.checkUpdates")]),
 ];
 
-pub(crate) fn labels(locale: &str) -> HashMap<String, String> {
-    let json = if locale.split('-').next() == Some("de") {
-        DE
+pub(crate) fn labels(locale: &str) -> &'static HashMap<String, String> {
+    if locale.split('-').next() == Some("de") {
+        DE_LABELS.get_or_init(|| serde_json::from_str(DE).unwrap_or_default())
     } else {
-        EN
-    };
-    serde_json::from_str(json).unwrap_or_default()
+        EN_LABELS.get_or_init(|| serde_json::from_str(EN).unwrap_or_default())
+    }
+}
+
+pub(crate) fn label<'a>(locale: &str, key: &'a str) -> &'a str {
+    labels(locale).get(key).map(String::as_str).unwrap_or(key)
 }
 
 fn is_command(id: &str) -> bool {
@@ -206,14 +212,12 @@ pub fn build(
     keys: &HashMap<String, String>,
     disabled: &[String],
 ) -> tauri::Result<Menu<tauri::Wry>> {
-    let text = labels(locale);
-    let t = |key: &str| text.get(key).cloned().unwrap_or_else(|| key.to_string());
     let menu = Menu::new(app)?;
     for (title, entries) in MENUS {
         let name = if title.is_empty() {
-            app.package_info().name.clone()
+            app.package_info().name.as_str()
         } else {
-            t(title)
+            label(locale, title)
         };
         let sub = Submenu::new(app, name, true)?;
         let mut last = "-";
@@ -222,7 +226,7 @@ pub fn build(
             {
                 continue;
             }
-            append(app, &sub, id, &t(key), keys, disabled)?;
+            append(app, &sub, id, label(locale, key), keys, disabled)?;
             last = id;
         }
         #[cfg(target_os = "macos")]

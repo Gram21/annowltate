@@ -76,3 +76,13 @@ test("REQ-OCR-140 the Tools command opens the dialog without a reason", () => {
   expect(useStore.getState().componentsOpen).toBe(true);
   expect(useStore.getState().componentsNotice).toBeNull();
 });
+
+test("installComponents ignores re-entrant calls while a job is in progress", async () => {
+  let finish: () => void = () => undefined;
+  ipc.componentsInstall.mockReturnValueOnce(new Promise<void>((r) => (finish = r)));
+  installComponents(["tesseract"]);
+  installComponents(["eng"]);
+  expect(ipc.componentsInstall).toHaveBeenCalledTimes(1);
+  finish();
+  await vi.waitFor(() => expect(useStore.getState().componentsJob).toBeNull());
+});

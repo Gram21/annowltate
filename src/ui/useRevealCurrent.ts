@@ -6,5 +6,5 @@ export function useRevealCurrent(ref: RefObject<HTMLElement | null>, key: string
     if (key === null) return;
     const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
     ref.current?.querySelector<HTMLElement>("[aria-current]")?.scrollIntoView?.({ block: "center", behavior: reduced ? "auto" : "smooth" });
-  }, [key]);
+  }, [key, ref]);
 }

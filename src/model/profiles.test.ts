@@ -2,7 +2,7 @@ import { describe, expect, test } from "vitest";
 import { commandFor } from "./shortcuts";
 import { defaultMenu } from "./commands";
 import {
-  activeProfile, addIn, allProfiles, bindingsOf, builtins, copyProfile, defaultSettings, deleteProfile, exportProfile, hexToRgb, importProfile, menuOf, moveIn, parseSettings, removeIn, saveProfile, setActive, shortcutConflicts, shortcutOf, validateProfile, type Profile,
+  activeProfile, addIn, allProfiles, bindingsOf, builtins, clampSettle, copyProfile, defaultSettings, deleteProfile, exportProfile, hexToRgb, importProfile, menuOf, moveIn, parseSettings, removeIn, saveProfile, setActive, shortcutConflicts, shortcutOf, validateProfile, type Profile,
 } from "./profiles";
 
 const custom: Profile = { name: "Mine", toolbar: [["open", "@page"]], shortcuts: { open: ["mod+o"] } };
@@ -74,9 +74,29 @@ test("REQ-ANN-11 the comment after marking defaults on and persists when the use
 });
 
 test("REQ-CFG-125stored profiles with renamed command ids keep their entries", () => {
-  const legacy = { name: "Old", toolbar: [["print", "closeTab"]], shortcuts: { reopenTab: ["mod+shift+t"] } };
+  const legacy = {
+    name: "Old",
+    toolbar: [["print", "closeTab"]],
+    shortcuts: { reopenTab: ["mod+shift+t"] },
+    ribbon: { annotate: [["print"]] },
+    menu: { file: ["print", "closeTab"] },
+  };
   const s = parseSettings(JSON.stringify({ active: "Old", custom: [legacy] }));
-  expect(s.custom).toEqual([{ name: "Old", toolbar: [["file.print", "tab.close"]], shortcuts: { "tab.reopenClosed": ["mod+shift+t"] } }]);
+  expect(s.custom).toEqual([{
+    name: "Old",
+    toolbar: [["file.print", "tab.close"]],
+    shortcuts: { "tab.reopenClosed": ["mod+shift+t"] },
+    ribbon: { annotate: [["file.print"]] },
+    menu: { file: ["file.print", "tab.close"] },
+  }]);
+});
+
+test("clampSettle bounds settle delay to 100..5000 with default 300", () => {
+  expect(clampSettle(0)).toBe(300);
+  expect(clampSettle(NaN)).toBe(300);
+  expect(clampSettle(20)).toBe(100);
+  expect(clampSettle(9000)).toBe(5000);
+  expect(clampSettle(450.4)).toBe(450);
 });
 
 test("REQ-CFG-100 REQ-CFG-110 move, hide and add entries in a group", () => {

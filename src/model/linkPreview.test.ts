@@ -125,6 +125,19 @@ describe("REQ-VIW-285 preview cache", () => {
     expect(cache.get(1, 0, "a")).toBeUndefined();
   });
 
+  it("supports delete and clear and does not allocate on cache miss", () => {
+    const cache = new BandCache<string>();
+    expect(cache.get(99, 0, "x")).toBeUndefined();
+    expect(cache.size(99)).toBe(0);
+    cache.set(1, 0, "a", "A");
+    cache.set(2, 0, "b", "B");
+    cache.delete(1);
+    expect(cache.size(1)).toBe(0);
+    expect(cache.size(2)).toBe(1);
+    cache.clear();
+    expect(cache.size(2)).toBe(0);
+  });
+
   it("keys a crop by page, rectangle and scale", () => {
     const crop: Crop = { x: 1, y: 2, w: 3, h: 4, scale: 1, width: 3, height: 4 };
     expect(cropKey(3, crop, 1.5)).not.toBe(cropKey(4, crop, 1.5));

@@ -47,3 +47,16 @@ test("REQ-PLT-50 relaunch restarts through the process plugin", async () => {
   await updateRelaunch();
   expect(plugin.relaunch).toHaveBeenCalled();
 });
+
+test("updateInstall captures the pending update so a concurrent updateCheck cannot clobber it", async () => {
+  let finish: () => void = () => undefined;
+  const firstInstall = vi.fn(() => new Promise<void>((r) => (finish = r)));
+  plugin.check.mockResolvedValueOnce({ version: "1.2.5", downloadAndInstall: firstInstall });
+  await updateCheck();
+  const installing = updateInstall(() => undefined);
+  plugin.check.mockResolvedValueOnce(null);
+  await updateCheck();
+  finish();
+  await expect(installing).resolves.toBeUndefined();
+  expect(firstInstall).toHaveBeenCalledTimes(1);
+});

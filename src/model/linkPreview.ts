@@ -126,11 +126,16 @@ export class BandCache<T> {
   }
 
   get(doc: number, rev: number, key: string): T | undefined {
-    const entries = this.of(doc, rev);
-    const hit = entries.get(key);
+    const own = this.docs.get(doc);
+    if (!own) return undefined;
+    if (own.rev !== rev) {
+      this.docs.delete(doc);
+      return undefined;
+    }
+    const hit = own.entries.get(key);
     if (hit !== undefined) {
-      entries.delete(key);
-      entries.set(key, hit);
+      own.entries.delete(key);
+      own.entries.set(key, hit);
     }
     return hit;
   }
@@ -140,6 +145,14 @@ export class BandCache<T> {
     entries.delete(key);
     entries.set(key, value);
     for (const old of [...entries.keys()].slice(0, Math.max(0, entries.size - this.limit))) entries.delete(old);
+  }
+
+  delete(doc: number): void {
+    this.docs.delete(doc);
+  }
+
+  clear(): void {
+    this.docs.clear();
   }
 
   size(doc: number) {

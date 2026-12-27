@@ -3,7 +3,8 @@ import { createPortal } from "react-dom";
 import type { PreviewTextItem } from "../model/entryBox";
 import { BandCache, cropKey, cropTiles, LINK_PREVIEW, placePreview, previewCrop, type Crop, type Size } from "../model/linkPreview";
 import { tileScale } from "../model/zoom";
-import { loadTextWords, loadTile, useStore } from "../state/store";
+import { loadTextWords, loadTile, registerDocCloseHook, useStore } from "../state/store";
+import { paintTile } from "./paintTile";
 
 /** An internal link target: a 0-based page and the destination's top-left corner in points from the top-left of that page. */
 export type PreviewTarget = { page: number; left?: number | null; top?: number | null };
@@ -11,6 +12,12 @@ type Rendered = { canvas: HTMLCanvasElement; crop: Crop };
 
 const rendered = new BandCache<Rendered>();
 const pageWords = new BandCache<PreviewTextItem[]>();
+
+registerDocCloseHook((doc) => {
+  rendered.delete(doc);
+  pageWords.delete(doc);
+});
+
 const pane = (): Size => ({ width: window.innerWidth, height: window.innerHeight });
 
 /** REQ-VIW-285: the words of the target page, fetched once per page and revision. A failed fetch is not kept, and the preview falls back to a plain window. */
@@ -47,8 +54,7 @@ async function renderPreview(doc: number, rev: number, target: PreviewTarget, si
   canvas.height = plan.height;
   canvas.style.width = `${crop.width}px`;
   canvas.style.height = `${crop.height}px`;
-  const ctx = canvas.getContext("2d");
-  plan.tiles.forEach((t, i) => ctx?.putImageData(images[i]!, t.left, t.top));
+  plan.tiles.forEach((t, i) => paintTile(canvas, images[i]!, { left: t.left, top: t.top }));
   const out = { canvas, crop };
   rendered.set(doc, rev, key, out);
   return out;

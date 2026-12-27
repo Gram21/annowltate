@@ -11,10 +11,11 @@ export async function updateCheck(): Promise<AvailableUpdate | null> {
 }
 
 export async function updateInstall(onProgress: (fraction: number | null) => void): Promise<void> {
-  if (!pending) throw new Error("no pending update");
+  const target = pending;
+  if (!target) throw new Error("no pending update");
   let total: number | undefined;
   let done = 0;
-  await pending.downloadAndInstall((event) => {
+  await target.downloadAndInstall((event) => {
     if (event.event === "Started") total = event.data.contentLength;
     if (event.event === "Progress") {
       done += event.data.chunkLength;

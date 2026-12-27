@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { translate, type Key } from "../model/i18n";
-import { parseRanges, perSheetChoices, printPages, printSequence, type Duplex, type Margins, type Orientation, type PageSource, type Parity, type PerSheet, type PrintOptions } from "../model/print";
+import { format, translate, type Key } from "../model/i18n";
+import { clampCopies, clampScale, parseRanges, perSheetChoices, printPages, printSequence, type Duplex, type Margins, type Orientation, type PageSource, type Parity, type PerSheet, type PrintOptions } from "../model/print";
 import { startPrint, useStore } from "../state/store";
 import { DialogHeader } from "./DialogHeader";
 import { useDialog } from "./useDialog";
@@ -31,7 +31,7 @@ function PrintForm({ ask }: { ask: Ask }) {
     <label><input type="radio" name="source" checked={o.source === k} onChange={() => set("source", k)} />{label}</label>
   );
   return (
-    <div ref={root} className="metabox" role="dialog" aria-label={t("print.title")}>
+    <div ref={root} className="metabox" role="dialog" aria-modal="true" aria-label={t("print.title")}>
       <DialogHeader title={t("print.title")} onClose={close} />
       <form
         onSubmit={(e) => {
@@ -41,14 +41,14 @@ function PrintForm({ ask }: { ask: Ask }) {
       >
         <fieldset>
           <legend>{t("print.pages")}</legend>
-          {source("all", t("print.source.all").replace("{}", String(count)))}
-          {source("current", t("print.source.current").replace("{}", String(ask.current + 1)))}
-          {source("selected", t("print.source.selected").replace("{}", String(ask.picked.length || 1)))}
+          {source("all", format(locale, "print.source.all", count))}
+          {source("current", format(locale, "print.source.current", ask.current + 1))}
+          {source("selected", format(locale, "print.source.selected", ask.picked.length || 1))}
           {source("range", t("print.source.range"))}
           {o.source === "range" && (
             <input aria-label={t("print.range.input")} placeholder="1-3,5,8-" value={o.range} onChange={(e) => set("range", e.target.value)} />
           )}
-          {badRange && <span role="alert">{t("print.range.invalid").replace("{}", String(count))}</span>}
+          {badRange && <span role="alert">{format(locale, "print.range.invalid", count)}</span>}
         </fieldset>
         <label>
           {t("print.parity")}
@@ -61,7 +61,7 @@ function PrintForm({ ask }: { ask: Ask }) {
         <label><input type="checkbox" checked={o.reverse} onChange={(e) => set("reverse", e.target.checked)} />{t("print.reverse")}</label>
         <label>
           {t("print.copies")}
-          <input type="number" min={1} max={999} value={o.copies} onChange={(e) => set("copies", Math.max(1, Math.min(999, Number(e.target.value) || 1)))} />
+          <input type="number" min={1} max={999} value={o.copies} onChange={(e) => set("copies", clampCopies(Number(e.target.value)))} />
         </label>
         <label><input type="checkbox" checked={o.collate} onChange={(e) => set("collate", e.target.checked)} />{t("print.collate")}</label>
         <label>
@@ -89,7 +89,7 @@ function PrintForm({ ask }: { ask: Ask }) {
         {scaleMode === "custom" && (
           <label>
             {t("print.percent")}
-            <input type="number" min={10} max={400} value={typeof o.scale === "number" ? o.scale : 100} onChange={(e) => set("scale", Math.max(10, Math.min(400, Number(e.target.value) || 100)))} />
+            <input type="number" min={10} max={400} value={typeof o.scale === "number" ? o.scale : 100} onChange={(e) => set("scale", clampScale(Number(e.target.value)))} />
           </label>
         )}
         <label>
@@ -112,7 +112,7 @@ function PrintForm({ ask }: { ask: Ask }) {
           </select>
         </label>
         {o.duplex !== "off" && <small>{t("print.duplex.hint")}</small>}
-        <p role="status">{t("print.summary").replace("{}", String(total)).replace("{}", String(sheetsCount))}</p>
+        <p role="status">{format(locale, "print.summary", [total, sheetsCount])}</p>
         <div className="actions">
           <button type="submit" disabled={total === 0 || badRange}>{t("cmd.print")}</button>
           <button type="button" onClick={close}>{t("unsaved.cancel")}</button>

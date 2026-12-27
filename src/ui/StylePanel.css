@@ -2,14 +2,13 @@
 .stylepanel-label { color: var(--muted, inherit); white-space: nowrap; }
 .stylepanel-controls { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
 .stylepanel button { min-width: 24px; min-height: 24px; padding: 0 6px; font: inherit; font-size: 0.75rem; color: var(--fg); background: transparent; border: 1px solid var(--line); border-radius: 4px; cursor: pointer; }
-.stylepanel button[aria-pressed="true"] { outline: 2px solid var(--fg); outline-offset: 1px; }
+.stylepanel button[aria-pressed="true"] { background: var(--hover); outline: 2px solid var(--fg); outline-offset: 1px; }
 .stylepanel .swatch { width: 24px; height: 24px; padding: 0; }
 .stylepanel input[type="number"] { width: 72px; }
 .stylepanel-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 0 8px; }
 .chip-wrap { position: relative; }
 .stylepanel .chip { display: inline-flex; align-items: center; gap: 6px; }
 .stylepanel .chip[aria-expanded="true"] { background: var(--hover); }
-.stylepanel button[aria-pressed="true"] { background: var(--hover); }
 .chip-swatch { display: inline-block; width: 14px; height: 14px; border: 1px solid var(--line); border-radius: 3px; }
 .chip-swatch.none { background: linear-gradient(135deg, transparent 45%, var(--muted) 45% 55%, transparent 55%); }
 .chip-pop { position: absolute; top: 100%; left: 0; z-index: 20; display: flex; flex-direction: column; gap: 6px; min-width: 120px; max-width: 240px; margin-top: 4px; padding: 8px; background: var(--bar); border: 1px solid var(--line); border-radius: 8px; box-shadow: var(--shadow); }

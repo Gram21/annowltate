@@ -1,6 +1,6 @@
 :root {
   --canvas: #e9edf1; --chrome: #dde3e9; --bar: #ffffff; --fg: #1b2733; --muted: #525f6b; --line: #d3dae1; --control: #6e7a86;
-  --hover: #edf1f5; --accent: #3d7a9c; --accent2: #c4621a; --shadow: 0 1px 3px #0003, 0 4px 14px #0002;
+  --hover: #edf1f5; --accent: #3d7a9c; --accent2: #c4621a; --selection: #1e78ff; --shadow: 0 1px 3px #0003, 0 4px 14px #0002;
   --on-accent: #fff; color-scheme: light;
 }
 :root[data-theme="dark"] {
@@ -112,6 +112,7 @@ button.icon:disabled, button.icon[aria-disabled="true"] { color: var(--muted); o
 .annots button { background: none; border: 0; font: inherit; color: var(--fg); cursor: pointer; text-align: left; }
 .annot-jump { padding: 2px 4px; border-radius: 6px; }
 .annot-jump:hover { background: var(--hover); }
+.annot-swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-inline-end: 4px; }
 .annots textarea { font: inherit; resize: vertical; min-height: 40px; background: var(--bar); color: var(--fg); border: 1px solid var(--control); border-radius: 6px; padding: 4px; }
 .annot-delete { position: absolute; top: 6px; right: 6px; color: var(--muted); }
 .annot-delete:hover { color: var(--fg); }
@@ -130,7 +131,7 @@ button.icon:disabled, button.icon[aria-disabled="true"] { color: var(--muted); o
 .recent button:focus-visible, .tab-select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .tab-select { all: unset; cursor: pointer; display: inline-flex; align-items: center; min-width: 0; }
 .tab-menu { position: fixed; z-index: 60; display: flex; flex-direction: column; min-width: 180px; padding: 4px; background: var(--bar); color: var(--fg); border: 1px solid var(--control); border-radius: 8px; box-shadow: var(--shadow); }
-.tab-menu button { all: unset; box-sizing: border-box; display: flex; align-items: center; justify-content: flex-start; min-width: 24px; min-height: 24px; width: 100%; cursor: pointer; padding: 6px 10px; border-radius: 6px; text-align: left; white-space: nowrap; }
+.tab-menu button, .menu-items button { all: unset; box-sizing: border-box; display: flex; align-items: center; justify-content: flex-start; min-width: 24px; min-height: 24px; width: 100%; cursor: pointer; padding: 6px 10px; border-radius: 6px; text-align: left; white-space: nowrap; }
 .tab-menu button:hover, .tab-menu button:focus { background: var(--hover); outline: 2px solid var(--accent); outline-offset: -2px; }
 .menubar { display: flex; gap: 2px; padding: 0 6px; background: var(--bar); color: var(--fg); }
 .menubar > .menu { position: relative; }
@@ -138,12 +139,11 @@ button.icon:disabled, button.icon[aria-disabled="true"] { color: var(--muted); o
 .menubar > .menu > button:hover, .menubar > .menu > button:focus { background: var(--hover); outline: 2px solid var(--accent); outline-offset: -2px; }
 .menubar > .menu > button[aria-expanded="true"] { background: var(--hover); }
 .menu-items { position: absolute; top: 100%; left: 0; z-index: 60; display: flex; flex-direction: column; min-width: 200px; margin-top: 4px; padding: 6px; background: var(--bar); color: var(--fg); border: 1px solid var(--line); border-radius: 8px; box-shadow: var(--shadow); }
-.menu-items button { all: unset; box-sizing: border-box; display: flex; align-items: center; justify-content: flex-start; min-width: 24px; min-height: 24px; width: 100%; cursor: pointer; padding: 6px 10px; border-radius: 6px; text-align: left; white-space: nowrap; }
+.menu-items button { gap: 8px; }
 .tooltip { position: fixed; z-index: 90; display: flex; flex-direction: column; max-width: 280px; padding: 4px 8px; background: var(--bar); color: var(--fg); border: 1px solid var(--control); border-radius: 6px; box-shadow: var(--shadow); }
 .tooltip-key { font-size: smaller; }
 .menu-items hr { width: 100%; margin: 4px 0; border: 0; border-top: 1px solid var(--line); }
 .viewmode { position: relative; display: inline-flex; }
-.menu-items button { gap: 8px; }
 .menu-items .shortcut { margin-left: auto; padding-left: 24px; color: var(--muted); font-size: 0.75rem; font-variant-numeric: tabular-nums; }
 .menu-items button[aria-checked="true"] { color: var(--accent, var(--fg)); font-weight: 600; }
 .menu-items button:disabled, .menu-items button[aria-disabled="true"] { color: var(--muted); cursor: default; }
@@ -159,15 +159,14 @@ button.icon:disabled, button.icon[aria-disabled="true"] { color: var(--muted); o
 .textmenu button { font: inherit; font-size: 0.75rem; padding: 2px 8px; border: 0; border-radius: 4px; background: transparent; color: inherit; cursor: pointer; }
 .textmenu button:hover, .textmenu button:focus-visible { background: var(--hover); outline: 2px solid var(--accent); outline-offset: -2px; }
 .trail { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
-.trail polyline { fill: none; stroke: #1e78ff; stroke-width: 2; }
+.trail polyline { fill: none; stroke: var(--selection); stroke-width: 2; }
 .notehit { position: absolute; cursor: grab; touch-action: none; }
-.notehit:hover, .notehit:focus-visible { outline: 1px solid #1e78ff; }
-.notegrip { position: absolute; right: -4px; bottom: -4px; width: 8px; height: 8px; background: #1e78ff; cursor: nwse-resize; display: none; }
+.notehit:hover, .notehit:focus-visible { outline: 1px solid var(--selection); }
+.notegrip { position: absolute; right: -4px; bottom: -4px; width: 8px; height: 8px; background: var(--selection); cursor: nwse-resize; display: none; }
 .notehit:hover .notegrip, .notehit:focus-visible .notegrip { display: block; }
 .notebox { position: absolute; font: inherit; font-size: 0.8125rem; padding: 4px; background: #fffbe6; color: #111; border: 1px solid #c9a400; border-radius: 3px; resize: both; }
 .metabox { position: fixed; inset: 0; display: grid; place-items: center; background: rgba(0,0,0,.4); z-index: 50; }
 .metabox form, .metabox > div:not([class]) { display: grid; gap: 8px; padding: 20px; min-width: 320px; background: var(--bar); color: var(--fg); border: 1px solid var(--line); border-radius: 8px; box-shadow: var(--shadow); }
-.metabox > div:not([class]) { max-height: 90vh; overflow: auto; }
 .metabox label { display: grid; gap: 2px; }
 .metabox input, .metabox select, .metabox textarea { border: 1px solid var(--control); }
 .metabox input:not([type]), .metabox input[type="number"], .metabox select, .metabox textarea { min-height: 28px; padding: 4px 8px; border-radius: 6px; background: var(--canvas); color: var(--fg); font: inherit; }
@@ -191,9 +190,9 @@ button.icon:disabled, button.icon[aria-disabled="true"] { color: var(--muted); o
 .field { position: absolute; box-sizing: border-box; padding: 0 2px; background: rgba(210,230,255,.85); color: #111; border: 1px solid #5b8def; z-index: 2; }
 .signghost { cursor: none; }
 .signghost.placed { cursor: default; outline: none; }
-.sigbox { position: absolute; border: 1px dashed #1e78ff; cursor: move; }
+.sigbox { position: absolute; border: 1px dashed var(--selection); cursor: move; }
 .sigbox img { width: 100%; height: 100%; pointer-events: none; }
-.sigbox .grip { position: absolute; right: -6px; bottom: -6px; width: 12px; height: 12px; background: #1e78ff; cursor: nwse-resize; }
+.sigbox .grip { position: absolute; right: -6px; bottom: -6px; width: 12px; height: 12px; background: var(--selection); cursor: nwse-resize; }
 .sigbox .apply { position: absolute; right: 0; top: -26px; }
 .banner button { margin-left: 8px; }
 .signghost img { position: absolute; opacity: .75; pointer-events: none; }
@@ -207,7 +206,7 @@ button.icon:disabled, button.icon[aria-disabled="true"] { color: var(--muted); o
 .metabox textarea.xmp { font-family: ui-monospace, monospace; width: min(80ch, 90vw); }
 .metabox .check { display: flex; gap: 6px; align-items: center; }
 .metabox .notices { max-height: 40vh; overflow: auto; }
-.dragbox { position: absolute; border: 1px solid #1e78ff; background: rgba(30,120,255,.15); }
+.dragbox { position: absolute; border: 1px solid var(--selection); background: color-mix(in srgb, var(--selection) 15%, transparent); }
 
 .printroot { display: none; }
 @media print {

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { HEX_COLOR_RE, hexToRgbOr } from "./color";
 import { commands, defaultMenu, separator, defaultToolbar, ribbonTabs } from "./commands";
 
 export type Profile = {
@@ -93,7 +94,12 @@ export const builtins: Profile[] = [
   { name: "Edit", toolbar: editToolbar, shortcuts: defaultShortcuts },
 ];
 
-export const hexToRgb = (hex: string): [number, number, number] => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)) as [number, number, number];
+export const hexToRgb = (hex: string): [number, number, number] => hexToRgbOr(hex, [0, 0, 0]);
+
+export const SETTLE_MIN = 100;
+export const SETTLE_MAX = 5000;
+export const SETTLE_DEFAULT = 300;
+export const clampSettle = (ms: number): number => Math.min(SETTLE_MAX, Math.max(SETTLE_MIN, Math.round(ms) || SETTLE_DEFAULT));
 
 export const defaultSettings = (): Settings => ({ active: "Reader", custom: [], coverPage: false, minimap: false, commentOnMark: true, update_check: true, redactFill: "#000000", markColors: {} });
 
@@ -133,13 +139,20 @@ export function setActive(s: Settings, name: string): Settings {
 
 export const exportProfile = (p: Profile) => JSON.stringify(p, null, 2);
 
-const tidy = (ids: string[]) => ids.filter((id, i, all) => id !== separator || (i > 0 && all[i - 1] !== separator && i < all.length - 1));
+function tidy(ids: string[]): string[] {
+  const out: string[] = [];
+  for (const id of ids) {
+    if (id === separator && (out.length === 0 || out[out.length - 1] === separator)) continue;
+    out.push(id);
+  }
+  if (out[out.length - 1] === separator) out.pop();
+  return out;
+}
 
 // REQ-CFG-110
 export const menuOf = (p: Profile): [string, string[]][] =>
   Object.keys(defaultMenu)
-    .map((m) => [m, tidy((p.menu?.[m] ?? defaultMenu[m]!).filter((id) => id === separator || Object.hasOwn(commands, id)))] as [string, string[]])
-    .map(([m, items]): [string, string[]] => [m, tidy(items)])
+    .map((m): [string, string[]] => [m, tidy((p.menu?.[m] ?? defaultMenu[m]!).filter((id) => id === separator || Object.hasOwn(commands, id)))])
     .filter(([, items]) => items.some((id) => id !== separator));
 
 export function importProfile(s: Settings, json: string): Settings {
@@ -150,21 +163,33 @@ export function importProfile(s: Settings, json: string): Settings {
 
 const renamed: Record<string, string> = { print: "file.print", closeTab: "tab.close", reopenTab: "tab.reopenClosed", nextTab: "tab.next", prevTab: "tab.prev" };
 const rename = (id: string) => renamed[id] ?? id;
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+const mapGroup = (g: unknown) => (Array.isArray(g) ? g.map((id) => (typeof id === "string" ? rename(id) : id)) : g);
 
 function migrate(c: unknown): unknown {
-  const p = c as { toolbar?: unknown; shortcuts?: Record<string, string[]> } | null;
-  if (!Array.isArray(p?.toolbar) || typeof p.shortcuts !== "object" || p.shortcuts === null) return c;
-  return {
-    ...p,
-    toolbar: p.toolbar.map((g) => (Array.isArray(g) ? g.map(rename) : g)),
-    shortcuts: Object.fromEntries(Object.entries(p.shortcuts).map(([id, keys]) => [rename(id), keys])),
+  if (!isRecord(c) || !Array.isArray(c.toolbar) || !isRecord(c.shortcuts)) return c;
+  const next: Record<string, unknown> = {
+    ...c,
+    toolbar: c.toolbar.map(mapGroup),
+    shortcuts: Object.fromEntries(Object.entries(c.shortcuts).map(([id, keys]) => [rename(id), keys])),
   };
+  if (isRecord(c.ribbon)) {
+    next.ribbon = Object.fromEntries(
+      Object.entries(c.ribbon).map(([tab, groups]) => [tab, Array.isArray(groups) ? groups.map(mapGroup) : groups]),
+    );
+  }
+  if (isRecord(c.menu)) {
+    next.menu = Object.fromEntries(
+      Object.entries(c.menu).map(([menu, items]) => [menu, mapGroup(items)]),
+    );
+  }
+  return next;
 }
 
 export function parseSettings(raw: string | null): Settings {
   if (raw === null) return defaultSettings();
   try {
-    const data = z.object({ active: z.string(), custom: z.array(z.unknown()), coverPage: z.boolean().default(false), minimap: z.boolean().default(false), commentOnMark: z.boolean().default(true), update_check: z.boolean().default(true), redactFill: z.string().regex(/^#[0-9a-f]{6}$/i).catch("#000000"), markColors: z.object({ highlight: rgb, underline: rgb, strikeout: rgb }).partial().catch({}) }).parse(JSON.parse(raw));
+    const data = z.object({ active: z.string(), custom: z.array(z.unknown()), coverPage: z.boolean().default(false), minimap: z.boolean().default(false), commentOnMark: z.boolean().default(true), update_check: z.boolean().default(true), redactFill: z.string().regex(HEX_COLOR_RE).catch("#000000"), markColors: z.object({ highlight: rgb, underline: rgb, strikeout: rgb }).partial().catch({}) }).parse(JSON.parse(raw));
     const custom = data.custom.flatMap((c) => {
       try {
         const p = validateProfile(migrate(c));

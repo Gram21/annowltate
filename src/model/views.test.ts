@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { clampPage, edgeStep, nextMode, rows } from "./views";
+import { clampPage, edgeStep, nextMode, pageAtScroll, rows } from "./views";
 
 test("REQ-VIW-160 single shows the current page, clamped", () => {
   expect(rows("single", 5, 2, false)).toEqual([[2]]);
@@ -27,4 +27,13 @@ test("REQ-VIW-170 REQ-VIW-175 wheel past the page edge moves to the neighbour pa
 test("mode cycle and page clamp", () => {
   expect(nextMode("grid")).toBe("continuous");
   expect(clampPage(-3, 4)).toBe(0);
+});
+
+test("pageAtScroll finds the page containing viewTop via binary search", () => {
+  expect(pageAtScroll([], 100)).toBe(0);
+  const tops = [16, 828, 1640];
+  expect(pageAtScroll(tops, 0)).toBe(0);
+  expect(pageAtScroll(tops, 827)).toBe(0);
+  expect(pageAtScroll(tops, 828)).toBe(1);
+  expect(pageAtScroll(tops, 2000)).toBe(2);
 });

@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { cssPx, defaultPrintOptions, pageRule, parseRanges, printPages, printSequence, sheetGrid, sheets, type PrintOptions } from "./print";
+import { clampCopies, clampScale, cssPx, defaultPrintOptions, pageRule, parseRanges, printPages, printSequence, sheetGrid, sheets, type PrintOptions } from "./print";
 
 const opts = (o: Partial<PrintOptions> = {}): PrintOptions => ({ ...defaultPrintOptions, ...o });
 
@@ -60,4 +60,9 @@ test("REQ-VIW-386 the page rule carries orientation and margin", () => {
 test("REQ-VIW-386 actual size and custom scale convert PDF points to CSS pixels", () => {
   expect(cssPx(72, 100)).toBe(96);
   expect(cssPx(72, 50)).toBe(48);
+});
+
+test("clampCopies and clampScale keep inputs in valid bounds", () => {
+  expect([clampCopies(0), clampCopies(-3), clampCopies(2.9), clampCopies(2000)]).toEqual([1, 1, 2, 999]);
+  expect([clampScale(0), clampScale(5), clampScale(150), clampScale(999)]).toEqual([100, 10, 150, 400]);
 });

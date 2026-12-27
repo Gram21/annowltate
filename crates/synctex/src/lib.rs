@@ -37,6 +37,9 @@ fn text_of(data: &[u8], limit: u64) -> Result<String> {
         }
         return Ok(String::from_utf8_lossy(&out).into_owned());
     }
+    if data.len() as u64 > limit {
+        return Err(invalid("SyncTeX data too large"));
+    }
     Ok(String::from_utf8_lossy(data).into_owned())
 }
 
@@ -44,6 +47,38 @@ fn num<T: std::str::FromStr>(s: &str) -> Result<T> {
     s.trim()
         .parse()
         .map_err(|_| invalid(format!("bad number {s:?}")))
+}
+
+fn parse_box_record(page: u32, line: &str, unit: f64, x_off: f64, y_off: f64) -> Result<BoxRecord> {
+    let mut parts = line[1..].split(':');
+    let (Some(tag), Some(at)) = (parts.next(), parts.next()) else {
+        return Err(invalid("bad box record"));
+    };
+    let (input, src_line) = tag.split_once(',').ok_or_else(|| invalid("bad box tag"))?;
+    let (h, v) = at
+        .split_once(',')
+        .ok_or_else(|| invalid("bad box position"))?;
+    let dims = parts
+        .next()
+        .unwrap_or("")
+        .split(',')
+        .filter(|s| !s.is_empty())
+        .map(num::<f64>)
+        .collect::<Result<Vec<_>>>()?;
+    let dim = |i: usize| dims.get(i).copied().unwrap_or(0.0);
+    let to_pt = |sp: f64, off: f64| ((sp + off) * unit / SP_PER_POINT) as f32;
+    let (w, ht, dp) = (dim(0), dim(1), dim(2));
+    Ok(BoxRecord {
+        page,
+        input: num(input)?,
+        line: num(src_line)?,
+        rect: [
+            to_pt(num(h)?, x_off),
+            to_pt(num(v)?, y_off) - to_pt(ht, 0.0),
+            to_pt(w, 0.0),
+            to_pt(ht + dp, 0.0),
+        ],
+    })
 }
 
 fn parse(data: &[u8]) -> Result<Parsed> {
@@ -74,35 +109,7 @@ fn parse(data: &[u8]) -> Result<Parsed> {
         } else if let (Some(page), true) =
             (page, line.starts_with(['[', '(', 'h', 'v', 'x', 'g', 'k']))
         {
-            let mut parts = line[1..].split(':');
-            let (Some(tag), Some(at)) = (parts.next(), parts.next()) else {
-                return Err(invalid("bad box record"));
-            };
-            let (input, src_line) = tag.split_once(',').ok_or_else(|| invalid("bad box tag"))?;
-            let (h, v) = at
-                .split_once(',')
-                .ok_or_else(|| invalid("bad box position"))?;
-            let dims = parts
-                .next()
-                .unwrap_or("")
-                .split(',')
-                .filter(|s| !s.is_empty())
-                .map(num::<f64>)
-                .collect::<Result<Vec<_>>>()?;
-            let dim = |i: usize| dims.get(i).copied().unwrap_or(0.0);
-            let to_pt = |sp: f64, off: f64| ((sp + off) * unit / SP_PER_POINT) as f32;
-            let (w, ht, dp) = (dim(0), dim(1), dim(2));
-            boxes.push(BoxRecord {
-                page,
-                input: num(input)?,
-                line: num(src_line)?,
-                rect: [
-                    to_pt(num(h)?, x_off),
-                    to_pt(num(v)?, y_off) - to_pt(ht, 0.0),
-                    to_pt(w, 0.0),
-                    to_pt(ht + dp, 0.0),
-                ],
-            });
+            boxes.push(parse_box_record(page, line, unit, x_off, y_off)?);
         }
     }
     Ok(Parsed { inputs, boxes })
@@ -114,22 +121,32 @@ fn normalize(path: &Path) -> PathBuf {
     for c in path.components() {
         match c {
             Component::CurDir => {}
-            Component::ParentDir => {
-                out.pop();
-            }
+            Component::ParentDir => match out.components().next_back() {
+                Some(Component::Normal(_)) => {
+                    out.pop();
+                }
+                Some(Component::RootDir | Component::Prefix(_)) => {}
+                None | Some(Component::ParentDir | Component::CurDir) => {
+                    out.push(c.as_os_str());
+                }
+            },
             other => out.push(other.as_os_str()),
         }
     }
     out
 }
 
-fn same_source(a: &Path, b: &Path) -> bool {
-    let (a, b) = (normalize(a), normalize(b));
+fn normalized_equal(a: &Path, b: &Path) -> bool {
     if cfg!(any(target_os = "macos", windows)) {
         a.to_string_lossy().to_lowercase() == b.to_string_lossy().to_lowercase()
     } else {
         a == b
     }
+}
+
+#[cfg(test)]
+fn same_source(a: &Path, b: &Path) -> bool {
+    normalized_equal(&normalize(a), &normalize(b))
 }
 
 fn contains(rect: [f32; 4], x: f32, y: f32) -> bool {
@@ -149,11 +166,11 @@ impl SourceMap for SyncTexParser {
         line: u32,
     ) -> Result<Option<SyncTarget>> {
         let parsed = parse(data)?;
-        let target = pdf_dir.join(source);
+        let target = normalize(&pdf_dir.join(source));
         let ids: Vec<u32> = parsed
             .inputs
             .iter()
-            .filter(|(_, path)| same_source(&pdf_dir.join(path), &target))
+            .filter(|(_, path)| normalized_equal(&normalize(&pdf_dir.join(path)), &target))
             .map(|(id, _)| *id)
             .collect();
         Ok(parsed
@@ -179,19 +196,20 @@ impl SourceMap for SyncTexParser {
             .boxes
             .iter()
             .filter(|b| b.page == page && contains(b.rect, x, y))
-            .min_by(|a, b| (a.rect[2] * a.rect[3]).total_cmp(&(b.rect[2] * b.rect[3])));
-        Ok(hit.and_then(|b| {
-            let path = parsed
-                .inputs
-                .iter()
-                .find(|(id, _)| *id == b.input)?
-                .1
-                .as_path();
-            Some(SourceLocation {
-                file: normalize(&pdf_dir.join(path)),
-                line: b.line,
-                column: 0,
+            .filter_map(|b| {
+                let path = parsed
+                    .inputs
+                    .iter()
+                    .find(|(id, _)| *id == b.input)?
+                    .1
+                    .as_path();
+                Some((b, path))
             })
+            .min_by(|(a, _), (b, _)| (a.rect[2] * a.rect[3]).total_cmp(&(b.rect[2] * b.rect[3])));
+        Ok(hit.map(|(b, path)| SourceLocation {
+            file: normalize(&pdf_dir.join(path)),
+            line: b.line,
+            column: 0,
         }))
     }
 }
@@ -336,5 +354,16 @@ mod tests {
         let gz = enc.finish().unwrap();
         assert_eq!(text_of(&gz, 1000).unwrap().len(), 1000);
         assert_eq!(text_of(&gz, 999).unwrap_err().code(), "synctex.invalid");
+        assert_eq!(
+            text_of(&[b'x'; 1000], 999).unwrap_err().code(),
+            "synctex.invalid"
+        );
+    }
+
+    #[test]
+    fn normalize_preserves_leading_parent_dirs() {
+        assert_eq!(normalize(Path::new("../a/b.tex")), Path::new("../a/b.tex"));
+        assert_eq!(normalize(Path::new("a/../../b.tex")), Path::new("../b.tex"));
+        assert_eq!(normalize(Path::new("/a/../../b.tex")), Path::new("/b.tex"));
     }
 }

@@ -28,6 +28,15 @@ const GAP_FACTOR = 1.8;
 const MAX_HEIGHT_FRAC = 0.25;
 /** Padding around the fitted bounding box. */
 const PAD = 4;
+/** Minimum non-whitespace glyph items on a page before entry detection runs. */
+const MIN_GLYPHS = 8;
+/** Left tolerance (points) when matching an imprecise destination x to its column. */
+const ANCHOR_COL_LEFT_TOL = 15;
+/** Vertical search window around destY (points above and below) for the anchor line. */
+const ANCHOR_ABOVE = 5;
+const ANCHOR_BELOW = 30;
+/** Minimum fallback line height in points. */
+const MIN_LINE_HEIGHT = 8;
 
 type Line = { y: number; items: PreviewTextItem[] };
 type Run = { left: number; right: number; items: PreviewTextItem[] };
@@ -65,7 +74,7 @@ const runText = (run: Run) =>
  */
 export function detectEntryBox(items: PreviewTextItem[], destX: number | null, destY: number, pageHeight: number): EntryBox | null {
   const glyphs = items.filter((it) => it.str.trim() !== "");
-  if (glyphs.length < 8) return null;
+  if (glyphs.length < MIN_GLYPHS) return null;
 
   // 1. Cluster items into lines by y.
   const sorted = [...glyphs].sort((a, b) => a.y - b.y || a.x - b.x);
@@ -76,13 +85,13 @@ export function detectEntryBox(items: PreviewTextItem[], destX: number | null, d
     else lines.push({ y: it.y, items: [it] });
   }
 
-  // 2. Anchor line: nearest to destY within [-5, +30], with text at or right of the destination's column. The small
+  // 2. Anchor line: nearest to destY within [-ANCHOR_ABOVE, +ANCHOR_BELOW], with text at or right of the destination's column. The small
   // left tolerance lets a "[1]" that starts a little left of an imprecise destX match.
-  const colLeft = destX !== null ? destX - 15 : -Infinity;
+  const colLeft = destX !== null ? destX - ANCHOR_COL_LEFT_TOL : -Infinity;
   let anchor: Line | null = null;
   let bestDist = Infinity;
   for (const line of lines) {
-    if (line.y < destY - 5 || line.y > destY + 30) continue;
+    if (line.y < destY - ANCHOR_ABOVE || line.y > destY + ANCHOR_BELOW) continue;
     if (!line.items.some((it) => it.x + it.w > colLeft)) continue;
     const d = Math.abs(line.y - destY);
     if (d < bestDist) {
@@ -96,7 +105,7 @@ export function detectEntryBox(items: PreviewTextItem[], destX: number | null, d
   // start when a link's destX lands mid-line.
   const first = runExtent(anchor, destX ?? anchor.items[0]!.x);
   const entryLeft = first.left;
-  const lineH = Math.max(8, first.items.reduce((m, it) => Math.max(m, it.h), 0));
+  const lineH = Math.max(MIN_LINE_HEIGHT, first.items.reduce((m, it) => Math.max(m, it.h), 0));
 
   // 4. Walk the following lines and collect the entry's continuation lines.
   const included = [first];

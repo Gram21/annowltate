@@ -1,18 +1,18 @@
 //! Composition of the on-demand OCR components: the pinned manifest, the HTTPS downloader, and the IPC commands.
-use crate::IpcError;
+use crate::state::{run_blocking, App, IpcError};
 use annowltate_domain::components::{self, ComponentStore, Downloader, Manifest, OcrStatus};
 use annowltate_domain::{DomainError, Result};
 use annowltate_watch::FsComponents;
 use serde::Serialize;
 use std::io::Read;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Duration;
+use std::sync::atomic::Ordering;
+use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager};
 
 const MANIFEST: &str = include_str!("../ocr-components.json");
 const MAX_REDIRECTS: usize = 5;
-static CANCEL: AtomicBool = AtomicBool::new(false);
+const PROGRESS_MIN_INTERVAL: Duration = Duration::from_millis(50);
 
 fn manifest() -> Result<Manifest> {
     serde_json::from_str(MANIFEST).map_err(|_| DomainError::ComponentUnavailable)
@@ -33,7 +33,11 @@ pub fn root(app: &AppHandle) -> Result<PathBuf> {
 }
 
 fn room_left(received: usize, incoming: usize, max_bytes: u64) -> Result<()> {
-    if (received + incoming) as u64 > max_bytes {
+    if u64::try_from(received)
+        .unwrap_or(u64::MAX)
+        .saturating_add(incoming as u64)
+        > max_bytes
+    {
         return Err(DomainError::ComponentTooLarge);
     }
     Ok(())
@@ -43,18 +47,12 @@ fn redirect_ok(url: &str, hops: usize) -> bool {
     hops < MAX_REDIRECTS && components::check_url(url).is_ok()
 }
 
-struct Https;
+struct Https {
+    client: reqwest::blocking::Client,
+}
 
-impl Downloader for Https {
-    /// REQ-OCR-120
-    fn fetch(
-        &self,
-        url: &str,
-        max_bytes: u64,
-        cancelled: &dyn Fn() -> bool,
-        progress: &mut dyn FnMut(u64, u64),
-    ) -> Result<Vec<u8>> {
-        let failed = |e: &dyn std::fmt::Display| DomainError::ComponentDownload(e.to_string());
+impl Https {
+    fn new() -> Result<Self> {
         if rustls::crypto::CryptoProvider::get_default().is_none() {
             let _ = rustls::crypto::ring::default_provider().install_default();
         }
@@ -68,8 +66,22 @@ impl Downloader for Https {
             }))
             .timeout(Duration::from_secs(900))
             .build()
-            .map_err(|e| failed(&e))?;
-        let mut res = client.get(url).send().map_err(|e| failed(&e))?;
+            .map_err(|e| DomainError::ComponentDownload(e.to_string()))?;
+        Ok(Self { client })
+    }
+}
+
+impl Downloader for Https {
+    /// REQ-OCR-120
+    fn fetch(
+        &self,
+        url: &str,
+        max_bytes: u64,
+        cancelled: &dyn Fn() -> bool,
+        progress: &mut dyn FnMut(u64, u64),
+    ) -> Result<Vec<u8>> {
+        let failed = |e: &dyn std::fmt::Display| DomainError::ComponentDownload(e.to_string());
+        let mut res = self.client.get(url).send().map_err(|e| failed(&e))?;
         if !res.status().is_success() {
             return Err(failed(&res.status()));
         }
@@ -112,36 +124,45 @@ pub async fn components_install(
     app: AppHandle,
     ids: Vec<String>,
 ) -> std::result::Result<(), IpcError> {
-    CANCEL.store(false, Ordering::Relaxed);
-    let worker = app.clone();
-    tauri::async_runtime::spawn_blocking(move || -> Result<()> {
-        let store = FsComponents(root(&worker)?);
+    app.state::<App>()
+        .components_cancel
+        .store(false, Ordering::Relaxed);
+    run_blocking(move || {
+        let store = FsComponents(root(&app)?);
         let manifest = manifest()?;
+        let https = Https::new()?;
+        let plat = platform();
+        let state = app.state::<App>();
         for id in &ids {
+            let mut last_emit: Option<Instant> = None;
             components::install(
                 &store,
-                &Https,
+                &https,
                 &manifest,
-                &platform(),
+                &plat,
                 id,
-                &|| CANCEL.load(Ordering::Relaxed),
+                &|| state.components_cancel.load(Ordering::Relaxed),
                 &mut |done, total| {
-                    let _ = worker.emit(
-                        "ocr:component_progress",
-                        Progress {
-                            id: id.clone(),
-                            done,
-                            total,
-                        },
-                    );
+                    let now = Instant::now();
+                    let due = last_emit
+                        .is_none_or(|prev| now.duration_since(prev) >= PROGRESS_MIN_INTERVAL);
+                    if due || done >= total {
+                        last_emit = Some(now);
+                        let _ = app.emit(
+                            "ocr:component_progress",
+                            Progress {
+                                id: id.clone(),
+                                done,
+                                total,
+                            },
+                        );
+                    }
                 },
             )?;
         }
         Ok(())
     })
     .await
-    .map_err(|e| DomainError::ComponentDownload(e.to_string()))??;
-    Ok(())
 }
 
 #[tauri::command]
@@ -149,34 +170,33 @@ pub async fn components_remove(
     app: AppHandle,
     ids: Vec<String>,
 ) -> std::result::Result<(), IpcError> {
-    let worker = app.clone();
-    tauri::async_runtime::spawn_blocking(move || -> Result<()> {
-        let store = FsComponents(root(&worker)?);
+    run_blocking(move || {
+        let store = FsComponents(root(&app)?);
         let manifest = manifest()?;
+        let plat = platform();
         for id in &ids {
-            components::remove(&store, &manifest, &platform(), id)?;
+            components::remove(&store, &manifest, &plat, id)?;
         }
         Ok(())
     })
     .await
-    .map_err(|e| DomainError::FileUnreadable(e.to_string()))??;
-    Ok(())
 }
 
 #[tauri::command]
-pub fn components_cancel() {
-    CANCEL.store(true, Ordering::Relaxed);
-}
-
-#[cfg(test)]
-fn shipped() -> Manifest {
-    manifest().expect("shipped manifest parses")
+pub fn components_cancel(app: AppHandle) {
+    app.state::<App>()
+        .components_cancel
+        .store(true, Ordering::Relaxed);
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use annowltate_domain::components::Component;
+
+    fn shipped() -> Manifest {
+        manifest().expect("shipped manifest parses")
+    }
 
     /// REQ-OCR-120
     #[test]
@@ -192,6 +212,10 @@ mod tests {
     fn download_stops_at_the_pinned_size() {
         assert!(room_left(0, 10, 10).is_ok());
         assert_eq!(room_left(6, 5, 10), Err(DomainError::ComponentTooLarge));
+        assert_eq!(
+            room_left(usize::MAX, 1, u64::MAX - 1),
+            Err(DomainError::ComponentTooLarge)
+        );
     }
 
     /// REQ-OCR-120

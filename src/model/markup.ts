@@ -14,7 +14,6 @@ export const shapeColor: Record<ShapeKind, [number, number, number]> = {
   freetext: [20, 20, 20],
 };
 export const NOTE_SIZE = 24;
-export const wantsText = (t: ShapeKind) => t === "note" || t === "freetext";
 export type Pt = { x: number; y: number };
 
 export type AnnotationStyle = { rgb: [number, number, number] | null; fill?: [number, number, number] | null; width: number; opacity: number; fontSize?: number; border?: [number, number, number] | null };
@@ -39,10 +38,7 @@ export const markupColor: Record<MarkupKind, [number, number, number]> = {
   strikeout: [230, 40, 40],
 };
 
-export const hexToRgb = (hex: string): [number, number, number] | null => {
-  const m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex);
-  return m ? [parseInt(m[1]!, 16), parseInt(m[2]!, 16), parseInt(m[3]!, 16)] : null;
-};
+export { hexToRgb } from "./color";
 export const withColor = (palette: [number, number, number][], c: [number, number, number]) => (palette.some((p) => p.join() === c.join()) ? palette : [...palette, c]);
 
 export function regionOf(a: Pt, b: Pt, zoom: number): [number, number, number, number] {

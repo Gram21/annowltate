@@ -387,3 +387,43 @@ test("REQ-VIW-250 a link jump puts the destination's position at the top of the 
     vi.stubGlobal("document", before);
   }
 });
+
+test("close(id) cleans up all per-doc maps and notifies registered close hooks", () => {
+  const { useStore, registerDocCloseHook } = store;
+  open(1);
+  open(2);
+  useStore.setState({
+    stale: { 1: true, 2: true },
+    dirty: { 1: true, 2: true },
+    conflict: { 1: true },
+    liveOff: { 1: true },
+    views: { 1: { page: 2, zoom: 1.5 }, 2: { page: 1, zoom: 1 } },
+    reloaded: { 1: true },
+    signed: { 1: true },
+    scroll: { 1: 120 },
+  });
+  const closed: number[] = [];
+  const off = registerDocCloseHook((id) => closed.push(id));
+  useStore.getState().close(1);
+  off();
+  const s = useStore.getState();
+  expect(closed).toEqual([1]);
+  expect(s.docs[1]).toBeUndefined();
+  expect(s.stale[1]).toBeUndefined();
+  expect(s.dirty[1]).toBeUndefined();
+  expect(s.conflict[1]).toBeUndefined();
+  expect(s.liveOff[1]).toBeUndefined();
+  expect(s.views[1]).toBeUndefined();
+  expect(s.reloaded[1]).toBeUndefined();
+  expect(s.signed[1]).toBeUndefined();
+  expect(s.scroll[1]).toBeUndefined();
+  expect(s.stale[2]).toBe(true);
+  expect(s.dirty[2]).toBe(true);
+});
+
+test("setRibbonHidden updates state cleanly", () => {
+  store.useStore.getState().setRibbonHidden(true);
+  expect(store.useStore.getState().ribbonHidden).toBe(true);
+  store.useStore.getState().setRibbonHidden(false);
+  expect(store.useStore.getState().ribbonHidden).toBe(false);
+});

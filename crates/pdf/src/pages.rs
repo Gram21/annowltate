@@ -1,3 +1,5 @@
+use crate::gc::purge;
+use crate::util::{bad, deref_dict, field, load_editable, save_doc};
 use annowltate_domain::{DomainError, Result};
 use lopdf::{dictionary, Dictionary, Document, Object, ObjectId};
 use std::collections::HashSet;
@@ -5,21 +7,9 @@ use std::collections::HashSet;
 const INHERITED: [&[u8]; 4] = [b"Resources", b"MediaBox", b"CropBox", b"Rotate"];
 const MAX_NODES: usize = 100_000;
 
-fn bad(e: impl ToString) -> DomainError {
-    DomainError::PdfInvalid(e.to_string())
-}
-
-fn load(bytes: &[u8]) -> Result<Document> {
-    let doc = Document::load_mem(bytes).map_err(bad)?;
-    if doc.is_encrypted() {
-        return Err(bad("encrypted"));
-    }
-    Ok(doc)
-}
-
 /// REQ-PGE-50
 fn blank_like(doc: &mut Document, model: ObjectId) -> Result<ObjectId> {
-    let size = inherited(doc, model, b"MediaBox").ok_or_else(|| bad("no page size"))?;
+    let size = inherited_obj(doc, model, b"MediaBox").ok_or_else(|| bad("no page size"))?;
     Ok(doc.add_object(dictionary! {
         "Type" => "Page",
         "MediaBox" => size,
@@ -45,8 +35,11 @@ fn finish(mut doc: Document, keep: &[ObjectId]) -> Result<Vec<u8>> {
     let annots = |pages: &HashSet<ObjectId>| -> HashSet<ObjectId> {
         pages
             .iter()
-            .filter_map(|&p| doc.get_dictionary(p).ok()?.get(b"Annots").ok())
-            .filter_map(|a| doc.dereference(a).ok()?.1.as_array().ok())
+            .filter_map(|&p| {
+                field(&doc, doc.get_dictionary(p).ok()?, b"Annots")?
+                    .as_array()
+                    .ok()
+            })
             .flatten()
             .filter_map(|a| a.as_reference().ok())
             .collect()
@@ -59,9 +52,7 @@ fn finish(mut doc: Document, keep: &[ObjectId]) -> Result<Vec<u8>> {
     drop_dead_outline(&mut doc, &live)?;
     purge(&mut doc, gone, &dead);
     doc.prune_objects();
-    let mut out = Vec::new();
-    doc.save_to(&mut out).map_err(bad)?;
-    Ok(out)
+    save_doc(doc)
 }
 
 /// REQ-PGE-40, REQ-PGE-120
@@ -69,7 +60,7 @@ fn finish(mut doc: Document, keep: &[ObjectId]) -> Result<Vec<u8>> {
 /// entries that pointed at removed pages. An empty `order` leaves one blank page,
 /// because a PDF needs at least one.
 pub fn rebuild(bytes: &[u8], order: impl FnOnce(u32) -> Vec<u32>) -> Result<Vec<u8>> {
-    let mut doc = load(bytes)?;
+    let mut doc = load_editable(bytes)?;
     let all: Vec<ObjectId> = doc.get_pages().into_values().collect();
     let mut keep = order(all.len() as u32)
         .iter()
@@ -97,50 +88,59 @@ pub fn split(bytes: &[u8], groups: &[Vec<u32>]) -> Result<Vec<Vec<u8>>> {
         .collect()
 }
 
+fn append_pages(
+    doc: &mut Document,
+    keep: &mut Vec<ObjectId>,
+    at: usize,
+    other: &[u8],
+    pages: &[u32],
+) -> Result<()> {
+    let mut other = load_editable(other)?;
+    other.renumber_objects_with(doc.max_id + 1);
+    doc.max_id = other.max_id;
+    let theirs: Vec<ObjectId> = other.get_pages().into_values().collect();
+    let theirs_form = other
+        .catalog()
+        .ok()
+        .and_then(|c| c.get(b"AcroForm").ok())
+        .cloned();
+    doc.objects.extend(other.objects);
+    let added: Vec<ObjectId> = if pages.is_empty() {
+        theirs
+    } else {
+        pages
+            .iter()
+            .map(|&i| {
+                theirs
+                    .get(i as usize)
+                    .copied()
+                    .ok_or(DomainError::PageOutOfRange)
+            })
+            .collect::<Result<_>>()?
+    };
+    if let Some(form) = theirs_form {
+        adopt_fields(doc, &form, &added)?;
+    }
+    keep.splice(at..at, added);
+    Ok(())
+}
+
 /// REQ-PGE-50, REQ-PGE-60
 /// Insert pages `pages` of `other` (all pages if empty) before page `at`; `other: None` inserts one blank page.
 pub fn insert(bytes: &[u8], at: u32, other: Option<(&[u8], &[u32])>) -> Result<Vec<u8>> {
-    let mut doc = load(bytes)?;
+    let mut doc = load_editable(bytes)?;
     let mut keep: Vec<ObjectId> = doc.get_pages().into_values().collect();
     let at = (at as usize).min(keep.len());
-    let add = match other {
+    match other {
         None => {
             let model = *keep
                 .get(at.min(keep.len().saturating_sub(1)))
                 .ok_or(DomainError::PageOutOfRange)?;
-            vec![blank_like(&mut doc, model)?]
+            let blank = blank_like(&mut doc, model)?;
+            keep.insert(at, blank);
         }
-        Some((other, pages)) => {
-            let mut other = load(other)?;
-            other.renumber_objects_with(doc.max_id + 1);
-            doc.max_id = other.max_id;
-            let theirs: Vec<ObjectId> = other.get_pages().into_values().collect();
-            let theirs_form = other
-                .catalog()
-                .ok()
-                .and_then(|c| c.get(b"AcroForm").ok())
-                .cloned();
-            doc.objects.extend(other.objects);
-            let added: Vec<ObjectId> = if pages.is_empty() {
-                theirs
-            } else {
-                pages
-                    .iter()
-                    .map(|&i| {
-                        theirs
-                            .get(i as usize)
-                            .copied()
-                            .ok_or(DomainError::PageOutOfRange)
-                    })
-                    .collect::<Result<_>>()?
-            };
-            if let Some(form) = theirs_form {
-                adopt_fields(&mut doc, &form, &added)?;
-            }
-            added
-        }
-    };
-    keep.splice(at..at, add);
+        Some((other, pages)) => append_pages(&mut doc, &mut keep, at, other, pages)?,
+    }
     finish(doc, &keep)
 }
 
@@ -148,11 +148,16 @@ pub fn insert(bytes: &[u8], at: u32, other: Option<(&[u8], &[u32])>) -> Result<V
 /// One document with the pages of all `files` in order.
 pub fn merge(files: &[&[u8]]) -> Result<Vec<u8>> {
     let (first, rest) = files.split_first().ok_or(DomainError::PageOutOfRange)?;
-    rest.iter()
-        .try_fold(rebuild(first, |n| (0..n).collect())?, |acc, f| {
-            let end = page_count(&acc)?;
-            insert(&acc, end, Some((f, &[])))
-        })
+    let mut doc = load_editable(first)?;
+    let mut keep: Vec<ObjectId> = doc.get_pages().into_values().collect();
+    if keep.is_empty() {
+        return Err(DomainError::PageOutOfRange);
+    }
+    for f in rest {
+        let end = keep.len();
+        append_pages(&mut doc, &mut keep, end, f, &[])?;
+    }
+    finish(doc, &keep)
 }
 
 fn root_field(doc: &Document, mut id: ObjectId) -> ObjectId {
@@ -170,16 +175,16 @@ fn root_field(doc: &Document, mut id: ObjectId) -> ObjectId {
     id
 }
 
-/// REQ-PGE-120
-fn adopt_fields(doc: &mut Document, form: &Object, added: &[ObjectId]) -> Result<()> {
-    let mut roots: Vec<ObjectId> = Vec::new();
-    for &page in added {
-        let Ok(annots) = doc.get_dictionary(page).and_then(|d| d.get(b"Annots")) else {
+fn collect_widget_roots(doc: &Document, pages: &[ObjectId]) -> Vec<ObjectId> {
+    let mut roots = Vec::new();
+    for &page in pages {
+        let Some(list) = doc
+            .get_dictionary(page)
+            .ok()
+            .and_then(|d| field(doc, d, b"Annots"))
+            .and_then(|o| o.as_array().ok())
+        else {
             continue;
-        };
-        let list = match doc.dereference(annots).map(|x| x.1) {
-            Ok(Object::Array(a)) => a.clone(),
-            _ => continue,
         };
         for a in list {
             let Ok(id) = a.as_reference() else { continue };
@@ -194,9 +199,10 @@ fn adopt_fields(doc: &mut Document, form: &Object, added: &[ObjectId]) -> Result
             }
         }
     }
-    if roots.is_empty() {
-        return Ok(());
-    }
+    roots
+}
+
+fn ensure_acroform(doc: &mut Document, fallback: &Object) -> Result<ObjectId> {
     let base = match doc.catalog().map_err(bad)?.get(b"AcroForm") {
         Ok(Object::Reference(id)) => *id,
         Ok(Object::Dictionary(d)) => {
@@ -204,10 +210,7 @@ fn adopt_fields(doc: &mut Document, form: &Object, added: &[ObjectId]) -> Result
             doc.add_object(d)
         }
         _ => {
-            let mut d = match doc.dereference(form).map(|x| x.1) {
-                Ok(Object::Dictionary(d)) => d.clone(),
-                _ => Dictionary::new(),
-            };
+            let mut d = deref_dict(doc, fallback).cloned().unwrap_or_default();
             d.remove(b"Fields");
             doc.add_object(d)
         }
@@ -215,6 +218,16 @@ fn adopt_fields(doc: &mut Document, form: &Object, added: &[ObjectId]) -> Result
     doc.catalog_mut()
         .map_err(bad)?
         .set("AcroForm", Object::Reference(base));
+    Ok(base)
+}
+
+/// REQ-PGE-120
+fn adopt_fields(doc: &mut Document, form: &Object, added: &[ObjectId]) -> Result<()> {
+    let roots = collect_widget_roots(doc, added);
+    if roots.is_empty() {
+        return Ok(());
+    }
+    let base = ensure_acroform(doc, form)?;
     let held = doc
         .get_dictionary(base)
         .map_err(bad)?
@@ -253,7 +266,7 @@ fn adopt_fields(doc: &mut Document, form: &Object, added: &[ObjectId]) -> Result
 }
 
 pub fn page_count(bytes: &[u8]) -> Result<u32> {
-    Ok(load(bytes)?.get_pages().len() as u32)
+    Ok(load_editable(bytes)?.get_pages().len() as u32)
 }
 
 /// REQ-PGE-20
@@ -266,7 +279,7 @@ pub fn moved_order(count: u32, pages: &[u32], to: u32) -> Vec<u32> {
     rest
 }
 
-fn inherited(doc: &Document, page: ObjectId, key: &[u8]) -> Option<Object> {
+fn inherited_obj(doc: &Document, page: ObjectId, key: &[u8]) -> Option<Object> {
     let mut cur = page;
     for _ in 0..64 {
         let d = doc.get_dictionary(cur).ok()?;
@@ -289,7 +302,7 @@ fn flatten(doc: &mut Document, keep: &[ObjectId]) -> Result<()> {
         let missing: Vec<(&[u8], Object)> = INHERITED
             .iter()
             .filter(|k| doc.get_dictionary(page).is_ok_and(|d| !d.has(k)))
-            .filter_map(|k| Some((*k, inherited(doc, page, k)?)))
+            .filter_map(|k| Some((*k, inherited_obj(doc, page, k)?)))
             .collect();
         let d = doc.get_dictionary_mut(page).map_err(bad)?;
         for (k, v) in missing {
@@ -308,12 +321,7 @@ fn flatten(doc: &mut Document, keep: &[ObjectId]) -> Result<()> {
 
 fn named(doc: &Document, name: &[u8]) -> Option<Object> {
     let cat = doc.catalog().ok()?;
-    if let Some(d) = cat
-        .get(b"Dests")
-        .ok()
-        .and_then(|o| doc.dereference(o).ok())
-        .and_then(|(_, o)| o.as_dict().ok())
-    {
+    if let Some(d) = cat.get(b"Dests").ok().and_then(|o| deref_dict(doc, o)) {
         if let Ok(v) = d.get(name) {
             return doc.dereference(v).ok().map(|(_, o)| o.clone());
         }
@@ -321,19 +329,15 @@ fn named(doc: &Document, name: &[u8]) -> Option<Object> {
     let tree = cat
         .get(b"Names")
         .ok()
-        .and_then(|o| doc.dereference(o).ok())
-        .and_then(|(_, o)| o.as_dict().ok())?
+        .and_then(|o| deref_dict(doc, o))?
         .get(b"Dests")
         .ok()?;
     name_tree(doc, tree, name, 0)
 }
 
 fn name_tree(doc: &Document, node: &Object, name: &[u8], depth: usize) -> Option<Object> {
-    let d = doc.dereference(node).ok()?.1.as_dict().ok()?;
-    if let Ok(Object::Array(pairs)) = d
-        .get(b"Names")
-        .and_then(|o| doc.dereference(o).map(|x| x.1))
-    {
+    let d = deref_dict(doc, node)?;
+    if let Some(Object::Array(pairs)) = field(doc, d, b"Names") {
         for kv in pairs.chunks(2) {
             if let [Object::String(k, _), v] = kv {
                 if k == name {
@@ -343,31 +347,28 @@ fn name_tree(doc: &Document, node: &Object, name: &[u8], depth: usize) -> Option
         }
     }
     if depth < 32 {
-        if let Ok(Object::Array(kids)) =
-            d.get(b"Kids").and_then(|o| doc.dereference(o).map(|x| x.1))
-        {
+        if let Some(Object::Array(kids)) = field(doc, d, b"Kids") {
             return kids.iter().find_map(|k| name_tree(doc, k, name, depth + 1));
         }
     }
     None
 }
 
-fn target(doc: &Document, dest: &Object) -> Option<ObjectId> {
-    match doc.dereference(dest).ok()?.1 {
+fn dest_page_id(doc: &Document, obj: &Object) -> Option<ObjectId> {
+    match obj {
         Object::Array(a) => a.first()?.as_reference().ok(),
-        Object::Dictionary(d) => match doc.dereference(d.get(b"D").ok()?).ok()?.1 {
+        Object::Dictionary(d) => match field(doc, d, b"D")? {
             Object::Array(a) => a.first()?.as_reference().ok(),
-            _ => None,
-        },
-        Object::Name(n) | Object::String(n, _) => match named(doc, n)? {
-            Object::Array(a) => a.first()?.as_reference().ok(),
-            Object::Dictionary(d) => match doc.dereference(d.get(b"D").ok()?).ok()?.1 {
-                Object::Array(a) => a.first()?.as_reference().ok(),
-                _ => None,
-            },
             _ => None,
         },
         _ => None,
+    }
+}
+
+fn target(doc: &Document, dest: &Object) -> Option<ObjectId> {
+    match doc.dereference(dest).ok()?.1 {
+        Object::Name(n) | Object::String(n, _) => dest_page_id(doc, &named(doc, n)?),
+        other => dest_page_id(doc, other),
     }
 }
 
@@ -375,7 +376,7 @@ fn item_target(doc: &Document, d: &Dictionary) -> Option<ObjectId> {
     if let Ok(dest) = d.get(b"Dest") {
         return target(doc, dest);
     }
-    let action = doc.dereference(d.get(b"A").ok()?).ok()?.1.as_dict().ok()?;
+    let action = deref_dict(doc, d.get(b"A").ok()?)?;
     (action.get(b"S").ok()?.as_name().ok()? == b"GoTo")
         .then(|| target(doc, action.get(b"D").ok()?))?
 }
@@ -398,7 +399,7 @@ fn drop_dead_links(doc: &mut Document, keep: &[ObjectId], live: &HashSet<ObjectI
         let kept: Vec<Object> = list
             .iter()
             .filter(|a| {
-                let Some(d) = doc.dereference(a).ok().and_then(|(_, o)| o.as_dict().ok()) else {
+                let Some(d) = deref_dict(doc, a) else {
                     return true;
                 };
                 let is_link = d
@@ -453,6 +454,26 @@ fn first_child(doc: &Document, id: ObjectId) -> Option<ObjectId> {
         .ok()
 }
 
+fn relink_siblings(doc: &mut Document, parent: ObjectId, kept: &[(ObjectId, i64)]) -> Result<()> {
+    for (n, &(id, _)) in kept.iter().enumerate() {
+        let d = doc.get_dictionary_mut(id).map_err(bad)?;
+        d.set("Parent", Object::Reference(parent));
+        match n.checked_sub(1) {
+            Some(p) => d.set("Prev", Object::Reference(kept[p].0)),
+            None => {
+                d.remove(b"Prev");
+            }
+        }
+        match kept.get(n + 1) {
+            Some(&(next, _)) => d.set("Next", Object::Reference(next)),
+            None => {
+                d.remove(b"Next");
+            }
+        }
+    }
+    Ok(())
+}
+
 fn prune(
     doc: &mut Document,
     parent: ObjectId,
@@ -477,22 +498,7 @@ fn prune(
         }
         kept.push((id, below));
     }
-    for (n, &(id, _)) in kept.iter().enumerate() {
-        let d = doc.get_dictionary_mut(id).map_err(bad)?;
-        d.set("Parent", Object::Reference(parent));
-        match n.checked_sub(1) {
-            Some(p) => d.set("Prev", Object::Reference(kept[p].0)),
-            None => {
-                d.remove(b"Prev");
-            }
-        }
-        match kept.get(n + 1) {
-            Some(&(next, _)) => d.set("Next", Object::Reference(next)),
-            None => {
-                d.remove(b"Next");
-            }
-        }
-    }
+    relink_siblings(doc, parent, &kept)?;
     let total: i64 = kept.iter().map(|&(_, below)| 1 + below).sum();
     let closed = doc
         .get_dictionary(parent)
@@ -530,110 +536,6 @@ fn drop_dead_outline(doc: &mut Document, live: &HashSet<ObjectId>) -> Result<()>
         doc.catalog_mut().map_err(bad)?.remove(b"Outlines");
     }
     Ok(())
-}
-
-/// REQ-PGE-40, REQ-PGE-80, REQ-PGE-270
-/// Deletes the objects in `gone` and everything that belongs to them, and removes every reference to them.
-/// An object belongs to a deleted one through `/Parent` (popups, widgets), `/IRT` (replies), `/Obj`
-/// (structure references), `/Pg` (structure elements without kept children), `/P` to a page in `pages`,
-/// a destination to a page in `pages`, or `/Kids` that are all deleted (fields).
-pub(crate) fn purge(doc: &mut Document, mut gone: HashSet<ObjectId>, pages: &HashSet<ObjectId>) {
-    loop {
-        let more: Vec<ObjectId> = doc
-            .objects
-            .iter()
-            .filter(|(id, o)| !gone.contains(id) && doomed(o, &gone, pages))
-            .map(|(id, _)| *id)
-            .collect();
-        if more.is_empty() {
-            break;
-        }
-        gone.extend(more);
-    }
-    doc.objects.retain(|id, _| !gone.contains(id));
-    for o in doc.objects.values_mut() {
-        scrub(o, &gone, pages);
-    }
-}
-
-fn is_gone(o: &Object, gone: &HashSet<ObjectId>) -> bool {
-    o.as_reference().is_ok_and(|r| gone.contains(&r))
-}
-
-fn doomed(o: &Object, gone: &HashSet<ObjectId>, pages: &HashSet<ObjectId>) -> bool {
-    let d = match o {
-        Object::Reference(r) => return gone.contains(r),
-        Object::Array(a) => {
-            return matches!(a.as_slice(), [Object::Reference(p), Object::Name(_), ..] if pages.contains(p))
-        }
-        Object::Dictionary(d) => d,
-        Object::Stream(s) => &s.dict,
-        _ => return false,
-    };
-    let at = |k: &[u8]| d.get(k).ok();
-    fn kept_kid(o: &Object, gone: &HashSet<ObjectId>) -> bool {
-        match o {
-            Object::Reference(r) => !gone.contains(r),
-            Object::Dictionary(d) => d
-                .get(b"Pg")
-                .and_then(Object::as_reference)
-                .is_ok_and(|p| !gone.contains(&p)),
-            Object::Array(a) => a.iter().any(|k| kept_kid(k, gone)),
-            _ => false,
-        }
-    }
-    [&b"Parent"[..], b"IRT", b"Obj"]
-        .iter()
-        .any(|k| at(k).is_some_and(|o| is_gone(o, gone)))
-        || at(b"Pg").is_some_and(|o| is_gone(o, gone))
-            && !at(b"K").is_some_and(|k| kept_kid(k, gone))
-        || at(b"P")
-            .and_then(|o| o.as_reference().ok())
-            .is_some_and(|p| pages.contains(&p))
-        || at(b"D").is_some_and(|o| doomed(o, gone, pages))
-        || matches!(at(b"Kids"), Some(Object::Array(k)) if !k.is_empty() && k.iter().all(|o| is_gone(o, gone)))
-}
-
-fn scrub(o: &mut Object, gone: &HashSet<ObjectId>, pages: &HashSet<ObjectId>) {
-    match o {
-        Object::Array(a) => {
-            a.retain(|i| !doomed(i, gone, pages));
-            a.iter_mut().for_each(|i| scrub(i, gone, pages));
-        }
-        Object::Dictionary(d) => scrub_dict(d, gone, pages),
-        Object::Stream(s) => scrub_dict(&mut s.dict, gone, pages),
-        _ => {}
-    }
-}
-
-fn scrub_dict(d: &mut Dictionary, gone: &HashSet<ObjectId>, pages: &HashSet<ObjectId>) {
-    for key in [&b"Names"[..], b"Nums"] {
-        if let Ok(Object::Array(pairs)) = d.get_mut(key) {
-            *pairs = pairs
-                .chunks(2)
-                .filter(|kv| !kv.get(1).is_some_and(|v| doomed(v, gone, pages)))
-                .flatten()
-                .cloned()
-                .collect();
-            // ParentTree arrays are indexed by MCID, so a deleted element becomes null to keep the others in place.
-            for v in pairs.iter_mut() {
-                if let Object::Array(items) = v {
-                    for i in items.iter_mut().filter(|i| doomed(i, gone, pages)) {
-                        *i = Object::Null;
-                    }
-                }
-            }
-        }
-    }
-    let dead: Vec<Vec<u8>> = d
-        .iter()
-        .filter(|(_, v)| doomed(v, gone, pages))
-        .map(|(k, _)| k.clone())
-        .collect();
-    for k in dead {
-        d.remove(&k);
-    }
-    d.iter_mut().for_each(|(_, v)| scrub(v, gone, pages));
 }
 
 #[cfg(test)]

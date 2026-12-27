@@ -63,19 +63,40 @@ export function moveTab(s: TabsState, id: number, to: number): TabsState {
 // REQ-TAB-112
 export function dropTab(s: TabsState, id: number, targetId: number, after: boolean, outside = false): TabsState {
   const target = s.tabs.find((t) => t.id === targetId);
-  if (!target || id === targetId || !s.tabs.some((t) => t.id === id)) return s;
+  const moved = s.tabs.find((t) => t.id === id);
+  if (!target || !moved || id === targetId) return s;
   const rest = s.tabs.filter((t) => t.id !== id);
   const at = rest.findIndex((t) => t.id === targetId) + (after ? 1 : 0);
   const members = rest.filter((t) => t.groupId !== undefined && t.groupId === target.groupId);
   const atEdge = after ? target.id === members.at(-1)?.id : target.id === members[0]?.id;
   const groupId = outside && atEdge ? undefined : target.groupId;
-  const moved = s.tabs.find((t) => t.id === id)!;
   const tabs = [...rest.slice(0, at), { ...moved, groupId }, ...rest.slice(at)];
   return { ...s, tabs: pinnedFirst(tabs), groups: s.groups.filter((g) => tabs.some((t) => t.groupId === g.id)) };
 }
 
+export type TabSlotRect = { id: number; left: number; width: number; groupId?: string };
+export type DropTarget = { id: number; edge: "before" | "after"; joinGroup: boolean };
+
+export function dropTargetAt(
+  clientX: number,
+  draggedId: number,
+  slots: readonly TabSlotRect[],
+  outside = false,
+): DropTarget | null {
+  const hit = slots.find((s) => clientX >= s.left && clientX <= s.left + s.width);
+  if (!hit || hit.id === draggedId) return null;
+  const after = clientX > hit.left + hit.width / 2;
+  const rim = after ? clientX > hit.left + hit.width * 0.75 : clientX < hit.left + hit.width * 0.25;
+  return {
+    id: hit.id,
+    edge: after ? "after" : "before",
+    joinGroup: hit.groupId !== undefined && !(outside || rim),
+  };
+}
+
 export function pinTab(s: TabsState, id: number, pinned: boolean): TabsState {
-  return { ...patch(s, id, { pinned }), tabs: pinnedFirst(patch(s, id, { pinned }).tabs) };
+  const next = patch(s, id, { pinned });
+  return { ...next, tabs: pinnedFirst(next.tabs) };
 }
 
 export function newGroup(s: TabsState, ids: number[], group: Omit<TabGroup, "collapsed">): TabsState {

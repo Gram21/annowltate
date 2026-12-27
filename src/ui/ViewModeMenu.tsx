@@ -1,35 +1,21 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
+import { useShallow } from "zustand/react/shallow";
 import { commands } from "../model/commands";
-import { translate } from "../model/i18n";
+import { translate, type Key } from "../model/i18n";
 import { viewModes } from "../model/views";
 import { run, useStore } from "../state/store";
 import { Icon } from "./icons";
 import { Tip } from "./Tooltip";
+import { handleMenuArrows, useDismiss } from "./useDismiss";
 
 export function ViewModeMenu({ disabled, shortcuts }: { disabled: boolean; shortcuts: string[] }) {
-  const { mode, locale } = useStore();
+  const { mode, locale } = useStore(useShallow((s) => ({ mode: s.mode, locale: s.locale })));
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLSpanElement>(null);
-  const t = (k: Parameters<typeof translate>[1]) => translate(locale, k);
+  const t = (k: Key) => translate(locale, k);
 
-  useEffect(() => {
-    if (!open) return;
-    const onDown = (e: PointerEvent) => {
-      if (!box.current?.contains(e.target as Node)) setOpen(false);
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setOpen(false);
-    };
-    const close = () => setOpen(false);
-    window.addEventListener("pointerdown", onDown, true);
-    window.addEventListener("keydown", onKey);
-    window.addEventListener("blur", close);
-    return () => {
-      window.removeEventListener("pointerdown", onDown, true);
-      window.removeEventListener("keydown", onKey);
-      window.removeEventListener("blur", close);
-    };
-  }, [open]);
+  const close = useCallback(() => setOpen(false), []);
+  useDismiss(open, box, close);
 
   return (
     <span ref={box} className="menu viewmode">
@@ -39,7 +25,7 @@ export function ViewModeMenu({ disabled, shortcuts }: { disabled: boolean; short
         </button>
       </Tip>
       {open && (
-        <div role="menu" aria-label={t("cmd.viewMode")} className="menu-items">
+        <div role="menu" aria-label={t("cmd.viewMode")} className="menu-items" onKeyDown={(e) => handleMenuArrows(e)}>
           {viewModes.map((m) => (
             <button
               key={m}

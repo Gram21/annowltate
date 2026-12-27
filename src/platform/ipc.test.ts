@@ -6,7 +6,7 @@ const listen = vi.hoisted(() => vi.fn());
 vi.mock("@tauri-apps/api/event", () => ({ listen }));
 vi.mock("@tauri-apps/api/window", () => ({ getCurrentWindow: () => ({ label: "win-2" }) }));
 
-import { docFormFlatten, docFormReset, onCloseRequested, onMenuCommand, sessionRestoreLast, sessionSave } from "./ipc";
+import { docFormFlatten, docFormReset, fetchTile, onCloseRequested, onMenuCommand, sessionRestoreLast, sessionSave } from "./ipc";
 
 beforeEach(() => invoke.mockClear());
 
@@ -38,4 +38,16 @@ test("REQ-TAB-130 event listeners only hear events for their own window", () => 
   onMenuCommand(() => {});
   expect(listen).toHaveBeenCalledWith("app:close_requested", expect.any(Function), { target: "win-2" });
   expect(listen).toHaveBeenCalledWith("menu:command", expect.any(Function), { target: "win-2" });
+});
+
+test("fetchTile validates buffer length and tile dimensions", async () => {
+  const mkRes = (buf: ArrayBuffer) => ({ ok: true, arrayBuffer: async () => buf });
+  vi.stubGlobal("fetch", vi.fn()
+    .mockResolvedValueOnce(mkRes(new ArrayBuffer(4)))
+    .mockResolvedValueOnce(mkRes(new Uint32Array([0, 2, 0, 0]).buffer))
+    .mockResolvedValueOnce(mkRes(new Uint32Array([2, 2, 0]).buffer)));
+  expect(await fetchTile(1, 0, 0, 1, 0, 0)).toBeNull();
+  expect(await fetchTile(1, 0, 0, 1, 0, 0)).toBeNull();
+  expect(await fetchTile(1, 0, 0, 1, 0, 0)).toBeNull();
+  vi.unstubAllGlobals();
 });

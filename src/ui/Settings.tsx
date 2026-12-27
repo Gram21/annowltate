@@ -1,139 +1,52 @@
 import { useEffect, useState } from "react";
 import { languages, translate, type Key } from "../model/i18n";
-import { commands, defaultMenu, ribbonTabs, separator } from "../model/commands";
-import { activeProfile, addIn, allProfiles, copyProfile, defaultRibbon, deleteProfile, importProfile, isBuiltin, moveIn, removeIn, saveProfile, setActive, shortcutConflicts, shortcutOf, validateProfile, type Groups, type Profile } from "../model/profiles";
+import { activeProfile, allProfiles, clampSettle, copyProfile, deleteProfile, importProfile, isBuiltin, setActive, SETTLE_DEFAULT, SETTLE_MAX, SETTLE_MIN } from "../model/profiles";
+import { isMac } from "../model/shortcuts";
 import { editorPresets, parseEditor, presetOf, type EditorPreset } from "../model/synctex";
-import { checkForUpdates, commitSettings, exportProfileFile, loadAuthor, loadEditorCommand, loadLanguage, loadSessionStart, loadSettle, run, saveAuthor, saveLanguage, saveEditorCommand, saveSessionStart, saveSettle, useStore, type SessionStart } from "../state/store";
+import {
+  checkForUpdates,
+  commitSettings,
+  exportProfileFile,
+  loadAuthor,
+  loadEditorCommand,
+  loadLanguage,
+  loadSessionStart,
+  loadSettle,
+  run,
+  saveAuthor,
+  saveEditorCommand,
+  saveLanguage,
+  saveSessionStart,
+  saveSettle,
+  useStore,
+  type SessionStart,
+} from "../state/store";
 import { DialogHeader } from "./DialogHeader";
+import { ProfileEditor } from "./settings/ProfileEditor";
 import { useDialog } from "./useDialog";
-import { Tip } from "./Tooltip";
 
-type T = (k: Key) => string;
-
-const commandIds = Object.keys(commands);
-const toolbarIds = [...commandIds, "@page", "@zoom"];
-const label = (t: T, id: string) => (id === separator ? "────" : id.startsWith("@") ? t(id === "@page" ? "settings.widgetPage" : "settings.widgetZoom") : t(commands[id]!.label));
-
-function GroupEditor({ groups, onChange, available, t, multi }: { groups: Groups; onChange: (g: Groups) => void; available: string[]; t: T; multi: boolean }) {
-  return (
-    <div>
-      {groups.map((row, g) => (
-        <div key={g} className="group">
-          {row.map((id, i) => (
-            <span key={`${id}-${i}`}>
-              {label(t, id)}
-              <Tip label={t("settings.moveUp")}><button type="button" aria-label={`${t("settings.moveUp")}: ${label(t, id)}`} disabled={i === 0} onClick={() => onChange(moveIn(groups, g, i, -1))}>↑</button></Tip>
-              <Tip label={t("settings.moveDown")}><button type="button" aria-label={`${t("settings.moveDown")}: ${label(t, id)}`} disabled={i === row.length - 1} onClick={() => onChange(moveIn(groups, g, i, 1))}>↓</button></Tip>
-              <Tip label={t("settings.hide")}><button type="button" aria-label={`${t("settings.hide")}: ${label(t, id)}`} onClick={() => onChange(removeIn(groups, g, i))}>×</button></Tip>
-            </span>
-          ))}
-          <select aria-label={t("settings.add")} value="" onChange={(e) => e.target.value && onChange(addIn(groups, g, e.target.value))}>
-            <option value="">{t("settings.add")}</option>
-            {available.map((id) => (
-              <option key={id} value={id}>{label(t, id)}</option>
-            ))}
-          </select>
-        </div>
-      ))}
-      {multi && <button type="button" onClick={() => onChange([...groups, []])}>{t("settings.addGroup")}</button>}
-    </div>
-  );
-}
-
-function ProfileEditor({ profile, t, mac, onError }: { profile: Profile; t: T; mac: boolean; onError: (message: string | null) => void }) {
-  const [draft, setDraft] = useState<Profile>(() => ({ ...profile, ribbon: { ...defaultRibbon, ...profile.ribbon }, menu: { ...defaultMenu, ...profile.menu } }));
-  const conflicts = shortcutConflicts(draft);
-  const save = () => {
-    try {
-      commitSettings((s) => saveProfile(s, validateProfile(draft)));
-      onError(null);
-    } catch {
-      onError(t("settings.invalid"));
-    }
-  };
-  const setShortcut = (id: string, keys: string[]) => setDraft((d) => ({ ...d, shortcuts: { ...d.shortcuts, [id]: keys } }));
-  return (
-    <div>
-      <h2>{t("settings.toolbar")}</h2>
-      <GroupEditor
-        multi
-        t={t}
-        groups={draft.toolbar}
-        available={toolbarIds.filter((id) => !draft.toolbar.flat().includes(id))}
-        onChange={(toolbar) => setDraft((d) => ({ ...d, toolbar }))}
-      />
-      <h2>{t("settings.ribbon")}</h2>
-      {ribbonTabs.map((r) => {
-        const groups = draft.ribbon?.[r.id] ?? [];
-        return (
-          <div key={r.id}>
-            <h3>{t(r.label as Key)}</h3>
-            <GroupEditor
-              multi
-              t={t}
-              groups={groups}
-              available={commandIds.filter((id) => !groups.flat().includes(id))}
-              onChange={(next) => setDraft((d) => ({ ...d, ribbon: { ...d.ribbon, [r.id]: next } }))}
-            />
-          </div>
-        );
-      })}
-      <h2>{t("settings.menu")}</h2>
-      {Object.keys(defaultMenu).map((m) => {
-        const items = draft.menu?.[m] ?? [];
-        return (
-          <div key={m}>
-            <h3>{t(`menu.${m}` as Key)}</h3>
-            <GroupEditor
-              multi={false}
-              t={t}
-              groups={[items]}
-              available={commandIds.filter((id) => !items.includes(id))}
-              onChange={(next) => setDraft((d) => ({ ...d, menu: { ...d.menu, [m]: next[0] ?? [] } }))}
-            />
-          </div>
-        );
-      })}
-      <h2>{t("settings.shortcuts")}</h2>
-      {commandIds.map((id) => (
-        <div key={id}>
-          <label>
-            {label(t, id)}
-            <input
-              readOnly
-              value={(draft.shortcuts[id] ?? []).join(", ")}
-              onKeyDown={(e) => {
-                const key = shortcutOf(e, mac);
-                if (!key) return;
-                e.preventDefault();
-                setShortcut(id, [key]);
-              }}
-            />
-          </label>
-          <button type="button" onClick={() => setShortcut(id, [])}>{t("settings.clear")}</button>
-        </div>
-      ))}
-      {conflicts.map((c) => (
-        <p role="alert" key={c.key}>{t("settings.conflict")} {c.key}: {c.ids.map((id) => label(t, id)).join(", ")}</p>
-      ))}
-      <div className="actions">
-        <button type="button" disabled={conflicts.length > 0} onClick={save}>{t("settings.save")}</button>
-      </div>
-    </div>
-  );
-}
+const presetLabels: Record<keyof typeof editorPresets, string> = {
+  vscode: "VS Code",
+  texstudio: "TeXstudio",
+  zed: "Zed",
+  vim: "Vim",
+  emacs: "Emacs",
+};
+const presetKeys = Object.keys(editorPresets) as (keyof typeof editorPresets)[];
 
 export function Settings() {
   const open = useStore((s) => s.settingsOpen);
   const settings = useStore((s) => s.settings);
   const locale = useStore((s) => s.locale);
+  const focus = useStore((s) => s.settingsFocus);
   const [error, setError] = useState<string | null>(null);
   const [editorText, setEditorText] = useState("");
   const [preset, setPreset] = useState<EditorPreset>("custom");
   const [sessionStart, setSessionStart] = useState<SessionStart>("restore");
-  const [settle, setSettle] = useState(300);
+  const [settle, setSettle] = useState(SETTLE_DEFAULT);
   const [author, setAuthor] = useState("");
   const [language, setLanguage] = useState("");
+
   useEffect(() => {
     if (!open) return;
     void loadEditorCommand()
@@ -147,19 +60,22 @@ export function Settings() {
     void loadAuthor().then(setAuthor, () => undefined);
     void loadLanguage().then(setLanguage, () => undefined);
   }, [open]);
+
   const close = () => {
     setError(null);
     useStore.setState({ settingsOpen: false, settingsFocus: null });
   };
   const root = useDialog(open, close);
-  const focus = useStore((s) => s.settingsFocus);
+
   useEffect(() => {
     if (open && focus === "synctex") document.getElementById("synctex-command")?.focus();
   }, [open, focus]);
+
   if (!open) return null;
   const t = (k: Key) => translate(locale, k);
   const active = activeProfile(settings);
-  const mac = /Mac/i.test(navigator.platform);
+  const mac = isMac();
+
   const attempt = (change: () => void) => {
     try {
       change();
@@ -168,18 +84,24 @@ export function Settings() {
       setError(t("settings.invalid"));
     }
   };
-  const importFile = async (file: File) => {
-    try {
-      const text = await file.text();
-      commitSettings((s) => importProfile(s, text));
-      setError(null);
-    } catch {
-      setError(t("settings.invalid"));
-    }
+  const runSetting = (task: Promise<unknown>, errorKey: Key | ((e: unknown) => Key), onSuccess?: () => void) => {
+    void task.then(
+      () => {
+        onSuccess?.();
+        setError(null);
+      },
+      (e: unknown) => setError(t(typeof errorKey === "function" ? errorKey(e) : errorKey)),
+    );
   };
-  const exportFile = () => void exportProfileFile(active).then(() => setError(null), () => setError(t("settings.exportFailed")));
+  const importFile = (file: File) => {
+    runSetting(
+      file.text().then((text) => commitSettings((s) => importProfile(s, text))),
+      "settings.invalid",
+    );
+  };
+
   return (
-    <div ref={root} className="metabox" role="dialog" aria-label={t("cmd.settings")}>
+    <div ref={root} className="metabox" role="dialog" aria-modal="true" aria-label={t("cmd.settings")}>
       <div>
         <DialogHeader title={t("cmd.settings")} onClose={close} />
         <h2>{t("settings.sectionProfile")}</h2>
@@ -197,7 +119,7 @@ export function Settings() {
           <button type="button" onClick={() => void run("settings.reset")}>{t("cmd.settingsReset")}</button>
         </div>
         <div className="actions">
-          <button type="button" onClick={exportFile}>{t("settings.export")}</button>
+          <button type="button" onClick={() => runSetting(exportProfileFile(active), "settings.exportFailed")}>{t("settings.export")}</button>
           <label>
             {t("settings.import")}
             <input
@@ -206,7 +128,7 @@ export function Settings() {
               onChange={(e) => {
                 const file = e.target.files?.[0];
                 e.target.value = "";
-                if (file) void importFile(file);
+                if (file) importFile(file);
               }}
             />
           </label>
@@ -219,10 +141,7 @@ export function Settings() {
             value={sessionStart}
             onChange={(e) => {
               const next = e.target.value as SessionStart;
-              void saveSessionStart(next).then(() => {
-                setSessionStart(next);
-                setError(null);
-              }, () => setError(t("settings.restoreSaveFailed")));
+              runSetting(saveSessionStart(next), "settings.restoreSaveFailed", () => setSessionStart(next));
             }}
           >
             <option value="restore">{t("settings.sessionStart.restore")}</option>
@@ -234,15 +153,15 @@ export function Settings() {
           {t("settings.settle")}
           <input
             type="number"
-            min={100}
-            max={5000}
+            min={SETTLE_MIN}
+            max={SETTLE_MAX}
             step={50}
             value={settle}
             onChange={(e) => setSettle(Number(e.target.value))}
             onBlur={() => {
-              const next = Math.min(5000, Math.max(100, Math.round(settle) || 300));
+              const next = clampSettle(settle);
               setSettle(next);
-              void saveSettle(next).then(() => setError(null), () => setError(t("settings.restoreSaveFailed")));
+              runSetting(saveSettle(next), "settings.restoreSaveFailed");
             }}
           />
         </label>
@@ -264,10 +183,7 @@ export function Settings() {
             value={language}
             onChange={(e) => {
               const next = e.target.value;
-              void saveLanguage(next).then(() => {
-                setLanguage(next);
-                setError(null);
-              }, () => setError(t("settings.languageSaveFailed")));
+              runSetting(saveLanguage(next), "settings.languageSaveFailed", () => setLanguage(next));
             }}
           >
             <option value="">{t("settings.languageSystem")}</option>
@@ -282,7 +198,7 @@ export function Settings() {
         </label>
         <p className="hint">{t("settings.authorHint")}</p>
         <div className="actions">
-          <button type="button" onClick={() => void saveAuthor(author).then(() => setError(null), () => setError(t("settings.authorSaveFailed")))}>{t("settings.authorSave")}</button>
+          <button type="button" onClick={() => runSetting(saveAuthor(author), "settings.authorSaveFailed")}>{t("settings.authorSave")}</button>
         </div>
         <h2>{t("settings.sectionUpdates")}</h2>
         <label className="toggle">
@@ -296,34 +212,48 @@ export function Settings() {
         <h2>{t("settings.synctex")}</h2>
         <label>
           {t("settings.synctexPreset")}
-          <select value={preset} onChange={(e) => {
-            const next = e.target.value as EditorPreset;
-            setPreset(next);
-            if (next !== "custom") setEditorText(editorPresets[next].join("\n"));
-          }}>
-            <option value="vscode">VS Code</option>
-            <option value="texstudio">TeXstudio</option>
-            <option value="zed">Zed</option>
-            <option value="vim">Vim</option>
-            <option value="emacs">Emacs</option>
+          <select
+            value={preset}
+            onChange={(e) => {
+              const next = e.target.value as EditorPreset;
+              setPreset(next);
+              if (next !== "custom") setEditorText(editorPresets[next].join("\n"));
+            }}
+          >
+            {presetKeys.map((k) => (
+              <option key={k} value={k}>{presetLabels[k]}</option>
+            ))}
             <option value="custom">{t("settings.synctexCustom")}</option>
           </select>
         </label>
         <label>
           {t("settings.synctexCommand")}
-          <textarea id="synctex-command" value={editorText} onChange={(e) => {
-            setEditorText(e.target.value);
-            setPreset(presetOf(parseEditor(e.target.value)));
-          }} />
+          <textarea
+            id="synctex-command"
+            value={editorText}
+            onChange={(e) => {
+              setEditorText(e.target.value);
+              setPreset(presetOf(parseEditor(e.target.value)));
+            }}
+          />
         </label>
         <div className="actions">
-          <button type="button" onClick={() => void saveEditorCommand(parseEditor(editorText)).then(() => setError(null), (e: unknown) => setError(t((e as { code?: string } | null)?.code === "synctex.editor_declined" ? "synctex.editor_declined" : "settings.synctexSaveFailed")))}>{t("settings.synctexSave")}</button>
+          <button
+            type="button"
+            onClick={() =>
+              runSetting(saveEditorCommand(parseEditor(editorText)), (e) =>
+                (e as { code?: string } | null)?.code === "synctex.editor_declined" ? "synctex.editor_declined" : "settings.synctexSaveFailed",
+              )
+            }
+          >
+            {t("settings.synctexSave")}
+          </button>
         </div>
         {error && <p role="alert">{error}</p>}
         {isBuiltin(active.name) ? (
           <p>{t("settings.readOnly")}</p>
         ) : (
-          <ProfileEditor key={JSON.stringify(active)} profile={active} t={t} mac={mac} onError={setError} />
+          <ProfileEditor key={active.name} profile={active} t={t} mac={mac} onError={setError} />
         )}
         <div className="actions">
           <button type="button" onClick={close}>{t("settings.close")}</button>

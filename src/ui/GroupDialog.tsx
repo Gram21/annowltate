@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import { useShallow } from "zustand/react/shallow";
+import { HEX_COLOR_RE } from "../model/color";
 import { labelInk } from "../model/contrast";
 import { translate, type Key } from "../model/i18n";
 import { COLORS, deleteSavedGroup, listSavedGroups, openSavedGroup, useStore, type SavedGroup } from "../state/store";
@@ -8,7 +10,17 @@ import { useDialog } from "./useDialog";
 const titles = { rename: "cmd.groupRename", color: "cmd.groupSetColor", move: "cmd.tabMoveToGroup", saved: "group.saved" } as const;
 
 export function GroupDialog() {
-  const { groupEdit, tabs, groups, locale, rename, recolor, setGroup } = useStore();
+  const { groupEdit, tabs, groups, locale, rename, recolor, setGroup } = useStore(
+    useShallow((s) => ({
+      groupEdit: s.groupEdit,
+      tabs: s.tabs,
+      groups: s.groups,
+      locale: s.locale,
+      rename: s.rename,
+      recolor: s.recolor,
+      setGroup: s.setGroup,
+    })),
+  );
   const close = () => useStore.setState({ groupEdit: null });
   const root = useDialog(groupEdit !== null, close);
   const [saved, setSaved] = useState<SavedGroup[]>([]);
@@ -21,7 +33,7 @@ export function GroupDialog() {
   const tab = tabs.find((x) => x.id === groupEdit.tab);
   const group = groups.find((g) => g.id === tab?.groupId);
   return (
-    <div ref={root} className="metabox" role="dialog" aria-label={t(titles[groupEdit.mode])}>
+    <div ref={root} className="metabox" role="dialog" aria-modal="true" aria-label={t(titles[groupEdit.mode])}>
       <div>
         <DialogHeader title={t(titles[groupEdit.mode])} onClose={close} />
         {groupEdit.mode === "rename" && group && (
@@ -48,12 +60,14 @@ export function GroupDialog() {
             <p>{t("group.color")}</p>
             <div className="swatches">
               {COLORS.map((c) => (
-                <button key={c} type="button" aria-label={c} title={c} aria-pressed={group.color.toLowerCase() === c.toLowerCase()} style={{ background: c }} onClick={() => (recolor(group.id, c), close())}>{group.color.toLowerCase() === c.toLowerCase() ? "✓" : ""}</button>
+                <button key={c} type="button" aria-label={c} title={c} aria-pressed={group.color.toLowerCase() === c.toLowerCase()} style={{ background: c }} onClick={() => (recolor(group.id, c), close())}>
+                  {group.color.toLowerCase() === c.toLowerCase() ? "✓" : ""}
+                </button>
               ))}
             </div>
             <label className="color-custom">
               {t("group.colorCustom")}
-              <input type="color" aria-label={t("group.colorCustom")} value={/^#[0-9a-f]{6}$/i.test(group.color) ? group.color : "#4285f4"} onChange={(e) => recolor(group.id, e.target.value)} />
+              <input type="color" aria-label={t("group.colorCustom")} value={HEX_COLOR_RE.test(group.color) ? group.color : "#4285f4"} onChange={(e) => recolor(group.id, e.target.value)} />
             </label>
           </div>
         )}
@@ -64,7 +78,16 @@ export function GroupDialog() {
               <div key={g.id} className="actions">
                 <span style={{ background: g.color, color: labelInk(g.color) }} className="group-label">{g.name} ({g.count})</span>
                 <button type="button" onClick={() => (void openSavedGroup(g.id), close())}>{t("group.savedOpen")}</button>
-                <button type="button" onClick={() => void deleteSavedGroup(g.id).then(() => setSaved((l) => l.filter((x) => x.id !== g.id)))}>{t("group.savedDelete")}</button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    void deleteSavedGroup(g.id)
+                      .then(() => setSaved((l) => l.filter((x) => x.id !== g.id)))
+                      .catch(() => undefined)
+                  }
+                >
+                  {t("group.savedDelete")}
+                </button>
               </div>
             ))}
           </div>

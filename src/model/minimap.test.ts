@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { MINIMAP_MAX_HEIGHT, MINIMAP_MIN_VIEW, MINIMAP_WIDTH, minimapHeight, minimapScale, pageTops, pagesIn, scrollLeftAfter, scrollTopAfter, stripOffset, viewportBox, visibleSpan } from "./minimap";
+import { MINIMAP_MAX_HEIGHT, MINIMAP_MIN_VIEW, MINIMAP_WIDTH, minimapHeight, minimapPageX, minimapScale, pageTops, pagesIn, scrollLeftAfter, scrollTopAfter, stripOffset, viewportBox, visibleSpan } from "./minimap";
 
 const A4_W = 595;
 const A4_H = 842;
@@ -105,5 +105,10 @@ test("REQ-VIW-390 a click or drag scrolls the main view horizontally and stays i
   expect(scrollLeftAfter(view, 5000)).toBe(1600);
   expect(scrollLeftAfter(view, -1000)).toBe(0);
   expect(scrollLeftAfter({ ...view, scrollWidth: 800 }, 100)).toBe(0);
+});
+
+test("minimapPageX centers narrower pages in the minimap strip", () => {
+  expect(minimapPageX(500, 0.2)).toBe(0);
+  expect(minimapPageX(300, 0.2)).toBe(20);
 });
 

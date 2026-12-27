@@ -1,3 +1,5 @@
+import { hexToRgbOr } from "./color";
+
 const SOFT = 40;
 
 /** REQ-SIG-30 */
@@ -40,9 +42,23 @@ export function cropBounds(rgba: Uint8ClampedArray, width: number, height: numbe
   return [x0, y0, x1 - x0, y1 - y0];
 }
 
-export function hexRgb(hex: string): [number, number, number] {
-  const n = parseInt(hex.slice(1), 16);
-  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+export const hexRgb = (hex: string): [number, number, number] => hexToRgbOr(hex, [0, 0, 0]);
+
+export function pngAspect(base64: string): number {
+  const raw = base64.includes(",") ? base64.slice(base64.indexOf(",") + 1) : base64;
+  if (!raw) return 1;
+  let bytes: string;
+  try {
+    bytes = atob(raw.slice(0, 32));
+  } catch {
+    return 1;
+  }
+  if (bytes.length < 24) return 1;
+  const u32 = (o: number) =>
+    ((bytes.charCodeAt(o) << 24) | (bytes.charCodeAt(o + 1) << 16) | (bytes.charCodeAt(o + 2) << 8) | bytes.charCodeAt(o + 3)) >>> 0;
+  const w = u32(16);
+  const h = u32(20);
+  return w > 0 && h > 0 ? w / h : 1;
 }
 
 // REQ-SIG-100

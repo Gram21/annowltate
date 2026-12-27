@@ -23,6 +23,10 @@ export function minimapScale(refWidthPx: number): number {
   return MINIMAP_WIDTH / refWidthPx;
 }
 
+export function minimapPageX(pageWidth: number, miniZoom: number): number {
+  return (MINIMAP_WIDTH - pageWidth * miniZoom) / 2;
+}
+
 export function pageTops(heights: number[]): number[] {
   const tops: number[] = [];
   let y = VIEW_PAD;

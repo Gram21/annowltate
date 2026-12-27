@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import de from "../locales/de.json";
 import en from "../locales/en.json";
-import { catalogs, formatDate, formatNumber, languages, resolveLocale, translate } from "./i18n";
+import { catalogs, format, formatDate, formatNumber, hasKey, languages, resolveLocale, translate } from "./i18n";
 
 test("REQ-CFG-50 a supported operating system language is used and others fall back to English", () => {
   expect(translate("de-DE", "cmd.open")).toBe(de["cmd.open"]);
@@ -29,4 +29,12 @@ test("REQ-CFG-90 numbers and dates follow the interface language", () => {
   expect(formatDate("en-US", "D:20240305")).toBe("Mar 5, 2024");
   expect(formatDate("de-DE", "D:20240305")).toBe("05.03.2024");
   expect(formatDate("en-US", "D:2020")).toBe("D:2020");
+});
+
+test("hasKey checks catalog membership and format replaces positional and named placeholders", () => {
+  expect(hasKey("cmd.open")).toBe(true);
+  expect(hasKey("not.a.real.key")).toBe(false);
+  expect(format("en", "group.defaultName", 3)).toBe("Group 3");
+  expect(format("en", "print.summary", [4, 2])).toBe(translate("en", "print.summary").replace("{}", "4").replace("{}", "2"));
+  expect(format("en", "text.selected", { n: 12 })).toBe(translate("en", "text.selected").replace("{n}", "12"));
 });

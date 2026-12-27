@@ -1,7 +1,22 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import type { DocInfo } from "../model/doc";
 import { translate } from "../model/i18n";
-import { MINIMAP_INSET, MINIMAP_MARKER, MINIMAP_WIDTH, minimapHeight, minimapScale, pageTops, pagesIn, scrollLeftAfter, scrollTopAfter, stripOffset, viewportBox, visibleSpan, type Viewport } from "../model/minimap";
+import {
+  MINIMAP_INSET,
+  MINIMAP_MARKER,
+  MINIMAP_WIDTH,
+  minimapHeight,
+  minimapPageX,
+  minimapScale,
+  pageTops,
+  pagesIn,
+  scrollLeftAfter,
+  scrollTopAfter,
+  stripOffset,
+  viewportBox,
+  visibleSpan,
+  type Viewport,
+} from "../model/minimap";
 import { useStore } from "../state/store";
 import { Page } from "./Page";
 
@@ -28,9 +43,8 @@ export function Minimap({ doc, view }: { doc: DocInfo; view: RefObject<HTMLEleme
   const markerY = MINIMAP_MARKER * height;
   const pageWidth = ref ? ref.width * zoom : 0;
   const geo = useRef({ scale, markerY, height, tops, heights, pageWidth });
-  geo.current = { scale, markerY, height, tops, heights, pageWidth };
 
-  const sync = () => {
+  const sync = useCallback(() => {
     const v = view.current;
     const s = strip.current;
     const b = box.current;
@@ -47,19 +61,24 @@ export function Minimap({ doc, view }: { doc: DocInfo; view: RefObject<HTMLEleme
     me.style.right = `${MINIMAP_INSET + v.offsetWidth - v.clientWidth}px`;
     const next = pagesIn(g.tops, g.heights, visibleSpan(f, g.scale, g.markerY, g.height));
     setRange((prev) => (prev[0] === next[0] && prev[1] === next[1] ? prev : next));
-  };
+  }, [view]);
 
-  useLayoutEffect(() => sync());
+  useLayoutEffect(() => {
+    geo.current = { scale, markerY, height, tops, heights, pageWidth };
+    sync();
+  }, [scale, markerY, height, tops, heights, pageWidth, sync]);
 
   useEffect(() => {
     const v = view.current;
     if (!v) return;
     let frame = 0;
     const schedule = () => {
-      if (!frame) frame = requestAnimationFrame(() => {
-        frame = 0;
-        sync();
-      });
+      if (!frame) {
+        frame = requestAnimationFrame(() => {
+          frame = 0;
+          sync();
+        });
+      }
     };
     const measure = () => {
       setViewH(v.clientHeight);
@@ -74,7 +93,7 @@ export function Minimap({ doc, view }: { doc: DocInfo; view: RefObject<HTMLEleme
       v.removeEventListener("scroll", schedule);
       cancelAnimationFrame(frame);
     };
-  }, []);
+  }, [view, sync]);
 
   if (!ref || !height) return null;
 
@@ -124,7 +143,7 @@ export function Minimap({ doc, view }: { doc: DocInfo; view: RefObject<HTMLEleme
         {pages.map((p, k) => {
           const i = range[0] + k;
           return (
-            <div key={i} className="minimap-page" style={{ top: tops[i]! * scale, left: (MINIMAP_WIDTH - p.width * miniZoom) / 2, width: p.width * miniZoom, height: p.height * miniZoom }}>
+            <div key={i} className="minimap-page" style={{ top: tops[i]! * scale, left: minimapPageX(p.width, miniZoom), width: p.width * miniZoom, height: p.height * miniZoom }}>
               <Page doc={doc.id} rev={doc.rev} page={i} width={p.width} height={p.height} zoom={miniZoom} />
             </div>
           );

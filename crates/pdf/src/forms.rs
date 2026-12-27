@@ -1,6 +1,10 @@
-use crate::annots::{escape, geometry, num, page_contents, page_resources, pdf_string};
-use crate::meta::{decode, encode};
-use annowltate_domain::{DomainError, Result};
+use crate::geom::geometry;
+use crate::util::{
+    append_page_content, bad, decode, deref_dict, dict_rect, ellipse_path, encode, escape,
+    helvetica_font, load_editable, page_id, page_resources, parse_da_font_size, pdf_string,
+    resource_subdict, save_doc,
+};
+use annowltate_domain::Result;
 use lopdf::{dictionary, Dictionary, Document, Object, ObjectId, Stream};
 
 #[derive(Debug, Clone, PartialEq)]
@@ -15,13 +19,31 @@ pub struct Field {
     pub options: Vec<String>,
 }
 
-fn bad(e: impl ToString) -> DomainError {
-    DomainError::PdfInvalid(e.to_string())
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum FieldKind {
+    Text,
+    Checkbox,
+    Radio,
+    Choice,
+    Push,
+}
+
+impl FieldKind {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Text => "text",
+            Self::Checkbox => "checkbox",
+            Self::Radio => "radio",
+            Self::Choice => "choice",
+            Self::Push => "push",
+        }
+    }
 }
 
 const FT_BTN_RADIO: i64 = 1 << 15;
 const FT_BTN_PUSH: i64 = 1 << 16;
 const FT_TX_MULTILINE: i64 = 1 << 12;
+const FLAG_HIDDEN: i64 = 2;
 
 fn ancestors(doc: &Document, widget: ObjectId) -> Vec<ObjectId> {
     let mut chain = vec![widget];
@@ -51,19 +73,23 @@ fn multiline(doc: &Document, chain: &[ObjectId]) -> bool {
         .is_some_and(|f| f & FT_TX_MULTILINE != 0)
 }
 
-fn kind_of(doc: &Document, chain: &[ObjectId]) -> Option<&'static str> {
+fn kind_of(doc: &Document, chain: &[ObjectId]) -> Option<FieldKind> {
     let ft = inherited(doc, chain, b"FT")?.as_name().ok()?;
     let flags = inherited(doc, chain, b"Ff")
         .and_then(|o| o.as_i64().ok())
         .unwrap_or(0);
     match ft {
-        b"Tx" => Some("text"),
-        b"Btn" if flags & FT_BTN_PUSH != 0 => None,
-        b"Btn" if flags & FT_BTN_RADIO != 0 => Some("radio"),
-        b"Btn" => Some("checkbox"),
-        b"Ch" => Some("choice"),
+        b"Tx" => Some(FieldKind::Text),
+        b"Btn" if flags & FT_BTN_PUSH != 0 => Some(FieldKind::Push),
+        b"Btn" if flags & FT_BTN_RADIO != 0 => Some(FieldKind::Radio),
+        b"Btn" => Some(FieldKind::Checkbox),
+        b"Ch" => Some(FieldKind::Choice),
         _ => None,
     }
+}
+
+fn editable_kind(doc: &Document, chain: &[ObjectId]) -> Option<FieldKind> {
+    kind_of(doc, chain).filter(|&k| k != FieldKind::Push)
 }
 
 fn options(doc: &Document, chain: &[ObjectId]) -> Vec<String> {
@@ -114,21 +140,24 @@ fn page_widgets(doc: &Document, page: ObjectId) -> Vec<ObjectId> {
         .collect()
 }
 
+fn all_widgets(doc: &Document) -> Vec<ObjectId> {
+    doc.get_pages()
+        .values()
+        .flat_map(|&p| page_widgets(doc, p))
+        .collect()
+}
+
 fn on_state(doc: &Document, widget: ObjectId) -> Option<Vec<u8>> {
-    let ap = doc.get_dictionary(widget).ok()?.get(b"AP").ok()?;
-    let ap = doc.dereference(ap).ok()?.1.as_dict().ok()?;
-    let n = doc.dereference(ap.get(b"N").ok()?).ok()?.1.as_dict().ok()?;
+    let ap = deref_dict(doc, doc.get_dictionary(widget).ok()?.get(b"AP").ok()?)?;
+    let n = deref_dict(doc, ap.get(b"N").ok()?)?;
     n.iter().map(|(k, _)| k.clone()).find(|k| k != b"Off")
 }
 
 /// Lists the text and checkbox fields on a page. Rects are `[x, y, w, h]` from the top-left, in points.
 pub fn fields(bytes: &[u8], page: u32) -> Result<Vec<Field>> {
     let doc = Document::load_mem(bytes).map_err(bad)?;
-    let page_id = *doc
-        .get_pages()
-        .get(&(page.saturating_add(1)))
-        .ok_or(DomainError::PageOutOfRange)?;
-    page_fields(&doc, page_id)
+    let pid = page_id(&doc, page)?;
+    page_fields(&doc, pid)
 }
 
 /// Lists the fields of every page, in page order, from one parse of the document.
@@ -140,55 +169,49 @@ pub fn all_fields(bytes: &[u8]) -> Result<Vec<Vec<Field>>> {
         .collect()
 }
 
-fn page_fields(doc: &Document, page_id: ObjectId) -> Result<Vec<Field>> {
-    let g = geometry(doc, page_id)?;
+fn page_fields(doc: &Document, pid: ObjectId) -> Result<Vec<Field>> {
+    let g = geometry(doc, pid)?;
     let tabs = doc
-        .get_dictionary(page_id)
+        .get_dictionary(pid)
         .ok()
         .and_then(|d| d.get(b"Tabs").ok()?.as_name().ok())
         .unwrap_or(b"R");
     let mut out = Vec::new();
-    for w in page_widgets(doc, page_id) {
+    for w in page_widgets(doc, pid) {
         let chain = ancestors(doc, w);
-        let Some(kind) = kind_of(doc, &chain) else {
+        let Some(kind) = editable_kind(doc, &chain) else {
             continue;
         };
         let Ok(d) = doc.get_dictionary(w) else {
             continue;
         };
-        let r: Vec<f32> = d
-            .get(b"Rect")
-            .ok()
-            .and_then(|o| o.as_array().ok())
-            .map(|a| a.iter().filter_map(num).collect())
-            .unwrap_or_default();
-        if r.len() != 4 {
+        let Some(r) = dict_rect(d, b"Rect") else {
             continue;
-        }
+        };
         let (a, b) = (g.unmap(r[0], r[1]), g.unmap(r[2], r[3]));
         let (x, y) = (a.0.min(b.0), a.1.min(b.1));
         let value = inherited(doc, &chain, b"V")
             .and_then(|o| o.as_str().ok())
             .map(decode)
             .unwrap_or_default();
-        let checked = matches!(kind, "checkbox" | "radio")
+        let checked = matches!(kind, FieldKind::Checkbox | FieldKind::Radio)
             && d.get(b"AS")
                 .ok()
                 .and_then(|o| o.as_name().ok())
                 .is_some_and(|n| n != b"Off");
         out.push(Field {
             id: w.0,
-            kind,
+            kind: kind.as_str(),
             name: full_name(doc, &chain),
-            value: if matches!(kind, "text" | "choice") {
+            value: if matches!(kind, FieldKind::Text | FieldKind::Choice) {
                 value
             } else {
                 String::new()
             },
             checked,
-            multiline: kind == "text" && multiline(doc, &chain),
+            multiline: kind == FieldKind::Text && multiline(doc, &chain),
             rect: [x, y, (a.0 - b.0).abs(), (a.1 - b.1).abs()],
-            options: if kind == "choice" {
+            options: if kind == FieldKind::Choice {
                 options(doc, &chain)
             } else {
                 vec![]
@@ -267,12 +290,11 @@ fn text_appearance(text: &str, size: [f32; 2], font_size: f32, multiline: bool) 
 }
 
 fn form_stream(size: [f32; 2], content: Vec<u8>) -> Stream {
-    let font = dictionary! { "Type" => "Font", "Subtype" => "Type1", "BaseFont" => "Helvetica", "Encoding" => "WinAnsiEncoding" };
     Stream::new(
         dictionary! {
             "Type" => "XObject", "Subtype" => "Form",
             "BBox" => vec![0.into(), 0.into(), size[0].into(), size[1].into()],
-            "Resources" => dictionary! { "Font" => dictionary! { "Helv" => font } },
+            "Resources" => dictionary! { "Font" => dictionary! { "Helv" => helvetica_font() } },
         },
         content,
     )
@@ -283,39 +305,6 @@ fn frame(size: [f32; 2]) -> String {
         "0.5 G 1 w 0.5 0.5 {} {} re S ",
         size[0] - 1.0,
         size[1] - 1.0
-    )
-}
-
-fn ellipse_path(cx: f32, cy: f32, rx: f32, ry: f32) -> String {
-    const K: f32 = 0.5523;
-    format!(
-        "{} {} m {} {} {} {} {} {} c {} {} {} {} {} {} c {} {} {} {} {} {} c {} {} {} {} {} {} c h",
-        cx + rx,
-        cy,
-        cx + rx,
-        cy + K * ry,
-        cx + K * rx,
-        cy + ry,
-        cx,
-        cy + ry,
-        cx - K * rx,
-        cy + ry,
-        cx - rx,
-        cy + K * ry,
-        cx - rx,
-        cy,
-        cx - rx,
-        cy - K * ry,
-        cx - K * rx,
-        cy - ry,
-        cx,
-        cy - ry,
-        cx + K * rx,
-        cy - ry,
-        cx + rx,
-        cy - K * ry,
-        cx + rx,
-        cy,
     )
 }
 
@@ -352,28 +341,8 @@ fn button_stream(size: [f32; 2], radio: bool, on: bool) -> Stream {
 fn font_size(doc: &Document, chain: &[ObjectId]) -> f32 {
     inherited(doc, chain, b"DA")
         .and_then(|o| o.as_str().ok())
-        .map(|da| String::from_utf8_lossy(da).into_owned())
-        .and_then(|da| {
-            let t: Vec<&str> = da.split_whitespace().collect();
-            let i = t.iter().position(|w| *w == "Tf")?;
-            t.get(i.checked_sub(1)?)?.parse().ok()
-        })
+        .and_then(parse_da_font_size)
         .unwrap_or(0.0)
-}
-
-/// Sets a text or choice field to `value`, selects a radio button or sets a checkbox to checked when `value` is non-empty.
-fn load_editable(bytes: &[u8]) -> Result<Document> {
-    let doc = Document::load_mem(bytes).map_err(bad)?;
-    if doc.is_encrypted() {
-        return Err(bad("encrypted"));
-    }
-    Ok(doc)
-}
-
-fn save(mut doc: Document) -> Result<Vec<u8>> {
-    let mut out = Vec::new();
-    doc.save_to(&mut out).map_err(bad)?;
-    Ok(out)
 }
 
 fn holder_of(doc: &Document, chain: &[ObjectId], widget: ObjectId) -> ObjectId {
@@ -386,6 +355,7 @@ fn holder_of(doc: &Document, chain: &[ObjectId], widget: ObjectId) -> ObjectId {
         .unwrap_or(&widget)
 }
 
+/// Sets a text or choice field to `value`, selects a radio button or sets a checkbox to checked when `value` is non-empty.
 pub fn set_field(bytes: &[u8], id: u32, value: &str) -> Result<Vec<u8>> {
     let mut doc = load_editable(bytes)?;
     let widget = doc
@@ -396,21 +366,12 @@ pub fn set_field(bytes: &[u8], id: u32, value: &str) -> Result<Vec<u8>> {
         .ok_or_else(|| bad("unknown field"))?;
     settle(&mut doc)?;
     set_value(&mut doc, widget, value)?;
-    save(doc)
+    save_doc(doc)
 }
 
 fn widget_size(doc: &Document, widget: ObjectId) -> Option<[f32; 2]> {
-    let rect: Vec<f32> = doc
-        .get_dictionary(widget)
-        .ok()?
-        .get(b"Rect")
-        .ok()?
-        .as_array()
-        .ok()?
-        .iter()
-        .filter_map(num)
-        .collect();
-    (rect.len() == 4).then(|| [(rect[2] - rect[0]).abs(), (rect[3] - rect[1]).abs()])
+    let r = dict_rect(doc.get_dictionary(widget).ok()?, b"Rect")?;
+    Some([r[2] - r[0], r[3] - r[1]])
 }
 
 fn set_text_appearance(
@@ -435,36 +396,41 @@ fn set_text_appearance(
 /// REQ-FRM-10, REQ-FRM-20, REQ-FRM-30, REQ-FRM-50
 fn set_value(doc: &mut Document, widget: ObjectId, value: &str) -> Result<()> {
     let chain = ancestors(doc, widget);
-    let kind = kind_of(doc, &chain).ok_or_else(|| bad("unsupported field"))?;
+    let kind = editable_kind(doc, &chain).ok_or_else(|| bad("unsupported field"))?;
     let holder = holder_of(doc, &chain, widget);
-    if matches!(kind, "text" | "choice") {
-        let size = widget_size(doc, widget).ok_or_else(|| bad("field rect"))?;
-        doc.get_dictionary_mut(holder)
-            .map_err(bad)?
-            .set("V", Object::string_literal(encode(value)));
-        set_text_appearance(doc, widget, &chain, value, size)?;
-        for k in field_widgets(doc, holder, widget) {
-            let Some(size) = widget_size(doc, k).filter(|_| k != widget) else {
-                continue;
-            };
-            let chain = ancestors(doc, k);
-            set_text_appearance(doc, k, &chain, value, size)?;
+    match kind {
+        FieldKind::Text | FieldKind::Choice => {
+            let size = widget_size(doc, widget).ok_or_else(|| bad("field rect"))?;
+            doc.get_dictionary_mut(holder)
+                .map_err(bad)?
+                .set("V", Object::string_literal(encode(value)));
+            set_text_appearance(doc, widget, &chain, value, size)?;
+            for k in field_widgets(doc, holder, widget) {
+                let Some(size) = widget_size(doc, k).filter(|_| k != widget) else {
+                    continue;
+                };
+                let chain = ancestors(doc, k);
+                set_text_appearance(doc, k, &chain, value, size)?;
+            }
         }
-    } else if kind == "radio" {
-        let own = on_state(doc, widget).ok_or_else(|| bad("radio without on state"))?;
-        let chosen = if value.is_empty() {
-            b"Off".to_vec()
-        } else {
-            own
-        };
-        select_state(doc, holder, widget, chosen)?;
-    } else {
-        let name = if value.is_empty() {
-            b"Off".to_vec()
-        } else {
-            on_state(doc, widget).ok_or_else(|| bad("checkbox without on state"))?
-        };
-        select_state(doc, holder, widget, name)?;
+        FieldKind::Radio => {
+            let own = on_state(doc, widget).ok_or_else(|| bad("radio without on state"))?;
+            let chosen = if value.is_empty() {
+                b"Off".to_vec()
+            } else {
+                own
+            };
+            select_state(doc, holder, widget, chosen)?;
+        }
+        FieldKind::Checkbox => {
+            let name = if value.is_empty() {
+                b"Off".to_vec()
+            } else {
+                on_state(doc, widget).ok_or_else(|| bad("checkbox without on state"))?
+            };
+            select_state(doc, holder, widget, name)?;
+        }
+        FieldKind::Push => unreachable!(),
     }
     Ok(())
 }
@@ -512,40 +478,7 @@ fn need_appearances(doc: &Document) -> bool {
 fn acroform(doc: &Document) -> Option<&Dictionary> {
     let root = doc.trailer.get(b"Root").ok()?.as_reference().ok()?;
     let form = doc.get_dictionary(root).ok()?.get(b"AcroForm").ok()?;
-    doc.dereference(form).ok()?.1.as_dict().ok()
-}
-
-fn build_text_appearances(doc: &mut Document) -> Result<()> {
-    let pages: Vec<ObjectId> = doc.get_pages().values().copied().collect();
-    let widgets: Vec<ObjectId> = {
-        let d: &Document = doc;
-        pages.iter().flat_map(|p| page_widgets(d, *p)).collect()
-    };
-    for widget in widgets {
-        let chain = ancestors(doc, widget);
-        let Some(kind) = kind_of(doc, &chain) else {
-            continue;
-        };
-        let Some(size) = widget_size(doc, widget) else {
-            continue;
-        };
-        if !matches!(kind, "text" | "choice") {
-            continue;
-        }
-        let value = inherited(doc, &chain, b"V")
-            .and_then(|o| o.as_str().ok())
-            .map(decode)
-            .unwrap_or_default();
-        set_text_appearance(doc, widget, &chain, &value, size)?;
-    }
-    Ok(())
-}
-
-fn is_push(doc: &Document, chain: &[ObjectId]) -> bool {
-    inherited(doc, chain, b"FT").and_then(|o| o.as_name().ok()) == Some(b"Btn")
-        && inherited(doc, chain, b"Ff")
-            .and_then(|o| o.as_i64().ok())
-            .is_some_and(|f| f & FT_BTN_PUSH != 0)
+    deref_dict(doc, form)
 }
 
 fn kid_index(doc: &Document, holder: ObjectId, widget: ObjectId) -> usize {
@@ -556,76 +489,85 @@ fn kid_index(doc: &Document, holder: ObjectId, widget: ObjectId) -> usize {
         .map_or(1, |i| i + 1)
 }
 
-fn build_button_appearances(doc: &mut Document) -> Result<()> {
-    let pages: Vec<ObjectId> = doc.get_pages().values().copied().collect();
-    let widgets: Vec<ObjectId> = {
-        let d: &Document = doc;
-        pages.iter().flat_map(|p| page_widgets(d, *p)).collect()
-    };
-    for widget in widgets {
-        let chain = ancestors(doc, widget);
-        let kind = match kind_of(doc, &chain) {
-            Some(k @ ("checkbox" | "radio")) => k,
-            _ if is_push(doc, &chain) => "push",
-            _ => continue,
-        };
-        let Some(size) = widget_size(doc, widget) else {
-            continue;
-        };
-        if doc.get_dictionary(widget).map_err(bad)?.has(b"AP") {
-            continue;
-        }
-        if kind == "push" {
-            let caption = doc
-                .get_dictionary(widget)
-                .ok()
-                .and_then(|d| d.get(b"MK").ok())
-                .and_then(|o| doc.dereference(o).ok())
-                .and_then(|(_, o)| o.as_dict().ok())
-                .and_then(|mk| mk.get(b"CA").ok()?.as_str().ok())
-                .map(decode)
-                .unwrap_or_default();
-            let text = text_appearance(&caption, size, font_size(doc, &chain), false);
-            let mut content = frame(size).into_bytes();
-            content.extend(text.content);
-            let ap = doc.add_object(Stream::new(text.dict, content));
-            doc.get_dictionary_mut(widget)
-                .map_err(bad)?
-                .set("AP", dictionary! { "N" => ap });
-            continue;
-        }
-        let radio = kind == "radio";
-        let holder = holder_of(doc, &chain, widget);
-        let on_name = if radio {
-            format!("Opt{}", kid_index(doc, holder, widget)).into_bytes()
-        } else {
-            b"Yes".to_vec()
-        };
-        let checked = doc
+fn build_button_appearance(
+    doc: &mut Document,
+    widget: ObjectId,
+    chain: &[ObjectId],
+    kind: FieldKind,
+    size: [f32; 2],
+) -> Result<()> {
+    if doc.get_dictionary(widget).map_err(bad)?.has(b"AP") {
+        return Ok(());
+    }
+    if kind == FieldKind::Push {
+        let caption = doc
             .get_dictionary(widget)
             .ok()
-            .and_then(|d| d.get(b"AS").ok()?.as_name().ok())
-            .is_some_and(|n| n != b"Off");
-        let state = if checked {
-            on_name.clone()
-        } else {
-            b"Off".to_vec()
-        };
-        let on = doc.add_object(button_stream(size, radio, true));
-        let off = doc.add_object(button_stream(size, radio, false));
-        let mut states = Dictionary::new();
-        states.set(on_name, on);
-        states.set("Off", off);
-        let w = doc.get_dictionary_mut(widget).map_err(bad)?;
-        w.set("AP", dictionary! { "N" => states });
-        w.set("AS", Object::Name(state));
+            .and_then(|d| d.get(b"MK").ok())
+            .and_then(|o| deref_dict(doc, o))
+            .and_then(|mk| mk.get(b"CA").ok()?.as_str().ok())
+            .map(decode)
+            .unwrap_or_default();
+        let text = text_appearance(&caption, size, font_size(doc, chain), false);
+        let mut content = frame(size).into_bytes();
+        content.extend(text.content);
+        let ap = doc.add_object(Stream::new(text.dict, content));
+        doc.get_dictionary_mut(widget)
+            .map_err(bad)?
+            .set("AP", dictionary! { "N" => ap });
+        return Ok(());
     }
+    let radio = kind == FieldKind::Radio;
+    let holder = holder_of(doc, chain, widget);
+    let on_name = if radio {
+        format!("Opt{}", kid_index(doc, holder, widget)).into_bytes()
+    } else {
+        b"Yes".to_vec()
+    };
+    let checked = doc
+        .get_dictionary(widget)
+        .ok()
+        .and_then(|d| d.get(b"AS").ok()?.as_name().ok())
+        .is_some_and(|n| n != b"Off");
+    let state = if checked {
+        on_name.clone()
+    } else {
+        b"Off".to_vec()
+    };
+    let on = doc.add_object(button_stream(size, radio, true));
+    let off = doc.add_object(button_stream(size, radio, false));
+    let mut states = Dictionary::new();
+    states.set(on_name, on);
+    states.set("Off", off);
+    let w = doc.get_dictionary_mut(widget).map_err(bad)?;
+    w.set("AP", dictionary! { "N" => states });
+    w.set("AS", Object::Name(state));
     Ok(())
 }
 
 fn build_appearances(doc: &mut Document) -> Result<()> {
-    build_text_appearances(doc)?;
-    build_button_appearances(doc)
+    for widget in all_widgets(doc) {
+        let chain = ancestors(doc, widget);
+        let Some(kind) = kind_of(doc, &chain) else {
+            continue;
+        };
+        let Some(size) = widget_size(doc, widget) else {
+            continue;
+        };
+        match kind {
+            FieldKind::Text | FieldKind::Choice => {
+                let value = inherited(doc, &chain, b"V")
+                    .and_then(|o| o.as_str().ok())
+                    .map(decode)
+                    .unwrap_or_default();
+                set_text_appearance(doc, widget, &chain, &value, size)?;
+            }
+            FieldKind::Checkbox | FieldKind::Radio | FieldKind::Push => {
+                build_button_appearance(doc, widget, &chain, kind, size)?;
+            }
+        }
+    }
+    Ok(())
 }
 
 /// REQ-FRM-190
@@ -663,23 +605,23 @@ pub(crate) fn settle(doc: &mut Document) -> Result<()> {
 
 /// REQ-FRM-190
 /// Returns the document with text and choice appearances built, when the AcroForm sets `/NeedAppearances`.
-pub fn display_appearances(bytes: &[u8]) -> Option<Vec<u8>> {
+pub(crate) fn display_appearances(bytes: &[u8]) -> Option<Vec<u8>> {
     let mut doc = Document::load_mem(bytes).ok()?;
     if doc.is_encrypted() || !need_appearances(&doc) {
         return None;
     }
     build_appearances(&mut doc).ok()?;
-    save(doc).ok()
+    save_doc(doc).ok()
 }
 
-pub struct Probe {
+pub(crate) struct Probe {
     pub xfa: bool,
     pub labels: bool,
     pub shown: Option<Vec<u8>>,
 }
 
 /// Reads XFA, page-label and `/NeedAppearances` state with one parse. Unreadable or encrypted files report labels as present.
-pub fn probe(bytes: &[u8]) -> Probe {
+pub(crate) fn probe(bytes: &[u8]) -> Probe {
     let Ok(mut doc) = Document::load_mem(bytes) else {
         return Probe {
             xfa: false,
@@ -694,31 +636,22 @@ pub fn probe(bytes: &[u8]) -> Probe {
         .then(|| {
             build_appearances(&mut doc)
                 .ok()
-                .and_then(|_| save(doc).ok())
+                .and_then(|_| save_doc(doc).ok())
         })
         .flatten();
     Probe { xfa, labels, shown }
-}
-
-pub fn has_xfa(bytes: &[u8]) -> bool {
-    Document::load_mem(bytes).is_ok_and(|doc| acroform(&doc).is_some_and(|f| f.has(b"XFA")))
 }
 
 /// Sets every field to its default value (`DV`), or to empty when the field has no default.
 pub fn reset(bytes: &[u8]) -> Result<Vec<u8>> {
     let mut doc = load_editable(bytes)?;
     settle(&mut doc)?;
-    let widgets: Vec<ObjectId> = doc
-        .get_pages()
-        .values()
-        .flat_map(|p| page_widgets(&doc, *p))
-        .collect();
-    for widget in widgets {
+    for widget in all_widgets(&doc) {
         let chain = ancestors(&doc, widget);
-        let Some(kind) = kind_of(&doc, &chain) else {
+        let Some(kind) = editable_kind(&doc, &chain) else {
             continue;
         };
-        if matches!(kind, "text" | "choice") {
+        if matches!(kind, FieldKind::Text | FieldKind::Choice) {
             let text = inherited(&doc, &chain, b"DV")
                 .and_then(|o| o.as_str().ok())
                 .map(decode)
@@ -743,17 +676,15 @@ pub fn reset(bytes: &[u8]) -> Result<Vec<u8>> {
                 .set("AS", Object::Name(state));
         }
     }
-    save(doc)
+    save_doc(doc)
 }
-
-const FLAG_HIDDEN: i64 = 2;
 
 fn appearance(doc: &Document, widget: ObjectId) -> Option<(ObjectId, [f32; 6])> {
     let d = doc.get_dictionary(widget).ok()?;
     if d.get(b"F").ok().and_then(|o| o.as_i64().ok()).unwrap_or(0) & FLAG_HIDDEN != 0 {
         return None;
     }
-    let ap = doc.dereference(d.get(b"AP").ok()?).ok()?.1.as_dict().ok()?;
+    let ap = deref_dict(doc, d.get(b"AP").ok()?)?;
     let n = ap.get(b"N").ok()?;
     let form = match doc.dereference(n).ok()?.1 {
         Object::Stream(_) => n.as_reference().ok()?,
@@ -764,43 +695,33 @@ fn appearance(doc: &Document, widget: ObjectId) -> Option<(ObjectId, [f32; 6])> 
             .ok()?,
         _ => return None,
     };
-    let r: Vec<f32> = d
-        .get(b"Rect")
-        .ok()?
-        .as_array()
-        .ok()?
-        .iter()
-        .filter_map(num)
-        .collect();
-    let bbox: Vec<f32> = doc
-        .get_object(form)
-        .ok()?
-        .as_stream()
-        .ok()?
-        .dict
-        .get(b"BBox")
-        .ok()?
-        .as_array()
-        .ok()?
-        .iter()
-        .filter_map(num)
-        .collect();
-    if r.len() != 4 || bbox.len() != 4 {
-        return None;
-    }
-    let (x0, y0, x1, y1) = (
-        r[0].min(r[2]),
-        r[1].min(r[3]),
-        r[0].max(r[2]),
-        r[1].max(r[3]),
-    );
-    let (bx0, by0) = (bbox[0].min(bbox[2]), bbox[1].min(bbox[3]));
-    let (bw, bh) = ((bbox[2] - bbox[0]).abs(), (bbox[3] - bbox[1]).abs());
+    let r = dict_rect(d, b"Rect")?;
+    let bbox = dict_rect(&doc.get_object(form).ok()?.as_stream().ok()?.dict, b"BBox")?;
+    let (bw, bh) = (bbox[2] - bbox[0], bbox[3] - bbox[1]);
     if bw == 0.0 || bh == 0.0 {
         return None;
     }
-    let (sx, sy) = ((x1 - x0) / bw, (y1 - y0) / bh);
-    Some((form, [sx, 0.0, 0.0, sy, x0 - bx0 * sx, y0 - by0 * sy]))
+    let (sx, sy) = ((r[2] - r[0]) / bw, (r[3] - r[1]) / bh);
+    Some((
+        form,
+        [sx, 0.0, 0.0, sy, r[0] - bbox[0] * sx, r[1] - bbox[1] * sy],
+    ))
+}
+
+fn unique_field_xobject_name(xobjects: &Dictionary, form: ObjectId) -> String {
+    let mut suffix = 0usize;
+    loop {
+        let candidate = if suffix == 0 {
+            format!("AnnowltateFld{}", form.0)
+        } else {
+            format!("AnnowltateFld{}_{suffix}", form.0)
+        };
+        match xobjects.get(candidate.as_bytes()) {
+            Err(_) => return candidate,
+            Ok(existing) if *existing == Object::Reference(form) => return candidate,
+            Ok(_) => suffix += 1,
+        }
+    }
 }
 
 /// Draws each widget appearance into its page content and removes all widgets and the form dictionary.
@@ -813,15 +734,11 @@ pub fn flatten(bytes: &[u8]) -> Result<Vec<u8>> {
             continue;
         }
         let mut resources = page_resources(&doc, page)?;
-        let mut xobjects = match resources.get(b"XObject") {
-            Ok(Object::Dictionary(d)) => d.clone(),
-            Ok(Object::Reference(r)) => doc.get_dictionary(*r).map_err(bad)?.clone(),
-            _ => Dictionary::new(),
-        };
+        let mut xobjects = resource_subdict(&doc, &resources, b"XObject")?;
         let mut draws = String::new();
         for w in &widgets {
             if let Some((form, m)) = appearance(&doc, *w) {
-                let name = format!("AnnowltateFld{}", form.0);
+                let name = unique_field_xobject_name(&xobjects, form);
                 xobjects.set(name.as_bytes().to_vec(), form);
                 draws.push_str(&format!(
                     "q {} cm /{name} Do Q\n",
@@ -841,16 +758,8 @@ pub fn flatten(bytes: &[u8]) -> Result<Vec<u8>> {
             .filter(|o| !o.as_reference().is_ok_and(|r| widgets.contains(&r)))
             .cloned()
             .collect();
-        let open = doc.add_object(Stream::new(Dictionary::new(), b"q\n".to_vec()));
-        let body = doc.add_object(Stream::new(
-            Dictionary::new(),
-            format!("\nQ\n{draws}").into_bytes(),
-        ));
-        let mut contents: Vec<Object> = vec![open.into()];
-        contents.extend(page_contents(&doc, doc.get_dictionary(page).map_err(bad)?));
-        contents.push(body.into());
+        append_page_content(&mut doc, page, draws.into_bytes())?;
         let page_dict = doc.get_dictionary_mut(page).map_err(bad)?;
-        page_dict.set("Contents", contents);
         page_dict.set("Annots", kept);
         page_dict.set("Resources", resources);
     }
@@ -863,7 +772,7 @@ pub fn flatten(bytes: &[u8]) -> Result<Vec<u8>> {
         .map_err(bad)?
         .remove(b"AcroForm");
     doc.prune_objects();
-    save(doc)
+    save_doc(doc)
 }
 
 #[cfg(test)]
@@ -953,14 +862,6 @@ mod tests {
     }
 
     #[test]
-    fn ellipse_path_is_four_curves_starting_at_the_right_point() {
-        let path = ellipse_path(10.0, 10.0, 5.0, 5.0);
-        assert!(path.starts_with("15 10 m "));
-        assert!(path.ends_with(" c h"));
-        assert_eq!(path.matches(" c").count(), 4);
-    }
-
-    #[test]
     fn font_size_reads_the_number_before_tf_in_the_default_appearance() {
         let mut doc = Document::with_version("1.5");
         let with_da =
@@ -1030,25 +931,21 @@ mod tests {
     }
 
     #[test]
-    fn is_push_needs_a_button_field_with_the_push_flag() {
+    fn kind_of_distinguishes_push_buttons_from_checkboxes_and_text() {
         let mut doc = Document::with_version("1.5");
         let push = doc.add_object(dictionary! { "FT" => "Btn", "Ff" => 1 << 16 });
         let check = doc.add_object(dictionary! { "FT" => "Btn", "Ff" => 0 });
         let text = doc.add_object(dictionary! { "FT" => "Tx", "Ff" => 1 << 16 });
-        assert!(is_push(&doc, &[push]));
-        assert!(!is_push(&doc, &[check]));
-        assert!(!is_push(&doc, &[text]));
+        assert_eq!(kind_of(&doc, &[push]), Some(FieldKind::Push));
+        assert_eq!(kind_of(&doc, &[check]), Some(FieldKind::Checkbox));
+        assert_eq!(kind_of(&doc, &[text]), Some(FieldKind::Text));
+        assert_eq!(editable_kind(&doc, &[push]), None);
     }
 
     /// REQ-FRM-20
     #[test]
-    fn button_appearances_skip_text_widgets_and_keep_checkbox_states() {
+    fn button_appearances_keep_checkbox_states() {
         let (mut doc, page) = page_doc();
-        let text_w = add_widget(
-            &mut doc,
-            page,
-            dictionary! { "Type" => "Annot", "Subtype" => "Widget", "FT" => "Tx", "Rect" => vec![50.into(), 600.into(), 250.into(), 620.into()] },
-        );
         let on = add_widget(
             &mut doc,
             page,
@@ -1059,8 +956,7 @@ mod tests {
             page,
             dictionary! { "Type" => "Annot", "Subtype" => "Widget", "FT" => "Btn", "AS" => "Off", "Rect" => vec![50.into(), 450.into(), 70.into(), 470.into()] },
         );
-        build_button_appearances(&mut doc).unwrap();
-        assert!(!doc.get_dictionary(text_w).unwrap().has(b"AP"));
+        build_appearances(&mut doc).unwrap();
         let state = |id: ObjectId| {
             doc.get_dictionary(id)
                 .unwrap()
@@ -1078,7 +974,7 @@ mod tests {
     #[test]
     fn display_appearances_is_none_without_need_appearances() {
         let (doc, _) = page_doc();
-        let bytes = save(doc).unwrap();
+        let bytes = save_doc(doc).unwrap();
         assert!(display_appearances(&bytes).is_none());
     }
 
@@ -1139,7 +1035,7 @@ mod tests {
                 vec![0.into(), 0.into(), 50.into(), 20.into()],
                 vec![10.into(), 10.into(), 60.into(), 30.into()],
             );
-            let flat = Document::load_mem(&flatten(&save(doc).unwrap()).unwrap()).unwrap();
+            let flat = Document::load_mem(&flatten(&save_doc(doc).unwrap()).unwrap()).unwrap();
             let page = *flat.get_pages().get(&1).unwrap();
             let resources = flat
                 .get_dictionary(page)
@@ -1152,5 +1048,45 @@ mod tests {
             assert!(names.has(b"Keep"));
             assert!(names.iter().any(|(k, _)| k.starts_with(b"AnnowltateFld")));
         }
+    }
+
+    /// REQ-FRM-80: flattening never overwrites an existing XObject whose name collides with AnnowltateFld<id>.
+    #[test]
+    fn flatten_avoids_xobject_name_collision() {
+        let (mut doc, page) = page_doc();
+        let w = appearance_widget(
+            &mut doc,
+            page,
+            vec![0.into(), 0.into(), 50.into(), 20.into()],
+            vec![10.into(), 10.into(), 60.into(), 30.into()],
+        );
+        let form = appearance(&doc, w).unwrap().0;
+        let colliding = format!("AnnowltateFld{}", form.0);
+        let existing = doc.add_object(Stream::new(
+            dictionary! { "Type" => "XObject", "Subtype" => "Form", "BBox" => vec![0.into(), 0.into(), 1.into(), 1.into()] },
+            Vec::new(),
+        ));
+        doc.get_dictionary_mut(page).unwrap().set(
+            "Resources",
+            dictionary! { "XObject" => dictionary! { colliding.clone() => existing } },
+        );
+        let flat = Document::load_mem(&flatten(&save_doc(doc).unwrap()).unwrap()).unwrap();
+        let page = *flat.get_pages().get(&1).unwrap();
+        let names = flat
+            .get_dictionary(page)
+            .unwrap()
+            .get(b"Resources")
+            .unwrap()
+            .as_dict()
+            .unwrap()
+            .get(b"XObject")
+            .unwrap()
+            .as_dict()
+            .unwrap();
+        assert_eq!(
+            names.get(colliding.as_bytes()).unwrap(),
+            &Object::Reference(existing)
+        );
+        assert!(names.has(format!("{colliding}_1").as_bytes()));
     }
 }

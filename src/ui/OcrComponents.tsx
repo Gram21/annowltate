@@ -1,9 +1,10 @@
 import { useState } from "react";
-import { translate, type Key } from "../model/i18n";
+import { useShallow } from "zustand/react/shallow";
+import { format, translate, type Key } from "../model/i18n";
 import { allComponents, componentErrorKey, defaultSelection, downloadBytes, formatMegabytes, languageKey, missingIds, type OcrStatus } from "../model/ocrComponents";
 import { cancelComponents, closeComponents, installComponents, removeComponents, useStore } from "../state/store";
-import { Tip } from "./Tooltip";
 import { DialogHeader } from "./DialogHeader";
+import { Tip } from "./Tooltip";
 import { useDialog } from "./useDialog";
 
 export function OcrComponents() {
@@ -22,11 +23,21 @@ export function OcrComponents() {
 }
 
 function ComponentList() {
-  const { components, componentsJob, componentsError, componentsNotice, locale } = useStore();
+  const { components, componentsJob, componentsError, componentsNotice, locale } = useStore(
+    useShallow((s) => ({
+      components: s.components,
+      componentsJob: s.componentsJob,
+      componentsError: s.componentsError,
+      componentsNotice: s.componentsNotice,
+      locale: s.locale,
+    })),
+  );
   const [picked, setPicked] = useState<string[] | null>(null);
   const [confirm, setConfirm] = useState(false);
   const t = (k: Key) => translate(locale, k);
   const busy = componentsJob !== null;
+  const selected = components ? (picked ?? defaultSelection(components)) : [];
+  const missing = components ? missingIds(components, selected) : [];
 
   return (
     <>
@@ -38,7 +49,7 @@ function ComponentList() {
         <ComponentTable
           locale={locale}
           busy={busy}
-          selected={picked ?? defaultSelection(components)}
+          selected={selected}
           onPick={setPicked}
           onChanged={() => setConfirm(false)}
           components={components}
@@ -47,12 +58,12 @@ function ComponentList() {
       )}
       {components && !busy && confirm && (
         <div role="group" aria-label={t("ocr.components.confirmLabel")}>
-          <p>{t("ocr.components.confirm").replace("{size}", formatMegabytes(locale, downloadBytes(components, picked ?? defaultSelection(components))))}</p>
+          <p>{format(locale, "ocr.components.confirm", { size: formatMegabytes(locale, downloadBytes(components, selected)) })}</p>
           <button
             type="button"
             onClick={() => {
               setConfirm(false);
-              installComponents(missingIds(components, picked ?? defaultSelection(components)));
+              installComponents(missing);
             }}
           >
             {t("ocr.components.download")}
@@ -64,7 +75,7 @@ function ComponentList() {
       )}
       {componentsJob && (
         <div role="status">
-          <p>{t("ocr.components.downloading").replace("{id}", componentsJob.id)}</p>
+          <p>{format(locale, "ocr.components.downloading", { id: componentsJob.id })}</p>
           <progress
             aria-label={t("ocr.components.progress")}
             value={componentsJob.total > 0 ? componentsJob.done : undefined}
@@ -78,11 +89,7 @@ function ComponentList() {
       <div className="actions">
         {components && !busy && !confirm && (
           <Tip label={t("ocr.components.pickFirst")}>
-            <button
-              type="button"
-              disabled={missingIds(components, picked ?? defaultSelection(components)).length === 0}
-              onClick={() => setConfirm(true)}
-            >
+            <button type="button" disabled={missing.length === 0} onClick={() => setConfirm(true)}>
               {t("ocr.components.install")}
             </button>
           </Tip>
@@ -128,6 +135,7 @@ function ComponentTable({
       <tbody>
         {allComponents(components).map((c) => {
           const state = !c.available ? "ocr.components.unavailable" : c.installed ? "ocr.components.installed" : "ocr.components.missing";
+          const removeLabel = format(locale, "ocr.components.removeOne", { id: c.id });
           return (
             <tr key={c.id}>
               <td>
@@ -151,13 +159,8 @@ function ComponentTable({
               <td>{t(state as Key)}</td>
               <td>
                 {c.installed && (
-                  <Tip label={t("ocr.components.removeOne").replace("{id}", c.id)}>
-                    <button
-                      type="button"
-                      disabled={busy}
-                      aria-label={t("ocr.components.removeOne").replace("{id}", c.id)}
-                      onClick={() => removeComponents([c.id])}
-                    >
+                  <Tip label={removeLabel}>
+                    <button type="button" disabled={busy} aria-label={removeLabel} onClick={() => removeComponents([c.id])}>
                       {t("ocr.components.remove")}
                     </button>
                   </Tip>

@@ -1,12 +1,23 @@
-use crate::meta::{decode, encode, info_id};
-use crate::redact::MAX_CONTENT;
+use crate::forms;
+use crate::gc::purge;
+use crate::icc::srgb_icc;
+use crate::util::{bad, deref_dict, page_resources_chain, save_doc, MAX_CONTENT};
+use crate::xmp::build_pdfa_xmp;
 use annowltate_domain::{DomainError, PdfaBlocker, Result};
 use lopdf::content::{Content, Operation};
 use lopdf::{dictionary, Dictionary, Document, Object, ObjectId, Stream, StringFormat};
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::hash::{DefaultHasher, Hash, Hasher};
 
-type Found = BTreeSet<(Option<u32>, &'static str, String, bool)>;
+#[derive(Ord, PartialOrd, Eq, PartialEq)]
+struct Finding {
+    page: Option<u32>,
+    code: &'static str,
+    detail: String,
+    removable: bool,
+}
+
+type Found = BTreeSet<Finding>;
 
 const ACTIONS: [&[u8]; 9] = [
     b"Sound",
@@ -22,9 +33,15 @@ const ACTIONS: [&[u8]; 9] = [
 const NAMED: [&[u8]; 4] = [b"NextPage", b"PrevPage", b"FirstPage", b"LastPage"];
 const ANNOTS: [&[u8]; 5] = [b"3D", b"Sound", b"Screen", b"Movie", b"RichMedia"];
 
-fn bad(e: impl ToString) -> DomainError {
-    DomainError::PdfInvalid(e.to_string())
-}
+const ANNOT_FLAG_INVISIBLE: i64 = 1 << 0;
+const ANNOT_FLAG_HIDDEN: i64 = 1 << 1;
+const ANNOT_FLAG_PRINT: i64 = 1 << 2;
+const ANNOT_FLAG_NO_VIEW: i64 = 1 << 5;
+const ANNOT_FLAG_TOGGLE_NO_VIEW: i64 = 1 << 8;
+const ANNOT_FLAGS_FORBIDDEN: i64 =
+    ANNOT_FLAG_INVISIBLE | ANNOT_FLAG_HIDDEN | ANNOT_FLAG_NO_VIEW | ANNOT_FLAG_TOGGLE_NO_VIEW;
+const ANNOT_FLAGS_HIDDEN: i64 = ANNOT_FLAG_HIDDEN | ANNOT_FLAG_NO_VIEW;
+const MAX_WALK_DEPTH: usize = 128;
 
 fn name<'a>(d: &'a Dictionary, key: &[u8]) -> Option<&'a [u8]> {
     d.get(key).ok()?.as_name().ok()
@@ -51,25 +68,40 @@ fn bad_action(v: &Object, actions: &HashMap<ObjectId, &'static str>) -> Option<&
 }
 
 fn walk<'a, F: FnMut(&'a Dictionary)>(obj: &'a Object, f: &mut F) {
+    walk_depth(obj, f, MAX_WALK_DEPTH);
+}
+
+fn walk_depth<'a, F: FnMut(&'a Dictionary)>(obj: &'a Object, f: &mut F, depth: usize) {
+    if depth == 0 {
+        return;
+    }
     let d = match obj {
         Object::Dictionary(d) => d,
         Object::Stream(s) => &s.dict,
-        Object::Array(a) => return a.iter().for_each(|v| walk(v, f)),
+        Object::Array(a) => return a.iter().for_each(|v| walk_depth(v, f, depth - 1)),
         _ => return,
     };
     f(d);
-    d.iter().for_each(|(_, v)| walk(v, f));
+    d.iter().for_each(|(_, v)| walk_depth(v, f, depth - 1));
 }
 
 fn walk_mut<F: FnMut(&mut Dictionary)>(obj: &mut Object, f: &mut F) {
+    walk_mut_depth(obj, f, MAX_WALK_DEPTH);
+}
+
+fn walk_mut_depth<F: FnMut(&mut Dictionary)>(obj: &mut Object, f: &mut F, depth: usize) {
+    if depth == 0 {
+        return;
+    }
     let d = match obj {
         Object::Dictionary(d) => d,
         Object::Stream(s) => &mut s.dict,
-        Object::Array(a) => return a.iter_mut().for_each(|v| walk_mut(v, f)),
+        Object::Array(a) => return a.iter_mut().for_each(|v| walk_mut_depth(v, f, depth - 1)),
         _ => return,
     };
     f(d);
-    d.iter_mut().for_each(|(_, v)| walk_mut(v, f));
+    d.iter_mut()
+        .for_each(|(_, v)| walk_mut_depth(v, f, depth - 1));
 }
 
 fn is_cmyk(v: &Object) -> bool {
@@ -90,8 +122,30 @@ fn cmyk_ops(ops: &[Operation]) -> bool {
     })
 }
 
-fn deref_dict<'a>(doc: &'a Document, v: &'a Object) -> Option<&'a Dictionary> {
-    doc.dereference(v).ok()?.1.as_dict().ok()
+fn check_stream_cmyk(
+    bytes: std::result::Result<Vec<u8>, lopdf::Error>,
+    page: Option<u32>,
+    found: &mut Found,
+) {
+    match bytes.and_then(|c| Content::decode(&c)) {
+        Ok(c) if cmyk_ops(&c.operations) => {
+            found.insert(Finding {
+                page,
+                code: "cmyk",
+                detail: String::new(),
+                removable: false,
+            });
+        }
+        Ok(_) => {}
+        Err(_) => {
+            found.insert(Finding {
+                page,
+                code: "content",
+                detail: String::new(),
+                removable: false,
+            });
+        }
+    }
 }
 
 fn page_map(doc: &Document) -> HashMap<ObjectId, u32> {
@@ -117,15 +171,10 @@ fn page_map(doc: &Document) -> HashMap<ObjectId, u32> {
                 map.entry(id).or_insert(page);
             }
         }
-        let Ok((own, inherited)) = doc.get_page_resources(pid) else {
-            continue;
-        };
-        let res = own.into_iter().chain(
-            inherited
-                .iter()
-                .filter_map(|id| doc.get_dictionary(*id).ok()),
-        );
-        for fonts in res.filter_map(|r| r.get(b"Font").ok()) {
+        for fonts in page_resources_chain(doc, pid)
+            .into_iter()
+            .filter_map(|r| r.get(b"Font").ok())
+        {
             for id in refs(fonts) {
                 map.entry(id).or_insert(page);
                 let descendants = doc
@@ -142,12 +191,12 @@ fn page_map(doc: &Document) -> HashMap<ObjectId, u32> {
 
 fn inspect(doc: &Document, d: &Dictionary, page: Option<u32>, found: &mut Found, unicode: bool) {
     let mut hard = |code: &'static str, detail: &[u8]| {
-        found.insert((
+        found.insert(Finding {
             page,
             code,
-            String::from_utf8_lossy(detail).into_owned(),
-            false,
-        ));
+            detail: String::from_utf8_lossy(detail).into_owned(),
+            removable: false,
+        });
     };
     let subtype = name(d, b"Subtype").unwrap_or_default();
     if name(d, b"Type") == Some(b"Font") && subtype != b"Type0" && subtype != b"Type3" {
@@ -246,7 +295,7 @@ fn repair(
     }
     if d.has(b"Rect") && name(d, b"Subtype").is_some_and(|s| s != b"Popup") {
         let flags = d.get(b"F").and_then(Object::as_i64).unwrap_or(0);
-        let wanted = (flags | 4) & !(1 | 2 | 32 | 256);
+        let wanted = (flags | ANNOT_FLAG_PRINT) & !ANNOT_FLAGS_FORBIDDEN;
         if wanted != flags {
             d.set("F", wanted);
             fix("annotation_flags");
@@ -278,39 +327,47 @@ fn is_hidden(d: &Dictionary) -> bool {
         && name(d, b"Subtype").is_some_and(|s| s != b"Popup")
         && d.get(b"F")
             .and_then(Object::as_i64)
-            .is_ok_and(|f| f & (2 | 32) != 0)
+            .is_ok_and(|f| f & ANNOT_FLAGS_HIDDEN != 0)
 }
 
 /// REQ-PDA-50
 fn fix(doc: &mut Document, unicode: bool) -> Vec<PdfaBlocker> {
     let mut found = Found::new();
     if doc.is_encrypted() {
-        found.insert((None, "password", String::new(), false));
+        found.insert(Finding {
+            page: None,
+            code: "password",
+            detail: String::new(),
+            removable: false,
+        });
         return finish(found);
     }
     if doc.was_encrypted() {
         doc.encryption_state = None;
-        found.insert((None, "encryption", String::new(), true));
+        found.insert(Finding {
+            page: None,
+            code: "encryption",
+            detail: String::new(),
+            removable: true,
+        });
     }
-    if crate::forms::settle(doc).is_err() {
-        found.insert((None, "need_appearances", String::new(), false));
+    if forms::settle(doc).is_err() {
+        found.insert(Finding {
+            page: None,
+            code: "need_appearances",
+            detail: String::new(),
+            removable: false,
+        });
     }
     let pages = page_map(doc);
     let mut actions = HashMap::new();
     let mut appearances = HashSet::new();
     for (n, pid) in doc.get_pages() {
-        match doc
-            .get_page_content_with_limit(pid, MAX_CONTENT)
-            .and_then(|c| Content::decode(&c))
-        {
-            Ok(c) if cmyk_ops(&c.operations) => {
-                found.insert((Some(n - 1), "cmyk", String::new(), false));
-            }
-            Ok(_) => {}
-            Err(_) => {
-                found.insert((Some(n - 1), "content", String::new(), false));
-            }
-        }
+        check_stream_cmyk(
+            doc.get_page_content_with_limit(pid, MAX_CONTENT),
+            Some(n - 1),
+            &mut found,
+        );
     }
     for (id, obj) in &doc.objects {
         let page = pages.get(id).copied();
@@ -322,18 +379,11 @@ fn fix(doc: &mut Document, unicode: bool) -> Vec<PdfaBlocker> {
             .ok()
             .filter(|s| name(&s.dict, b"Subtype") == Some(b"Form"))
         {
-            match s
-                .get_plain_content_with_limit(MAX_CONTENT)
-                .map(|c| Content::decode(&c))
-            {
-                Ok(Ok(c)) if cmyk_ops(&c.operations) => {
-                    found.insert((page, "cmyk", String::new(), false));
-                }
-                Ok(Ok(_)) => {}
-                _ => {
-                    found.insert((page, "content", String::new(), false));
-                }
-            }
+            check_stream_cmyk(
+                s.get_plain_content_with_limit(MAX_CONTENT),
+                page,
+                &mut found,
+            );
         }
         walk(obj, &mut |d| {
             if let Ok(ap) = d.get(b"AP").and_then(Object::as_reference) {
@@ -349,18 +399,23 @@ fn fix(doc: &mut Document, unicode: bool) -> Vec<PdfaBlocker> {
         .map(|(id, _)| *id)
         .collect();
     for id in &hidden {
-        found.insert((
-            pages.get(id).copied(),
-            "annotation_flags",
-            String::new(),
-            true,
-        ));
+        found.insert(Finding {
+            page: pages.get(id).copied(),
+            code: "annotation_flags",
+            detail: String::new(),
+            removable: true,
+        });
     }
-    crate::pages::purge(doc, hidden, &HashSet::new());
+    purge(doc, hidden, &HashSet::new());
     for (id, obj) in doc.objects.iter_mut() {
         let page = pages.get(id).copied();
         let mut fix = |code: &'static str| {
-            found.insert((page, code, String::new(), true));
+            found.insert(Finding {
+                page,
+                code,
+                detail: String::new(),
+                removable: true,
+            });
         };
         if let (true, Object::Dictionary(ap)) = (appearances.contains(id), &mut *obj) {
             if strip_states(ap) {
@@ -375,11 +430,11 @@ fn fix(doc: &mut Document, unicode: bool) -> Vec<PdfaBlocker> {
 fn finish(found: Found) -> Vec<PdfaBlocker> {
     found
         .into_iter()
-        .map(|(page, code, detail, removable)| PdfaBlocker {
-            page,
-            code: code.into(),
-            detail,
-            removable,
+        .map(|f| PdfaBlocker {
+            page: f.page,
+            code: f.code.into(),
+            detail: f.detail,
+            removable: f.removable,
         })
         .collect()
 }
@@ -410,7 +465,7 @@ pub fn convert(bytes: &[u8], unicode: bool) -> Result<(Vec<u8>, Vec<String>)> {
         ));
     }
     let removed: BTreeSet<String> = found.into_iter().map(|b| b.code).collect();
-    let xmp = xmp(&mut doc, unicode);
+    let xmp = build_pdfa_xmp(&mut doc, unicode);
     let metadata = doc.add_object(
         Stream::new(
             dictionary! { "Type" => "Metadata", "Subtype" => "XML" },
@@ -445,213 +500,14 @@ pub fn convert(bytes: &[u8], unicode: bool) -> Result<(Vec<u8>, Vec<String>)> {
     doc.version = "1.7".into();
     doc.binary_mark = vec![0xE2, 0xE3, 0xCF, 0xD3];
     doc.prune_objects();
-    let mut out = Vec::new();
-    doc.save_to(&mut out).map_err(bad)?;
-    Ok((out, removed.into_iter().collect()))
-}
-
-/// True when the catalog metadata claims PDF/A conformance.
-pub fn claims_pdfa(bytes: &[u8]) -> bool {
-    let xmp = || -> Option<Vec<u8>> {
-        let doc = Document::load_mem(bytes).ok()?;
-        let m = doc.catalog().ok()?.get(b"Metadata").ok()?;
-        doc.dereference(m)
-            .ok()?
-            .1
-            .as_stream()
-            .ok()?
-            .get_plain_content_with_limit(MAX_CONTENT)
-            .ok()
-    };
-    xmp().is_some_and(|x| x.windows(11).any(|w| w == b"pdfaid:part"))
-}
-
-fn escape(s: &str) -> String {
-    s.replace('&', "&amp;")
-        .replace('<', "&lt;")
-        .replace('>', "&gt;")
-}
-
-fn iso_date(raw: &str) -> Option<String> {
-    let s = raw.strip_prefix("D:").unwrap_or(raw);
-    let n = s.bytes().take_while(u8::is_ascii_digit).count();
-    if !(4..=14).contains(&n) || !n.is_multiple_of(2) {
-        return None;
-    }
-    let (d, rest) = s.split_at(n);
-    let mut out = d[..4].to_string();
-    for (at, sep) in [(4, "-"), (6, "-"), (8, "T"), (10, ":"), (12, ":")] {
-        if n > at {
-            out += sep;
-            out += &d[at..at + 2];
-        } else if at == 10 && n == 10 {
-            out += ":00";
-        }
-    }
-    let rest = rest.replace('\'', "");
-    let tz = match rest.as_bytes() {
-        [] => String::new(),
-        [b'Z', ..] => "Z".into(),
-        [s @ (b'+' | b'-'), h1, h2, m @ ..] if h1.is_ascii_digit() && h2.is_ascii_digit() => {
-            let m = match m {
-                [] => "00".to_string(),
-                [a, b] if a.is_ascii_digit() && b.is_ascii_digit() => {
-                    format!("{}{}", *a as char, *b as char)
-                }
-                _ => return None,
-            };
-            format!("{}{}{}:{m}", *s as char, *h1 as char, *h2 as char)
-        }
-        _ => return None,
-    };
-    Some(if n > 8 { out + &tz } else { out })
-}
-
-fn xmp(doc: &mut Document, unicode: bool) -> String {
-    let mut body = String::new();
-    let info = info_id(doc).and_then(|id| doc.get_dictionary_mut(id).ok());
-    if let Some(info) = info {
-        info.remove(b"Trapped");
-        for key in [
-            "Title",
-            "Author",
-            "Subject",
-            "Keywords",
-            "Creator",
-            "Producer",
-            "CreationDate",
-            "ModDate",
-        ] {
-            let Some(text) = info
-                .get(key.as_bytes())
-                .ok()
-                .and_then(|v| v.as_str().ok())
-                .map(decode)
-            else {
-                info.remove(key.as_bytes());
-                continue;
-            };
-            let clean: String = text
-                .chars()
-                .filter(|c| !c.is_control() || matches!(c, '\t' | '\n' | '\r'))
-                .collect();
-            let value = if key.ends_with("Date") {
-                iso_date(&clean)
-            } else {
-                Some(clean.clone())
-            };
-            let Some(v) = value.filter(|v| !v.is_empty()).map(|v| escape(&v)) else {
-                info.remove(key.as_bytes());
-                continue;
-            };
-            if clean != text {
-                info.set(key, Object::string_literal(encode(&clean)));
-            }
-            body += &match key {
-                "Title" => format!("<dc:title><rdf:Alt><rdf:li xml:lang=\"x-default\">{v}</rdf:li></rdf:Alt></dc:title>"),
-                "Author" => format!("<dc:creator><rdf:Seq><rdf:li>{v}</rdf:li></rdf:Seq></dc:creator>"),
-                "Subject" => format!(
-                    "<dc:description><rdf:Alt><rdf:li xml:lang=\"x-default\">{v}</rdf:li></rdf:Alt></dc:description>"
-                ),
-                "Keywords" => format!("<pdf:Keywords>{v}</pdf:Keywords>"),
-                "Creator" => format!("<xmp:CreatorTool>{v}</xmp:CreatorTool>"),
-                "Producer" => format!("<pdf:Producer>{v}</pdf:Producer>"),
-                "CreationDate" => format!("<xmp:CreateDate>{v}</xmp:CreateDate>"),
-                _ => format!("<xmp:ModifyDate>{v}</xmp:ModifyDate>"),
-            };
-            body += "\n";
-        }
-    }
-    let conformance = if unicode { "U" } else { "B" };
-    format!(
-        "<?xpacket begin=\"\u{feff}\" id=\"W5M0MpCehiHzreSzNTczkc9d\"?>\n\
-<x:xmpmeta xmlns:x=\"adobe:ns:meta/\">\n\
-<rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\">\n\
-<rdf:Description rdf:about=\"\" xmlns:pdfaid=\"http://www.aiim.org/pdfa/ns/id/\" \
-xmlns:dc=\"http://purl.org/dc/elements/1.1/\" xmlns:xmp=\"http://ns.adobe.com/xap/1.0/\" \
-xmlns:pdf=\"http://ns.adobe.com/pdf/1.3/\">\n\
-<pdfaid:part>2</pdfaid:part>\n<pdfaid:conformance>{conformance}</pdfaid:conformance>\n{body}\
-</rdf:Description>\n</rdf:RDF>\n</x:xmpmeta>\n<?xpacket end=\"w\"?>"
-    )
-}
-
-/// An ICC v2 sRGB display profile built from the IEC 61966-2-1 primaries and transfer curve.
-pub fn srgb_icc() -> Vec<u8> {
-    fn tag(sig: &[u8; 4], body: &[u8]) -> Vec<u8> {
-        let mut t = sig.to_vec();
-        t.extend([0; 4]);
-        t.extend(body);
-        while !t.len().is_multiple_of(4) {
-            t.push(0);
-        }
-        t
-    }
-    let fixed = |v: f64| ((v * 65536.0).round() as i32).to_be_bytes();
-    let xyz = |x, y, z| tag(b"XYZ ", &[fixed(x), fixed(y), fixed(z)].concat());
-    let text = |s: &str| [s.as_bytes(), &[0]].concat();
-    let mut desc = (text("sRGB IEC61966-2.1").len() as u32)
-        .to_be_bytes()
-        .to_vec();
-    desc.extend(text("sRGB IEC61966-2.1"));
-    desc.extend([0; 8 + 2 + 1 + 67]);
-    let mut curve = 1024u32.to_be_bytes().to_vec();
-    for i in 0..1024 {
-        let x = i as f64 / 1023.0;
-        let y = if x <= 0.04045 {
-            x / 12.92
-        } else {
-            ((x + 0.055) / 1.055).powf(2.4)
-        };
-        curve.extend(((y * 65535.0).round() as u16).to_be_bytes());
-    }
-    let tags: [(&[u8; 4], Vec<u8>); 7] = [
-        (b"desc", tag(b"desc", &desc)),
-        (b"cprt", tag(b"text", &text("No copyright, use freely"))),
-        (b"wtpt", xyz(0.9642, 1.0, 0.8249)),
-        (b"rXYZ", xyz(0.4360747, 0.2225045, 0.0139322)),
-        (b"gXYZ", xyz(0.3850649, 0.7168786, 0.0971045)),
-        (b"bXYZ", xyz(0.1430804, 0.0606169, 0.7141733)),
-        (b"rTRC", tag(b"curv", &curve)),
-    ];
-    let mut table = 9u32.to_be_bytes().to_vec();
-    let mut data: Vec<u8> = Vec::new();
-    let start = 128 + 4 + 9 * 12;
-    let mut entry = |sig: &[u8], at: usize, len: usize| {
-        table.extend(sig);
-        table.extend((at as u32).to_be_bytes());
-        table.extend((len as u32).to_be_bytes());
-    };
-    for (sig, body) in &tags {
-        let at = start + data.len();
-        entry(*sig, at, body.len());
-        if *sig == b"rTRC" {
-            entry(b"gTRC", at, body.len());
-            entry(b"bTRC", at, body.len());
-        }
-        data.extend(body);
-    }
-    let size = start + data.len();
-    let mut out = Vec::with_capacity(size);
-    out.extend((size as u32).to_be_bytes());
-    out.extend([0; 4]);
-    out.extend(0x0210_0000u32.to_be_bytes());
-    out.extend(b"mntrRGB XYZ ");
-    for v in [2026u16, 1, 1, 0, 0, 0] {
-        out.extend(v.to_be_bytes());
-    }
-    out.extend(b"acsp");
-    out.extend([0; 28]);
-    out.extend([fixed(0.9642), fixed(1.0), fixed(0.8249)].concat());
-    out.resize(128, 0);
-    out.extend(table);
-    out.extend(data);
-    out
+    Ok((save_doc(doc)?, removed.into_iter().collect()))
 }
 
 #[cfg(test)]
 #[allow(clippy::disallowed_methods)]
 mod tests {
     use super::*;
+    use crate::xmp::claims_pdfa;
     use lopdf::{EncryptionState, EncryptionVersion, Permissions};
     use std::path::Path;
 
@@ -766,7 +622,7 @@ mod tests {
             Ok(Object::Array(a)) => a.clone(),
             _ => Vec::new(),
         };
-        for flags in [2, 32] {
+        for flags in [ANNOT_FLAG_HIDDEN, ANNOT_FLAG_NO_VIEW] {
             annots.push(
                 doc.add_object(dictionary! {
                     "Type" => "Annot", "Subtype" => "Text", "F" => flags,
@@ -852,34 +708,6 @@ mod tests {
         ));
     }
 
-    #[test]
-    fn converts_pdf_dates() {
-        assert_eq!(
-            iso_date("D:20240102030405Z").unwrap(),
-            "2024-01-02T03:04:05Z"
-        );
-        assert_eq!(
-            iso_date("D:202401020304-05'30'").unwrap(),
-            "2024-01-02T03:04-05:30"
-        );
-        assert_eq!(iso_date("D:2024").unwrap(), "2024");
-        assert_eq!(iso_date("D:2024010203").unwrap(), "2024-01-02T03:00");
-        assert!(iso_date("yesterday").is_none());
-        assert!(iso_date("D:20240102030405 junk").is_none());
-    }
-
-    #[test]
-    fn icc_profile_is_well_formed() {
-        let icc = srgb_icc();
-        assert_eq!(
-            u32::from_be_bytes(icc[..4].try_into().unwrap()) as usize,
-            icc.len()
-        );
-        assert_eq!(&icc[12..20], b"mntrRGB ");
-        assert_eq!(&icc[36..40], b"acsp");
-        assert_eq!(u32::from_be_bytes(icc[128..132].try_into().unwrap()), 9);
-    }
-
     /// REQ-PDA-20, REQ-PDA-30: writes the PDF/A-2b and PDF/A-2u conversions for scripts/verapdf-check.sh.
     /// REQ-FRM-190: field appearances are built before `/NeedAppearances` is removed.
     #[test]
@@ -929,27 +757,13 @@ mod tests {
     fn inspected(d: Dictionary) -> Vec<&'static str> {
         let mut found = Found::new();
         inspect(&Document::new(), &d, Some(0), &mut found, false);
-        found.iter().map(|(_, code, _, _)| *code).collect()
+        found.iter().map(|f| f.code).collect()
     }
 
     fn repaired(mut d: Dictionary) -> (Dictionary, Vec<&'static str>) {
         let mut fixes = Vec::new();
         repair(&mut d, &HashMap::new(), &mut |c| fixes.push(c));
         (d, fixes)
-    }
-
-    fn icc_table(icc: &[u8]) -> Vec<([u8; 4], usize, usize)> {
-        let word = |at: usize| u32::from_be_bytes(icc[at..at + 4].try_into().unwrap()) as usize;
-        (0..word(128))
-            .map(|i| {
-                let e = 132 + 12 * i;
-                (icc[e..e + 4].try_into().unwrap(), word(e + 4), word(e + 8))
-            })
-            .collect()
-    }
-
-    fn s15(bytes: &[u8]) -> f64 {
-        i32::from_be_bytes(bytes.try_into().unwrap()) as f64 / 65536.0
     }
 
     /// REQ-PDA-50: each forbidden action type is named; a named action is only allowed for page navigation.
@@ -1044,22 +858,6 @@ mod tests {
         assert!(!cmyk_ops(&[op("cs", vec![Object::from("DeviceRGB")])]));
         assert!(!cmyk_ops(&[op("cs", vec![])]));
         assert!(!cmyk_ops(&[op("rg", vec![0.into(); 3])]));
-    }
-
-    #[test]
-    fn deref_dict_resolves_references_to_dictionaries_only() {
-        let mut doc = Document::with_version("1.7");
-        let id = doc.add_object(dictionary! { "Marker" => "referenced" });
-        let direct = Object::Dictionary(dictionary! { "Marker" => "direct" });
-        assert_eq!(
-            deref_dict(&doc, &direct).and_then(|d| name(d, b"Marker")),
-            Some(&b"direct"[..])
-        );
-        assert_eq!(
-            deref_dict(&doc, &Object::Reference(id)).and_then(|d| name(d, b"Marker")),
-            Some(&b"referenced"[..])
-        );
-        assert!(deref_dict(&doc, &Object::Integer(1)).is_none());
     }
 
     #[test]
@@ -1236,162 +1034,6 @@ mod tests {
         ));
         page_tree(&mut rgb_only, vec![dictionary! {}]);
         assert!(fix(&mut rgb_only, false).is_empty());
-    }
-
-    /// REQ-PDA-40: the PDF/A claim is read from the catalog metadata only when it names pdfaid:part.
-    #[test]
-    fn claims_pdfa_checks_pdfaid_in_catalog_metadata() {
-        let mut doc = Document::load_mem(&fixture("pdfa-candidate-embedded.pdf")).unwrap();
-        let mut save_with_xmp = |xmp: &[u8]| -> Vec<u8> {
-            let id = doc.add_object(
-                Stream::new(
-                    dictionary! { "Type" => "Metadata", "Subtype" => "XML" },
-                    xmp.to_vec(),
-                )
-                .with_compression(false),
-            );
-            doc.catalog_mut().unwrap().set("Metadata", id);
-            let mut out = Vec::new();
-            doc.save_to(&mut out).unwrap();
-            out
-        };
-        assert!(!claims_pdfa(&save_with_xmp(
-            b"<x:xmpmeta>plain</x:xmpmeta>"
-        )));
-        assert!(claims_pdfa(&save_with_xmp(b"<pdfaid:part>2</pdfaid:part>")));
-    }
-
-    /// REQ-PDA-20: PDF dates become ISO 8601 only when the zone and length are valid.
-    #[test]
-    fn iso_date_keeps_zone_only_after_seconds_and_validates_it() {
-        assert_eq!(iso_date("D:20240102").as_deref(), Some("2024-01-02"));
-        assert_eq!(iso_date("D:20240102Z").as_deref(), Some("2024-01-02"));
-        assert_eq!(
-            iso_date("D:20240102030405+05").as_deref(),
-            Some("2024-01-02T03:04:05+05:00")
-        );
-        assert_eq!(
-            iso_date("D:20240102030405+05'30'").as_deref(),
-            Some("2024-01-02T03:04:05+05:30")
-        );
-        assert!(iso_date("D:20240102030405+0X").is_none());
-        assert!(iso_date("D:20240102030405+X5").is_none());
-        assert!(iso_date("D:20240102030405+05a5").is_none());
-        assert!(iso_date("D:20240102030405+05ab").is_none());
-    }
-
-    /// REQ-PDA-20: each Info field becomes its XMP element; `Trapped` is dropped.
-    #[test]
-    fn xmp_writes_each_info_field_to_its_element() {
-        let mut doc = Document::with_version("1.7");
-        let info = doc.add_object(dictionary! {
-            "Title" => Object::string_literal("Doc"),
-            "Author" => Object::string_literal("Jane"),
-            "Subject" => Object::string_literal("Subj"),
-            "Keywords" => Object::string_literal("k1"),
-            "Creator" => Object::string_literal("App"),
-            "Producer" => Object::string_literal("Prod"),
-            "CreationDate" => Object::string_literal("D:20240102030405Z"),
-            "ModDate" => Object::string_literal("D:20240103"),
-            "Trapped" => "True",
-        });
-        doc.trailer.set("Info", info);
-        let body = xmp(&mut doc, false);
-        for line in [
-            "<dc:title><rdf:Alt><rdf:li xml:lang=\"x-default\">Doc</rdf:li></rdf:Alt></dc:title>",
-            "<dc:creator><rdf:Seq><rdf:li>Jane</rdf:li></rdf:Seq></dc:creator>",
-            "<dc:description><rdf:Alt><rdf:li xml:lang=\"x-default\">Subj</rdf:li></rdf:Alt></dc:description>",
-            "<pdf:Keywords>k1</pdf:Keywords>",
-            "<xmp:CreatorTool>App</xmp:CreatorTool>",
-            "<pdf:Producer>Prod</pdf:Producer>",
-            "<xmp:CreateDate>2024-01-02T03:04:05Z</xmp:CreateDate>",
-            "<xmp:ModifyDate>2024-01-03</xmp:ModifyDate>",
-        ] {
-            assert!(body.contains(line), "missing {line}");
-        }
-        assert!(!doc.get_dictionary(info).unwrap().has(b"Trapped"));
-    }
-
-    /// REQ-PDA-20: control characters are removed from the XMP value and from the Info entry.
-    #[test]
-    fn xmp_stores_control_free_info_values_back_in_info() {
-        let mut doc = Document::with_version("1.7");
-        let info = doc.add_object(dictionary! {
-            "Title" => Object::string_literal(encode("A\u{1}B")),
-        });
-        doc.trailer.set("Info", info);
-        let body = xmp(&mut doc, false);
-        assert!(body.contains("<rdf:li xml:lang=\"x-default\">AB</rdf:li>"));
-        let title = doc
-            .get_dictionary(info)
-            .unwrap()
-            .get(b"Title")
-            .unwrap()
-            .as_str()
-            .unwrap();
-        assert_eq!(decode(title), "AB");
-    }
-
-    /// REQ-PDA-20: the embedded sRGB profile has well-formed tags with the expected types and sizes.
-    #[test]
-    fn srgb_icc_tag_table_points_to_typed_bodies() {
-        let icc = srgb_icc();
-        let table = icc_table(&icc);
-        let expected = [
-            (b"desc", b"desc"),
-            (b"cprt", b"text"),
-            (b"wtpt", b"XYZ "),
-            (b"rXYZ", b"XYZ "),
-            (b"gXYZ", b"XYZ "),
-            (b"bXYZ", b"XYZ "),
-            (b"rTRC", b"curv"),
-            (b"gTRC", b"curv"),
-            (b"bTRC", b"curv"),
-        ];
-        assert_eq!(table.len(), expected.len());
-        for ((sig, at, len), (want_sig, want_type)) in table.iter().zip(expected) {
-            assert_eq!(sig, want_sig);
-            assert_eq!(&icc[*at..*at + 4], want_type);
-            assert_eq!(&icc[*at + 4..*at + 8], [0u8; 4]);
-            assert_eq!(len % 4, 0);
-            assert!(at + len <= icc.len());
-        }
-        assert_eq!(table[0].2, 108);
-    }
-
-    /// REQ-PDA-20: the sRGB primaries, white point and transfer curve hold the IEC 61966-2-1 values.
-    #[test]
-    fn srgb_icc_colorants_and_curve_match_iec_61966() {
-        let icc = srgb_icc();
-        let table = icc_table(&icc);
-        let body = |sig: &[u8; 4]| {
-            let (_, at, len) = table.iter().find(|(s, _, _)| s == sig).unwrap();
-            &icc[*at..*at + *len]
-        };
-        let xyz = |sig: &[u8; 4]| {
-            let b = body(sig);
-            [s15(&b[8..12]), s15(&b[12..16]), s15(&b[16..20])]
-        };
-        let close =
-            |got: [f64; 3], want: [f64; 3]| got.iter().zip(want).all(|(g, w)| (g - w).abs() < 1e-4);
-        assert!(close(xyz(b"wtpt"), [0.9642, 1.0, 0.8249]));
-        assert!(close(xyz(b"rXYZ"), [0.4360747, 0.2225045, 0.0139322]));
-        assert!(close(xyz(b"gXYZ"), [0.3850649, 0.7168786, 0.0971045]));
-        assert!(close(xyz(b"bXYZ"), [0.1430804, 0.0606169, 0.7141733]));
-        let curve = body(b"rTRC");
-        assert_eq!(u32::from_be_bytes(curve[8..12].try_into().unwrap()), 1024);
-        for i in 0..1024 {
-            let x = i as f64 / 1023.0;
-            let y = if x <= 0.04045 {
-                x / 12.92
-            } else {
-                ((x + 0.055) / 1.055).powf(2.4)
-            };
-            assert_eq!(
-                &curve[12 + 2 * i..14 + 2 * i],
-                ((y * 65535.0).round() as u16).to_be_bytes()
-            );
-        }
     }
 
     #[test]

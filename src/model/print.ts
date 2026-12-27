@@ -75,9 +75,12 @@ export function printPages(opts: PrintOptions, count: number, selected: number[]
   return opts.reverse ? kept.reverse() : kept;
 }
 
+export const clampCopies = (n: number): number => Math.max(1, Math.min(999, Math.floor(n) || 1));
+export const clampScale = (n: number): number => Math.max(10, Math.min(400, Math.round(n) || 100));
+
 /** REQ-VIW-384 */
 export function printSequence(pages: number[], copies: number, collate: boolean): number[] {
-  const n = Math.max(1, Math.min(999, Math.floor(copies)));
+  const n = clampCopies(copies);
   if (collate) return Array.from({ length: n }, () => pages).flat();
   return pages.flatMap((p) => Array.from({ length: n }, () => p));
 }

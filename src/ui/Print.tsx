@@ -2,6 +2,7 @@ import { useEffect, useRef, type CSSProperties } from "react";
 import { cssPx, pageRule, sheetGrid, sheets, type Scale } from "../model/print";
 import { tileGrid, TILE_SIZE } from "../model/tiles";
 import { loadTile, printNow, useStore } from "../state/store";
+import { paintTile } from "./paintTile";
 import { PrintDialog } from "./PrintDialog";
 
 const SCALE = 2;
@@ -28,23 +29,26 @@ export function Print() {
         if (first) {
           c.width = first.width;
           c.height = first.height;
-          c.getContext("2d")!.drawImage(first, 0, 0);
+          c.getContext("2d")?.drawImage(first, 0, 0);
           continue;
         }
         const p = doc.pages[i]!;
         c.width = Math.round(p.width * SCALE);
         c.height = Math.round(p.height * SCALE);
-        const g = c.getContext("2d")!;
         for (const { x, y } of tileGrid(p.width, p.height, SCALE)) {
           const img = await loadTile(doc.id, doc.rev, i, SCALE, x, y, job.opts.annotations);
           if (!live) return;
-          if (img) g.putImageData(img, x * TILE_SIZE, y * TILE_SIZE);
+          if (img) paintTile(c, img, { left: x * TILE_SIZE, top: y * TILE_SIZE });
         }
         rendered.set(i, c);
       }
       await printNow();
+      if (live) useStore.setState({ printJob: null });
+    })().catch((err: unknown) => {
+      if (!live) return;
+      console.error("Print failed:", err);
       useStore.setState({ printJob: null });
-    })().catch(() => useStore.setState({ printJob: null }));
+    });
     return () => {
       live = false;
     };

@@ -5,6 +5,18 @@ use annowltate_domain::{
     TILE_SIZE,
 };
 use pdfium_render::prelude::*;
+
+// Layer 0: leaf utilities (zero sibling feature imports)
+mod gc;
+mod geom;
+mod icc;
+mod util;
+
+// Layer 1: format helpers (depend only on Layer 0)
+mod incremental;
+mod xmp;
+
+// Layer 2: feature modules (zero cycles, no feature-to-feature utility grabbing)
 mod annots;
 mod forms;
 mod meta;
@@ -13,7 +25,11 @@ mod pages;
 mod pdfa;
 mod props;
 mod redact;
+
+// Layer 3: Pdfium engine helpers
+mod pdfium_util;
 mod select;
+
 pub use annots::{
     add as add_annotation, add_image, embed_image, list as list_annotations,
     move_at as move_annotation_at, remove_at as remove_annotation_at,
@@ -23,17 +39,23 @@ pub use annots::{
 };
 pub use forms::{
     all_fields as all_form_fields, fields as form_fields, flatten as flatten_form,
-    has_xfa as form_has_xfa, reset as reset_form, set_field as set_form_field, Field as FormField,
+    reset as reset_form, set_field as set_form_field, Field as FormField,
 };
-pub use meta::{append_update, has_digital_signature, metadata, set_metadata};
+pub use icc::srgb_icc;
+pub use incremental::{append_update, has_digital_signature};
+pub use meta::{metadata, set_metadata};
 pub use ocr::add_text_layer;
 pub use pages::{insert, merge, moved_order, page_count, rebuild, split};
-pub use pdfa::{check as pdfa_check, claims_pdfa, convert as pdfa_convert, srgb_icc};
+pub use pdfa::{check as pdfa_check, convert as pdfa_convert};
 pub use props::{metadata_all, properties, touch_mod_date, xmp_packet, Conflict, Properties};
 pub use redact::{burn, flatten_page, remove_under_marks, sanitize};
+pub use xmp::claims_pdfa;
+
+use geom::Geometry;
+use pdfium_util::{page_geometry, page_of, shown};
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
-use std::sync::mpsc::{channel, Sender};
+use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::{Arc, Mutex};
 use std::thread;
 
@@ -202,6 +224,180 @@ impl Msg {
     }
 }
 
+struct Actor<'a> {
+    pdfium: &'a Pdfium,
+    docs: HashMap<DocId, PdfDocument<'a>>,
+    sources: Sources,
+}
+
+impl<'a> Actor<'a> {
+    fn new(pdfium: &'a Pdfium) -> Self {
+        Self {
+            pdfium,
+            docs: HashMap::new(),
+            sources: Sources::default(),
+        }
+    }
+
+    fn run(mut self, rx: Receiver<Msg>) {
+        for msg in rx {
+            self.handle(msg);
+            self.sources.evict(&mut self.docs);
+        }
+    }
+
+    fn handle(&mut self, msg: Msg) {
+        if let Some(id) = msg.doc() {
+            self.sources.touch(id);
+            ensure(self.pdfium, &mut self.docs, &self.sources, id);
+        }
+        match msg {
+            Msg::Open {
+                id,
+                rev,
+                name,
+                bytes,
+                password,
+                reply,
+            } => {
+                let result = open(
+                    self.pdfium,
+                    &mut self.docs,
+                    id,
+                    rev,
+                    &name,
+                    bytes.clone(),
+                    password.as_deref(),
+                );
+                if result.is_ok() {
+                    self.sources.bytes.insert(id, (bytes, password));
+                    self.sources.dirty.remove(&id);
+                    self.sources.touch(id);
+                }
+                let _ = reply.send(result);
+            }
+            Msg::Render {
+                id,
+                page,
+                scale,
+                tile,
+                annotations,
+                reply,
+            } => {
+                let _ = reply.send(render(&self.docs, id, page, scale, tile, annotations));
+            }
+            Msg::Links { id, page, reply } => {
+                let _ = reply.send(links(&self.docs, id, page));
+            }
+            Msg::Outline { id, reply } => {
+                let _ = reply.send(outline(&self.docs, id));
+            }
+            Msg::Search {
+                id,
+                query,
+                match_case,
+                reply,
+            } => {
+                let _ = reply.send(search(&self.docs, id, &query, match_case));
+            }
+            Msg::EditPage {
+                id,
+                page,
+                edit,
+                reply,
+            } => {
+                let result = edit_page(&self.docs, id, page, edit);
+                if result.is_ok() {
+                    self.sources.dirty.insert(id);
+                }
+                let _ = reply.send(result);
+            }
+            Msg::Markup {
+                id,
+                page,
+                kind,
+                rects,
+                rgb,
+                author,
+                reply,
+            } => {
+                let _ = reply.send(markup(
+                    self.pdfium,
+                    &mut self.docs,
+                    &mut self.sources,
+                    id,
+                    page,
+                    kind,
+                    &rects,
+                    rgb,
+                    &author,
+                ));
+            }
+            Msg::Snap {
+                id,
+                page,
+                rect,
+                reply,
+            } => {
+                let _ = reply.send(select::snap_text(&self.docs, id, page, rect));
+            }
+            Msg::Text {
+                id,
+                page,
+                rect,
+                reply,
+            } => {
+                let _ = reply.send(select::text_in(&self.docs, id, page, rect));
+            }
+            Msg::CharAt {
+                id,
+                page,
+                point,
+                reply,
+            } => {
+                let _ = reply.send(select::char_at(&self.docs, id, page, point));
+            }
+            Msg::Span {
+                id,
+                page,
+                start,
+                end,
+                reply,
+            } => {
+                let _ = reply.send(select::text_span(&self.docs, id, page, start, end));
+            }
+            Msg::Words { id, page, reply } => {
+                let _ = reply.send(select::text_words(&self.docs, id, page));
+            }
+            Msg::Unit {
+                id,
+                page,
+                index,
+                unit,
+                reply,
+            } => {
+                let _ = reply.send(select::unit_bounds(&self.docs, id, page, index, unit));
+            }
+            Msg::Save { id, reply } => {
+                let _ = reply.send(self.docs.get(&id).ok_or(DomainError::UnknownDoc).and_then(
+                    |d| {
+                        d.save_to_bytes()
+                            .map_err(|e| DomainError::PdfInvalid(e.to_string()))
+                    },
+                ));
+            }
+            Msg::Close { id } => {
+                self.docs.remove(&id);
+                self.sources.forget(id);
+            }
+            #[cfg(test)]
+            Msg::Handle { id, reply } => {
+                let _ = reply.send(Ok(self.docs.contains_key(&id)));
+            }
+        }
+    }
+}
+
 pub struct PdfiumEngine {
     tx: Mutex<Sender<Msg>>,
 }
@@ -220,156 +416,7 @@ impl PdfiumEngine {
             .name("pdfium-actor".into())
             .spawn(move || {
                 let pdfium = bindings.map_or_else(Pdfium::default, Pdfium::new);
-                let mut docs: HashMap<DocId, PdfDocument<'_>> = HashMap::new();
-                let mut sources = Sources::default();
-                for msg in rx {
-                    if let Some(id) = msg.doc() {
-                        sources.touch(id);
-                        ensure(&pdfium, &mut docs, &sources, id);
-                    }
-                    match msg {
-                        Msg::Open {
-                            id,
-                            rev,
-                            name,
-                            bytes,
-                            password,
-                            reply,
-                        } => {
-                            let result = open(
-                                &pdfium,
-                                &mut docs,
-                                id,
-                                rev,
-                                &name,
-                                bytes.clone(),
-                                password.as_deref(),
-                            );
-                            if result.is_ok() {
-                                sources.bytes.insert(id, (bytes, password));
-                                sources.dirty.remove(&id);
-                                sources.touch(id);
-                            }
-                            let _ = reply.send(result);
-                        }
-                        Msg::Render {
-                            id,
-                            page,
-                            scale,
-                            tile,
-                            annotations,
-                            reply,
-                        } => {
-                            let _ = reply.send(render(&docs, id, page, scale, tile, annotations));
-                        }
-                        Msg::Links { id, page, reply } => {
-                            let _ = reply.send(links(&docs, id, page));
-                        }
-                        Msg::Outline { id, reply } => {
-                            let _ = reply.send(outline(&docs, id));
-                        }
-                        Msg::Search {
-                            id,
-                            query,
-                            match_case,
-                            reply,
-                        } => {
-                            let _ = reply.send(search(&docs, id, &query, match_case));
-                        }
-                        Msg::EditPage {
-                            id,
-                            page,
-                            edit,
-                            reply,
-                        } => {
-                            sources.dirty.insert(id);
-                            let _ = reply.send(edit_page(&docs, id, page, edit));
-                        }
-                        Msg::Markup {
-                            id,
-                            page,
-                            kind,
-                            rects,
-                            rgb,
-                            author,
-                            reply,
-                        } => {
-                            let _ = reply.send(markup(
-                                &pdfium,
-                                &mut docs,
-                                &mut sources,
-                                id,
-                                page,
-                                kind,
-                                &rects,
-                                rgb,
-                                &author,
-                            ));
-                        }
-                        Msg::Snap {
-                            id,
-                            page,
-                            rect,
-                            reply,
-                        } => {
-                            let _ = reply.send(snap_text(&docs, id, page, rect));
-                        }
-                        Msg::Text {
-                            id,
-                            page,
-                            rect,
-                            reply,
-                        } => {
-                            let _ = reply.send(text_in(&docs, id, page, rect));
-                        }
-                        Msg::CharAt {
-                            id,
-                            page,
-                            point,
-                            reply,
-                        } => {
-                            let _ = reply.send(select::char_at(&docs, id, page, point));
-                        }
-                        Msg::Span {
-                            id,
-                            page,
-                            start,
-                            end,
-                            reply,
-                        } => {
-                            let _ = reply.send(select::text_span(&docs, id, page, start, end));
-                        }
-                        Msg::Words { id, page, reply } => {
-                            let _ = reply.send(select::text_words(&docs, id, page));
-                        }
-                        Msg::Unit {
-                            id,
-                            page,
-                            index,
-                            unit,
-                            reply,
-                        } => {
-                            let _ = reply.send(select::unit_bounds(&docs, id, page, index, unit));
-                        }
-                        Msg::Save { id, reply } => {
-                            let _ = reply.send(
-                                docs.get(&id).ok_or(DomainError::UnknownDoc).and_then(|d| {
-                                    d.save_to_bytes()
-                                        .map_err(|e| DomainError::PdfInvalid(e.to_string()))
-                                }),
-                            );
-                        }
-                        Msg::Close { id } => {
-                            docs.remove(&id);
-                            sources.forget(id);
-                        }
-                        #[cfg(test)]
-                        Msg::Handle { id, reply } => {
-                            let _ = reply.send(Ok(docs.contains_key(&id)));
-                        }
-                    }
-                    sources.evict(&mut docs);
-                }
+                Actor::new(&pdfium).run(rx);
             })
             .map_err(|e| e.to_string())?;
         Ok(Self { tx: Mutex::new(tx) })
@@ -379,7 +426,7 @@ impl PdfiumEngine {
         let (reply, rx) = channel();
         self.tx
             .lock()
-            .unwrap()
+            .map_err(|_| DomainError::PdfInvalid("actor stopped".into()))?
             .send(make(reply))
             .map_err(|_| DomainError::PdfInvalid("actor stopped".into()))?;
         rx.recv()
@@ -437,15 +484,18 @@ fn open<'a>(
     let doc = load_shown(pdfium, &bytes, probe.shown, password)?;
     let all = doc.pages();
     let pages: Vec<PageSize> = (0..all.len())
-        .map_while(|i| all.page_size(i).ok())
-        .map(|r| PageSize {
-            width: r.width().value,
-            height: r.height().value,
+        .map(|i| {
+            let r = all
+                .page_size(i)
+                .map_err(|e| DomainError::PdfInvalid(e.to_string()))?;
+            Ok(PageSize {
+                width: r.width().value,
+                height: r.height().value,
+            })
         })
-        .collect();
+        .collect::<Result<_>>()?;
     let labels = if probe.labels {
-        doc.pages()
-            .iter()
+        all.iter()
             .map(|p| p.label().unwrap_or_default().to_string())
             .collect()
     } else {
@@ -492,7 +542,7 @@ fn target_view(
 /// `/FitV` and `/FitBV` a horizontal, `/Fit` neither. `geometry` is only asked for when the view names a point.
 fn view_point(
     view: PdfDestinationViewSettings,
-    geometry: impl FnOnce() -> Option<annots::Geometry>,
+    geometry: impl FnOnce() -> Option<Geometry>,
 ) -> (Option<f32>, Option<f32>) {
     use PdfDestinationViewSettings as V;
     let value = |p: Option<PdfPoints>| p.map(|p| p.value);
@@ -526,7 +576,7 @@ fn view_point(
 /// Resolves destinations of one document to a page and a top. Each target page is loaded at most once.
 struct Targets<'a, 'b> {
     pages: &'a PdfPages<'b>,
-    geometry: HashMap<u32, Option<annots::Geometry>>,
+    geometry: HashMap<u32, Option<Geometry>>,
 }
 
 impl<'a, 'b> Targets<'a, 'b> {
@@ -555,37 +605,6 @@ impl<'a, 'b> Targets<'a, 'b> {
         });
         Some((page, left, top))
     }
-}
-
-/// The displayed page as pdfium shows it: CropBox within MediaBox, turned by /Rotate.
-fn page_geometry(page: &PdfPage) -> Result<annots::Geometry> {
-    let b = page
-        .boundaries()
-        .bounding()
-        .map_err(|e| DomainError::PdfInvalid(e.to_string()))?
-        .bounds;
-    let rotate = page.rotation().map_or(0, |r| r.as_degrees() as i64);
-    Ok(annots::Geometry::new(
-        [
-            b.left().value,
-            b.bottom().value,
-            b.right().value,
-            b.top().value,
-        ],
-        rotate,
-    ))
-}
-
-/// A user-space rect as `[left, top, right, bottom]` from the top-left of the displayed page.
-fn shown(g: &annots::Geometry, r: PdfRect) -> [f32; 4] {
-    let corners = [
-        r.left().value,
-        r.bottom().value,
-        r.right().value,
-        r.top().value,
-    ];
-    let [x, y, w, h] = annots::top_left(g, &corners).unwrap_or_default();
-    [x, y, x + w, y + h]
 }
 
 fn search(
@@ -674,115 +693,6 @@ fn outline_level(
     out
 }
 
-fn snap_text(
-    docs: &HashMap<DocId, PdfDocument<'_>>,
-    id: DocId,
-    page: u32,
-    rect: [f32; 4],
-) -> Result<Vec<[f32; 4]>> {
-    let doc = docs.get(&id).ok_or(DomainError::UnknownDoc)?;
-    let page = doc
-        .pages()
-        .get(i32::try_from(page).map_err(|_| DomainError::PageOutOfRange)?)
-        .map_err(|_| DomainError::PageOutOfRange)?;
-    let g = page_geometry(&page)?;
-    let text = page
-        .text()
-        .map_err(|e| DomainError::PdfInvalid(e.to_string()))?;
-    let (x0, x1, y0, y1) = (rect[0], rect[0] + rect[2], rect[1], rect[1] + rect[3]);
-    let mut lines: Vec<[f32; 4]> = Vec::new();
-    let mut open = false;
-    for ch in text.chars().iter() {
-        let Ok(b) = ch.loose_bounds() else {
-            open = false;
-            continue;
-        };
-        let [l, t, r, bt] = shown(&g, b);
-        let (cx, cy) = ((l + r) / 2.0, (t + bt) / 2.0);
-        if r <= l || !(x0..=x1).contains(&cx) || !(y0..=y1).contains(&cy) {
-            open = false;
-            continue;
-        }
-        match lines.last_mut() {
-            Some(line) if open && (cy > line[1] && cy < line[1] + line[3]) => {
-                let right = line[0] + line[2];
-                line[0] = line[0].min(l);
-                line[2] = right.max(r) - line[0];
-                let bottom = (line[1] + line[3]).max(bt);
-                line[1] = line[1].min(t);
-                line[3] = bottom - line[1];
-            }
-            _ => lines.push([l, t, r - l, bt - t]),
-        }
-        open = true;
-    }
-    Ok(lines)
-}
-
-fn text_in(
-    docs: &HashMap<DocId, PdfDocument<'_>>,
-    id: DocId,
-    page: u32,
-    rect: [f32; 4],
-) -> Result<String> {
-    let doc = docs.get(&id).ok_or(DomainError::UnknownDoc)?;
-    let page = doc
-        .pages()
-        .get(i32::try_from(page).map_err(|_| DomainError::PageOutOfRange)?)
-        .map_err(|_| DomainError::PageOutOfRange)?;
-    let g = page_geometry(&page)?;
-    let text = page
-        .text()
-        .map_err(|e| DomainError::PdfInvalid(e.to_string()))?;
-    let glyphs: Vec<(char, f32, f32, f32, f32)> = text
-        .chars()
-        .iter()
-        .filter_map(|ch| {
-            let (c, b) = (ch.unicode_char()?, ch.loose_bounds().ok()?);
-            let [l, t, r, bt] = shown(&g, b);
-            (!c.is_control()).then_some((c, l, r, t, bt))
-        })
-        .collect();
-    let pick: Vec<_> = if rect[2] == 0.0 && rect[3] == 0.0 {
-        let (px, py) = (rect[0], rect[1]);
-        let Some(at) = glyphs.iter().position(|g| {
-            (g.1..=g.2).contains(&px) && (g.3..=g.4).contains(&py) && !g.0.is_whitespace()
-        }) else {
-            return Ok(String::new());
-        };
-        let stops =
-            |g: &(char, f32, f32, f32, f32)| g.0.is_whitespace() || !(g.3..=g.4).contains(&py);
-        let start = glyphs[..at].iter().rposition(stops).map_or(0, |i| i + 1);
-        let end = glyphs[at..]
-            .iter()
-            .position(stops)
-            .map_or(glyphs.len(), |i| at + i);
-        glyphs[start..end].to_vec()
-    } else {
-        let (x0, x1, y0, y1) = (rect[0], rect[0] + rect[2], rect[1], rect[1] + rect[3]);
-        glyphs
-            .into_iter()
-            .filter(|g| {
-                let (cx, cy) = ((g.1 + g.2) / 2.0, (g.3 + g.4) / 2.0);
-                (x0..=x1).contains(&cx) && (y0..=y1).contains(&cy)
-            })
-            .collect()
-    };
-    let mut out = String::new();
-    let mut line_y: Option<f32> = None;
-    for (c, _, _, top, bottom) in pick {
-        let cy = (top + bottom) / 2.0;
-        if let Some(prev) = line_y {
-            if (cy - prev).abs() > (bottom - top) / 2.0 {
-                out.push('\n');
-            }
-        }
-        line_y = Some(cy);
-        out.push(c);
-    }
-    Ok(out)
-}
-
 fn edit_page(
     docs: &HashMap<DocId, PdfDocument<'_>>,
     id: DocId,
@@ -790,10 +700,7 @@ fn edit_page(
     edit: PageEdit,
 ) -> Result<()> {
     let doc = docs.get(&id).ok_or(DomainError::UnknownDoc)?;
-    let pages = doc.pages();
-    let mut page = pages
-        .get(i32::try_from(page).map_err(|_| DomainError::PageOutOfRange)?)
-        .map_err(|_| DomainError::PageOutOfRange)?;
+    let mut page = page_of(doc, page)?;
     let bad = |e: PdfiumError| DomainError::PdfInvalid(e.to_string());
     let turns = |r: PdfPageRenderRotation| (r.as_degrees() as i32) / 90;
     let now = turns(page.rotation().map_err(bad)?);
@@ -828,12 +735,8 @@ fn markup<'a>(
         ) {
             return Err(DomainError::PdfInvalid("encrypted".into()));
         }
-        let mut pdf_page = doc
-            .pages()
-            .get(i32::try_from(page).map_err(|_| DomainError::PageOutOfRange)?)
-            .map_err(|_| DomainError::PageOutOfRange)?;
+        let mut pdf_page = page_of(doc, page)?;
         let g = page_geometry(&pdf_page)?;
-        sources.dirty.insert(id);
         let color = PdfColor::new(rgb[0], rgb[1], rgb[2], 255);
         let quad = |r: &[f32; 4]| {
             let (l, rt, top, bot) = (r[0], r[0] + r[2], r[1], r[1] + r[3]);
@@ -884,10 +787,7 @@ fn markup<'a>(
 
 fn links(docs: &HashMap<DocId, PdfDocument<'_>>, id: DocId, page: u32) -> Result<Vec<Link>> {
     let doc = docs.get(&id).ok_or(DomainError::UnknownDoc)?;
-    let page = doc
-        .pages()
-        .get(i32::try_from(page).map_err(|_| DomainError::PageOutOfRange)?)
-        .map_err(|_| DomainError::PageOutOfRange)?;
+    let page = page_of(doc, page)?;
     let g = page_geometry(&page)?;
     let mut targets = Targets::new(doc.pages());
     let mut out = Vec::new();
@@ -934,10 +834,7 @@ fn render(
     annotations: bool,
 ) -> Result<Bitmap> {
     let doc = docs.get(&id).ok_or(DomainError::UnknownDoc)?;
-    let page = doc
-        .pages()
-        .get(i32::try_from(page).map_err(|_| DomainError::PageOutOfRange)?)
-        .map_err(|_| DomainError::PageOutOfRange)?;
+    let page = page_of(doc, page)?;
     let config = PdfRenderConfig::new()
         .set_format(PdfBitmapFormat::BGRA)
         .render_form_data(annotations)
@@ -954,13 +851,25 @@ fn render(
                 return Err(DomainError::PageOutOfRange);
             }
             let (w, h) = ((full_w - ox).min(TILE_SIZE), (full_h - oy).min(TILE_SIZE));
-            let mut bmp = PdfBitmap::empty(w as i32, h as i32, PdfBitmapFormat::BGRA)
+            let (tw, th, fw, fh, neg_ox, neg_oy) = (
+                i32::try_from(w).map_err(|_| DomainError::PageOutOfRange)?,
+                i32::try_from(h).map_err(|_| DomainError::PageOutOfRange)?,
+                i32::try_from(full_w).map_err(|_| DomainError::PageOutOfRange)?,
+                i32::try_from(full_h).map_err(|_| DomainError::PageOutOfRange)?,
+                i32::try_from(ox)
+                    .ok()
+                    .and_then(i32::checked_neg)
+                    .ok_or(DomainError::PageOutOfRange)?,
+                i32::try_from(oy)
+                    .ok()
+                    .and_then(i32::checked_neg)
+                    .ok_or(DomainError::PageOutOfRange)?,
+            );
+            let mut bmp = PdfBitmap::empty(tw, th, PdfBitmapFormat::BGRA)
                 .map_err(|e| DomainError::PdfInvalid(e.to_string()))?;
             page.render_into_bitmap_with_config(
                 &mut bmp,
-                &config
-                    .set_target_size(full_w as i32, full_h as i32)
-                    .set_origin(-(ox as i32), -(oy as i32)),
+                &config.set_target_size(fw, fh).set_origin(neg_ox, neg_oy),
             )
             .map(|()| bmp)
         }
@@ -1115,12 +1024,16 @@ impl PdfEngine for PdfiumEngine {
         })
     }
     fn close(&self, id: DocId) {
-        let _ = self.tx.lock().unwrap().send(Msg::Close { id });
+        if let Ok(tx) = self.tx.lock() {
+            let _ = tx.send(Msg::Close { id });
+        }
     }
 }
 
 #[cfg(test)]
 mod robust;
+#[cfg(test)]
+mod test_support;
 
 #[cfg(test)]
 #[allow(clippy::disallowed_methods)]
@@ -1960,7 +1873,7 @@ mod tests {
                 .as_array()
                 .unwrap()
                 .iter()
-                .filter_map(crate::annots::num)
+                .filter_map(|o| o.as_float().ok())
                 .collect::<Vec<f32>>()
         };
         let before = rect_of(&with);
@@ -2017,7 +1930,7 @@ mod tests {
                 .as_array()
                 .unwrap()
                 .iter()
-                .filter_map(crate::annots::num)
+                .filter_map(|o| o.as_float().ok())
                 .collect::<Vec<f32>>()
         };
         let before = rect_of(&with);
@@ -2090,7 +2003,7 @@ mod tests {
     fn display_box_of_last(bytes: &[u8]) -> [f32; 4] {
         let d = lopdf::Document::load_mem(bytes).unwrap();
         let page = *d.get_pages().get(&2).unwrap();
-        let g = annots::geometry(&d, page).unwrap();
+        let g = geom::geometry(&d, page).unwrap();
         let list = d
             .get_dictionary(page)
             .unwrap()
@@ -2112,7 +2025,7 @@ mod tests {
             .as_array()
             .unwrap()
             .iter()
-            .filter_map(annots::num)
+            .filter_map(|o| o.as_float().ok())
             .collect();
         let (p, q) = (g.unmap(r[0], r[1]), g.unmap(r[2], r[3]));
         [
@@ -2176,7 +2089,7 @@ mod tests {
                     .as_array()
                     .unwrap()
                     .iter()
-                    .filter_map(annots::num)
+                    .filter_map(|o| o.as_float().ok())
                     .collect();
                 let (p, q) = (at(r[0], r[1]), at(r[2], r[3]));
                 let rect = [p.0.min(q.0), p.1.min(q.1), p.0.max(q.0), p.1.max(q.1)];
@@ -2721,7 +2634,7 @@ mod tests {
                 .as_array()
                 .unwrap()
                 .iter()
-                .filter_map(annots::num)
+                .filter_map(|o| o.as_float().ok())
                 .collect();
             [v[0], v[1], v[2], v[3]]
         };
@@ -2875,7 +2788,7 @@ mod tests {
                 .as_array()
                 .unwrap()
                 .iter()
-                .filter_map(crate::annots::num)
+                .filter_map(|o| o.as_float().ok())
                 .collect::<Vec<f32>>()
         };
         let before = rect(&last(&with));
@@ -2905,12 +2818,18 @@ mod tests {
             .as_array()
             .unwrap()
             .iter()
-            .filter_map(crate::annots::num)
+            .filter_map(|o| o.as_float().ok())
             .collect();
         assert_eq!(color, vec![0.0, 0.0, 1.0]);
-        assert!((crate::annots::num(a.get(b"CA").unwrap()).unwrap() - 0.5).abs() < 1e-6);
+        assert!((a.get(b"CA").unwrap().as_float().unwrap() - 0.5).abs() < 1e-6);
         assert!(
-            (crate::annots::num(a.get(b"BS").unwrap().as_dict().unwrap().get(b"W").unwrap())
+            (a.get(b"BS")
+                .unwrap()
+                .as_dict()
+                .unwrap()
+                .get(b"W")
+                .unwrap()
+                .as_float()
                 .unwrap()
                 - 4.0)
                 .abs()
@@ -3243,9 +3162,9 @@ mod tests {
     /// REQ-FRM-60
     #[test]
     fn xfa_entry_is_reported_in_doc_info() {
-        assert!(form_has_xfa(&fixture("xfa-stub.pdf")));
-        assert!(!form_has_xfa(&fixture("acroform.pdf")));
-        assert!(!form_has_xfa(&fixture("multipage.pdf")));
+        assert!(forms::probe(&fixture("xfa-stub.pdf")).xfa);
+        assert!(!forms::probe(&fixture("acroform.pdf")).xfa);
+        assert!(!forms::probe(&fixture("multipage.pdf")).xfa);
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
         let e = PdfiumEngine::new(&root.join("vendor/pdfium/current")).unwrap();
         assert!(
@@ -3600,14 +3519,14 @@ mod tests {
         let doc = lopdf::Document::load_mem(bytes).unwrap();
         let id = *doc.get_pages().get(&(page + 1)).unwrap();
         let p = doc.get_dictionary(id).unwrap();
-        let fonts = annots::page_resources(&doc, id)
+        let fonts = util::page_resources(&doc, id)
             .unwrap()
             .get(b"Font")
             .and_then(|f| Ok(doc.dereference(f)?.1.as_dict()?.clone()))
             .map(|f| f.iter().map(|(k, _)| k.clone()).collect())
             .unwrap_or_default();
         let direct = p.get(b"Contents").unwrap().as_array().is_ok();
-        let streams = annots::page_contents(&doc, p)
+        let streams = util::page_contents(&doc, p)
             .iter()
             .map(|o| {
                 let s = doc.dereference(o).unwrap().1.as_stream().unwrap();

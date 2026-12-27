@@ -1,53 +1,48 @@
-import { useEffect, useRef, useState } from "react";
-import { commands, separator } from "../model/commands";
+import { useCallback, useRef, useState } from "react";
+import { useShallow } from "zustand/react/shallow";
+import { commands, needsDoc, separator } from "../model/commands";
 import { translate, type Key } from "../model/i18n";
 import { activeProfile, menuOf } from "../model/profiles";
 import { isMac, shortcutLabels } from "../model/shortcuts";
 import { run, useStore } from "../state/store";
 import { Tip } from "./Tooltip";
+import { handleMenuArrows, useDismiss } from "./useDismiss";
 
 export function MenuBar() {
-  const { settings, locale } = useStore();
+  const { settings, locale, hasDoc } = useStore(
+    useShallow((s) => ({
+      settings: s.settings,
+      locale: s.locale,
+      hasDoc: s.active !== null && !!s.docs[s.active],
+    })),
+  );
   const [open, setOpen] = useState<string | null>(null);
   const bar = useRef<HTMLElement>(null);
   const t = (k: Key) => translate(locale, k);
+  const profile = activeProfile(settings);
+  const mac = isMac();
 
-  useEffect(() => {
-    if (open === null) return;
-    const onPointerDown = (e: PointerEvent) => {
-      if (!bar.current?.contains(e.target as Node)) setOpen(null);
-    };
-    const close = () => setOpen(null);
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setOpen(null);
-    };
-    window.addEventListener("pointerdown", onPointerDown, true);
-    window.addEventListener("blur", close);
-    window.addEventListener("keydown", onKey);
-    return () => {
-      window.removeEventListener("pointerdown", onPointerDown, true);
-      window.removeEventListener("blur", close);
-      window.removeEventListener("keydown", onKey);
-    };
-  }, [open]);
+  const close = useCallback(() => setOpen(null), []);
+  useDismiss(open !== null, bar, close);
 
   return (
     <nav ref={bar} className="menubar" aria-label={t("settings.menu")}>
-      {menuOf(activeProfile(settings)).map(([m, items]) => (
+      {menuOf(profile).map(([m, items]) => (
         <div key={m} className="menu" onPointerEnter={() => open !== null && setOpen(m)}>
           <button type="button" aria-haspopup="menu" aria-expanded={open === m} onClick={() => setOpen(open === m ? null : m)}>
             {t(`menu.${m}` as Key)}
           </button>
           {open === m && (
-            <div role="menu" aria-label={t(`menu.${m}` as Key)} className="menu-items">
+            <div role="menu" aria-label={t(`menu.${m}` as Key)} className="menu-items" onKeyDown={(e) => handleMenuArrows(e)}>
               {items.map((id, i) => {
                 if (id === separator) return <hr key={`sep-${i}`} role="separator" />;
-                const shortcuts = shortcutLabels(activeProfile(settings), id, isMac());
+                const shortcuts = shortcutLabels(profile, id, mac);
                 const item = (
                   <button
                     key={id}
                     type="button"
                     role="menuitem"
+                    disabled={needsDoc(id) && !hasDoc}
                     onClick={() => {
                       setOpen(null);
                       run(id);

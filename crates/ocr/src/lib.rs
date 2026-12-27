@@ -14,7 +14,7 @@ pub struct TesseractCli {
 }
 
 fn fail(e: impl std::fmt::Display) -> DomainError {
-    DomainError::PdfInvalid(format!("ocr: {e}"))
+    DomainError::OcrFailed(format!("ocr: {e}"))
 }
 
 fn encode_png(b: &Bitmap) -> Result<Vec<u8>> {
@@ -34,20 +34,21 @@ pub fn parse_tsv(tsv: &str) -> Vec<OcrWord> {
     tsv.lines()
         .filter_map(|line| {
             let c: Vec<&str> = line.splitn(12, '\t').collect();
-            if c.len() < 12 || c[0] != "5" || c[10].parse::<f32>().ok()? < 0.0 {
+            if c.len() < 12 || c[0] != "5" {
+                return None;
+            }
+            let conf = c[10].parse::<f32>().ok()?;
+            if conf.is_nan() || conf < 0.0 {
                 return None;
             }
             let text = c[11].trim();
             let n = |i: usize| c[i].parse::<f32>().ok();
-            (!text.is_empty()).then(|| OcrWord {
-                text: text.to_owned(),
-                rect: [
-                    n(6).unwrap_or(0.0),
-                    n(7).unwrap_or(0.0),
-                    n(8).unwrap_or(0.0),
-                    n(9).unwrap_or(0.0),
-                ],
-            })
+            (!text.is_empty()).then(|| -> Option<OcrWord> {
+                Some(OcrWord {
+                    text: text.to_owned(),
+                    rect: [n(6)?, n(7)?, n(8)?, n(9)?],
+                })
+            })?
         })
         .collect()
 }
@@ -91,7 +92,7 @@ pub fn check_languages(requested: &[String], available: &[String]) -> Result<()>
 pub fn language_codes(names: impl IntoIterator<Item = String>) -> Vec<String> {
     let mut langs: Vec<String> = names
         .into_iter()
-        .filter_map(|n| n.strip_suffix(".traineddata").map(str::to_owned))
+        .filter_map(|n| annowltate_watch::strip_traineddata(&n).map(str::to_owned))
         .filter(|l| l != "osd")
         .collect();
     langs.sort();
@@ -156,7 +157,16 @@ impl TesseractCli {
 
 impl Ocr for TesseractCli {
     fn recognize(&self, bitmap: &Bitmap, langs: &[String]) -> Result<Vec<OcrWord>> {
-        self.recognize_cancellable(bitmap, langs, &|| false)
+        self.run(bitmap, langs, TESSERACT_TIMEOUT, &|| false)
+    }
+
+    fn recognize_cancellable(
+        &self,
+        bitmap: &Bitmap,
+        langs: &[String],
+        cancelled: &dyn Fn() -> bool,
+    ) -> Result<Vec<OcrWord>> {
+        self.run(bitmap, langs, TESSERACT_TIMEOUT, cancelled)
     }
 }
 
@@ -171,7 +181,7 @@ impl TesseractCli {
         if langs.is_empty()
             || langs
                 .iter()
-                .any(|l| !l.chars().all(|c| c.is_ascii_alphanumeric() || c == '_'))
+                .any(|l| !annowltate_domain::components::is_valid_id(l))
         {
             return Err(fail("bad language"));
         }
@@ -192,7 +202,11 @@ impl TesseractCli {
         .stderr(Stdio::null());
         cmd.env("TESSDATA_PREFIX", &self.tessdata);
         let mut child = cmd.spawn().map_err(fail)?;
-        let mut stdin = child.stdin.take().ok_or_else(|| fail("stdin"))?;
+        let Some(mut stdin) = child.stdin.take() else {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(fail("stdin"));
+        };
         let writer = std::thread::spawn(move || stdin.write_all(&png));
         let result = wait_or_kill(child, timeout, cancelled);
         let _ = writer.join();
@@ -214,7 +228,9 @@ mod tests {
         let tsv = "level\tpage_num\tblock_num\tpar_num\tline_num\tword_num\tleft\ttop\twidth\theight\tconf\ttext\n\
                    4\t1\t1\t1\t1\t0\t5\t6\t70\t20\t-1\t\n\
                    5\t1\t1\t1\t1\t1\t10\t20\t30\t12\t96.5\tGröße\n\
-                   5\t1\t1\t1\t1\t2\t50\t20\t30\t12\t-1\t \n";
+                   5\t1\t1\t1\t1\t2\t50\t20\t30\t12\t-1\t \n\
+                   5\t1\t1\t1\t1\t3\t50\t20\t30\t12\tNaN\tnan\n\
+                   5\t1\t1\t1\t1\t4\tbad\t20\t30\t12\t90\tbadrect\n";
         assert_eq!(
             parse_tsv(tsv),
             vec![OcrWord {
@@ -236,8 +252,15 @@ mod tests {
             height: 1,
             rgba: vec![0; 4],
         };
-        assert!(t.recognize(&b, &["../x".into()]).is_err());
-        assert!(t.recognize(&b, &[]).is_err());
+        assert_eq!(
+            t.recognize(&b, &["../x".into()]).unwrap_err().code(),
+            "ocr.failed"
+        );
+        assert_eq!(
+            t.recognize(&b, &["".into()]).unwrap_err().code(),
+            "ocr.failed"
+        );
+        assert_eq!(t.recognize(&b, &[]).unwrap_err().code(), "ocr.failed");
     }
 
     /// REQ-OCR-70
@@ -356,33 +379,50 @@ mod tests {
         );
     }
 
+    #[allow(clippy::disallowed_methods)]
+    struct TempDir(PathBuf);
+
+    #[allow(clippy::disallowed_methods)]
+    impl TempDir {
+        fn new(tag: &str) -> Self {
+            use std::sync::atomic::{AtomicU64, Ordering};
+            static SEQ: AtomicU64 = AtomicU64::new(0);
+            let seq = SEQ.fetch_add(1, Ordering::Relaxed);
+            let path = std::env::temp_dir()
+                .join(format!("annowltate-ocr-{tag}-{}-{seq}", std::process::id()));
+            std::fs::create_dir_all(&path).unwrap();
+            Self(path)
+        }
+    }
+
+    #[allow(clippy::disallowed_methods)]
+    impl Drop for TempDir {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
     /// REQ-OCR-150
     #[test]
-    #[allow(clippy::disallowed_methods)]
     fn missing_engine_fails_with_its_code() {
-        let dir =
-            std::env::temp_dir().join(format!("annowltate-ocr-missing-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = TempDir::new("missing");
         assert_eq!(
-            TesseractCli::installed(&dir).err(),
+            TesseractCli::installed(&dir.0).err(),
             Some(DomainError::OcrNotInstalled)
         );
-        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     /// REQ-OCR-100
     #[test]
     #[allow(clippy::disallowed_methods)]
     fn language_file_added_to_the_data_folder_is_offered() {
-        let dir = std::env::temp_dir().join(format!("annowltate-ocr-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = TempDir::new("langs");
         let cli = TesseractCli {
             exe: PathBuf::from("tesseract"),
-            tessdata: dir.clone(),
+            tessdata: dir.0.clone(),
         };
         assert!(cli.languages().is_empty());
-        std::fs::write(dir.join("fra.traineddata"), b"").unwrap();
+        std::fs::write(dir.0.join("fra.traineddata"), b"").unwrap();
         assert_eq!(cli.languages(), vec!["fra"]);
-        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

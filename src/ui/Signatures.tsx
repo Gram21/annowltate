@@ -1,12 +1,15 @@
-import { useEffect, useRef, useState } from "react";
-import { hexRgb, cropBounds, recolor, removeBackground } from "../model/signature";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useShallow } from "zustand/react/shallow";
 import { translate, type Key } from "../model/i18n";
+import { cropBounds, hexRgb, recolor, removeBackground } from "../model/signature";
 import { addSignature, pickSignature, removeSignature, useStore } from "../state/store";
 import { DialogHeader } from "./DialogHeader";
-import { useDialog } from "./useDialog";
 import { Tip } from "./Tooltip";
+import { useDialog } from "./useDialog";
 
 const MAX_SIDE = 800;
+const PAD_W = 800;
+const PAD_H = 240;
 const prefix = "data:image/png;base64,";
 type Mode = "image" | "draw" | "type";
 const FONTS = ["'Snell Roundhand', 'Brush Script MT', 'Segoe Script', cursive", "'Bradley Hand', 'Comic Sans MS', cursive"];
@@ -19,9 +22,10 @@ function toImage(c: HTMLCanvasElement, done: (i: HTMLImageElement) => void) {
 
 function typedCanvas(text: string, font: string): HTMLCanvasElement {
   const c = document.createElement("canvas");
-  c.width = 800;
-  c.height = 240;
-  const g = c.getContext("2d")!;
+  c.width = PAD_W;
+  c.height = PAD_H;
+  const g = c.getContext("2d");
+  if (!g) return c;
   g.fillStyle = "#fff";
   g.fillRect(0, 0, c.width, c.height);
   g.fillStyle = "#000";
@@ -35,17 +39,19 @@ function DrawPad({ onChange, clearLabel }: { onChange: (i: HTMLImageElement) => 
   const pad = useRef<HTMLCanvasElement>(null);
   const last = useRef<[number, number] | null>(null);
   const blank = () => {
-    const g = pad.current!.getContext("2d")!;
+    const g = pad.current?.getContext("2d");
+    if (!g) return;
     g.fillStyle = "#fff";
-    g.fillRect(0, 0, 800, 240);
+    g.fillRect(0, 0, PAD_W, PAD_H);
   };
   useEffect(blank, []);
   const at = (e: React.PointerEvent): [number, number] => {
     const r = pad.current!.getBoundingClientRect();
-    return [((e.clientX - r.left) * 800) / r.width, ((e.clientY - r.top) * 240) / r.height];
+    return [((e.clientX - r.left) * PAD_W) / r.width, ((e.clientY - r.top) * PAD_H) / r.height];
   };
   const line = (a: [number, number], b: [number, number]) => {
-    const g = pad.current!.getContext("2d")!;
+    const g = pad.current?.getContext("2d");
+    if (!g) return;
     g.strokeStyle = "#000";
     g.lineWidth = 6;
     g.lineCap = "round";
@@ -58,8 +64,8 @@ function DrawPad({ onChange, clearLabel }: { onChange: (i: HTMLImageElement) => 
     <div>
       <canvas
         ref={pad}
-        width={800}
-        height={240}
+        width={PAD_W}
+        height={PAD_H}
         className="sigpad"
         onPointerDown={(e) => {
           e.currentTarget.setPointerCapture(e.pointerId);
@@ -74,16 +80,27 @@ function DrawPad({ onChange, clearLabel }: { onChange: (i: HTMLImageElement) => 
         }}
         onPointerUp={() => {
           last.current = null;
-          toImage(pad.current!, onChange);
+          if (pad.current) toImage(pad.current, onChange);
+        }}
+        onPointerCancel={() => {
+          last.current = null;
         }}
       />
-      <button type="button" onClick={() => (blank(), toImage(pad.current!, onChange))}>{clearLabel}</button>
+      <button type="button" onClick={() => (blank(), pad.current && toImage(pad.current, onChange))}>{clearLabel}</button>
     </div>
   );
 }
 
 export function SignPanel() {
-  const { signatures, signature, tool, signWidth, locale } = useStore();
+  const { signatures, signature, tool, signWidth, locale } = useStore(
+    useShallow((s) => ({
+      signatures: s.signatures,
+      signature: s.signature,
+      tool: s.tool,
+      signWidth: s.signWidth,
+      locale: s.locale,
+    })),
+  );
   const t = (k: Key) => translate(locale, k);
   return (
     <div className="sigpanel">
@@ -121,13 +138,25 @@ export function SignAdd() {
   const [text, setText] = useState("");
   const [font, setFont] = useState(0);
   const canvas = useRef<HTMLCanvasElement>(null);
-  const close = () => (setImg(null), setMode("image"), setText(""), useStore.setState({ signAdd: false }));
+  const close = () => {
+    setImg(null);
+    setClear(true);
+    setThreshold(200);
+    setInk("#000000");
+    setTint(false);
+    setMode("image");
+    setText("");
+    setFont(0);
+    useStore.setState({ signAdd: false });
+  };
   const root = useDialog(open, close);
+
   useEffect(() => {
     if (mode === "type") text.trim() ? toImage(typedCanvas(text, FONTS[font]!), setImg) : setImg(null);
     else if (mode === "draw") setImg(null);
   }, [mode, text, font]);
-  const render = (): HTMLCanvasElement | null => {
+
+  const out = useMemo((): HTMLCanvasElement | null => {
     if (!img) return null;
     const k = Math.min(1, MAX_SIDE / Math.max(img.naturalWidth, img.naturalHeight));
     const w = Math.max(1, Math.round(img.naturalWidth * k));
@@ -135,27 +164,29 @@ export function SignAdd() {
     const c = document.createElement("canvas");
     c.width = w;
     c.height = h;
-    const g = c.getContext("2d", { willReadFrequently: true })!;
+    const g = c.getContext("2d", { willReadFrequently: true });
+    if (!g) return null;
     g.drawImage(img, 0, 0, w, h);
     const data = g.getImageData(0, 0, w, h);
     if (clear) removeBackground(data.data, threshold);
     if (tint) recolor(data.data, hexRgb(ink));
     const b = (clear && cropBounds(data.data, w, h)) || [0, 0, w, h];
     g.putImageData(data, 0, 0);
-    const out = document.createElement("canvas");
-    out.width = b[2];
-    out.height = b[3];
-    out.getContext("2d")!.drawImage(c, b[0], b[1], b[2], b[3], 0, 0, b[2], b[3]);
-    return out;
-  };
+    const cropped = document.createElement("canvas");
+    cropped.width = b[2];
+    cropped.height = b[3];
+    cropped.getContext("2d")?.drawImage(c, b[0], b[1], b[2], b[3], 0, 0, b[2], b[3]);
+    return cropped;
+  }, [img, clear, threshold, tint, ink]);
+
   useEffect(() => {
-    const out = render();
     const view = canvas.current;
-    if (!out || !view) return;
+    if (!open || !out || !view) return;
     view.width = out.width;
     view.height = out.height;
-    view.getContext("2d")!.drawImage(out, 0, 0);
-  });
+    view.getContext("2d")?.drawImage(out, 0, 0);
+  }, [out, open]);
+
   if (!open) return null;
   const t = (k: Key) => translate(locale, k);
   return (
@@ -164,7 +195,6 @@ export function SignAdd() {
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          const out = render();
           if (out) addSignature(out.toDataURL("image/png").slice(prefix.length));
         }}
       >
@@ -184,19 +214,25 @@ export function SignAdd() {
             </select>
           </div>
         )}
-        {mode === "image" && <input
-          type="file"
-          aria-label={t("sign.file")}
-          accept="image/png,image/jpeg"
-          onChange={(e) => {
-            const f = e.target.files?.[0];
-            if (!f) return;
-            const url = URL.createObjectURL(f);
-            const i = new Image();
-            i.onload = () => (setImg(i), URL.revokeObjectURL(url));
-            i.src = url;
-          }}
-        />}
+        {mode === "image" && (
+          <input
+            type="file"
+            aria-label={t("sign.file")}
+            accept="image/png,image/jpeg"
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              if (!f) return;
+              const url = URL.createObjectURL(f);
+              const i = new Image();
+              i.onload = () => {
+                setImg(i);
+                URL.revokeObjectURL(url);
+              };
+              i.onerror = () => URL.revokeObjectURL(url);
+              i.src = url;
+            }}
+          />
+        )}
         <label className="check">
           <input type="checkbox" checked={clear} onChange={(e) => setClear(e.target.checked)} />
           {t("sign.removeBg")}

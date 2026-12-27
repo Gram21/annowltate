@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cropBounds, hexRgb, opaqueBounds, recolor, removeBackground, resizeKeepingAspect, signatureRect } from "./signature";
+import { cropBounds, hexRgb, opaqueBounds, pngAspect, recolor, removeBackground, resizeKeepingAspect, signatureRect } from "./signature";
 
 const px = (...v: number[][]) => new Uint8ClampedArray(v.flat());
 
@@ -74,5 +74,18 @@ describe("signature images (REQ-SIG-10)", () => {
     d[3] = 255;
     expect(cropBounds(d, w, h)).toEqual([0, 0, 62, 32]);
     expect(cropBounds(new Uint8ClampedArray(16), 2, 2)).toBeNull();
+  });
+
+  it("computes PNG aspect ratio safely from raw base64 or data URLs", () => {
+    const header = new Uint8Array(24);
+    const view = new DataView(header.buffer);
+    view.setUint32(16, 200);
+    view.setUint32(20, 100);
+    const b64 = btoa(String.fromCharCode(...header));
+    expect(pngAspect(b64)).toBe(2);
+    expect(pngAspect(`data:image/png;base64,${b64}`)).toBe(2);
+    expect(pngAspect("short")).toBe(1);
+    view.setUint32(20, 0);
+    expect(pngAspect(btoa(String.fromCharCode(...header)))).toBe(1);
   });
 });

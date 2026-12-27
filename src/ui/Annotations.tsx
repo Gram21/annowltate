@@ -1,6 +1,6 @@
 import { useEffect, useState, type KeyboardEvent } from "react";
-import type { AnnotationItem } from "../model/doc";
 import { annotationEntry } from "../model/annotations";
+import type { AnnotationItem } from "../model/doc";
 import type { Key } from "../model/i18n";
 import { deleteAnnotation, loadAnnotations, replyAnnotation, setAnnotationContents, useStore } from "../state/store";
 import { Icon } from "./icons";
@@ -44,12 +44,12 @@ export function Annotations({ doc, rev, t }: { doc: number; rev: number; t: (k: 
                 selectAnnot({ doc, page: a.page, index: a.index, rect: a.rect });
               }}
             >
-              {e.swatch && <span aria-hidden="true" style={{ display: "inline-block", width: 10, height: 10, borderRadius: 2, background: e.swatch, marginInlineEnd: 4 }} />}
+              {e.swatch && <span aria-hidden="true" className="annot-swatch" style={{ background: e.swatch }} />}
               <strong>{e.label}</strong> · {t("annotations.page")} {a.page + 1}
               {a.author && <span className="muted"> · {a.author}</span>}
             </button>
             {e.covered && <p className="muted">{e.covered}</p>}
-              {a.editable ? (
+            {a.editable ? (
               <textarea
                 aria-label={t("annotations.contents")}
                 defaultValue={a.contents}
@@ -61,10 +61,10 @@ export function Annotations({ doc, rev, t }: { doc: number; rev: number; t: (k: 
             <form
               onSubmit={(ev) => {
                 ev.preventDefault();
-                const input = ev.currentTarget.elements.namedItem("reply") as HTMLInputElement;
-                if (!input.value.trim()) return;
-                replyAnnotation(doc, a.page, a.index, input.value);
-                input.value = "";
+                const reply = String(new FormData(ev.currentTarget).get("reply") ?? "");
+                if (!reply.trim()) return;
+                replyAnnotation(doc, a.page, a.index, reply);
+                ev.currentTarget.reset();
               }}
             >
               <input name="reply" aria-label={t("annotations.reply")} />

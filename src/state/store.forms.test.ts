@@ -1,12 +1,12 @@
 import { beforeEach, expect, test, vi } from "vitest";
 
-const ipc = vi.hoisted(() => ({ docFormFields: vi.fn((_doc: number) => Promise.resolve([[{ id: 1 }], [], [{ id: 2 }]])), docFormReset: vi.fn(() => Promise.resolve()), docFormFlatten: vi.fn(() => Promise.resolve()) }));
+const ipc = vi.hoisted(() => ({ docFormFields: vi.fn((_doc: number) => Promise.resolve([[{ id: 1 }], [], [{ id: 2 }]])), docFormReset: vi.fn(() => Promise.resolve()), docFormFlatten: vi.fn(() => Promise.resolve()), docAnnotations: vi.fn((_doc: number) => Promise.resolve([])) }));
 vi.hoisted(() => {
   vi.stubGlobal("localStorage", { getItem: () => null, setItem: () => undefined });
 });
 vi.mock("../platform/ipc", async (importOriginal) => ({ ...(await importOriginal<typeof import("../platform/ipc")>()), ...ipc }));
 
-import { flattenForm, loadFields, resetForm, run, useStore } from "./store";
+import { flattenForm, loadFields, loadNotes, resetForm, run, useStore } from "./store";
 
 beforeEach(() => {
   ipc.docFormReset.mockClear();
@@ -61,4 +61,14 @@ test("REQ-FRM-10 a failed field request is retried", async () => {
   await expect(loadFields(10, 0, 0)).rejects.toThrow();
   expect((await loadFields(10, 0, 0)).map((x) => x.id)).toEqual([1]);
   expect(ipc.docFormFields).toHaveBeenCalledTimes(2);
+});
+
+test("loadNotes shares one docAnnotations fetch per document revision", async () => {
+  ipc.docAnnotations.mockClear();
+  useStore.setState({ docs: { 11: { id: 11, rev: 0, title: "a", pages: [{ width: 100, height: 100 }] } } });
+  await Promise.all([loadNotes(11, 0), loadNotes(11, 1)]);
+  expect(ipc.docAnnotations).toHaveBeenCalledTimes(1);
+  useStore.setState({ docs: { 11: { id: 11, rev: 1, title: "a", pages: [{ width: 100, height: 100 }] } } });
+  await loadNotes(11, 0);
+  expect(ipc.docAnnotations).toHaveBeenCalledTimes(2);
 });

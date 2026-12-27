@@ -1,17 +1,14 @@
 import { useEffect, useRef, useState } from "react";
-import { presentKey, idleState, wheelDirection, type Blank } from "../model/presentation";
-import { translate } from "../model/i18n";
-import { fitPresentation, leavePresentation, useStore } from "../state/store";
+import { format } from "../model/i18n";
+import { idleState, presentKey, wheelDirection, type Blank } from "../model/presentation";
+import { fitPresentation, leavePresentation, useStore, type Store } from "../state/store";
 
-const pageCount = () => {
-  const s = useStore.getState();
-  return s.active === null ? 0 : (s.docs[s.active]?.pages.length ?? 0);
-};
+const pageCountOf = (s: Pick<Store, "active" | "docs">) => (s.active === null ? 0 : (s.docs[s.active]?.pages.length ?? 0));
 
 export function Presentation() {
   const presentation = useStore((s) => s.presentation);
   const current = useStore((s) => s.current);
-  const count = useStore((s) => (s.active === null ? 0 : (s.docs[s.active]?.pages.length ?? 0)));
+  const count = useStore(pageCountOf);
   const locale = useStore((s) => s.locale);
   const [blank, setBlank] = useState<Blank>(null);
   const [buffer, setBuffer] = useState("");
@@ -35,13 +32,14 @@ export function Presentation() {
     if (!active) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
-      const step = presentKey(e.key, e.shiftKey, { count: pageCount(), current: useStore.getState().current, buffer, blank });
+      const s = useStore.getState();
+      const step = presentKey(e.key, e.shiftKey, { count: pageCountOf(s), current: s.current, buffer, blank });
       setBuffer(step.buffer);
       setBlank(step.blank);
       if (!step.handled) return;
       e.preventDefault();
       if (step.exit) void leavePresentation();
-      else if (step.page !== undefined) useStore.getState().goPage(step.page);
+      else if (step.page !== undefined) s.goPage(step.page);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -98,12 +96,15 @@ export function Presentation() {
 
   useEffect(() => {
     document.documentElement.toggleAttribute("data-pointer-hidden", active && hidden);
+    return () => {
+      document.documentElement.removeAttribute("data-pointer-hidden");
+    };
   }, [active, hidden]);
 
   if (!active) return null;
   return (
     <>
-      <p className="sr-only" role="status">{translate(locale, "presentation.page").replace("{}", String(current + 1)).replace("{}", String(count))}</p>
+      <p className="sr-only" role="status">{format(locale, "presentation.page", [current + 1, count])}</p>
       {buffer && <div className="presentation-entry" aria-hidden="true">{buffer}</div>}
       {blank && <div className="presentation-blank" data-blank={blank} aria-hidden="true" />}
     </>

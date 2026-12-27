@@ -3,6 +3,10 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
 pub const ENGINE_ID: &str = "tesseract";
+
+pub fn is_valid_id(id: &str) -> bool {
+    !id.is_empty() && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+}
 const HOSTS: [&str; 4] = [
     "github.com",
     "objects.githubusercontent.com",

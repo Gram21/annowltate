@@ -1,7 +1,10 @@
-use crate::{open_path, owner_of, require_authorized, App, IpcError};
-use annowltate_domain::{
-    DocId, DomainError, SettingsStore, SourceFiles, SourceLocation, SourceMap,
-};
+use crate::auth::require_authorized;
+use crate::dialogs::on_dialog;
+use crate::docs::open_path;
+use crate::menu;
+use crate::state::{run_blocking, App, IpcError};
+use crate::windows::owner_of;
+use annowltate_domain::{DocId, DomainError, SourceFiles, SourceLocation, SourceMap};
 use annowltate_synctex::SyncTexParser;
 use annowltate_watch::{existing_file, synctex_file, FsSource};
 use std::path::{Path, PathBuf};
@@ -19,15 +22,15 @@ fn parse_spec(spec: &str) -> Option<(PathBuf, u32)> {
     let num = |s: &str| s.parse::<u32>().ok();
     let mut parts = spec.rsplitn(3, ':');
     let (last, mid, rest) = (parts.next()?, parts.next(), parts.next());
-    match (mid, rest) {
-        (Some(line), Some(tex)) if num(last).is_some() && num(line).is_some() => {
-            Some((PathBuf::from(tex), num(line)?))
-        }
-        _ => {
-            let (tex, line) = spec.rsplit_once(':')?;
-            Some((PathBuf::from(tex), num(line)?))
+    if let (Some(line), Some(tex)) = (mid, rest) {
+        if num(last).is_some() {
+            if let Some(parsed) = num(line) {
+                return Some((PathBuf::from(tex), parsed));
+            }
         }
     }
+    let (tex, line) = spec.rsplit_once(':')?;
+    Some((PathBuf::from(tex), num(line)?))
 }
 
 /// `argv` as the process or the single-instance callback sees it: `[program, "--synctex-forward", spec, pdf]`.
@@ -110,31 +113,12 @@ fn pdf_dir(pdf: &Path) -> &Path {
     pdf.parent().unwrap_or(Path::new("."))
 }
 
-fn doc_path(app: &AppHandle, doc: u64) -> Result<PathBuf, IpcError> {
-    let state = app.state::<App>();
-    let docs = state.docs.lock().unwrap();
-    Ok(docs
-        .get(&DocId(doc))
-        .ok_or(DomainError::UnknownDoc)?
-        .path
-        .clone())
-}
-
-fn ensure_open(app: &AppHandle, pdf: &Path) -> Result<DocId, IpcError> {
-    let find = || {
-        app.state::<App>()
-            .docs
-            .lock()
-            .unwrap()
-            .iter()
-            .find(|(_, d)| d.path == pdf)
-            .map(|(id, _)| *id)
-    };
-    if let Some(id) = find() {
+fn ensure_open<R: Runtime>(app: &AppHandle<R>, pdf: &Path) -> Result<DocId, IpcError> {
+    let canonical = existing_file(pdf).unwrap_or_else(|| pdf.to_path_buf());
+    if let Some(id) = app.state::<App>().doc_by_path(&canonical) {
         return Ok(id);
     }
-    open_path(app, pdf.to_path_buf())?;
-    Ok(find().ok_or(DomainError::UnknownDoc)?)
+    open_path(app, canonical)
 }
 
 pub(crate) fn require_source_access<R: Runtime>(
@@ -152,15 +136,16 @@ pub(crate) fn require_source_access<R: Runtime>(
 }
 
 pub fn forward(app: &AppHandle, req: ForwardRequest) -> Result<(), IpcError> {
-    let id = ensure_open(app, &req.pdf)?;
-    let data = read_synctex(app, &req.pdf)?;
+    let pdf = existing_file(&req.pdf).unwrap_or(req.pdf);
+    let id = ensure_open(app, &pdf)?;
+    let data = read_synctex(app, &pdf)?;
     let tex = std::path::absolute(&req.tex).map_err(|e| IpcError {
         code: DomainError::FileUnreadable(String::new()).code(),
         detail: e.to_string(),
     })?;
-    require_source_access(app, &req.pdf, &tex)?;
+    require_source_access(app, &pdf, &tex)?;
     let target = SyncTexParser
-        .forward(&data, pdf_dir(&req.pdf), &tex, req.line)?
+        .forward(&data, pdf_dir(&pdf), &tex, req.line)?
         .ok_or_else(|| IpcError {
             code: "synctex.no_position",
             detail: format!("{}:{}", req.tex.display(), req.line),
@@ -183,8 +168,9 @@ pub fn forward_or_notify(app: &AppHandle, req: ForwardRequest) {
     }
 }
 
-pub fn inverse(app: &AppHandle, doc: u64, page: u32, x: f32, y: f32) -> Result<(), IpcError> {
-    let pdf = doc_path(app, doc)?;
+fn inverse(app: &AppHandle, doc: u64, page: u32, x: f32, y: f32) -> Result<(), IpcError> {
+    let state = app.state::<App>();
+    let pdf = state.doc_path(DocId(doc)).ok_or(DomainError::UnknownDoc)?;
     let data = read_synctex(app, &pdf)?;
     let loc = SyncTexParser
         .inverse(&data, pdf_dir(&pdf), page, x, y)?
@@ -197,24 +183,24 @@ pub fn inverse(app: &AppHandle, doc: u64, page: u32, x: f32, y: f32) -> Result<(
         detail: loc.file.to_string_lossy().into_owned(),
     })?;
     require_source_access(app, &pdf, &file)?;
-    let editor = app
-        .state::<App>()
-        .settings
-        .lock()
-        .unwrap()
-        .synctex_editor
-        .clone();
+    let editor = state.settings().synctex_editor.clone();
     run_editor(&editor, &SourceLocation { file, ..loc })
 }
 
 #[tauri::command]
+pub async fn synctex_inverse(
+    app: AppHandle,
+    doc: u64,
+    page: u32,
+    x: f32,
+    y: f32,
+) -> Result<(), IpcError> {
+    run_blocking(move || inverse(&app, doc, page, x, y)).await
+}
+
+#[tauri::command]
 pub fn synctex_editor_get(app: AppHandle) -> Vec<String> {
-    app.state::<App>()
-        .settings
-        .lock()
-        .unwrap()
-        .synctex_editor
-        .clone()
+    app.state::<App>().settings().synctex_editor.clone()
 }
 
 fn needs_confirmation(stored: &[String], editor: &[String]) -> bool {
@@ -246,20 +232,18 @@ pub async fn synctex_editor_set(
             detail: String::new(),
         });
     }
-    let stored = synctex_editor_get(app.clone());
+    let stored = app.state::<App>().settings().synctex_editor.clone();
     if needs_confirmation(&stored, &editor) {
-        let text = crate::menu::labels(&locale);
-        let label = |k: &str| text.get(k).cloned().unwrap_or_else(|| k.to_owned());
         let message = format!(
             "{}\n\n{}",
-            label("synctex.confirmEditor"),
+            menu::label(&locale, "synctex.confirmEditor"),
             command_line(&editor)
         );
         let buttons = MessageDialogButtons::OkCancelCustom(
-            label("settings.synctexSave"),
-            label("unsaved.cancel"),
+            menu::label(&locale, "settings.synctexSave").to_owned(),
+            menu::label(&locale, "unsaved.cancel").to_owned(),
         );
-        let confirmed = crate::on_dialog(&app, move |a| {
+        let confirmed = on_dialog(&app, move |a| {
             a.dialog().message(message).buttons(buttons).blocking_show()
         })
         .await?;
@@ -270,15 +254,15 @@ pub async fn synctex_editor_set(
             });
         }
     }
-    let state = app.state::<App>();
-    let mut s = state.settings.lock().unwrap();
-    s.synctex_editor = editor;
-    Ok(state.store.save(&s)?)
+    Ok(app
+        .state::<App>()
+        .update_settings(|s| s.synctex_editor = editor)?)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::state::mock_app_with_state;
     use annowltate_domain::SourceFiles;
     use annowltate_watch::FsSource;
 
@@ -287,6 +271,21 @@ mod tests {
             .prefix(&format!("annowltate-synctex-{name}-"))
             .tempdir()
             .unwrap()
+    }
+
+    #[test]
+    fn ensure_open_finds_canonical_doc_and_returns_doc_id() {
+        let dir = scratch_dir("ensure-open");
+        let pdf = dir.path().join("main.pdf");
+        annowltate_watch::atomic_write(&pdf, include_bytes!("../../fixtures/multipage.pdf"))
+            .unwrap();
+        let app = mock_app_with_state(dir.path());
+        let handle = app.handle();
+        let uncanonical = dir.path().join(".").join("main.pdf");
+        let id = ensure_open(handle, &uncanonical).unwrap();
+        assert_eq!(ensure_open(handle, &pdf).unwrap(), id);
+        assert_eq!(ensure_open(handle, &uncanonical).unwrap(), id);
+        assert_eq!(handle.state::<App>().registry().docs.len(), 1);
     }
 
     /// REQ-SYN-110

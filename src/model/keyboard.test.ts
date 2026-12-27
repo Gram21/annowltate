@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { KEY_STEP, KEY_STEP_LARGE, arrowDelta, boundsOf, clampPt, movedRect, resizedRect, shapeFromPoints } from "./keyboard";
+import { KEY_STEP, KEY_STEP_LARGE, arrowDelta, boundsOf, clampPt, clientToPage, movedRect, resizedRect, shapeFromPoints } from "./keyboard";
 
 describe("REQ-NFR-210 keyboard geometry", () => {
   it("steps the virtual cursor by a small or a large page-unit delta", () => {
@@ -24,5 +24,9 @@ describe("REQ-NFR-210 keyboard geometry", () => {
   it("resizes a rectangle by a delta and keeps at least one unit", () => {
     expect(resizedRect([10, 20, 30, 40], { x: 5, y: -2 })).toEqual([10, 20, 35, 38]);
     expect(resizedRect([10, 20, 3, 4], { x: -20, y: -20 })).toEqual([10, 20, 1, 1]);
+  });
+
+  it("maps client coordinates to page coordinates", () => {
+    expect(clientToPage(140, 220, { left: 40, top: 20 }, 2)).toEqual([50, 100]);
   });
 });

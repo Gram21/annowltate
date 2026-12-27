@@ -29,7 +29,7 @@ export function Unlock() {
           <input type="password" autoComplete="off" value={password} onChange={(e) => setPassword(e.target.value)} />
         </label>
         <div className="actions">
-          <button type="button" onClick={() => useStore.setState({ unlock: null })}>{t("unlock.cancel")}</button>
+          <button type="button" onClick={close}>{t("unlock.cancel")}</button>
           <button type="submit">{t("unlock.open")}</button>
         </div>
       </form>

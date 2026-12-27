@@ -35,3 +35,16 @@ export function edgeStep(deltaY: number, atTop: boolean, atBottom: boolean, curr
   if (deltaY < 0 && atTop && current > 0) return { page: current - 1, edge: "bottom" };
   return undefined;
 }
+
+/** Index of the last page whose top offset is at or above `viewTop` (0 when empty or above page 0). */
+export function pageAtScroll(tops: readonly number[], viewTop: number): number {
+  if (tops.length === 0) return 0;
+  let lo = 0;
+  let hi = tops.length - 1;
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >> 1;
+    if (tops[mid]! <= viewTop) lo = mid;
+    else hi = mid - 1;
+  }
+  return lo;
+}

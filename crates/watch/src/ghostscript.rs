@@ -1,19 +1,22 @@
 //! Ghostscript is AGPL: it runs only as an external process and is never linked.
-use std::io::{Error, Result};
+use crate::fs::unique_temp_name;
+use std::io::{Error, ErrorKind, Read, Result};
 use std::path::{Path, PathBuf};
-use std::process::Command;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
 
 const EXE: &str = if cfg!(windows) { "gswin64c.exe" } else { "gs" };
+const GS_TIMEOUT: Duration = Duration::from_secs(120);
+const POLL: Duration = Duration::from_millis(20);
 
-/// Ghostscript on PATH, or in the Homebrew folders that macOS apps do not get on PATH.
+/// Ghostscript on PATH, or on macOS in the Homebrew folders that apps do not get on PATH.
 #[allow(clippy::disallowed_methods)]
 pub fn ghostscript() -> Option<PathBuf> {
     let path = std::env::var_os("PATH").unwrap_or_default();
-    std::env::split_paths(&path)
-        .chain(["/usr/local/bin", "/opt/homebrew/bin"].map(PathBuf::from))
-        .map(|dir| dir.join(EXE))
-        .find(|p| p.is_file())
+    let dirs = std::env::split_paths(&path);
+    #[cfg(target_os = "macos")]
+    let dirs = dirs.chain(["/usr/local/bin", "/opt/homebrew/bin"].map(PathBuf::from));
+    dirs.map(|dir| dir.join(EXE)).find(|p| p.is_file())
 }
 
 fn ps_string(path: &Path) -> String {
@@ -28,11 +31,15 @@ fn ps_string(path: &Path) -> String {
 /// Converts `pdf` to PDF/A-2b with `gs` and the sRGB `icc` profile as output intent.
 #[allow(clippy::disallowed_methods)]
 pub fn ghostscript_pdfa(gs: &Path, pdf: &[u8], icc: &[u8]) -> Result<Vec<u8>> {
-    let nanos = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_nanos();
-    let dir = std::env::temp_dir().join(format!("annowltate-gs-{}-{nanos}", std::process::id()));
+    let dir = std::env::temp_dir().join(unique_temp_name("annowltate-gs-", ""));
+    #[allow(unused_mut)]
+    let mut builder = std::fs::DirBuilder::new();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::DirBuilderExt;
+        builder.mode(0o700);
+    }
+    builder.create(&dir)?;
     let result = run(gs, &dir, pdf, icc);
     let _ = std::fs::remove_dir_all(&dir);
     result
@@ -40,7 +47,6 @@ pub fn ghostscript_pdfa(gs: &Path, pdf: &[u8], icc: &[u8]) -> Result<Vec<u8>> {
 
 #[allow(clippy::disallowed_methods)]
 fn run(gs: &Path, dir: &Path, pdf: &[u8], icc: &[u8]) -> Result<Vec<u8>> {
-    std::fs::create_dir(dir)?;
     let (input, profile, def, output) = (
         dir.join("in.pdf"),
         dir.join("srgb.icc"),
@@ -62,7 +68,7 @@ fn run(gs: &Path, dir: &Path, pdf: &[u8], icc: &[u8]) -> Result<Vec<u8>> {
             ps_string(&profile)
         ),
     )?;
-    let out = Command::new(gs)
+    let mut child = Command::new(gs)
         .args([
             "-q",
             "-dPDFA=2",
@@ -77,11 +83,39 @@ fn run(gs: &Path, dir: &Path, pdf: &[u8], icc: &[u8]) -> Result<Vec<u8>> {
         .arg(format!("-sOutputFile={}", output.display()))
         .arg(&def)
         .arg(&input)
-        .output()?;
-    if !out.status.success() {
-        return Err(Error::other(
-            String::from_utf8_lossy(&out.stderr).into_owned(),
-        ));
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .spawn()?;
+    let stderr_pipe = child.stderr.take();
+    let stderr_reader = std::thread::spawn(move || {
+        let mut buf = Vec::new();
+        if let Some(mut s) = stderr_pipe {
+            let _ = s.read_to_end(&mut buf);
+        }
+        buf
+    });
+    let deadline = Instant::now() + GS_TIMEOUT;
+    let status = loop {
+        match child.try_wait() {
+            Ok(Some(status)) => break status,
+            Ok(None) if Instant::now() >= deadline => {
+                let _ = child.kill();
+                let _ = child.wait();
+                let _ = stderr_reader.join();
+                return Err(Error::new(ErrorKind::TimedOut, "ghostscript timed out"));
+            }
+            Ok(None) => std::thread::sleep(POLL),
+            Err(e) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                let _ = stderr_reader.join();
+                return Err(e);
+            }
+        }
+    };
+    let stderr = stderr_reader.join().unwrap_or_default();
+    if !status.success() {
+        return Err(Error::other(String::from_utf8_lossy(&stderr).into_owned()));
     }
     std::fs::read(&output)
 }

@@ -1,5 +1,5 @@
 import { commands } from "./commands";
-import type { Profile } from "./profiles";
+import { shortcutOf, type Profile } from "./profiles";
 
 export type KeyEventLike = { key: string; ctrlKey: boolean; metaKey: boolean; shiftKey: boolean; altKey: boolean };
 
@@ -9,10 +9,8 @@ const defaultBindings: Record<string, string> = Object.fromEntries(
 
 export function commandFor(e: KeyEventLike, mac: boolean, bindings: Record<string, string> = defaultBindings): string | undefined {
   if (e.ctrlKey && e.key === "Tab") return e.shiftKey ? "tab.prev" : "tab.next";
-  if (e.altKey || !(mac ? e.metaKey : e.ctrlKey)) return undefined;
-  const key = e.key.toLowerCase();
-  const shift = e.shiftKey && key !== "+" ? "shift+" : "";
-  return bindings[`mod+${shift}${key}`];
+  const key = shortcutOf(e, mac);
+  return key ? bindings[key] : undefined;
 }
 
 export const isMac = () => /Mac/i.test(navigator.platform);

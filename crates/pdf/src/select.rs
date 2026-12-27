@@ -1,4 +1,5 @@
 //! Character-index text selection. Indices count every character of the page text, as pdfium does.
+use crate::pdfium_util::{page_geometry, page_of, shown};
 use annowltate_domain::{DocId, DomainError, Result, TextSpan, TextUnit, TextWord};
 use pdfium_render::prelude::*;
 use std::collections::HashMap;
@@ -6,11 +7,18 @@ use std::collections::HashMap;
 #[derive(Clone, Copy)]
 struct Glyph {
     ch: char,
-    rect: [f32; 4],
+    rect: Option<[f32; 4]>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum CharClass {
+    Alnum,
+    Space,
+    Other,
 }
 
 fn glyphs(page: &PdfPage) -> Result<Vec<Option<Glyph>>> {
-    let g = crate::page_geometry(page)?;
+    let g = page_geometry(page)?;
     let text = page
         .text()
         .map_err(|e| DomainError::PdfInvalid(e.to_string()))?;
@@ -19,17 +27,10 @@ fn glyphs(page: &PdfPage) -> Result<Vec<Option<Glyph>>> {
         .iter()
         .map(|ch| {
             let c = ch.unicode_char().filter(|c| !c.is_control())?;
-            let rect = ch.loose_bounds().map_or([0.0; 4], |b| crate::shown(&g, b));
+            let rect = ch.loose_bounds().ok().map(|b| shown(&g, b));
             Some(Glyph { ch: c, rect })
         })
         .collect())
-}
-
-fn page_of<'a>(doc: &PdfDocument<'a>, page: u32) -> Result<PdfPage<'a>> {
-    let index = i32::try_from(page).map_err(|_| DomainError::PageOutOfRange)?;
-    doc.pages()
-        .get(index)
-        .map_err(|_| DomainError::PageOutOfRange)
 }
 
 fn empty(r: [f32; 4]) -> bool {
@@ -44,23 +45,35 @@ fn same_line(seed: [f32; 4], other: [f32; 4]) -> bool {
     (center_y(seed) - center_y(other)).abs() <= (seed[3] - seed[1]) / 2.0
 }
 
-fn class(c: char) -> u8 {
+fn union_rect(a: [f32; 4], b: [f32; 4]) -> [f32; 4] {
+    [
+        a[0].min(b[0]),
+        a[1].min(b[1]),
+        a[2].max(b[2]),
+        a[3].max(b[3]),
+    ]
+}
+
+fn to_xywh([l, t, r, b]: [f32; 4]) -> [f32; 4] {
+    [l, t, r - l, b - t]
+}
+
+fn char_class(c: char) -> CharClass {
     if c.is_alphanumeric() {
-        0
+        CharClass::Alnum
     } else if c.is_whitespace() {
-        1
+        CharClass::Space
     } else {
-        2
+        CharClass::Other
     }
 }
 
 fn char_at_in(glyphs: &[Option<Glyph>], p: [f32; 2]) -> Option<u32> {
     let mut best: Option<((f32, f32), u32)> = None;
     for (i, g) in glyphs.iter().enumerate() {
-        let Some(g) = g.as_ref().filter(|g| !empty(g.rect)) else {
+        let Some([l, t, r, b]) = g.as_ref().and_then(|g| g.rect).filter(|&r| !empty(r)) else {
             continue;
         };
-        let [l, t, r, b] = g.rect;
         let dx = (l - p[0]).max(0.0).max(p[0] - r);
         let dy = (t - p[1]).max(0.0).max(p[1] - b);
         match best {
@@ -80,31 +93,23 @@ fn span_in(glyphs: &[Option<Glyph>], start: u32, end: u32) -> TextSpan {
     let from = start as usize;
     if from <= to && from < glyphs.len() {
         for g in glyphs[from..=to].iter().flatten() {
-            if empty(g.rect) {
+            let Some(rect) = g.rect.filter(|&r| !empty(r)) else {
                 text.push(g.ch);
                 continue;
-            }
-            let same = prev.is_some_and(|p| same_line(p, g.rect));
+            };
+            let same = prev.is_some_and(|p| same_line(p, rect));
             if prev.is_some() && !same {
                 text.push('\n');
             }
             text.push(g.ch);
             match lines.last_mut() {
-                Some(line) if same => {
-                    line[0] = line[0].min(g.rect[0]);
-                    line[1] = line[1].min(g.rect[1]);
-                    line[2] = line[2].max(g.rect[2]);
-                    line[3] = line[3].max(g.rect[3]);
-                }
-                _ => lines.push(g.rect),
+                Some(line) if same => *line = union_rect(*line, rect),
+                _ => lines.push(rect),
             }
-            prev = Some(g.rect);
+            prev = Some(rect);
         }
     }
-    let rects = lines
-        .into_iter()
-        .map(|[l, t, r, b]| [l, t, r - l, b - t])
-        .collect();
+    let rects = lines.into_iter().map(to_xywh).collect();
     TextSpan { text, rects, count }
 }
 
@@ -115,36 +120,34 @@ fn words_in(glyphs: &[Option<Glyph>]) -> Vec<TextWord> {
     let mut out = Vec::new();
     let mut word: Option<(String, [f32; 4])> = None;
     let flush = |word: &mut Option<(String, [f32; 4])>, out: &mut Vec<TextWord>| {
-        if let Some((text, [l, t, r, b])) = word.take() {
+        if let Some((text, rect)) = word.take() {
             out.push(TextWord {
                 text,
-                rect: [l, t, r - l, b - t],
+                rect: to_xywh(rect),
             });
         }
     };
     for g in glyphs {
-        let Some(g) = g.filter(|g| !empty(g.rect) && !g.ch.is_whitespace()) else {
+        let Some((ch, rect)) = g
+            .filter(|g| !g.ch.is_whitespace())
+            .and_then(|g| Some((g.ch, g.rect.filter(|&r| !empty(r))?)))
+        else {
             flush(&mut word, &mut out);
             continue;
         };
         let joins = word.as_ref().is_some_and(|(_, w)| {
-            let height = g.rect[3] - g.rect[1];
-            same_line(*w, g.rect) && g.rect[0] >= w[0] && g.rect[0] - w[2] <= height / 2.0
+            let height = rect[3] - rect[1];
+            same_line(*w, rect) && rect[0] >= w[0] && rect[0] - w[2] <= height / 2.0
         });
         if !joins {
             flush(&mut word, &mut out);
         }
         match &mut word {
             Some((text, w)) => {
-                text.push(g.ch);
-                *w = [
-                    w[0].min(g.rect[0]),
-                    w[1].min(g.rect[1]),
-                    w[2].max(g.rect[2]),
-                    w[3].max(g.rect[3]),
-                ];
+                text.push(ch);
+                *w = union_rect(*w, rect);
             }
-            None => word = Some((g.ch.to_string(), g.rect)),
+            None => word = Some((ch.to_string(), rect)),
         }
     }
     flush(&mut word, &mut out);
@@ -154,9 +157,10 @@ fn words_in(glyphs: &[Option<Glyph>]) -> Vec<TextWord> {
 fn unit_bounds_in(glyphs: &[Option<Glyph>], index: u32, unit: TextUnit) -> Option<[u32; 2]> {
     let i = index as usize;
     let seed = glyphs.get(i)?.as_ref()?;
+    let seed_rect = seed.rect.unwrap_or([0.0; 4]);
     let member = |g: &Glyph| match unit {
-        TextUnit::Word => class(g.ch) == class(seed.ch),
-        TextUnit::Line => empty(g.rect) || same_line(seed.rect, g.rect),
+        TextUnit::Word => char_class(g.ch) == char_class(seed.ch),
+        TextUnit::Line => g.rect.is_none_or(|r| empty(r) || same_line(seed_rect, r)),
     };
     let mut lo = i;
     while lo > 0 && glyphs[lo - 1].as_ref().is_some_and(member) {
@@ -169,7 +173,87 @@ fn unit_bounds_in(glyphs: &[Option<Glyph>], index: u32, unit: TextUnit) -> Optio
     Some([lo as u32, hi as u32])
 }
 
-pub fn char_at(
+pub(crate) fn snap_text(
+    docs: &HashMap<DocId, PdfDocument<'_>>,
+    id: DocId,
+    page: u32,
+    rect: [f32; 4],
+) -> Result<Vec<[f32; 4]>> {
+    let page = page_of(docs.get(&id).ok_or(DomainError::UnknownDoc)?, page)?;
+    let (x0, x1, y0, y1) = (rect[0], rect[0] + rect[2], rect[1], rect[1] + rect[3]);
+    let mut lines: Vec<[f32; 4]> = Vec::new();
+    let mut open = false;
+    for g in glyphs(&page)? {
+        let Some(r @ [l, t, rt, bt]) = g.and_then(|g| g.rect) else {
+            open = false;
+            continue;
+        };
+        let (cx, cy) = ((l + rt) / 2.0, (t + bt) / 2.0);
+        if rt <= l || !(x0..=x1).contains(&cx) || !(y0..=y1).contains(&cy) {
+            open = false;
+            continue;
+        }
+        match lines.last_mut() {
+            Some(line) if open && (cy > line[1] && cy < line[3]) => *line = union_rect(*line, r),
+            _ => lines.push(r),
+        }
+        open = true;
+    }
+    Ok(lines.into_iter().map(to_xywh).collect())
+}
+
+pub(crate) fn text_in(
+    docs: &HashMap<DocId, PdfDocument<'_>>,
+    id: DocId,
+    page: u32,
+    rect: [f32; 4],
+) -> Result<String> {
+    let page = page_of(docs.get(&id).ok_or(DomainError::UnknownDoc)?, page)?;
+    let bounded: Vec<(char, [f32; 4])> = glyphs(&page)?
+        .into_iter()
+        .flatten()
+        .filter_map(|g| Some((g.ch, g.rect?)))
+        .collect();
+    let pick: Vec<(char, [f32; 4])> = if rect[2] == 0.0 && rect[3] == 0.0 {
+        let (px, py) = (rect[0], rect[1]);
+        let Some(at) = bounded.iter().position(|&(c, r)| {
+            (r[0]..=r[2]).contains(&px) && (r[1]..=r[3]).contains(&py) && !c.is_whitespace()
+        }) else {
+            return Ok(String::new());
+        };
+        let stops = |&(c, r): &(char, [f32; 4])| c.is_whitespace() || !(r[1]..=r[3]).contains(&py);
+        let start = bounded[..at].iter().rposition(stops).map_or(0, |i| i + 1);
+        let end = bounded[at..]
+            .iter()
+            .position(stops)
+            .map_or(bounded.len(), |i| at + i);
+        bounded[start..end].to_vec()
+    } else {
+        let (x0, x1, y0, y1) = (rect[0], rect[0] + rect[2], rect[1], rect[1] + rect[3]);
+        bounded
+            .into_iter()
+            .filter(|&(_, r)| {
+                let (cx, cy) = ((r[0] + r[2]) / 2.0, (r[1] + r[3]) / 2.0);
+                (x0..=x1).contains(&cx) && (y0..=y1).contains(&cy)
+            })
+            .collect()
+    };
+    let mut out = String::new();
+    let mut line_y: Option<f32> = None;
+    for (c, r) in pick {
+        let cy = center_y(r);
+        if let Some(prev) = line_y {
+            if (cy - prev).abs() > (r[3] - r[1]) / 2.0 {
+                out.push('\n');
+            }
+        }
+        line_y = Some(cy);
+        out.push(c);
+    }
+    Ok(out)
+}
+
+pub(crate) fn char_at(
     docs: &HashMap<DocId, PdfDocument<'_>>,
     id: DocId,
     page: u32,
@@ -179,7 +263,7 @@ pub fn char_at(
     Ok(char_at_in(&glyphs(&page)?, point))
 }
 
-pub fn text_span(
+pub(crate) fn text_span(
     docs: &HashMap<DocId, PdfDocument<'_>>,
     id: DocId,
     page: u32,
@@ -190,7 +274,7 @@ pub fn text_span(
     Ok(span_in(&glyphs(&page)?, start, end))
 }
 
-pub fn text_words(
+pub(crate) fn text_words(
     docs: &HashMap<DocId, PdfDocument<'_>>,
     id: DocId,
     page: u32,
@@ -199,7 +283,7 @@ pub fn text_words(
     Ok(words_in(&glyphs(&page)?))
 }
 
-pub fn unit_bounds(
+pub(crate) fn unit_bounds(
     docs: &HashMap<DocId, PdfDocument<'_>>,
     id: DocId,
     page: u32,
@@ -211,18 +295,16 @@ pub fn unit_bounds(
 }
 
 #[cfg(test)]
-#[allow(clippy::disallowed_methods)]
 mod tests {
     use super::*;
+    use crate::test_support::{engine, fixture};
     use crate::PdfiumEngine;
     use annowltate_domain::PdfEngine;
-    use std::path::Path;
 
     fn open(id: u64) -> (PdfiumEngine, [f32; 4]) {
-        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-        let e = PdfiumEngine::new(&root.join("vendor/pdfium/current")).unwrap();
-        let bytes = std::fs::read(root.join("fixtures/multipage.pdf")).unwrap();
-        e.open(DocId(id), 1, "m", bytes.into()).unwrap();
+        let e = engine();
+        e.open(DocId(id), 1, "m", fixture("multipage.pdf").into())
+            .unwrap();
         let hit = e.search(DocId(id), "body text", false).unwrap()[0].rects[0];
         (e, hit)
     }
@@ -292,7 +374,7 @@ mod tests {
         let g = |ch: char, x: f32, y: f32| {
             Some(Glyph {
                 ch,
-                rect: [x, y, x + 5.0, y + 10.0],
+                rect: Some([x, y, x + 5.0, y + 10.0]),
             })
         };
         let glyphs = [
