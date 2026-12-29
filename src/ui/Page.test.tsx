@@ -89,16 +89,20 @@ describe("Page tiles", () => {
     expect(loadTile).toHaveBeenCalledTimes(1);
   });
 
-  it("REQ-NFR-30 starts loading tiles 200px before they scroll into the page view", () => {
+  it("REQ-NFR-30 starts loading tiles before they scroll into the page view and shares one observer per root", () => {
     const roots: (Element | Document | null | undefined)[] = [];
     vi.stubGlobal("IntersectionObserver", class {
       constructor(_cb: unknown, opts?: IntersectionObserverInit) {
         roots.push(opts?.root);
       }
       observe() {}
+      unobserve() {}
       disconnect() {}
     });
-    const { container } = render(<div className="view"><Page doc={1} rev={0} page={0} width={100} height={100} /></div>);
+    useStore.setState({ zoom: 1 });
+    vi.stubGlobal("devicePixelRatio", 2);
+    const { container } = render(<div className="view"><Page doc={1} rev={0} page={0} width={600} height={300} /></div>);
+    expect(container.querySelectorAll("canvas:not(.backdrop)").length).toBe(6);
     expect(roots).toEqual([container.querySelector(".view")]);
   });
 });

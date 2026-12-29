@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { memo, useCallback, useMemo, useRef } from "react";
 import { useShallow } from "zustand/react/shallow";
 import type { DocInfo } from "../model/doc";
 import { translate, type Key } from "../model/i18n";
@@ -16,6 +16,56 @@ const tabs = [
   ["annotations", "annotations", "cmd.annotations"],
 ] as const;
 
+type ThumbProps = {
+  doc: number;
+  rev: number;
+  page: number;
+  width: number;
+  height: number;
+  selected: boolean;
+  isCurrent: boolean;
+  active: boolean;
+  onClick: (page: number, toggle: boolean, range: boolean) => void;
+  onDragStart: (page: number, selected: boolean) => void;
+  onDrop: (page: number) => void;
+};
+
+const SidebarThumb = memo(function SidebarThumb({
+  doc,
+  rev,
+  page,
+  width,
+  height,
+  selected,
+  isCurrent,
+  active,
+  onClick,
+  onDragStart,
+  onDrop,
+}: ThumbProps) {
+  return (
+    <button
+      className={selected ? "thumb sel" : isCurrent ? "thumb cur" : "thumb"}
+      aria-pressed={selected}
+      aria-current={isCurrent ? "page" : undefined}
+      draggable
+      onClick={(e) => onClick(page, e.metaKey || e.ctrlKey, e.shiftKey)}
+      onDragStart={(e) => {
+        onDragStart(page, selected);
+        e.dataTransfer.effectAllowed = "move";
+      }}
+      onDragOver={(e) => e.preventDefault()}
+      onDrop={(e) => {
+        e.preventDefault();
+        onDrop(page);
+      }}
+    >
+      <Page doc={doc} rev={rev} page={page} width={width} height={height} zoom={120 / width} active={active} />
+      <span>{page + 1}</span>
+    </button>
+  );
+});
+
 export function Sidebar({ doc }: { doc: DocInfo }) {
   const { locale, current, sidebar, panel, picked, pickPage, dropPages, goPage } = useStore(
     useShallow((s) => ({
@@ -32,6 +82,20 @@ export function Sidebar({ doc }: { doc: DocInfo }) {
   const sidebarEl = useRef<HTMLElement>(null);
   useRevealCurrent(sidebarEl, panel === "thumbs" ? current : null);
   const nearThumbs = useNearPages(sidebarEl, `${doc.id}-${doc.pages.length}-${sidebar}-${panel}`);
+  const pickedSet = useMemo(() => new Set(picked.pages), [picked.pages]);
+  const onThumbClick = useCallback(
+    (page: number, toggle: boolean, range: boolean) => {
+      pickPage(page, { toggle, range });
+      goPage(page);
+    },
+    [pickPage, goPage],
+  );
+  const onThumbDragStart = useCallback(
+    (page: number, selected: boolean) => {
+      if (!selected) pickPage(page, { toggle: false, range: false });
+    },
+    [pickPage],
+  );
   const t = (k: Key) => translate(locale, k);
 
   return (
@@ -68,29 +132,20 @@ export function Sidebar({ doc }: { doc: DocInfo }) {
       ) : (
         <>
           {doc.pages.map((p, i) => (
-            <button
+            <SidebarThumb
               key={`${doc.id}-${i}`}
-              className={picked.pages.includes(i) ? "thumb sel" : i === current ? "thumb cur" : "thumb"}
-              aria-pressed={picked.pages.includes(i)}
-              aria-current={i === current ? "page" : undefined}
-              draggable
-              onClick={(e) => {
-                pickPage(i, { toggle: e.metaKey || e.ctrlKey, range: e.shiftKey });
-                goPage(i);
-              }}
-              onDragStart={(e) => {
-                if (!picked.pages.includes(i)) pickPage(i, { toggle: false, range: false });
-                e.dataTransfer.effectAllowed = "move";
-              }}
-              onDragOver={(e) => e.preventDefault()}
-              onDrop={(e) => {
-                e.preventDefault();
-                dropPages(i);
-              }}
-            >
-              <Page doc={doc.id} rev={doc.rev} page={i} width={p.width} height={p.height} zoom={120 / p.width} active={nearThumbs === null || nearThumbs.has(i) || i === current} />
-              <span>{i + 1}</span>
-            </button>
+              doc={doc.id}
+              rev={doc.rev}
+              page={i}
+              width={p.width}
+              height={p.height}
+              selected={pickedSet.has(i)}
+              isCurrent={i === current}
+              active={nearThumbs === null || nearThumbs.has(i) || i === current}
+              onClick={onThumbClick}
+              onDragStart={onThumbDragStart}
+              onDrop={dropPages}
+            />
           ))}
         </>
       )}

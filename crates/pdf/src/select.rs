@@ -2,7 +2,48 @@
 use crate::pdfium_util::{page_geometry, page_of, shown};
 use annowltate_domain::{DocId, DomainError, Result, TextSpan, TextUnit, TextWord};
 use pdfium_render::prelude::*;
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
+
+const GLYPH_CACHE_MAX_PAGES: usize = 16;
+
+#[derive(Default)]
+pub(crate) struct GlyphCache {
+    entries: HashMap<(DocId, u32), Vec<Option<Glyph>>>,
+    order: VecDeque<(DocId, u32)>,
+}
+
+impl GlyphCache {
+    fn get_or_load<'a>(
+        &mut self,
+        docs: &HashMap<DocId, PdfDocument<'a>>,
+        id: DocId,
+        page: u32,
+    ) -> Result<&[Option<Glyph>]> {
+        let key = (id, page);
+        if self.entries.contains_key(&key) {
+            self.order.retain(|k| *k != key);
+            self.order.push_back(key);
+            return Ok(self.entries[&key].as_slice());
+        }
+        let pdf_page = page_of(docs.get(&id).ok_or(DomainError::UnknownDoc)?, page)?;
+        let loaded = glyphs(&pdf_page)?;
+        while self.entries.len() >= GLYPH_CACHE_MAX_PAGES {
+            if let Some(oldest) = self.order.pop_front() {
+                self.entries.remove(&oldest);
+            } else {
+                break;
+            }
+        }
+        self.entries.insert(key, loaded);
+        self.order.push_back(key);
+        Ok(self.entries[&key].as_slice())
+    }
+
+    pub(crate) fn invalidate_doc(&mut self, doc: DocId) {
+        self.entries.retain(|k, _| k.0 != doc);
+        self.order.retain(|k| k.0 != doc);
+    }
+}
 
 #[derive(Clone, Copy)]
 struct Glyph {
@@ -175,15 +216,16 @@ fn unit_bounds_in(glyphs: &[Option<Glyph>], index: u32, unit: TextUnit) -> Optio
 
 pub(crate) fn snap_text(
     docs: &HashMap<DocId, PdfDocument<'_>>,
+    cache: &mut GlyphCache,
     id: DocId,
     page: u32,
     rect: [f32; 4],
 ) -> Result<Vec<[f32; 4]>> {
-    let page = page_of(docs.get(&id).ok_or(DomainError::UnknownDoc)?, page)?;
+    let glyphs = cache.get_or_load(docs, id, page)?;
     let (x0, x1, y0, y1) = (rect[0], rect[0] + rect[2], rect[1], rect[1] + rect[3]);
     let mut lines: Vec<[f32; 4]> = Vec::new();
     let mut open = false;
-    for g in glyphs(&page)? {
+    for g in glyphs {
         let Some(r @ [l, t, rt, bt]) = g.and_then(|g| g.rect) else {
             open = false;
             continue;
@@ -204,13 +246,14 @@ pub(crate) fn snap_text(
 
 pub(crate) fn text_in(
     docs: &HashMap<DocId, PdfDocument<'_>>,
+    cache: &mut GlyphCache,
     id: DocId,
     page: u32,
     rect: [f32; 4],
 ) -> Result<String> {
-    let page = page_of(docs.get(&id).ok_or(DomainError::UnknownDoc)?, page)?;
-    let bounded: Vec<(char, [f32; 4])> = glyphs(&page)?
-        .into_iter()
+    let bounded: Vec<(char, [f32; 4])> = cache
+        .get_or_load(docs, id, page)?
+        .iter()
         .flatten()
         .filter_map(|g| Some((g.ch, g.rect?)))
         .collect();
@@ -255,43 +298,47 @@ pub(crate) fn text_in(
 
 pub(crate) fn char_at(
     docs: &HashMap<DocId, PdfDocument<'_>>,
+    cache: &mut GlyphCache,
     id: DocId,
     page: u32,
     point: [f32; 2],
 ) -> Result<Option<u32>> {
-    let page = page_of(docs.get(&id).ok_or(DomainError::UnknownDoc)?, page)?;
-    Ok(char_at_in(&glyphs(&page)?, point))
+    Ok(char_at_in(cache.get_or_load(docs, id, page)?, point))
 }
 
 pub(crate) fn text_span(
     docs: &HashMap<DocId, PdfDocument<'_>>,
+    cache: &mut GlyphCache,
     id: DocId,
     page: u32,
     start: u32,
     end: u32,
 ) -> Result<TextSpan> {
-    let page = page_of(docs.get(&id).ok_or(DomainError::UnknownDoc)?, page)?;
-    Ok(span_in(&glyphs(&page)?, start, end))
+    Ok(span_in(cache.get_or_load(docs, id, page)?, start, end))
 }
 
 pub(crate) fn text_words(
     docs: &HashMap<DocId, PdfDocument<'_>>,
+    cache: &mut GlyphCache,
     id: DocId,
     page: u32,
 ) -> Result<Vec<TextWord>> {
-    let page = page_of(docs.get(&id).ok_or(DomainError::UnknownDoc)?, page)?;
-    Ok(words_in(&glyphs(&page)?))
+    Ok(words_in(cache.get_or_load(docs, id, page)?))
 }
 
 pub(crate) fn unit_bounds(
     docs: &HashMap<DocId, PdfDocument<'_>>,
+    cache: &mut GlyphCache,
     id: DocId,
     page: u32,
     index: u32,
     unit: TextUnit,
 ) -> Result<Option<[u32; 2]>> {
-    let page = page_of(docs.get(&id).ok_or(DomainError::UnknownDoc)?, page)?;
-    Ok(unit_bounds_in(&glyphs(&page)?, index, unit))
+    Ok(unit_bounds_in(
+        cache.get_or_load(docs, id, page)?,
+        index,
+        unit,
+    ))
 }
 
 #[cfg(test)]

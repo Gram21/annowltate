@@ -11,9 +11,17 @@ export function useNearPages(root: RefObject<HTMLElement | null>, key: string): 
     const io = new IntersectionObserver(
       (entries) =>
         setNear((prev) => {
-          const next = new Set(prev);
-          for (const e of entries) next[e.isIntersecting ? "add" : "delete"](Number((e.target as HTMLElement).dataset.page));
-          return next;
+          let next: Set<number> | null = null;
+          for (const e of entries) {
+            const page = Number((e.target as HTMLElement).dataset.page);
+            const has = (next ?? prev).has(page);
+            if (e.isIntersecting ? !has : has) {
+              next ??= new Set(prev);
+              if (e.isIntersecting) next.add(page);
+              else next.delete(page);
+            }
+          }
+          return next ?? prev;
         }),
       { root: el, rootMargin: "200% 0px" },
     );

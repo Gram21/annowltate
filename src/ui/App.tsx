@@ -1,10 +1,10 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { format, translate, type Key } from "../model/i18n";
 import { activeProfile, bindingsOf } from "../model/profiles";
 import { commandFor, isMac } from "../model/shortcuts";
 import { windowTitle } from "../model/tabs";
-import { edgeStep, pageAtScroll, rows } from "../model/views";
+import { edgeStep, pageAtScrollBy, rows } from "../model/views";
 import { scrollAfterZoom, zoomIn, zoomOut } from "../model/zoom";
 import { checkForUpdates, initLanguage, run, setTitle, subscribeDocs, subscribeMenu, useStore } from "../state/store";
 import { About } from "./About";
@@ -29,7 +29,7 @@ import { useNearPages } from "./useNearPages";
 import { Xmp } from "./Xmp";
 
 export function App() {
-  const { active, docs, locale, theme, invertPages, settings, mode, current, sidebar, openFromGrid, setCurrent, goPage, presentation } = useStore(
+  const { active, docs, locale, theme, invertPages, settings, mode, singlePage, sidebar, openFromGrid, goPage, presentation } = useStore(
     useShallow((s) => ({
       active: s.active,
       docs: s.docs,
@@ -38,10 +38,9 @@ export function App() {
       invertPages: s.invertPages,
       settings: s.settings,
       mode: s.mode,
-      current: s.current,
+      singlePage: s.mode === "single" ? s.current : -1,
       sidebar: s.sidebar,
       openFromGrid: s.openFromGrid,
-      setCurrent: s.setCurrent,
       goPage: s.goPage,
       presentation: s.presentation,
     })),
@@ -107,26 +106,73 @@ export function App() {
   const count = doc?.pages.length ?? 0;
   const near = useNearPages(view, `${doc?.id}-${count}-${mode}-${settings.coverPage}`);
   const edge = useRef<"top" | "bottom" | null>(null);
+  const scrollFrame = useRef(0);
+  const scrollCommit = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const pendingScroll = useRef<{ doc: number; top: number } | null>(null);
+  const rowList = useMemo(
+    () => rows(mode, count, mode === "single" ? singlePage : 0, settings.coverPage),
+    [mode, count, singlePage, settings.coverPage],
+  );
 
   useEffect(() => {
     if (mode !== "single" || !view.current) return;
     view.current.scrollTop = edge.current === "bottom" ? view.current.scrollHeight : 0;
     edge.current = null;
-  }, [current, mode]);
+  }, [singlePage, mode]);
 
   useEffect(() => {
-    const top = doc && useStore.getState().scroll[doc.id];
+    const pending = pendingScroll.current;
+    if (pending && pending.doc !== doc?.id) {
+      clearTimeout(scrollCommit.current);
+      useStore.getState().setScroll(pending.doc, pending.top);
+      pendingScroll.current = null;
+    }
+    const top = doc && (pendingScroll.current?.doc === doc.id ? pendingScroll.current.top : useStore.getState().scroll[doc.id]);
     if (top !== undefined && view.current) view.current.scrollTop = top;
   }, [doc?.id, doc?.rev]);
 
+  useEffect(
+    () => () => {
+      cancelAnimationFrame(scrollFrame.current);
+      clearTimeout(scrollCommit.current);
+      const pending = pendingScroll.current;
+      if (pending) {
+        useStore.getState().setScroll(pending.doc, pending.top);
+        pendingScroll.current = null;
+      }
+    },
+    [],
+  );
+
   const onScroll = (e: React.UIEvent<HTMLElement>) => {
     if (mode === "grid" || !doc) return;
-    useStore.getState().setScroll(doc.id, e.currentTarget.scrollTop);
-    if (mode === "single") return;
-    const viewTop = e.currentTarget.getBoundingClientRect().top + 40;
-    const tops = Array.from({ length: count }, (_, i) => document.getElementById(`page-${i}`)?.getBoundingClientRect().top ?? Infinity);
-    const best = pageAtScroll(tops, viewTop);
-    if (best !== current) setCurrent(best);
+    const el = e.currentTarget;
+    const docId = doc.id;
+    pendingScroll.current = { doc: docId, top: el.scrollTop };
+    clearTimeout(scrollCommit.current);
+    scrollCommit.current = setTimeout(() => {
+      const pending = pendingScroll.current;
+      if (pending && pending.doc === docId) {
+        useStore.getState().setScroll(pending.doc, pending.top);
+        pendingScroll.current = null;
+      }
+    }, 150);
+    if (mode === "single" || scrollFrame.current) return;
+    scrollFrame.current = requestAnimationFrame(() => {
+      scrollFrame.current = 0;
+      const container = view.current;
+      if (!container) return;
+      const st = useStore.getState();
+      const activeDoc = st.active === null ? undefined : st.docs[st.active];
+      if (!activeDoc || st.mode === "grid" || st.mode === "single") return;
+      const viewTop = container.getBoundingClientRect().top + 40;
+      const best = pageAtScrollBy(
+        activeDoc.pages.length,
+        (i) => document.getElementById(`page-${i}`)?.getBoundingClientRect().top ?? Infinity,
+        viewTop,
+      );
+      if (best !== st.current) st.setCurrent(best);
+    });
   };
 
   // REQ-VIW-213
@@ -158,14 +204,14 @@ export function App() {
           onWheel={(e) => {
             if (mode !== "single" || !doc || presentation) return;
             const el = e.currentTarget;
-            const step = edgeStep(e.deltaY, el.scrollTop <= 0, el.scrollTop + el.clientHeight >= el.scrollHeight - 1, current, count);
+            const step = edgeStep(e.deltaY, el.scrollTop <= 0, el.scrollTop + el.clientHeight >= el.scrollHeight - 1, useStore.getState().current, count);
             if (!step) return;
             edge.current = step.edge;
             goPage(step.page);
           }}
         >
           {doc ? (
-            rows(mode, count, current, settings.coverPage).map((row, r) => (
+            rowList.map((row, r) => (
               <div key={r} className={mode === "grid" ? "grid" : "row"}>
                 {row.map((i) => {
                   const p = doc.pages[i]!;
@@ -178,7 +224,7 @@ export function App() {
                       width={p.width}
                       height={p.height}
                       zoom={mode === "grid" ? 0.25 : undefined}
-                      active={near === null || near.has(i) || i === current}
+                      active={near === null || (near.size === 0 ? i === useStore.getState().current : near.has(i)) || i === singlePage}
                     />
                   );
                   return mode === "grid" ? (

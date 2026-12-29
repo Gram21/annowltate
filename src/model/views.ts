@@ -37,14 +37,19 @@ export function edgeStep(deltaY: number, atTop: boolean, atBottom: boolean, curr
 }
 
 /** Index of the last page whose top offset is at or above `viewTop` (0 when empty or above page 0). */
-export function pageAtScroll(tops: readonly number[], viewTop: number): number {
-  if (tops.length === 0) return 0;
+export function pageAtScrollBy(count: number, topOf: (index: number) => number, viewTop: number): number {
+  if (count <= 0) return 0;
   let lo = 0;
-  let hi = tops.length - 1;
+  let hi = count - 1;
   while (lo < hi) {
     const mid = (lo + hi + 1) >> 1;
-    if (tops[mid]! <= viewTop) lo = mid;
+    if (topOf(mid) <= viewTop) lo = mid;
     else hi = mid - 1;
   }
   return lo;
+}
+
+/** Index of the last page whose top offset is at or above `viewTop` (0 when empty or above page 0). */
+export function pageAtScroll(tops: readonly number[], viewTop: number): number {
+  return pageAtScrollBy(tops.length, (i) => tops[i]!, viewTop);
 }

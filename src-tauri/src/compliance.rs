@@ -99,15 +99,21 @@ pub async fn doc_redact(
 }
 
 #[tauri::command]
-pub fn doc_metadata(app: AppHandle, doc: u64) -> Result<[String; 8], IpcError> {
-    let bytes = app.state::<App>().engine.save(DocId(doc))?;
-    Ok(annowltate_pdf::metadata_all(&bytes)?)
+pub async fn doc_metadata(app: AppHandle, doc: u64) -> Result<[String; 8], IpcError> {
+    run_blocking(move || {
+        let bytes = app.state::<App>().engine.bytes_arc(DocId(doc))?;
+        Ok(annowltate_pdf::metadata_all(&bytes)?)
+    })
+    .await
 }
 
 #[tauri::command]
-pub fn doc_xmp(app: AppHandle, doc: u64) -> Result<String, IpcError> {
-    let bytes = app.state::<App>().engine.save(DocId(doc))?;
-    Ok(annowltate_pdf::xmp_packet(&bytes)?)
+pub async fn doc_xmp(app: AppHandle, doc: u64) -> Result<String, IpcError> {
+    run_blocking(move || {
+        let bytes = app.state::<App>().engine.bytes_arc(DocId(doc))?;
+        Ok(annowltate_pdf::xmp_packet(&bytes)?)
+    })
+    .await
 }
 
 #[derive(Serialize)]
@@ -132,33 +138,39 @@ struct PropConflict {
 }
 
 #[tauri::command]
-pub fn doc_properties(app: AppHandle, doc: u64) -> Result<DocProperties, IpcError> {
-    let bytes = app.state::<App>().engine.save(DocId(doc))?;
-    let p = annowltate_pdf::properties(&bytes)?;
-    Ok(DocProperties {
-        version: p.version,
-        pages: p.pages,
-        first_page_size: p.first_page_size,
-        file_size: p.file_size,
-        encrypted: p.encrypted,
-        tagged: p.tagged,
-        pdfa: p.pdfa,
-        conflicts: p
-            .conflicts
-            .into_iter()
-            .map(|c| PropConflict {
-                field: c.field,
-                info: c.info,
-                xmp: c.xmp,
-            })
-            .collect(),
+pub async fn doc_properties(app: AppHandle, doc: u64) -> Result<DocProperties, IpcError> {
+    run_blocking(move || {
+        let bytes = app.state::<App>().engine.bytes_arc(DocId(doc))?;
+        let p = annowltate_pdf::properties(&bytes)?;
+        Ok(DocProperties {
+            version: p.version,
+            pages: p.pages,
+            first_page_size: p.first_page_size,
+            file_size: p.file_size,
+            encrypted: p.encrypted,
+            tagged: p.tagged,
+            pdfa: p.pdfa,
+            conflicts: p
+                .conflicts
+                .into_iter()
+                .map(|c| PropConflict {
+                    field: c.field,
+                    info: c.info,
+                    xmp: c.xmp,
+                })
+                .collect(),
+        })
     })
+    .await
 }
 
 #[tauri::command]
-pub fn doc_signed(app: AppHandle, doc: u64) -> Result<bool, IpcError> {
-    let bytes = app.state::<App>().engine.save(DocId(doc))?;
-    Ok(annowltate_pdf::has_digital_signature(&bytes)?)
+pub async fn doc_signed(app: AppHandle, doc: u64) -> Result<bool, IpcError> {
+    run_blocking(move || {
+        let bytes = app.state::<App>().engine.bytes_arc(DocId(doc))?;
+        Ok(annowltate_pdf::has_digital_signature(&bytes)?)
+    })
+    .await
 }
 
 #[tauri::command]
@@ -179,7 +191,7 @@ pub async fn doc_pdfa_check(
     unicode: bool,
 ) -> Result<PdfaReport, IpcError> {
     run_blocking(move || {
-        let bytes = app.state::<App>().engine.save(DocId(doc))?;
+        let bytes = app.state::<App>().engine.bytes_arc(DocId(doc))?;
         Ok(PdfaReport {
             blockers: annowltate_pdf::pdfa_check(&bytes, unicode)?,
             ghostscript: annowltate_watch::ghostscript().is_some(),

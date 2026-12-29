@@ -1,6 +1,7 @@
 use crate::docs::{edit_bytes, edit_bytes_opt, edit_doc};
 use crate::state::{
-    App, IpcError, OPACITY_MAX, OPACITY_MIN, SIGNATURE_MAX_B64, STROKE_MAX, STROKE_MIN,
+    run_blocking, App, IpcError, OPACITY_MAX, OPACITY_MIN, SIGNATURE_MAX_B64, STROKE_MAX,
+    STROKE_MIN,
 };
 use annowltate_domain::{
     DocId, DomainError, Link, MarkupKind, OutlineItem, PdfEngine, SearchHit, TextSpan, TextUnit,
@@ -10,83 +11,99 @@ use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager};
 
 #[tauri::command]
-pub fn doc_links(app: AppHandle, doc: u64, page: u32) -> Result<Vec<Link>, IpcError> {
-    Ok(app.state::<App>().engine.links(DocId(doc), page)?)
+pub async fn doc_links(app: AppHandle, doc: u64, page: u32) -> Result<Vec<Link>, IpcError> {
+    run_blocking(move || Ok(app.state::<App>().engine.links(DocId(doc), page)?)).await
 }
 
 #[tauri::command]
-pub fn doc_outline(app: AppHandle, doc: u64) -> Result<Vec<OutlineItem>, IpcError> {
-    Ok(app.state::<App>().engine.outline(DocId(doc))?)
+pub async fn doc_outline(app: AppHandle, doc: u64) -> Result<Vec<OutlineItem>, IpcError> {
+    run_blocking(move || Ok(app.state::<App>().engine.outline(DocId(doc))?)).await
 }
 
 #[tauri::command]
-pub fn doc_search(
+pub async fn doc_search(
     app: AppHandle,
     doc: u64,
     query: String,
     match_case: bool,
 ) -> Result<Vec<SearchHit>, IpcError> {
-    Ok(app
-        .state::<App>()
-        .engine
-        .search(DocId(doc), &query, match_case)?)
+    run_blocking(move || {
+        Ok(app
+            .state::<App>()
+            .engine
+            .search(DocId(doc), &query, match_case)?)
+    })
+    .await
 }
 
 #[tauri::command]
-pub fn doc_char_at(
+pub async fn doc_char_at(
     app: AppHandle,
     doc: u64,
     page: u32,
     point: [f32; 2],
 ) -> Result<Option<u32>, IpcError> {
-    Ok(app.state::<App>().engine.char_at(DocId(doc), page, point)?)
+    run_blocking(move || Ok(app.state::<App>().engine.char_at(DocId(doc), page, point)?)).await
 }
 
 #[tauri::command]
-pub fn doc_text_span(
+pub async fn doc_text_span(
     app: AppHandle,
     doc: u64,
     page: u32,
     start: u32,
     end: u32,
 ) -> Result<TextSpan, IpcError> {
-    Ok(app
-        .state::<App>()
-        .engine
-        .text_span(DocId(doc), page, start, end)?)
+    run_blocking(move || {
+        Ok(app
+            .state::<App>()
+            .engine
+            .text_span(DocId(doc), page, start, end)?)
+    })
+    .await
 }
 
 /// REQ-VIW-285: words of a page, to fit the link preview to the destination's entry.
 #[tauri::command]
-pub fn doc_text_words(app: AppHandle, doc: u64, page: u32) -> Result<Vec<TextWord>, IpcError> {
-    Ok(app.state::<App>().engine.text_words(DocId(doc), page)?)
+pub async fn doc_text_words(
+    app: AppHandle,
+    doc: u64,
+    page: u32,
+) -> Result<Vec<TextWord>, IpcError> {
+    run_blocking(move || Ok(app.state::<App>().engine.text_words(DocId(doc), page)?)).await
 }
 
 #[tauri::command]
-pub fn doc_unit_bounds(
+pub async fn doc_unit_bounds(
     app: AppHandle,
     doc: u64,
     page: u32,
     index: u32,
     unit: TextUnit,
 ) -> Result<Option<[u32; 2]>, IpcError> {
-    Ok(app
-        .state::<App>()
-        .engine
-        .unit_bounds(DocId(doc), page, index, unit)?)
+    run_blocking(move || {
+        Ok(app
+            .state::<App>()
+            .engine
+            .unit_bounds(DocId(doc), page, index, unit)?)
+    })
+    .await
 }
 
 #[tauri::command]
-pub fn doc_text_rects(
+pub async fn doc_text_rects(
     app: AppHandle,
     doc: u64,
     page: u32,
     region: [f32; 4],
 ) -> Result<Vec<[f32; 4]>, IpcError> {
-    Ok(app
-        .state::<App>()
-        .engine
-        .snap_text(DocId(doc), page, region)?)
+    run_blocking(move || {
+        Ok(app
+            .state::<App>()
+            .engine
+            .snap_text(DocId(doc), page, region)?)
+    })
+    .await
 }
 
 fn markup_rects(
@@ -284,29 +301,32 @@ pub struct AnnotationDto {
 }
 
 #[tauri::command]
-pub fn doc_annotations(app: AppHandle, doc: u64) -> Result<Vec<AnnotationDto>, IpcError> {
-    let state = app.state::<App>();
-    let bytes = state.engine.save(DocId(doc))?;
-    Ok(annowltate_pdf::list_annotations(&bytes)?
-        .into_iter()
-        .map(|a| {
-            let covered = a
-                .covered
-                .and_then(|r| state.engine.text_in(DocId(doc), a.page, r).ok())
-                .unwrap_or_default();
-            AnnotationDto {
-                page: a.page,
-                index: a.index,
-                kind: a.kind,
-                contents: a.contents,
-                author: a.author,
-                editable: a.editable,
-                rect: a.rect,
-                color: a.color,
-                covered,
-            }
-        })
-        .collect())
+pub async fn doc_annotations(app: AppHandle, doc: u64) -> Result<Vec<AnnotationDto>, IpcError> {
+    run_blocking(move || {
+        let state = app.state::<App>();
+        let bytes = state.engine.bytes_arc(DocId(doc))?;
+        Ok(annowltate_pdf::list_annotations(&bytes)?
+            .into_iter()
+            .map(|a| {
+                let covered = a
+                    .covered
+                    .and_then(|r| state.engine.text_in(DocId(doc), a.page, r).ok())
+                    .unwrap_or_default();
+                AnnotationDto {
+                    page: a.page,
+                    index: a.index,
+                    kind: a.kind,
+                    contents: a.contents,
+                    author: a.author,
+                    editable: a.editable,
+                    rect: a.rect,
+                    color: a.color,
+                    covered,
+                }
+            })
+            .collect())
+    })
+    .await
 }
 
 #[tauri::command]

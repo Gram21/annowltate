@@ -1,10 +1,14 @@
-use crate::util::bad;
+use crate::util::{bad, contains_bytes, looks_complete_pdf};
 use annowltate_domain::Result;
 use lopdf::xref::XrefEntry;
 use lopdf::{Document, IncrementalDocument, Object, ObjectId};
 use std::collections::BTreeMap;
 
 pub fn has_digital_signature(bytes: &[u8]) -> Result<bool> {
+    // Per ISO 32000-1 §12.8.1, signature /ByteRange dictionaries cannot reside in compressed /ObjStm streams.
+    if looks_complete_pdf(bytes) && !contains_bytes(bytes, b"/ByteRange") {
+        return Ok(false);
+    }
     let doc = Document::load_mem(bytes).map_err(bad)?;
     Ok(doc.objects.values().any(|o| {
         o.as_dict()

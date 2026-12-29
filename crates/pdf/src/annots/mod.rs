@@ -5,8 +5,8 @@ pub use images::{add_image, embed_image};
 
 use crate::geom::{geometry, top_left, Geometry};
 use crate::util::{
-    bad, decode, dict_floats, dict_rect, encode, load_editable, page_id, pdf_date_time, pdf_nums,
-    save_doc,
+    bad, contains_bytes, decode, dict_floats, dict_rect, encode, load_editable, looks_complete_pdf,
+    page_id, pdf_date_time, pdf_nums, save_doc,
 };
 use annowltate_domain::Result;
 use appearance::{
@@ -421,11 +421,21 @@ fn color(d: &Dictionary) -> Option<[u8; 3]> {
 /// REQ-ANN-160
 /// Lists every annotation except links, form widgets and popups. Pages are 0-based.
 pub fn list(bytes: &[u8]) -> Result<Vec<Annot>> {
+    if looks_complete_pdf(bytes)
+        && !contains_bytes(bytes, b"/Annots")
+        && !contains_bytes(bytes, b"/ObjStm")
+    {
+        return Ok(Vec::new());
+    }
     let doc = Document::load_mem(bytes).map_err(bad)?;
     let mut out = Vec::new();
     for (&number, &pid) in &doc.get_pages() {
+        let annots = annots_of(&doc, pid)?;
+        if annots.is_empty() {
+            continue;
+        }
         let g = geometry(&doc, pid)?;
-        for (index, o) in annots_of(&doc, pid)?.iter().enumerate() {
+        for (index, o) in annots.iter().enumerate() {
             if is_kept(&doc, o) {
                 continue;
             }

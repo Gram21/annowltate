@@ -198,12 +198,20 @@ export const onOpenFailed = (cb: (d: z.infer<typeof OpenFailed>) => void) => lis
 
 const tileBase = navigator.userAgent.includes("Windows") ? "http://owl.localhost" : "owl://localhost";
 
-export async function fetchTile(doc: number, rev: number, page: number, scale: number, x: number, y: number, annotations = true): Promise<ImageData | null> {
-  const res = await fetch(`${tileBase}/tile/${doc}/${rev}/${page}/${scale}/${x}/${y}${annotations ? "" : "/plain"}`);
+async function fetchBitmap(path: string): Promise<ImageData | null> {
+  const res = await fetch(`${tileBase}/${path}`);
   if (!res.ok) return null;
   const buf = await res.arrayBuffer();
   if (buf.byteLength < 8) return null;
   const [w, h] = new Uint32Array(buf, 0, 2);
   if (!w || !h || buf.byteLength - 8 !== w * h * 4) return null;
   return new ImageData(new Uint8ClampedArray(buf, 8), w, h);
+}
+
+export function fetchTile(doc: number, rev: number, page: number, scale: number, x: number, y: number, annotations = true): Promise<ImageData | null> {
+  return fetchBitmap(`tile/${doc}/${rev}/${page}/${scale}/${x}/${y}${annotations ? "" : "/plain"}`);
+}
+
+export function fetchPage(doc: number, rev: number, page: number, scale: number, annotations = true): Promise<ImageData | null> {
+  return fetchBitmap(`page/${doc}/${rev}/${page}/${scale}${annotations ? "" : "/plain"}`);
 }

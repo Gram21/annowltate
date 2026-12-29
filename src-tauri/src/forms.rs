@@ -1,6 +1,6 @@
 use crate::docs::edit_bytes;
 use crate::state::{run_blocking, App, IpcError};
-use annowltate_domain::{DocId, PdfEngine};
+use annowltate_domain::DocId;
 use serde::Serialize;
 use tauri::{AppHandle, Manager};
 
@@ -19,7 +19,7 @@ pub struct FormFieldDto {
 #[tauri::command]
 pub async fn doc_form_fields(app: AppHandle, doc: u64) -> Result<Vec<Vec<FormFieldDto>>, IpcError> {
     run_blocking(move || {
-        let bytes = app.state::<App>().engine.save(DocId(doc))?;
+        let bytes = app.state::<App>().engine.bytes_arc(DocId(doc))?;
         Ok(annowltate_pdf::all_form_fields(&bytes)?
             .into_iter()
             .map(|page| {

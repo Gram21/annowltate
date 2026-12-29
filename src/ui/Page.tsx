@@ -4,7 +4,7 @@ import { isMac } from "../model/shortcuts";
 import { isInverseClick } from "../model/synctex";
 import { tileGrid } from "../model/tiles";
 import { tileScale } from "../model/zoom";
-import { inverseSearch, setCursor, useStore } from "../state/store";
+import { FULL_PAGE_MAX_PIXELS, inverseSearch, setCursor, useStore } from "../state/store";
 import { Drag } from "./page/Drag";
 import { Fields } from "./page/Fields";
 import { keyboardPlacement } from "./page/keyboardPlacement";
@@ -20,11 +20,14 @@ export { Drag, Fields, Links, Notes, RedactMarks };
 type Props = { doc: number; rev: number; page: number; width: number; height: number; zoom?: number; active?: boolean };
 
 export const Page = memo(function Page({ doc, rev, page, width, height, zoom: fixed, active = true }: Props) {
-  const global = useStore((s) => s.zoom);
-  const current = useStore((s) => s.current === page);
+  const global = useStore((s) => (fixed === undefined ? s.zoom : 0));
+  const current = useStore((s) => (fixed === undefined ? s.current === page : false));
   const zoom = fixed ?? global;
   const scale = tileScale(zoom, window.devicePixelRatio);
   const css = zoom / scale;
+  const tiles = active ? tileGrid(width, height, scale) : [];
+  const wholePage =
+    tiles.length > 1 && Math.max(1, Math.round(width * scale)) * Math.max(1, Math.round(height * scale)) <= FULL_PAGE_MAX_PIXELS;
   return (
     <div
       id={fixed === undefined ? `page-${page}` : undefined}
@@ -47,10 +50,10 @@ export const Page = memo(function Page({ doc, rev, page, width, height, zoom: fi
       }}
     >
       {active && fixed === undefined && <Backdrop {...{ doc, rev, page, width, height }} />}
-      {active && tileGrid(width, height, scale).map(({ x, y, w, h }) => (
-        <TileCanvas key={`${scale}-${x}-${y}`} {...{ doc, rev, page, scale, x, y, w, h, css }} />
+      {tiles.map(({ x, y, w, h }) => (
+        <TileCanvas key={`${scale}-${x}-${y}`} {...{ doc, rev, page, scale, x, y, w, h, css, wholePage }} />
       ))}
-      {fixed === undefined && <PageText {...{ doc, rev, page }} />}
+      {active && fixed === undefined && <PageText {...{ doc, rev, page }} />}
       {active && fixed === undefined && (
         <>
           <TextLayer {...{ doc, rev, page, zoom }} />

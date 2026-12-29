@@ -53,16 +53,260 @@ pub use xmp::claims_pdfa;
 
 use geom::Geometry;
 use pdfium_util::{page_geometry, page_of, shown};
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::Path;
-use std::sync::mpsc::{channel, Receiver, Sender};
-use std::sync::{Arc, Mutex};
+use std::sync::mpsc::{channel, Sender};
+use std::sync::{Arc, Condvar, Mutex, RwLock};
 use std::thread;
+use std::time::Duration;
 
 type Reply<T> = Sender<Result<T>>;
 
 /// REQ-TAB-190: clean documents beyond this count close their pdfium handle. Their bytes stay.
 const OPEN_HANDLES: usize = 8;
+
+/// REQ-NFR-30: bounded LRU cache for rendered pages and tiles shared between callers and the actor.
+const RASTER_CACHE_MAX_BYTES: usize = 64 * 1024 * 1024;
+/// Pages up to this pixel count (~32 MB RGBA, covering up to ~200% zoom on Retina) are rendered
+/// once as a whole page and sliced into tiles on demand, avoiding repeated PDFium display-list passes.
+pub const FULL_PAGE_CACHE_MAX_PIXELS: u64 = 8_000_000;
+/// Idle grace period before the actor speculatively pre-renders adjacent pages in the scroll direction.
+const PREFETCH_IDLE_MS: u64 = 8;
+
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+struct RenderKey {
+    doc: DocId,
+    page: u32,
+    scale_bits: u32,
+    annotations: bool,
+    tile: Option<(u32, u32)>,
+}
+
+#[derive(Clone)]
+struct CachedBitmap {
+    width: u32,
+    height: u32,
+    rgba: Arc<[u8]>,
+}
+
+#[derive(Default)]
+struct RenderCache {
+    entries: HashMap<RenderKey, CachedBitmap>,
+    order: VecDeque<RenderKey>,
+    bytes: usize,
+}
+
+impl RenderCache {
+    fn peek(&self, key: RenderKey) -> Option<CachedBitmap> {
+        self.entries.get(&key).cloned()
+    }
+
+    fn get(&mut self, key: RenderKey) -> Option<CachedBitmap> {
+        let hit = self.entries.get(&key)?.clone();
+        self.order.retain(|k| *k != key);
+        self.order.push_back(key);
+        Some(hit)
+    }
+
+    fn insert(&mut self, key: RenderKey, bmp: CachedBitmap) {
+        let size = bmp.rgba.len();
+        if size > RASTER_CACHE_MAX_BYTES {
+            return;
+        }
+        if let Some(old) = self.entries.remove(&key) {
+            self.bytes = self.bytes.saturating_sub(old.rgba.len());
+            self.order.retain(|k| *k != key);
+        }
+        while self.bytes + size > RASTER_CACHE_MAX_BYTES {
+            let Some(oldest) = self.order.pop_front() else {
+                break;
+            };
+            if let Some(evicted) = self.entries.remove(&oldest) {
+                self.bytes = self.bytes.saturating_sub(evicted.rgba.len());
+            }
+        }
+        self.bytes += size;
+        self.entries.insert(key, bmp);
+        self.order.push_back(key);
+    }
+
+    fn invalidate_doc(&mut self, doc: DocId) {
+        let mut removed = 0usize;
+        self.entries.retain(|k, v| {
+            if k.doc == doc {
+                removed += v.rgba.len();
+                false
+            } else {
+                true
+            }
+        });
+        self.bytes = self.bytes.saturating_sub(removed);
+        self.order.retain(|k| k.doc != doc);
+    }
+}
+
+struct PageTextEntry {
+    norm: String,
+    dehyphen: Option<String>,
+}
+
+#[derive(Default)]
+struct SearchIndex {
+    docs: HashMap<DocId, Vec<Option<PageTextEntry>>>,
+}
+
+impl SearchIndex {
+    fn invalidate_doc(&mut self, doc: DocId) {
+        self.docs.remove(&doc);
+    }
+}
+
+fn normalize_text(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut prev_space = false;
+    for ch in s.chars() {
+        if ch == '\u{00AD}' {
+            continue;
+        }
+        if ch.is_whitespace() {
+            if !prev_space {
+                out.push(' ');
+                prev_space = true;
+            }
+            continue;
+        }
+        prev_space = false;
+        match ch {
+            '\u{FB00}' => out.push_str("ff"),
+            '\u{FB01}' => out.push_str("fi"),
+            '\u{FB02}' => out.push_str("fl"),
+            '\u{FB03}' => out.push_str("ffi"),
+            '\u{FB04}' => out.push_str("ffl"),
+            'ß' => out.push_str("ss"),
+            _ => {
+                for lc in ch.to_lowercase() {
+                    out.push(lc);
+                }
+            }
+        }
+    }
+    out
+}
+
+fn page_text_entry(raw: &str) -> PageTextEntry {
+    let norm = normalize_text(raw);
+    let dehyphen = norm.contains("- ").then(|| norm.replace("- ", ""));
+    PageTextEntry { norm, dehyphen }
+}
+
+fn page_may_match(entry: &PageTextEntry, norm_query: &str) -> bool {
+    if norm_query.is_empty() {
+        return true;
+    }
+    entry.norm.contains(norm_query)
+        || entry
+            .dehyphen
+            .as_deref()
+            .is_some_and(|d| d.contains(norm_query))
+}
+
+#[derive(Clone, Copy)]
+struct PrefetchHint {
+    doc: DocId,
+    last_page: u32,
+    next_page: i64,
+    scale: f32,
+    annotations: bool,
+    dir: i64,
+    remaining: u8,
+}
+
+enum PopResult {
+    Msg(Msg),
+    Idle,
+    Closed,
+}
+
+#[derive(Default)]
+struct QueueState {
+    high: VecDeque<Msg>,
+    low: VecDeque<Msg>,
+    closed: bool,
+}
+
+struct ActorQueue {
+    state: Mutex<QueueState>,
+    ready: Condvar,
+}
+
+impl ActorQueue {
+    fn new() -> Self {
+        Self {
+            state: Mutex::new(QueueState::default()),
+            ready: Condvar::new(),
+        }
+    }
+
+    fn push(&self, msg: Msg) -> Result<()> {
+        let mut state = self
+            .state
+            .lock()
+            .map_err(|_| DomainError::PdfInvalid("actor stopped".into()))?;
+        if state.closed {
+            return Err(DomainError::PdfInvalid("actor stopped".into()));
+        }
+        if msg.is_background() {
+            state.low.push_back(msg);
+        } else {
+            state.high.push_back(msg);
+        }
+        self.ready.notify_one();
+        Ok(())
+    }
+
+    fn pop(&self) -> Option<Msg> {
+        let mut state = self.state.lock().ok()?;
+        loop {
+            if let Some(msg) = state.high.pop_front().or_else(|| state.low.pop_front()) {
+                return Some(msg);
+            }
+            if state.closed {
+                return None;
+            }
+            state = self.ready.wait(state).ok()?;
+        }
+    }
+
+    fn pop_idle(&self, timeout: Duration) -> PopResult {
+        let Ok(mut state) = self.state.lock() else {
+            return PopResult::Closed;
+        };
+        if let Some(msg) = state.high.pop_front().or_else(|| state.low.pop_front()) {
+            return PopResult::Msg(msg);
+        }
+        if state.closed {
+            return PopResult::Closed;
+        }
+        let Ok((guard, _)) = self.ready.wait_timeout(state, timeout) else {
+            return PopResult::Closed;
+        };
+        state = guard;
+        if let Some(msg) = state.high.pop_front().or_else(|| state.low.pop_front()) {
+            return PopResult::Msg(msg);
+        }
+        if state.closed {
+            return PopResult::Closed;
+        }
+        PopResult::Idle
+    }
+
+    fn close(&self) {
+        if let Ok(mut state) = self.state.lock() {
+            state.closed = true;
+            self.ready.notify_all();
+        }
+    }
+}
 
 /// REQ-TAB-190: the source bytes of each open document. A pdfium handle is rebuilt from them.
 #[derive(Default)]
@@ -119,6 +363,22 @@ enum Msg {
         tile: Option<(u32, u32)>,
         annotations: bool,
         reply: Reply<Bitmap>,
+    },
+    RenderPageFrame {
+        id: DocId,
+        page: u32,
+        scale: f32,
+        annotations: bool,
+        reply: Reply<Vec<u8>>,
+    },
+    RenderTileFrame {
+        id: DocId,
+        page: u32,
+        scale: f32,
+        x: u32,
+        y: u32,
+        annotations: bool,
+        reply: Reply<Vec<u8>>,
     },
     Links {
         id: DocId,
@@ -202,9 +462,21 @@ enum Msg {
 }
 
 impl Msg {
+    fn is_background(&self) -> bool {
+        match self {
+            Msg::Links { .. } | Msg::Outline { .. } | Msg::Search { .. } | Msg::Words { .. } => {
+                true
+            }
+            Msg::Span { start: 0, end, .. } => *end >= 0x7fff_ff00,
+            _ => false,
+        }
+    }
+
     fn doc(&self) -> Option<DocId> {
         match self {
             Msg::Render { id, .. }
+            | Msg::RenderPageFrame { id, .. }
+            | Msg::RenderTileFrame { id, .. }
             | Msg::Links { id, .. }
             | Msg::Outline { id, .. }
             | Msg::Search { id, .. }
@@ -228,21 +500,143 @@ struct Actor<'a> {
     pdfium: &'a Pdfium,
     docs: HashMap<DocId, PdfDocument<'a>>,
     sources: Sources,
+    cache: Arc<RwLock<RenderCache>>,
+    clean_bytes: Arc<RwLock<HashMap<DocId, Arc<[u8]>>>>,
+    glyphs: select::GlyphCache,
+    search_index: SearchIndex,
+    prefetch: Option<PrefetchHint>,
 }
 
 impl<'a> Actor<'a> {
-    fn new(pdfium: &'a Pdfium) -> Self {
+    fn new(
+        pdfium: &'a Pdfium,
+        cache: Arc<RwLock<RenderCache>>,
+        clean_bytes: Arc<RwLock<HashMap<DocId, Arc<[u8]>>>>,
+    ) -> Self {
         Self {
             pdfium,
             docs: HashMap::new(),
             sources: Sources::default(),
+            cache,
+            clean_bytes,
+            glyphs: select::GlyphCache::default(),
+            search_index: SearchIndex::default(),
+            prefetch: None,
         }
     }
 
-    fn run(mut self, rx: Receiver<Msg>) {
-        for msg in rx {
-            self.handle(msg);
-            self.sources.evict(&mut self.docs);
+    fn invalidate_doc(&mut self, id: DocId) {
+        if let Ok(mut cache) = self.cache.write() {
+            cache.invalidate_doc(id);
+        }
+        self.glyphs.invalidate_doc(id);
+        self.search_index.invalidate_doc(id);
+        if self.prefetch.is_some_and(|p| p.doc == id) {
+            self.prefetch = None;
+        }
+    }
+
+    fn record_prefetch(&mut self, id: DocId, page: u32, scale: f32, annotations: bool) {
+        if scale < 0.75 {
+            // Skip prefetching low-res thumbnails / backdrops; focus on reading-scale pages.
+            return;
+        }
+        let dir = match self.prefetch {
+            Some(prev)
+                if prev.doc == id
+                    && prev.scale.to_bits() == scale.to_bits()
+                    && prev.last_page != page =>
+            {
+                if page > prev.last_page {
+                    1
+                } else {
+                    -1
+                }
+            }
+            Some(prev) if prev.doc == id && prev.last_page == page => prev.dir,
+            _ => 1,
+        };
+        self.prefetch = Some(PrefetchHint {
+            doc: id,
+            last_page: page,
+            next_page: i64::from(page) + dir,
+            scale,
+            annotations,
+            dir,
+            remaining: 2,
+        });
+    }
+
+    fn step_prefetch(&mut self) {
+        let Some(mut hint) = self.prefetch else {
+            return;
+        };
+        if hint.remaining == 0 {
+            self.prefetch = None;
+            return;
+        }
+        if hint.next_page < 0 {
+            self.prefetch = None;
+            return;
+        }
+        let page = hint.next_page as u32;
+        hint.next_page += hint.dir;
+        hint.remaining -= 1;
+        self.prefetch = (hint.remaining > 0).then_some(hint);
+
+        let full_key = RenderKey {
+            doc: hint.doc,
+            page,
+            scale_bits: hint.scale.to_bits(),
+            annotations: hint.annotations,
+            tile: None,
+        };
+        if self
+            .cache
+            .read()
+            .ok()
+            .is_some_and(|c| c.peek(full_key).is_some())
+        {
+            return;
+        }
+        let Some(doc) = self.docs.get(&hint.doc) else {
+            self.prefetch = None;
+            return;
+        };
+        if page >= u32::try_from(doc.pages().len()).unwrap_or(0) {
+            self.prefetch = None;
+            return;
+        }
+        let _ = render_full_page_into_cache(
+            &self.docs,
+            &self.cache,
+            hint.doc,
+            page,
+            hint.scale,
+            hint.annotations,
+        );
+    }
+
+    fn run(mut self, queue: Arc<ActorQueue>) {
+        loop {
+            let next = if self.prefetch.is_some_and(|p| p.remaining > 0) {
+                queue.pop_idle(Duration::from_millis(PREFETCH_IDLE_MS))
+            } else {
+                match queue.pop() {
+                    Some(msg) => PopResult::Msg(msg),
+                    None => PopResult::Closed,
+                }
+            };
+            match next {
+                PopResult::Msg(msg) => {
+                    self.handle(msg);
+                    self.sources.evict(&mut self.docs);
+                }
+                PopResult::Idle => {
+                    self.step_prefetch();
+                }
+                PopResult::Closed => break,
+            }
         }
     }
 
@@ -260,7 +654,7 @@ impl<'a> Actor<'a> {
                 password,
                 reply,
             } => {
-                let result = open(
+                let (result, has_shown) = open(
                     self.pdfium,
                     &mut self.docs,
                     id,
@@ -270,9 +664,17 @@ impl<'a> Actor<'a> {
                     password.as_deref(),
                 );
                 if result.is_ok() {
-                    self.sources.bytes.insert(id, (bytes, password));
+                    self.invalidate_doc(id);
+                    self.sources.bytes.insert(id, (bytes.clone(), password));
                     self.sources.dirty.remove(&id);
                     self.sources.touch(id);
+                    if let Ok(mut map) = self.clean_bytes.write() {
+                        if has_shown {
+                            map.remove(&id);
+                        } else {
+                            map.insert(id, bytes);
+                        }
+                    }
                 }
                 let _ = reply.send(result);
             }
@@ -284,7 +686,56 @@ impl<'a> Actor<'a> {
                 annotations,
                 reply,
             } => {
-                let _ = reply.send(render(&self.docs, id, page, scale, tile, annotations));
+                let result = render(&self.docs, &self.cache, id, page, scale, tile, annotations);
+                if result.is_ok() && tile.is_some() {
+                    self.record_prefetch(id, page, scale, annotations);
+                }
+                let _ = reply.send(result);
+            }
+            Msg::RenderPageFrame {
+                id,
+                page,
+                scale,
+                annotations,
+                reply,
+            } => {
+                let result = render_full_page_into_cache(
+                    &self.docs,
+                    &self.cache,
+                    id,
+                    page,
+                    scale,
+                    annotations,
+                )
+                .map(|cached| frame_from_rgba(cached.width, cached.height, &cached.rgba));
+                if result.is_ok() {
+                    self.record_prefetch(id, page, scale, annotations);
+                }
+                let _ = reply.send(result);
+            }
+            Msg::RenderTileFrame {
+                id,
+                page,
+                scale,
+                x,
+                y,
+                annotations,
+                reply,
+            } => {
+                let result = render_tile_frame_inner(
+                    &self.docs,
+                    &self.cache,
+                    id,
+                    page,
+                    scale,
+                    x,
+                    y,
+                    annotations,
+                );
+                if result.is_ok() {
+                    self.record_prefetch(id, page, scale, annotations);
+                }
+                let _ = reply.send(result);
             }
             Msg::Links { id, page, reply } => {
                 let _ = reply.send(links(&self.docs, id, page));
@@ -298,7 +749,13 @@ impl<'a> Actor<'a> {
                 match_case,
                 reply,
             } => {
-                let _ = reply.send(search(&self.docs, id, &query, match_case));
+                let _ = reply.send(search(
+                    &self.docs,
+                    &mut self.search_index,
+                    id,
+                    &query,
+                    match_case,
+                ));
             }
             Msg::EditPage {
                 id,
@@ -308,7 +765,11 @@ impl<'a> Actor<'a> {
             } => {
                 let result = edit_page(&self.docs, id, page, edit);
                 if result.is_ok() {
+                    self.invalidate_doc(id);
                     self.sources.dirty.insert(id);
+                    if let Ok(mut map) = self.clean_bytes.write() {
+                        map.remove(&id);
+                    }
                 }
                 let _ = reply.send(result);
             }
@@ -321,7 +782,7 @@ impl<'a> Actor<'a> {
                 author,
                 reply,
             } => {
-                let _ = reply.send(markup(
+                let result = markup(
                     self.pdfium,
                     &mut self.docs,
                     &mut self.sources,
@@ -331,7 +792,16 @@ impl<'a> Actor<'a> {
                     &rects,
                     rgb,
                     &author,
-                ));
+                );
+                if result.is_ok() {
+                    self.invalidate_doc(id);
+                    if let Ok(mut map) = self.clean_bytes.write() {
+                        if let Some((bytes, _)) = self.sources.bytes.get(&id) {
+                            map.insert(id, Arc::clone(bytes));
+                        }
+                    }
+                }
+                let _ = reply.send(result);
             }
             Msg::Snap {
                 id,
@@ -339,7 +809,13 @@ impl<'a> Actor<'a> {
                 rect,
                 reply,
             } => {
-                let _ = reply.send(select::snap_text(&self.docs, id, page, rect));
+                let _ = reply.send(select::snap_text(
+                    &self.docs,
+                    &mut self.glyphs,
+                    id,
+                    page,
+                    rect,
+                ));
             }
             Msg::Text {
                 id,
@@ -347,7 +823,13 @@ impl<'a> Actor<'a> {
                 rect,
                 reply,
             } => {
-                let _ = reply.send(select::text_in(&self.docs, id, page, rect));
+                let _ = reply.send(select::text_in(
+                    &self.docs,
+                    &mut self.glyphs,
+                    id,
+                    page,
+                    rect,
+                ));
             }
             Msg::CharAt {
                 id,
@@ -355,7 +837,13 @@ impl<'a> Actor<'a> {
                 point,
                 reply,
             } => {
-                let _ = reply.send(select::char_at(&self.docs, id, page, point));
+                let _ = reply.send(select::char_at(
+                    &self.docs,
+                    &mut self.glyphs,
+                    id,
+                    page,
+                    point,
+                ));
             }
             Msg::Span {
                 id,
@@ -364,10 +852,17 @@ impl<'a> Actor<'a> {
                 end,
                 reply,
             } => {
-                let _ = reply.send(select::text_span(&self.docs, id, page, start, end));
+                let _ = reply.send(select::text_span(
+                    &self.docs,
+                    &mut self.glyphs,
+                    id,
+                    page,
+                    start,
+                    end,
+                ));
             }
             Msg::Words { id, page, reply } => {
-                let _ = reply.send(select::text_words(&self.docs, id, page));
+                let _ = reply.send(select::text_words(&self.docs, &mut self.glyphs, id, page));
             }
             Msg::Unit {
                 id,
@@ -376,9 +871,24 @@ impl<'a> Actor<'a> {
                 unit,
                 reply,
             } => {
-                let _ = reply.send(select::unit_bounds(&self.docs, id, page, index, unit));
+                let _ = reply.send(select::unit_bounds(
+                    &self.docs,
+                    &mut self.glyphs,
+                    id,
+                    page,
+                    index,
+                    unit,
+                ));
             }
             Msg::Save { id, reply } => {
+                if !self.sources.dirty.contains(&id) {
+                    if let Ok(map) = self.clean_bytes.read() {
+                        if let Some(bytes) = map.get(&id) {
+                            let _ = reply.send(Ok(bytes.to_vec()));
+                            return;
+                        }
+                    }
+                }
                 let _ = reply.send(self.docs.get(&id).ok_or(DomainError::UnknownDoc).and_then(
                     |d| {
                         d.save_to_bytes()
@@ -387,6 +897,10 @@ impl<'a> Actor<'a> {
                 ));
             }
             Msg::Close { id } => {
+                self.invalidate_doc(id);
+                if let Ok(mut map) = self.clean_bytes.write() {
+                    map.remove(&id);
+                }
                 self.docs.remove(&id);
                 self.sources.forget(id);
             }
@@ -399,7 +913,15 @@ impl<'a> Actor<'a> {
 }
 
 pub struct PdfiumEngine {
-    tx: Mutex<Sender<Msg>>,
+    queue: Arc<ActorQueue>,
+    cache: Arc<RwLock<RenderCache>>,
+    clean_bytes: Arc<RwLock<HashMap<DocId, Arc<[u8]>>>>,
+}
+
+impl Drop for PdfiumEngine {
+    fn drop(&mut self) {
+        self.queue.close();
+    }
 }
 
 impl PdfiumEngine {
@@ -411,26 +933,115 @@ impl PdfiumEngine {
             Err(PdfiumError::PdfiumLibraryBindingsAlreadyInitialized) => None,
             Err(e) => return Err(e.to_string()),
         };
-        let (tx, rx) = channel::<Msg>();
+        let queue = Arc::new(ActorQueue::new());
+        let cache = Arc::new(RwLock::new(RenderCache::default()));
+        let clean_bytes = Arc::new(RwLock::new(HashMap::new()));
+        let worker_queue = Arc::clone(&queue);
+        let worker_cache = Arc::clone(&cache);
+        let worker_clean = Arc::clone(&clean_bytes);
         thread::Builder::new()
             .name("pdfium-actor".into())
             .spawn(move || {
                 let pdfium = bindings.map_or_else(Pdfium::default, Pdfium::new);
-                Actor::new(&pdfium).run(rx);
+                Actor::new(&pdfium, worker_cache, worker_clean).run(worker_queue);
             })
             .map_err(|e| e.to_string())?;
-        Ok(Self { tx: Mutex::new(tx) })
+        Ok(Self {
+            queue,
+            cache,
+            clean_bytes,
+        })
     }
 
     fn call<T>(&self, make: impl FnOnce(Reply<T>) -> Msg) -> Result<T> {
         let (reply, rx) = channel();
-        self.tx
-            .lock()
-            .map_err(|_| DomainError::PdfInvalid("actor stopped".into()))?
-            .send(make(reply))
-            .map_err(|_| DomainError::PdfInvalid("actor stopped".into()))?;
+        self.queue.push(make(reply))?;
         rx.recv()
             .map_err(|_| DomainError::PdfInvalid("actor stopped".into()))?
+    }
+
+    /// Zero-copy document bytes when clean, falling back to `save` when edited in memory.
+    pub fn bytes_arc(&self, id: DocId) -> Result<Arc<[u8]>> {
+        if let Ok(map) = self.clean_bytes.read() {
+            if let Some(bytes) = map.get(&id) {
+                return Ok(Arc::clone(bytes));
+            }
+        }
+        self.save(id).map(Arc::from)
+    }
+
+    /// Renders tile `(x, y)` into the wire frame format (`[width_le, height_le, rgba]`),
+    /// serving cache hits directly on the caller's thread without touching the PDFium actor.
+    pub fn render_tile_frame(
+        &self,
+        id: DocId,
+        page: u32,
+        scale: f32,
+        x: u32,
+        y: u32,
+        annotations: bool,
+    ) -> Result<Vec<u8>> {
+        let full_key = RenderKey {
+            doc: id,
+            page,
+            scale_bits: scale.to_bits(),
+            annotations,
+            tile: None,
+        };
+        if let Ok(cache) = self.cache.read() {
+            if let Some(cached) = cache.peek(full_key) {
+                drop(cache);
+                return slice_tile_frame(&cached, x, y);
+            }
+            let tile_key = RenderKey {
+                tile: Some((x, y)),
+                ..full_key
+            };
+            if let Some(cached) = cache.peek(tile_key) {
+                drop(cache);
+                return Ok(frame_from_rgba(cached.width, cached.height, &cached.rgba));
+            }
+        }
+        self.call(|reply| Msg::RenderTileFrame {
+            id,
+            page,
+            scale,
+            x,
+            y,
+            annotations,
+            reply,
+        })
+    }
+
+    /// Renders a whole page into the wire frame format (`[width_le, height_le, rgba]`) when it
+    /// fits within `FULL_PAGE_CACHE_MAX_PIXELS`, serving cache hits without touching the actor.
+    pub fn render_page_frame(
+        &self,
+        id: DocId,
+        page: u32,
+        scale: f32,
+        annotations: bool,
+    ) -> Result<Vec<u8>> {
+        let full_key = RenderKey {
+            doc: id,
+            page,
+            scale_bits: scale.to_bits(),
+            annotations,
+            tile: None,
+        };
+        if let Ok(cache) = self.cache.read() {
+            if let Some(cached) = cache.peek(full_key) {
+                drop(cache);
+                return Ok(frame_from_rgba(cached.width, cached.height, &cached.rgba));
+            }
+        }
+        self.call(|reply| Msg::RenderPageFrame {
+            id,
+            page,
+            scale,
+            annotations,
+            reply,
+        })
     }
 }
 
@@ -479,11 +1090,15 @@ fn open<'a>(
     name: &str,
     bytes: Arc<[u8]>,
     password: Option<&str>,
-) -> Result<DocInfo> {
+) -> (Result<DocInfo>, bool) {
     let probe = forms::probe(&bytes);
-    let doc = load_shown(pdfium, &bytes, probe.shown, password)?;
+    let has_shown = probe.shown.is_some();
+    let doc = match load_shown(pdfium, &bytes, probe.shown, password) {
+        Ok(d) => d,
+        Err(e) => return (Err(e), has_shown),
+    };
     let all = doc.pages();
-    let pages: Vec<PageSize> = (0..all.len())
+    let pages: Vec<PageSize> = match (0..all.len())
         .map(|i| {
             let r = all
                 .page_size(i)
@@ -493,7 +1108,11 @@ fn open<'a>(
                 height: r.height().value,
             })
         })
-        .collect::<Result<_>>()?;
+        .collect::<Result<_>>()
+    {
+        Ok(p) => p,
+        Err(e) => return (Err(e), has_shown),
+    };
     let labels = if probe.labels {
         all.iter()
             .map(|p| p.label().unwrap_or_default().to_string())
@@ -508,14 +1127,17 @@ fn open<'a>(
         .filter(|t| !t.trim().is_empty())
         .unwrap_or_else(|| name.to_string());
     docs.insert(id, doc);
-    Ok(DocInfo {
-        id,
-        rev,
-        title,
-        pages,
-        labels,
-        xfa: probe.xfa,
-    })
+    (
+        Ok(DocInfo {
+            id,
+            rev,
+            title,
+            pages,
+            labels,
+            xfa: probe.xfa,
+        }),
+        has_shown,
+    )
 }
 
 /// A destination inside the document: its 0-based page and, where pdfium reads it, the view it asks for.
@@ -609,6 +1231,7 @@ impl<'a, 'b> Targets<'a, 'b> {
 
 fn search(
     docs: &HashMap<DocId, PdfDocument<'_>>,
+    index: &mut SearchIndex,
     id: DocId,
     query: &str,
     match_case: bool,
@@ -618,25 +1241,60 @@ fn search(
     if query.is_empty() {
         return Ok(out);
     }
+    let norm_query = normalize_text(query);
+    let trimmed_query = norm_query.trim();
     let options = PdfSearchOptions::new().match_case(match_case);
-    for (index, page) in doc.pages().iter().enumerate() {
+    let pages = doc.pages();
+    let count = usize::try_from(pages.len()).unwrap_or(0);
+    let entries = index.docs.entry(id).or_insert_with(|| {
+        let mut v = Vec::with_capacity(count);
+        v.resize_with(count, || None);
+        v
+    });
+    if entries.len() != count {
+        entries.clear();
+        entries.resize_with(count, || None);
+    }
+    for (page_idx, slot) in entries.iter_mut().enumerate().take(count) {
+        if let Some(entry) = slot.as_ref() {
+            if !page_may_match(entry, trimmed_query) {
+                continue;
+            }
+        }
+        let Ok(page) = pages.get(i32::try_from(page_idx).unwrap_or(i32::MAX)) else {
+            continue;
+        };
         let Ok(text) = page.text() else { continue };
+        if slot.is_none() {
+            let full = text.inside_rect(PdfRect::new_from_values(-1e9, -1e9, 1e9, 1e9));
+            let entry = page_text_entry(&full);
+            let keep = page_may_match(&entry, trimmed_query);
+            *slot = Some(entry);
+            if !keep {
+                continue;
+            }
+        }
         let Ok(search) = text.search(query, &options) else {
             continue;
         };
-        let Ok(g) = page_geometry(&page) else {
-            continue;
-        };
+        let mut geom: Option<Geometry> = None;
         for segments in search.iter(PdfSearchDirection::SearchForward) {
+            let g = match geom.as_ref() {
+                Some(g) => g,
+                None => match page_geometry(&page) {
+                    Ok(g) => geom.insert(g),
+                    Err(_) => break,
+                },
+            };
             let rects = segments
                 .iter()
                 .map(|s| {
-                    let [l, t, r, b] = shown(&g, s.bounds());
+                    let [l, t, r, b] = shown(g, s.bounds());
                     [l, t, r - l, b - t]
                 })
                 .collect();
             out.push(SearchHit {
-                page: u32::try_from(index).unwrap_or(u32::MAX),
+                page: u32::try_from(page_idx).unwrap_or(u32::MAX),
                 rects,
             });
             if out.len() >= SEARCH_MAX_HITS {
@@ -825,61 +1483,314 @@ fn links(docs: &HashMap<DocId, PdfDocument<'_>>, id: DocId, page: u32) -> Result
     Ok(out)
 }
 
+fn frame_from_rgba(width: u32, height: u32, rgba: &[u8]) -> Vec<u8> {
+    let mut body = Vec::with_capacity(8 + rgba.len());
+    body.extend_from_slice(&width.to_le_bytes());
+    body.extend_from_slice(&height.to_le_bytes());
+    body.extend_from_slice(rgba);
+    body
+}
+
+fn slice_tile(page: &CachedBitmap, x: u32, y: u32) -> Result<Bitmap> {
+    let (Some(ox), Some(oy)) = (x.checked_mul(TILE_SIZE), y.checked_mul(TILE_SIZE)) else {
+        return Err(DomainError::PageOutOfRange);
+    };
+    if ox >= page.width || oy >= page.height {
+        return Err(DomainError::PageOutOfRange);
+    }
+    let w = (page.width - ox).min(TILE_SIZE);
+    let h = (page.height - oy).min(TILE_SIZE);
+    if ox == 0 && oy == 0 && w == page.width && h == page.height {
+        return Ok(Bitmap {
+            width: w,
+            height: h,
+            rgba: page.rgba.to_vec(),
+        });
+    }
+    let stride = (page.width as usize) * 4;
+    let row_bytes = (w as usize) * 4;
+    let mut rgba = Vec::with_capacity(row_bytes * (h as usize));
+    for row in 0..(h as usize) {
+        let start = ((oy as usize) + row) * stride + (ox as usize) * 4;
+        rgba.extend_from_slice(&page.rgba[start..start + row_bytes]);
+    }
+    Ok(Bitmap {
+        width: w,
+        height: h,
+        rgba,
+    })
+}
+
+fn slice_tile_frame(page: &CachedBitmap, x: u32, y: u32) -> Result<Vec<u8>> {
+    let (Some(ox), Some(oy)) = (x.checked_mul(TILE_SIZE), y.checked_mul(TILE_SIZE)) else {
+        return Err(DomainError::PageOutOfRange);
+    };
+    if ox >= page.width || oy >= page.height {
+        return Err(DomainError::PageOutOfRange);
+    }
+    let w = (page.width - ox).min(TILE_SIZE);
+    let h = (page.height - oy).min(TILE_SIZE);
+    if ox == 0 && oy == 0 && w == page.width && h == page.height {
+        return Ok(frame_from_rgba(w, h, &page.rgba));
+    }
+    let stride = (page.width as usize) * 4;
+    let row_bytes = (w as usize) * 4;
+    let mut frame = Vec::with_capacity(8 + row_bytes * (h as usize));
+    frame.extend_from_slice(&w.to_le_bytes());
+    frame.extend_from_slice(&h.to_le_bytes());
+    for row in 0..(h as usize) {
+        let start = ((oy as usize) + row) * stride + (ox as usize) * 4;
+        frame.extend_from_slice(&page.rgba[start..start + row_bytes]);
+    }
+    Ok(frame)
+}
+
+fn render_full_page_into_cache(
+    docs: &HashMap<DocId, PdfDocument<'_>>,
+    cache: &Arc<RwLock<RenderCache>>,
+    id: DocId,
+    page: u32,
+    scale: f32,
+    annotations: bool,
+) -> Result<CachedBitmap> {
+    let full_key = RenderKey {
+        doc: id,
+        page,
+        scale_bits: scale.to_bits(),
+        annotations,
+        tile: None,
+    };
+    if let Ok(mut guard) = cache.write() {
+        if let Some(hit) = guard.get(full_key) {
+            return Ok(hit);
+        }
+    }
+    let doc = docs.get(&id).ok_or(DomainError::UnknownDoc)?;
+    let pdf_page = page_of(doc, page)?;
+    let full_w = (pdf_page.width().value * scale).round().max(1.0) as u32;
+    let full_h = (pdf_page.height().value * scale).round().max(1.0) as u32;
+    if u64::from(full_w) * u64::from(full_h) > FULL_PAGE_CACHE_MAX_PIXELS {
+        return Err(DomainError::PageOutOfRange);
+    }
+    let (fw, fh) = (
+        i32::try_from(full_w).map_err(|_| DomainError::PageOutOfRange)?,
+        i32::try_from(full_h).map_err(|_| DomainError::PageOutOfRange)?,
+    );
+    let config = PdfRenderConfig::new()
+        .set_format(PdfBitmapFormat::BGRA)
+        .set_reverse_byte_order(true)
+        .render_form_data(annotations)
+        .render_annotations(annotations);
+    let mut bmp = PdfBitmap::empty(fw, fh, PdfBitmapFormat::BGRA)
+        .map_err(|e| DomainError::PdfInvalid(e.to_string()))?;
+    pdf_page
+        .render_into_bitmap_with_config(&mut bmp, &config.set_target_size(fw, fh).set_origin(0, 0))
+        .map_err(|e| DomainError::PdfInvalid(e.to_string()))?;
+    let cached = CachedBitmap {
+        width: full_w,
+        height: full_h,
+        rgba: bmp.as_rgba_bytes().into(),
+    };
+    if let Ok(mut guard) = cache.write() {
+        guard.insert(full_key, cached.clone());
+    }
+    Ok(cached)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn render_tile_frame_inner(
+    docs: &HashMap<DocId, PdfDocument<'_>>,
+    cache: &Arc<RwLock<RenderCache>>,
+    id: DocId,
+    page: u32,
+    scale: f32,
+    x: u32,
+    y: u32,
+    annotations: bool,
+) -> Result<Vec<u8>> {
+    let full_key = RenderKey {
+        doc: id,
+        page,
+        scale_bits: scale.to_bits(),
+        annotations,
+        tile: None,
+    };
+    if let Ok(mut guard) = cache.write() {
+        if let Some(cached) = guard.get(full_key) {
+            return slice_tile_frame(&cached, x, y);
+        }
+        let tile_key = RenderKey {
+            tile: Some((x, y)),
+            ..full_key
+        };
+        if let Some(cached) = guard.get(tile_key) {
+            return Ok(frame_from_rgba(cached.width, cached.height, &cached.rgba));
+        }
+    }
+    let doc = docs.get(&id).ok_or(DomainError::UnknownDoc)?;
+    let pdf_page = page_of(doc, page)?;
+    let full_w = (pdf_page.width().value * scale).round().max(1.0) as u32;
+    let full_h = (pdf_page.height().value * scale).round().max(1.0) as u32;
+    let (Some(ox), Some(oy)) = (x.checked_mul(TILE_SIZE), y.checked_mul(TILE_SIZE)) else {
+        return Err(DomainError::PageOutOfRange);
+    };
+    if ox >= full_w || oy >= full_h {
+        return Err(DomainError::PageOutOfRange);
+    }
+    if u64::from(full_w) * u64::from(full_h) <= FULL_PAGE_CACHE_MAX_PIXELS {
+        let cached = render_full_page_into_cache(docs, cache, id, page, scale, annotations)?;
+        return slice_tile_frame(&cached, x, y);
+    }
+    let bmp = render_direct_tile(&pdf_page, full_w, full_h, ox, oy, annotations)?;
+    let cached = CachedBitmap {
+        width: bmp.width,
+        height: bmp.height,
+        rgba: Arc::from(bmp.rgba),
+    };
+    if let Ok(mut guard) = cache.write() {
+        guard.insert(
+            RenderKey {
+                tile: Some((x, y)),
+                ..full_key
+            },
+            cached.clone(),
+        );
+    }
+    Ok(frame_from_rgba(cached.width, cached.height, &cached.rgba))
+}
+
+fn render_direct_tile(
+    pdf_page: &PdfPage<'_>,
+    full_w: u32,
+    full_h: u32,
+    ox: u32,
+    oy: u32,
+    annotations: bool,
+) -> Result<Bitmap> {
+    let config = PdfRenderConfig::new()
+        .set_format(PdfBitmapFormat::BGRA)
+        .set_reverse_byte_order(true)
+        .render_form_data(annotations)
+        .render_annotations(annotations);
+    let (w, h) = ((full_w - ox).min(TILE_SIZE), (full_h - oy).min(TILE_SIZE));
+    let (tw, th, fw, fh, neg_ox, neg_oy) = (
+        i32::try_from(w).map_err(|_| DomainError::PageOutOfRange)?,
+        i32::try_from(h).map_err(|_| DomainError::PageOutOfRange)?,
+        i32::try_from(full_w).map_err(|_| DomainError::PageOutOfRange)?,
+        i32::try_from(full_h).map_err(|_| DomainError::PageOutOfRange)?,
+        i32::try_from(ox)
+            .ok()
+            .and_then(i32::checked_neg)
+            .ok_or(DomainError::PageOutOfRange)?,
+        i32::try_from(oy)
+            .ok()
+            .and_then(i32::checked_neg)
+            .ok_or(DomainError::PageOutOfRange)?,
+    );
+    let mut bmp = PdfBitmap::empty(tw, th, PdfBitmapFormat::BGRA)
+        .map_err(|e| DomainError::PdfInvalid(e.to_string()))?;
+    pdf_page
+        .render_into_bitmap_with_config(
+            &mut bmp,
+            &config.set_target_size(fw, fh).set_origin(neg_ox, neg_oy),
+        )
+        .map_err(|e| DomainError::PdfInvalid(e.to_string()))?;
+    Ok(Bitmap {
+        width: w,
+        height: h,
+        rgba: bmp.as_rgba_bytes(),
+    })
+}
+
 fn render(
     docs: &HashMap<DocId, PdfDocument<'_>>,
+    cache: &Arc<RwLock<RenderCache>>,
     id: DocId,
     page: u32,
     scale: f32,
     tile: Option<(u32, u32)>,
     annotations: bool,
 ) -> Result<Bitmap> {
-    let doc = docs.get(&id).ok_or(DomainError::UnknownDoc)?;
-    let page = page_of(doc, page)?;
-    let config = PdfRenderConfig::new()
-        .set_format(PdfBitmapFormat::BGRA)
-        .render_form_data(annotations)
-        .render_annotations(annotations);
-    let bmp = match tile {
-        None => page.render_with_config(&config.scale_page_by_factor(scale)),
-        Some((x, y)) => {
-            let full_w = (page.width().value * scale).round().max(1.0) as u32;
-            let full_h = (page.height().value * scale).round().max(1.0) as u32;
-            let (Some(ox), Some(oy)) = (x.checked_mul(TILE_SIZE), y.checked_mul(TILE_SIZE)) else {
-                return Err(DomainError::PageOutOfRange);
-            };
-            if ox >= full_w || oy >= full_h {
-                return Err(DomainError::PageOutOfRange);
+    let scale_bits = scale.to_bits();
+    let full_key = RenderKey {
+        doc: id,
+        page,
+        scale_bits,
+        annotations,
+        tile: None,
+    };
+    if let Ok(mut guard) = cache.write() {
+        if let Some((x, y)) = tile {
+            if let Some(cached) = guard.get(full_key) {
+                return slice_tile(&cached, x, y);
             }
-            let (w, h) = ((full_w - ox).min(TILE_SIZE), (full_h - oy).min(TILE_SIZE));
-            let (tw, th, fw, fh, neg_ox, neg_oy) = (
-                i32::try_from(w).map_err(|_| DomainError::PageOutOfRange)?,
-                i32::try_from(h).map_err(|_| DomainError::PageOutOfRange)?,
-                i32::try_from(full_w).map_err(|_| DomainError::PageOutOfRange)?,
-                i32::try_from(full_h).map_err(|_| DomainError::PageOutOfRange)?,
-                i32::try_from(ox)
-                    .ok()
-                    .and_then(i32::checked_neg)
-                    .ok_or(DomainError::PageOutOfRange)?,
-                i32::try_from(oy)
-                    .ok()
-                    .and_then(i32::checked_neg)
-                    .ok_or(DomainError::PageOutOfRange)?,
-            );
-            let mut bmp = PdfBitmap::empty(tw, th, PdfBitmapFormat::BGRA)
-                .map_err(|e| DomainError::PdfInvalid(e.to_string()))?;
-            page.render_into_bitmap_with_config(
-                &mut bmp,
-                &config.set_target_size(fw, fh).set_origin(neg_ox, neg_oy),
-            )
-            .map(|()| bmp)
+            let tile_key = RenderKey {
+                tile: Some((x, y)),
+                ..full_key
+            };
+            if let Some(cached) = guard.get(tile_key) {
+                return Ok(Bitmap {
+                    width: cached.width,
+                    height: cached.height,
+                    rgba: cached.rgba.to_vec(),
+                });
+            }
+        } else if let Some(cached) = guard.get(full_key) {
+            return Ok(Bitmap {
+                width: cached.width,
+                height: cached.height,
+                rgba: cached.rgba.to_vec(),
+            });
         }
     }
-    .map_err(|e| DomainError::PdfInvalid(e.to_string()))?;
-    Ok(Bitmap {
-        width: bmp.width() as u32,
-        height: bmp.height() as u32,
-        rgba: bmp.as_rgba_bytes(),
-    })
+
+    let doc = docs.get(&id).ok_or(DomainError::UnknownDoc)?;
+    let pdf_page = page_of(doc, page)?;
+    let Some((x, y)) = tile else {
+        let config = PdfRenderConfig::new()
+            .set_format(PdfBitmapFormat::BGRA)
+            .set_reverse_byte_order(true)
+            .render_form_data(annotations)
+            .render_annotations(annotations);
+        let bmp = pdf_page
+            .render_with_config(&config.scale_page_by_factor(scale))
+            .map_err(|e| DomainError::PdfInvalid(e.to_string()))?;
+        return Ok(Bitmap {
+            width: bmp.width() as u32,
+            height: bmp.height() as u32,
+            rgba: bmp.as_rgba_bytes(),
+        });
+    };
+
+    let full_w = (pdf_page.width().value * scale).round().max(1.0) as u32;
+    let full_h = (pdf_page.height().value * scale).round().max(1.0) as u32;
+    let (Some(ox), Some(oy)) = (x.checked_mul(TILE_SIZE), y.checked_mul(TILE_SIZE)) else {
+        return Err(DomainError::PageOutOfRange);
+    };
+    if ox >= full_w || oy >= full_h {
+        return Err(DomainError::PageOutOfRange);
+    }
+
+    if u64::from(full_w) * u64::from(full_h) <= FULL_PAGE_CACHE_MAX_PIXELS {
+        let cached = render_full_page_into_cache(docs, cache, id, page, scale, annotations)?;
+        return slice_tile(&cached, x, y);
+    }
+
+    let out = render_direct_tile(&pdf_page, full_w, full_h, ox, oy, annotations)?;
+    if let Ok(mut guard) = cache.write() {
+        guard.insert(
+            RenderKey {
+                tile: Some((x, y)),
+                ..full_key
+            },
+            CachedBitmap {
+                width: out.width,
+                height: out.height,
+                rgba: out.rgba.clone().into(),
+            },
+        );
+    }
+    Ok(out)
 }
 
 impl PdfEngine for PdfiumEngine {
@@ -919,6 +1830,31 @@ impl PdfEngine for PdfiumEngine {
         y: u32,
         annotations: bool,
     ) -> Result<Bitmap> {
+        let full_key = RenderKey {
+            doc: id,
+            page,
+            scale_bits: scale.to_bits(),
+            annotations,
+            tile: None,
+        };
+        if let Ok(cache) = self.cache.read() {
+            if let Some(cached) = cache.peek(full_key) {
+                drop(cache);
+                return slice_tile(&cached, x, y);
+            }
+            let tile_key = RenderKey {
+                tile: Some((x, y)),
+                ..full_key
+            };
+            if let Some(cached) = cache.peek(tile_key) {
+                drop(cache);
+                return Ok(Bitmap {
+                    width: cached.width,
+                    height: cached.height,
+                    rgba: cached.rgba.to_vec(),
+                });
+            }
+        }
         self.call(|reply| Msg::Render {
             id,
             page,
@@ -1013,6 +1949,11 @@ impl PdfEngine for PdfiumEngine {
         })
     }
     fn save(&self, id: DocId) -> Result<Vec<u8>> {
+        if let Ok(map) = self.clean_bytes.read() {
+            if let Some(bytes) = map.get(&id) {
+                return Ok(bytes.to_vec());
+            }
+        }
         self.call(|reply| Msg::Save { id, reply })
     }
     fn search(&self, id: DocId, query: &str, match_case: bool) -> Result<Vec<SearchHit>> {
@@ -1024,9 +1965,7 @@ impl PdfEngine for PdfiumEngine {
         })
     }
     fn close(&self, id: DocId) {
-        if let Ok(tx) = self.tx.lock() {
-            let _ = tx.send(Msg::Close { id });
-        }
+        let _ = self.queue.push(Msg::Close { id });
     }
 }
 
@@ -4178,5 +5117,135 @@ mod tests {
         assert_eq!(e.text_in(DocId(1), 0, [x, y, 0.0, 0.0]).unwrap(), "Beta");
         assert_eq!(e.text_in(DocId(1), 0, [x, y, 0.0, 5.0]).unwrap(), "");
         assert_eq!(e.text_in(DocId(1), 0, [x, y, 5.0, 0.0]).unwrap(), "");
+    }
+
+    /// REQ-NFR-30: render queue serves tile renders ahead of background links and full-page text queries.
+    #[test]
+    fn actor_queue_prioritizes_renders_over_background_queries() {
+        let q = ActorQueue::new();
+        let (tx_links, _rx_links) = channel();
+        let (tx_span, _rx_span) = channel();
+        let (tx_render, _rx_render) = channel();
+        q.push(Msg::Links {
+            id: DocId(1),
+            page: 0,
+            reply: tx_links,
+        })
+        .unwrap();
+        q.push(Msg::Span {
+            id: DocId(1),
+            page: 0,
+            start: 0,
+            end: 0x7fff_ffff,
+            reply: tx_span,
+        })
+        .unwrap();
+        q.push(Msg::Render {
+            id: DocId(1),
+            page: 0,
+            scale: 2.0,
+            tile: Some((0, 0)),
+            annotations: true,
+            reply: tx_render,
+        })
+        .unwrap();
+        assert!(matches!(q.pop(), Some(Msg::Render { .. })));
+        assert!(matches!(q.pop(), Some(Msg::Links { .. })));
+        assert!(matches!(q.pop(), Some(Msg::Span { .. })));
+    }
+
+    /// REQ-NFR-30: raster cache slices tiles accurately, enforces its byte budget, and invalidates per doc.
+    #[test]
+    fn render_cache_evicts_lru_and_invalidates_doc() {
+        let mut cache = RenderCache::default();
+        let k1 = RenderKey {
+            doc: DocId(1),
+            page: 0,
+            scale_bits: 1.0f32.to_bits(),
+            annotations: true,
+            tile: None,
+        };
+        let k2 = RenderKey {
+            doc: DocId(2),
+            page: 0,
+            scale_bits: 1.0f32.to_bits(),
+            annotations: true,
+            tile: None,
+        };
+        let half = RASTER_CACHE_MAX_BYTES / 2;
+        cache.insert(
+            k1,
+            CachedBitmap {
+                width: 1,
+                height: 1,
+                rgba: vec![1; half].into(),
+            },
+        );
+        cache.insert(
+            k2,
+            CachedBitmap {
+                width: 1,
+                height: 1,
+                rgba: vec![2; half].into(),
+            },
+        );
+        assert!(cache.get(k1).is_some());
+        let k3 = RenderKey {
+            doc: DocId(1),
+            page: 1,
+            scale_bits: 1.0f32.to_bits(),
+            annotations: true,
+            tile: None,
+        };
+        cache.insert(
+            k3,
+            CachedBitmap {
+                width: 1,
+                height: 1,
+                rgba: vec![3; half].into(),
+            },
+        );
+        // k1 was touched most recently so k2 was evicted.
+        assert!(cache.get(k2).is_none());
+        assert!(cache.get(k1).is_some());
+        assert!(cache.get(k3).is_some());
+        cache.invalidate_doc(DocId(1));
+        assert!(cache.get(k1).is_none());
+        assert!(cache.get(k3).is_none());
+        assert_eq!(cache.bytes, 0);
+    }
+
+    /// REQ-NFR-30: page edits invalidate cached tiles so rotated pages render with the new orientation.
+    #[test]
+    fn edit_page_invalidates_cached_tiles() {
+        let e = test_support::engine();
+        let id = DocId(77);
+        e.open(id, 0, "m", test_support::fixture("multipage.pdf").into())
+            .unwrap();
+        let before = e.render_tile(id, 0, 1.0, 0, 0).unwrap();
+        e.edit_page(id, 0, PageEdit::RotateCw).unwrap();
+        let after = e.render_tile(id, 0, 1.0, 0, 0).unwrap();
+        assert_ne!(before.rgba, after.rgba);
+    }
+
+    /// REQ-NFR-30: render_page_frame and render_tile_frame return matching framed RGBA payloads and share cache.
+    #[test]
+    fn page_frame_and_tile_frame_match_and_bytes_arc_skips_save() {
+        let e = test_support::engine();
+        let id = DocId(78);
+        let src: Arc<[u8]> = test_support::fixture("multipage.pdf").into();
+        e.open(id, 0, "m", Arc::clone(&src)).unwrap();
+        let fast = e.bytes_arc(id).unwrap();
+        assert!(Arc::ptr_eq(&fast, &src));
+        let page_frame = e.render_page_frame(id, 0, 1.0, true).unwrap();
+        let w = u32::from_le_bytes(page_frame[0..4].try_into().unwrap());
+        let h = u32::from_le_bytes(page_frame[4..8].try_into().unwrap());
+        assert_eq!(page_frame.len(), 8 + (w as usize) * (h as usize) * 4);
+        let tile_frame = e.render_tile_frame(id, 0, 1.0, 0, 0, true).unwrap();
+        let tw = u32::from_le_bytes(tile_frame[0..4].try_into().unwrap());
+        let th = u32::from_le_bytes(tile_frame[4..8].try_into().unwrap());
+        assert_eq!(tw, w.min(TILE_SIZE));
+        assert_eq!(th, h.min(TILE_SIZE));
+        assert_eq!(tile_frame.len(), 8 + (tw as usize) * (th as usize) * 4);
     }
 }

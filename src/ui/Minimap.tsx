@@ -20,9 +20,12 @@ import {
 import { useStore } from "../state/store";
 import { Page } from "./Page";
 
-function frameOf(v: HTMLElement, pageWidth: number): Viewport {
+function measurePageLeft(v: HTMLElement): number {
   const page = v.querySelector<HTMLElement>("#page-0");
-  const pageLeft = page ? page.getBoundingClientRect().left - v.getBoundingClientRect().left - v.clientLeft + v.scrollLeft : 0;
+  return page ? page.getBoundingClientRect().left - v.getBoundingClientRect().left - v.clientLeft + v.scrollLeft : 0;
+}
+
+function frameOf(v: HTMLElement, pageWidth: number, pageLeft: number): Viewport {
   return { scrollTop: v.scrollTop, clientHeight: v.clientHeight, scrollLeft: v.scrollLeft, clientWidth: v.clientWidth, pageLeft, pageWidth };
 }
 
@@ -42,7 +45,7 @@ export function Minimap({ doc, view }: { doc: DocInfo; view: RefObject<HTMLEleme
   const scale = ref ? minimapScale(ref.width * zoom) : 1;
   const markerY = MINIMAP_MARKER * height;
   const pageWidth = ref ? ref.width * zoom : 0;
-  const geo = useRef({ scale, markerY, height, tops, heights, pageWidth });
+  const geo = useRef({ scale, markerY, height, tops, heights, pageWidth, pageLeft: 0, scrollbarWidth: 0 });
 
   const sync = useCallback(() => {
     const v = view.current;
@@ -51,22 +54,32 @@ export function Minimap({ doc, view }: { doc: DocInfo; view: RefObject<HTMLEleme
     const me = self.current;
     if (!v || !s || !b || !me) return;
     const g = geo.current;
-    const f = frameOf(v, g.pageWidth);
+    const f = frameOf(v, g.pageWidth, g.pageLeft);
     s.style.transform = `translateY(${stripOffset(f, g.scale, g.markerY)}px)`;
     const vb = viewportBox(f, g.scale, g.markerY);
     b.style.top = `${vb.top}px`;
     b.style.height = `${vb.height}px`;
     b.style.left = `${vb.left}px`;
     b.style.width = `${vb.width}px`;
-    me.style.right = `${MINIMAP_INSET + v.offsetWidth - v.clientWidth}px`;
+    me.style.right = `${MINIMAP_INSET + g.scrollbarWidth}px`;
     const next = pagesIn(g.tops, g.heights, visibleSpan(f, g.scale, g.markerY, g.height));
     setRange((prev) => (prev[0] === next[0] && prev[1] === next[1] ? prev : next));
   }, [view]);
 
   useLayoutEffect(() => {
-    geo.current = { scale, markerY, height, tops, heights, pageWidth };
+    const v = view.current;
+    geo.current = {
+      scale,
+      markerY,
+      height,
+      tops,
+      heights,
+      pageWidth,
+      pageLeft: v ? measurePageLeft(v) : 0,
+      scrollbarWidth: v ? v.offsetWidth - v.clientWidth : 0,
+    };
     sync();
-  }, [scale, markerY, height, tops, heights, pageWidth, sync]);
+  }, [scale, markerY, height, tops, heights, pageWidth, view, sync]);
 
   useEffect(() => {
     const v = view.current;
@@ -81,6 +94,8 @@ export function Minimap({ doc, view }: { doc: DocInfo; view: RefObject<HTMLEleme
       }
     };
     const measure = () => {
+      geo.current.pageLeft = measurePageLeft(v);
+      geo.current.scrollbarWidth = v.offsetWidth - v.clientWidth;
       setViewH(v.clientHeight);
       schedule();
     };
@@ -120,7 +135,7 @@ export function Minimap({ doc, view }: { doc: DocInfo; view: RefObject<HTMLEleme
         last.current = { x: e.clientX, y: e.clientY };
         const r = e.currentTarget.getBoundingClientRect();
         const v = view.current;
-        const vb = v ? viewportBox(frameOf(v, geo.current.pageWidth), geo.current.scale, markerY) : undefined;
+        const vb = v ? viewportBox(frameOf(v, geo.current.pageWidth, geo.current.pageLeft), geo.current.scale, markerY) : undefined;
         seek(vb ? e.clientX - r.left - (vb.left + vb.width / 2) : 0, e.clientY - r.top - markerY);
       }}
       onPointerMove={(e) => {

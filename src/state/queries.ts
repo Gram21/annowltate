@@ -1,4 +1,4 @@
-import type { AnnotationItem } from "../model/doc";
+import type { AnnotationItem, Link } from "../model/doc";
 import {
   appPrint,
   authorGet,
@@ -22,7 +22,6 @@ import { useStore } from "./state";
 
 export type { FormField, SavedGroup, SessionStart } from "../platform/ipc";
 
-export const loadLinks = docLinks;
 export const loadTextWords = docTextWords;
 export const loadOutline = docOutline;
 export const loadAnnotations = docAnnotations;
@@ -40,11 +39,27 @@ export const deleteSavedGroup = groupSavedDelete;
 
 let formFieldsCache: { doc: number; rev: number; pages: Promise<FormField[][]> } | null = null;
 let docAnnotsCache: { doc: number; rev: number; items: Promise<AnnotationItem[]> } | null = null;
+const linksCache = new Map<string, { doc: number; links: Promise<Link[]> }>();
 
 registerDocCloseHook((id) => {
   if (formFieldsCache?.doc === id) formFieldsCache = null;
   if (docAnnotsCache?.doc === id) docAnnotsCache = null;
+  for (const [k, v] of linksCache) if (v.doc === id) linksCache.delete(k);
 });
+
+export function loadLinks(doc: number, page: number, rev?: number): Promise<Link[]> {
+  const r = rev ?? useStore.getState().docs[doc]?.rev;
+  if (r === undefined) return docLinks(doc, page);
+  const key = `${doc}:${r}:${page}`;
+  const hit = linksCache.get(key);
+  if (hit) return hit.links;
+  const links = docLinks(doc, page);
+  linksCache.set(key, { doc, links });
+  links.catch(() => {
+    if (linksCache.get(key)?.links === links) linksCache.delete(key);
+  });
+  return links;
+}
 
 export function loadFields(doc: number, rev: number, page: number): Promise<FormField[]> {
   if (formFieldsCache?.doc !== doc || formFieldsCache.rev !== rev) {

@@ -1,8 +1,8 @@
 use crate::geom::geometry;
 use crate::util::{
-    append_page_content, bad, decode, deref_dict, dict_rect, ellipse_path, encode, escape,
-    helvetica_font, load_editable, page_id, page_resources, parse_da_font_size, pdf_string,
-    resource_subdict, save_doc,
+    append_page_content, bad, contains_bytes, decode, deref_dict, dict_rect, ellipse_path, encode,
+    escape, helvetica_font, load_editable, looks_complete_pdf, page_id, page_resources,
+    parse_da_font_size, pdf_string, resource_subdict, save_doc,
 };
 use annowltate_domain::Result;
 use lopdf::{dictionary, Dictionary, Document, Object, ObjectId, Stream};
@@ -170,6 +170,10 @@ pub fn all_fields(bytes: &[u8]) -> Result<Vec<Vec<Field>>> {
 }
 
 fn page_fields(doc: &Document, pid: ObjectId) -> Result<Vec<Field>> {
+    let widgets = page_widgets(doc, pid);
+    if widgets.is_empty() {
+        return Ok(Vec::new());
+    }
     let g = geometry(doc, pid)?;
     let tabs = doc
         .get_dictionary(pid)
@@ -177,7 +181,7 @@ fn page_fields(doc: &Document, pid: ObjectId) -> Result<Vec<Field>> {
         .and_then(|d| d.get(b"Tabs").ok()?.as_name().ok())
         .unwrap_or(b"R");
     let mut out = Vec::new();
-    for w in page_widgets(doc, pid) {
+    for w in widgets {
         let chain = ancestors(doc, w);
         let Some(kind) = editable_kind(doc, &chain) else {
             continue;
@@ -603,9 +607,122 @@ pub(crate) fn settle(doc: &mut Document) -> Result<()> {
     Ok(())
 }
 
+/// O(1) fast-path for classic-xref single-revision PDFs: reads only the trailer and `/Root`
+/// catalog object to prove that `/Encrypt`, `/AcroForm`, and `/PageLabels` are all absent.
+fn fast_plain_catalog(bytes: &[u8]) -> bool {
+    if !looks_complete_pdf(bytes) {
+        return false;
+    }
+    let tail_start = bytes.len().saturating_sub(2048);
+    let tail = &bytes[tail_start..];
+    let Some(t_rel) = tail.windows(7).rposition(|w| w == b"trailer") else {
+        return false;
+    };
+    let trailer_region = &tail[t_rel + 7..];
+    let Some(s_rel) = trailer_region.windows(9).position(|w| w == b"startxref") else {
+        return false;
+    };
+    let trailer = &trailer_region[..s_rel];
+    if contains_bytes(trailer, b"/Encrypt") || contains_bytes(trailer, b"/Prev") {
+        return false;
+    }
+    let root_id: u32 = {
+        let Some(r_pos) = trailer.windows(5).position(|w| w == b"/Root") else {
+            return false;
+        };
+        let after = &trailer[r_pos + 5..];
+        let digits: String = after
+            .iter()
+            .skip_while(|b| b.is_ascii_whitespace())
+            .take_while(|b| b.is_ascii_digit())
+            .map(|&b| b as char)
+            .collect();
+        let Ok(id) = digits.parse() else {
+            return false;
+        };
+        id
+    };
+    let xref_off: usize = {
+        let digits: String = trailer_region[s_rel + 9..]
+            .iter()
+            .skip_while(|b| b.is_ascii_whitespace())
+            .take_while(|b| b.is_ascii_digit())
+            .map(|&b| b as char)
+            .collect();
+        let Ok(off) = digits.parse() else {
+            return false;
+        };
+        off
+    };
+    let Some(xref) = bytes.get(xref_off..) else {
+        return false;
+    };
+    if !xref.starts_with(b"xref") {
+        return false;
+    }
+    let mut lines = xref.split(|&b| b == b'\n');
+    let _ = lines.next(); // "xref"
+    let header = lines.next().unwrap_or_default();
+    let mut parts = header
+        .split(|b| b.is_ascii_whitespace())
+        .filter(|s| !s.is_empty());
+    let (Some(first_b), Some(count_b)) = (parts.next(), parts.next()) else {
+        return false;
+    };
+    let (Some(first), Some(count)) = (
+        std::str::from_utf8(first_b)
+            .ok()
+            .and_then(|s| s.parse::<u32>().ok()),
+        std::str::from_utf8(count_b)
+            .ok()
+            .and_then(|s| s.parse::<u32>().ok()),
+    ) else {
+        return false;
+    };
+    if root_id < first || root_id - first >= count {
+        return false;
+    }
+    let Some(entry) = lines.nth((root_id - first) as usize) else {
+        return false;
+    };
+    let Ok(entry_str) = std::str::from_utf8(entry) else {
+        return false;
+    };
+    let mut entry_parts = entry_str.split_whitespace();
+    let (Some(off_s), Some(_gen), Some(flag)) =
+        (entry_parts.next(), entry_parts.next(), entry_parts.next())
+    else {
+        return false;
+    };
+    if flag != "n" {
+        return false;
+    }
+    let Ok(obj_off) = off_s.parse::<usize>() else {
+        return false;
+    };
+    let Some(obj_slice) = bytes.get(obj_off..) else {
+        return false;
+    };
+    let obj_end = obj_slice
+        .windows(6)
+        .position(|w| w == b"endobj")
+        .unwrap_or_else(|| obj_slice.len().min(4096));
+    let catalog = &obj_slice[..obj_end.min(4096)];
+    !contains_bytes(catalog, b"/AcroForm")
+        && !contains_bytes(catalog, b"/PageLabels")
+        && !contains_bytes(catalog, b"/XFA")
+        && !contains_bytes(catalog, b"/NeedAppearances")
+}
+
 /// REQ-FRM-190
 /// Returns the document with text and choice appearances built, when the AcroForm sets `/NeedAppearances`.
 pub(crate) fn display_appearances(bytes: &[u8]) -> Option<Vec<u8>> {
+    if fast_plain_catalog(bytes) {
+        return None;
+    }
+    if !contains_bytes(bytes, b"/NeedAppearances") && !contains_bytes(bytes, b"/ObjStm") {
+        return None;
+    }
     let mut doc = Document::load_mem(bytes).ok()?;
     if doc.is_encrypted() || !need_appearances(&doc) {
         return None;
@@ -622,6 +739,13 @@ pub(crate) struct Probe {
 
 /// Reads XFA, page-label and `/NeedAppearances` state with one parse. Unreadable or encrypted files report labels as present.
 pub(crate) fn probe(bytes: &[u8]) -> Probe {
+    if fast_plain_catalog(bytes) {
+        return Probe {
+            xfa: false,
+            labels: false,
+            shown: None,
+        };
+    }
     let Ok(mut doc) = Document::load_mem(bytes) else {
         return Probe {
             xfa: false,

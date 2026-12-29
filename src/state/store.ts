@@ -3,7 +3,7 @@ export type { FormField, SavedGroup, SessionStart } from "./queries";
 
 export { COLORS, useStore } from "./state";
 export { allPages, registerDocCloseHook } from "./helpers";
-export { loadTile } from "./tiles";
+export { clearDocTiles, FULL_PAGE_MAX_PIXELS, getCachedPage, getCachedTile, loadPage, loadTile, TILE_PRIORITY } from "./tiles";
 export {
   deleteSavedGroup,
   keepEdits,

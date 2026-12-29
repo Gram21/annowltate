@@ -4,6 +4,46 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 pub(crate) const MAX_CONTENT: usize = 16 << 20;
 
+/// Fast byte-substring search anchored on a rare byte of `needle` so LLVM vectorizes the scan
+/// without stalling on frequent bytes like `/` in PDF content streams.
+pub(crate) fn contains_bytes(haystack: &[u8], needle: &[u8]) -> bool {
+    let n = needle.len();
+    if n == 0 {
+        return true;
+    }
+    if n > haystack.len() {
+        return false;
+    }
+    let anchor_idx = needle
+        .iter()
+        .enumerate()
+        .skip(1)
+        .find(|&(_, &b)| !b" /0123456789etaoinshrdluETBFSL".contains(&b))
+        .map_or(n - 1, |(idx, _)| idx);
+    let anchor = needle[anchor_idx];
+    let limit = haystack.len() - (n - anchor_idx);
+    let mut i = anchor_idx;
+    while i <= limit {
+        let Some(pos) = haystack[i..=limit].iter().position(|&b| b == anchor) else {
+            return false;
+        };
+        let at = i + pos;
+        let start = at - anchor_idx;
+        if &haystack[start..start + n] == needle {
+            return true;
+        }
+        i = at + 1;
+    }
+    false
+}
+
+/// Returns true when the byte slice has a PDF header near the start and an EOF marker near the end.
+pub(crate) fn looks_complete_pdf(bytes: &[u8]) -> bool {
+    let head = &bytes[..bytes.len().min(1024)];
+    let tail = &bytes[bytes.len().saturating_sub(1024)..];
+    contains_bytes(head, b"%PDF-") && contains_bytes(tail, b"%%EOF")
+}
+
 pub(crate) fn bad(e: impl ToString) -> DomainError {
     DomainError::PdfInvalid(e.to_string())
 }
