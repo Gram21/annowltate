@@ -5,9 +5,24 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-29
+
 ### Added
 
 - Install on macOS with a script or with Homebrew.
+
+### Changed
+
+- Cache rendered pages and tiles in both the PDF engine and the webview, and fetch whole pages in a single request at normal zoom levels.
+- Pre-render upcoming pages in the scroll direction while idle, prioritize visible pages ahead of preload tiles and sidebar thumbnails, and share one intersection observer per scroll container.
+- Index page text lazily for faster document search, debounce search input, and cache per-page glyph layout for smoother text selection.
+- Reuse clean document bytes without re-serializing through PDFium and skip full PDF parses when opening or inspecting plain documents.
+- Run document read commands asynchronously off the UI thread and eliminate redundant React re-renders and layout recalculations while scrolling and zooming.
+- Update `zbus` to 5.19.2 to resolve `RUSTSEC-2026-0724`.
+
+### Fixed
+
+- Modularize the workspace and fix concurrency, locking, rendering, and UI lifecycle bugs found during code review.
 
 ## [0.7.2] - 2026-12-22
 
