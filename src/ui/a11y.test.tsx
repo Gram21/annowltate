@@ -15,6 +15,7 @@ import { Drag } from "./Page";
 import { Settings } from "./Settings";
 import { SignAdd } from "./Signatures";
 import { Unlock } from "./Unlock";
+import { UpdateDialog } from "./UpdateDialog";
 
 const initial = useStore.getState();
 
@@ -62,6 +63,7 @@ const dialogs: [string, State, ComponentType][] = [
   ["signature", { signAdd: true }, SignAdd],
   ["about", { aboutOpen: true }, About],
   ["unlock", { unlock: { doc: 1, name: "a.pdf", wrong: false } }, Unlock],
+  ["update details", { updateDetailsOpen: true, update: { ...initial.update, phase: "available", version: "0.8.0", notesStatus: "loaded", releaseNotes: [{ version: "0.8.0", date: "2026-12-29", body: "### Added\n- Fast" }] } }, UpdateDialog],
 ];
 
 test.each(dialogs)("REQ-NFR-230 %s dialog has a label and every control in it has an accessible name in en and de", (_name, state, Dialog) => {

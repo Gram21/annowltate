@@ -6,6 +6,7 @@ import type { OcrStatus } from "../model/ocrComponents";
 import type { Pick } from "../model/pages";
 import type { PrintOptions } from "../model/print";
 import type { Settings } from "../model/profiles";
+import type { ReleaseNote } from "../model/releaseNotes";
 import type { Hit } from "../model/search";
 import type { SortKey, TabsState } from "../model/tabs";
 import type { Theme } from "../model/theme";
@@ -13,7 +14,17 @@ import type { TextSel } from "../model/textsel";
 import type { ViewMode } from "../model/views";
 import type { DocProps, PdfaBlocker, SyncTarget } from "../platform/ipc";
 
-export type UpdateState = { phase: "idle" | "checking" | "available" | "upToDate" | "downloading" | "error"; version: string; notes: string; progress: number | null };
+export type UpdateNotesStatus = "idle" | "loading" | "loaded" | "error";
+
+export type UpdateState = {
+  phase: "idle" | "checking" | "available" | "upToDate" | "downloading" | "error";
+  version: string;
+  currentVersion: string;
+  notes: string;
+  releaseNotes: ReleaseNote[];
+  notesStatus: UpdateNotesStatus;
+  progress: number | null;
+};
 
 export type Placeholder = { path: string; missing: boolean; loading?: boolean };
 
@@ -70,6 +81,7 @@ export type Store = TabsState & {
   xmp: string | null;
   aboutOpen: boolean;
   update: UpdateState;
+  updateDetailsOpen: boolean;
   signatures: string[];
   signature: number | null;
   signWidth: number;

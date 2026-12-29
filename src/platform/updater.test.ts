@@ -1,14 +1,22 @@
 import { expect, test, vi } from "vitest";
 
-const plugin = vi.hoisted(() => ({ check: vi.fn(), relaunch: vi.fn(async () => undefined) }));
+const plugin = vi.hoisted(() => ({ check: vi.fn(), relaunch: vi.fn(async () => undefined), invoke: vi.fn() }));
+vi.mock("@tauri-apps/api/core", () => ({ invoke: plugin.invoke }));
 vi.mock("@tauri-apps/plugin-updater", () => ({ check: plugin.check }));
 vi.mock("@tauri-apps/plugin-process", () => ({ relaunch: plugin.relaunch }));
 
-const { updateCheck, updateInstall, updateRelaunch } = await import("./updater");
+const { updateCheck, updateInstall, updateRelaunch, updateReleaseNotes } = await import("./updater");
 
-test("REQ-PLT-50 check maps a found release to its version and notes", async () => {
-  plugin.check.mockResolvedValueOnce({ version: "1.2.3", body: "Fixes", downloadAndInstall: vi.fn() });
-  await expect(updateCheck()).resolves.toEqual({ version: "1.2.3", notes: "Fixes" });
+test("REQ-PLT-50 check maps a found release to its version, currentVersion and notes", async () => {
+  plugin.check.mockResolvedValueOnce({ version: "1.2.3", currentVersion: "1.0.0", body: "Fixes", downloadAndInstall: vi.fn() });
+  await expect(updateCheck()).resolves.toEqual({ version: "1.2.3", currentVersion: "1.0.0", notes: "Fixes" });
+});
+
+test("REQ-PLT-50 updateReleaseNotes invokes the backend command and validates entries", async () => {
+  const entries = [{ version: "1.2.3", date: "2026-12-29", body: "- Fast" }];
+  plugin.invoke.mockResolvedValueOnce(entries);
+  await expect(updateReleaseNotes("1.0.0", "1.2.3")).resolves.toEqual(entries);
+  expect(plugin.invoke).toHaveBeenCalledWith("update_release_notes", { from: "1.0.0", to: "1.2.3" });
 });
 
 test("REQ-PLT-50 check returns null when no newer release exists", async () => {

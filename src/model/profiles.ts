@@ -9,7 +9,7 @@ export type Profile = {
   ribbon?: Record<string, string[][]>;
   menu?: Record<string, string[]>;
 };
-export type Settings = { active: string; custom: Profile[]; coverPage: boolean; minimap?: boolean; commentOnMark?: boolean; update_check: boolean; redactFill: string; markColors?: Partial<Record<"highlight" | "underline" | "strikeout", [number, number, number]>> };
+export type Settings = { active: string; custom: Profile[]; coverPage: boolean; minimap?: boolean; commentOnMark?: boolean; update_check: boolean; skippedVersion?: string; redactFill: string; markColors?: Partial<Record<"highlight" | "underline" | "strikeout", [number, number, number]>> };
 export type Bindings = Record<string, string>;
 
 const widgets = ["@page", "@zoom"];
@@ -189,7 +189,7 @@ function migrate(c: unknown): unknown {
 export function parseSettings(raw: string | null): Settings {
   if (raw === null) return defaultSettings();
   try {
-    const data = z.object({ active: z.string(), custom: z.array(z.unknown()), coverPage: z.boolean().default(false), minimap: z.boolean().default(false), commentOnMark: z.boolean().default(true), update_check: z.boolean().default(true), redactFill: z.string().regex(HEX_COLOR_RE).catch("#000000"), markColors: z.object({ highlight: rgb, underline: rgb, strikeout: rgb }).partial().catch({}) }).parse(JSON.parse(raw));
+    const data = z.object({ active: z.string(), custom: z.array(z.unknown()), coverPage: z.boolean().default(false), minimap: z.boolean().default(false), commentOnMark: z.boolean().default(true), update_check: z.boolean().default(true), skippedVersion: z.string().optional().catch(undefined), redactFill: z.string().regex(HEX_COLOR_RE).catch("#000000"), markColors: z.object({ highlight: rgb, underline: rgb, strikeout: rgb }).partial().catch({}) }).parse(JSON.parse(raw));
     const custom = data.custom.flatMap((c) => {
       try {
         const p = validateProfile(migrate(c));
@@ -198,7 +198,7 @@ export function parseSettings(raw: string | null): Settings {
         return [];
       }
     });
-    const s = { active: data.active, custom, coverPage: data.coverPage, minimap: data.minimap, commentOnMark: data.commentOnMark, update_check: data.update_check, redactFill: data.redactFill, markColors: data.markColors };
+    const s = { active: data.active, custom, coverPage: data.coverPage, minimap: data.minimap, commentOnMark: data.commentOnMark, update_check: data.update_check, ...(data.skippedVersion ? { skippedVersion: data.skippedVersion } : {}), redactFill: data.redactFill, markColors: data.markColors };
     return allProfiles(s).some((p) => p.name === s.active) ? s : { ...s, active: "Reader" };
   } catch {
     return defaultSettings();

@@ -22,6 +22,7 @@ mod session;
 mod settings;
 mod state;
 mod synctex;
+mod updates;
 mod windows;
 
 use auth::{is_pdf, startup_path};
@@ -144,6 +145,7 @@ fn main() {
             synctex::synctex_editor_get,
             synctex::synctex_editor_set,
             settings::open_uri,
+            updates::update_release_notes,
             session::app_ready,
             session::tab_load,
             session::tab_relocate,

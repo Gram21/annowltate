@@ -166,7 +166,7 @@ button.icon:disabled, button.icon[aria-disabled="true"] { color: var(--muted); o
 .notehit:hover .notegrip, .notehit:focus-visible .notegrip { display: block; }
 .notebox { position: absolute; font: inherit; font-size: 0.8125rem; padding: 4px; background: #fffbe6; color: #111; border: 1px solid #c9a400; border-radius: 3px; resize: both; }
 .metabox { position: fixed; inset: 0; display: grid; place-items: center; background: rgba(0,0,0,.4); z-index: 50; }
-.metabox form, .metabox > div:not([class]) { display: grid; gap: 8px; padding: 20px; min-width: 320px; background: var(--bar); color: var(--fg); border: 1px solid var(--line); border-radius: 8px; box-shadow: var(--shadow); }
+.metabox form, .metabox > div:not([class]), .metabox > .update-dialog { display: grid; gap: 8px; padding: 20px; min-width: 320px; background: var(--bar); color: var(--fg); border: 1px solid var(--line); border-radius: 8px; box-shadow: var(--shadow); }
 .metabox label { display: grid; gap: 2px; }
 .metabox input, .metabox select, .metabox textarea { border: 1px solid var(--control); }
 .metabox input:not([type]), .metabox input[type="number"], .metabox select, .metabox textarea { min-height: 28px; padding: 4px 8px; border-radius: 6px; background: var(--canvas); color: var(--fg); font: inherit; }
@@ -259,3 +259,16 @@ html[data-pointer-hidden] .app.presenting, html[data-pointer-hidden] .app.presen
 .dialog-close { display: inline-grid; place-items: center; width: 28px; min-width: 28px; height: 28px; min-height: 28px; padding: 0; color: var(--fg); background: transparent; border: 1px solid transparent; border-radius: 4px; cursor: pointer; }
 .dialog-close:hover { background: var(--hover); }
 .dialog-close:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.metabox > .update-dialog { width: min(560px, 90vw); }
+.update-notes { max-height: 55vh; overflow: auto; display: grid; gap: 14px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--canvas); }
+.update-notes p { margin: 0; line-height: 1.45; }
+.update-notes code { font-family: ui-monospace, monospace; font-size: 0.85em; padding: 0 3px; border-radius: 3px; background: var(--hover); }
+.update-notes-error { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.update-notes-error button { min-height: 28px; padding: 4px 10px; border: 1px solid var(--control); border-radius: 6px; background: var(--bar); color: var(--fg); font: inherit; cursor: pointer; }
+.release-entry { display: grid; gap: 6px; }
+.release-entry + .release-entry { padding-top: 12px; border-top: 1px solid var(--line); }
+.metabox .release-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin: 0; font-size: 0.9375rem; color: var(--fg); }
+.release-date { font-size: 0.75rem; font-weight: 400; color: var(--muted); }
+.release-entry h4 { margin: 4px 0 0; font-size: 0.8125rem; font-weight: 600; color: var(--muted); }
+.release-entry ul { margin: 0; padding-left: 20px; display: grid; gap: 4px; line-height: 1.45; }
+.update-actions .update-skip { margin-right: auto; }

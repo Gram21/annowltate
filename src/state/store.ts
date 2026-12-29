@@ -1,4 +1,4 @@
-export type { OcrAsk, Pdfa, Placeholder, RedactAsk, RedactMark, Store, UpdateState } from "./types";
+export type { OcrAsk, Pdfa, Placeholder, RedactAsk, RedactMark, Store, UpdateNotesStatus, UpdateState } from "./types";
 export type { FormField, SavedGroup, SessionStart } from "./queries";
 
 export { COLORS, useStore } from "./state";
@@ -113,6 +113,6 @@ export {
   saveSessionStart,
   saveSettle,
 } from "./settings";
-export { checkForUpdates, dismissUpdate, installUpdate } from "./update";
+export { checkForUpdates, closeUpdateDetails, dismissUpdate, installUpdate, loadUpdateReleaseNotes, openUpdateDetails, skipUpdate } from "./update";
 export { subscribeDocs, subscribeMenu, subscribeSession } from "./events";
 export { run } from "./commands";

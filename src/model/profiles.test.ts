@@ -59,6 +59,15 @@ test("REQ-PLT-60 update_check defaults on and persists when the user turns it of
   expect(deleteProfile(off, "Mine").update_check).toBe(false);
 });
 
+test("REQ-PLT-50 skippedVersion defaults unset, persists and survives profile deletion", () => {
+  expect(defaultSettings().skippedVersion).toBeUndefined();
+  expect(parseSettings(JSON.stringify({ active: "Reader", custom: [] })).skippedVersion).toBeUndefined();
+  const skipped = { ...withCustom(), skippedVersion: "0.8.0" };
+  expect(parseSettings(JSON.stringify(skipped)).skippedVersion).toBe("0.8.0");
+  expect(deleteProfile(skipped, "Mine").skippedVersion).toBe("0.8.0");
+  expect(parseSettings(JSON.stringify({ ...skipped, skippedVersion: 123 })).skippedVersion).toBeUndefined();
+});
+
 test("REQ-VIW-390 the page minimap defaults off and persists when the user turns it on", () => {
   expect(defaultSettings().minimap).toBe(false);
   expect(parseSettings(JSON.stringify({ active: "Reader", custom: [] })).minimap).toBe(false);

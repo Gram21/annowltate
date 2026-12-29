@@ -1,6 +1,6 @@
 import { useShallow } from "zustand/react/shallow";
 import { format, translate, type Key } from "../model/i18n";
-import { dismissUpdate, installUpdate, useStore } from "../state/store";
+import { dismissUpdate, installUpdate, openUpdateDetails, useStore } from "../state/store";
 
 export function UpdateBanner() {
   const { update, locale } = useStore(useShallow((s) => ({ update: s.update, locale: s.locale })));
@@ -12,12 +12,7 @@ export function UpdateBanner() {
         <span>{format(locale, "update.available", { version: update.version })}</span>
         <button type="button" onClick={() => void installUpdate()}>{t("update.install")}</button>
         <button type="button" onClick={dismissUpdate}>{t("update.later")}</button>
-        {update.notes && (
-          <details>
-            <summary>{t("update.notes")}</summary>
-            <pre>{update.notes}</pre>
-          </details>
-        )}
+        <button type="button" onClick={openUpdateDetails}>{t("update.details")}</button>
       </div>
     );
   }

@@ -15,6 +15,7 @@ import { Settings } from "./Settings";
 import { SignAdd } from "./Signatures";
 import { StylePanel } from "./StylePanel";
 import { Unlock } from "./Unlock";
+import { UpdateDialog } from "./UpdateDialog";
 import { Xmp } from "./Xmp";
 
 const initial = useStore.getState();
@@ -40,6 +41,7 @@ const dialogs: [string, State, ComponentType, Key][] = [
   ["XMP", { xmp: "<x:xmpmeta/>" }, Xmp, "xmp"],
   ["print", { docs: { 4: { id: 4, rev: 0, pages: Array(5).fill(page) } } as never, printAsk: { doc: 4, opts: { ...defaultPrintOptions }, picked: [], current: 1 } }, PrintDialog, "printAsk"],
   ["OCR components", { componentsOpen: true }, OcrComponents, "componentsOpen"],
+  ["update details", { updateDetailsOpen: true, update: { ...initial.update, phase: "available", version: "0.8.0" } }, UpdateDialog, "updateDetailsOpen"],
 ];
 
 describe("REQ-CFG-200 dialog close button", () => {

@@ -25,6 +25,7 @@ import { Sidebar } from "./Sidebar";
 import { SignAdd } from "./Signatures";
 import { TabBar } from "./TabBar";
 import { Unlock } from "./Unlock";
+import { UpdateDialog } from "./UpdateDialog";
 import { useNearPages } from "./useNearPages";
 import { Xmp } from "./Xmp";
 
@@ -189,6 +190,7 @@ export function App() {
       <Settings />
       <GroupDialog />
       <OcrComponents />
+      <UpdateDialog />
       <SignAdd />
       <MenuBar />
       <Ribbon />

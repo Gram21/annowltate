@@ -5,7 +5,12 @@ import { translate } from "../model/i18n";
 import { useStore } from "../state/store";
 import { UpdateBanner } from "./UpdateBanner";
 
-const up = vi.hoisted(() => ({ updateInstall: vi.fn(async () => undefined), updateRelaunch: vi.fn(async () => undefined), updateCheck: vi.fn(async () => null) }));
+const up = vi.hoisted(() => ({
+  updateInstall: vi.fn(async () => undefined),
+  updateRelaunch: vi.fn(async () => undefined),
+  updateCheck: vi.fn(async () => null),
+  updateReleaseNotes: vi.fn(async () => []),
+}));
 vi.mock("../platform/updater", () => up);
 
 const t = (key: Parameters<typeof translate>[1]) => translate("en", key);
@@ -18,11 +23,17 @@ beforeEach(() => {
 
 const show = (update: Partial<typeof initial.update>) => act(() => useStore.setState({ update: { ...initial.update, ...update } }));
 
-it("REQ-PLT-50 offers install, later and release notes for an available release", () => {
+it("REQ-PLT-50 offers install, later and details buttons for an available release", () => {
   render(<UpdateBanner />);
-  show({ phase: "available", version: "1.2.3", notes: "Fixes PDF export" });
+  show({ phase: "available", version: "1.2.3", currentVersion: "1.0.0", notes: "Fixes PDF export" });
   expect(screen.getByRole("status").textContent).toContain("Update 1.2.3 available.");
-  expect(screen.getByText("Fixes PDF export")).toBeTruthy();
+  expect(screen.getByRole("button", { name: t("update.install") })).toBeTruthy();
+  expect(screen.getByRole("button", { name: t("update.later") })).toBeTruthy();
+  expect(screen.getByRole("button", { name: t("update.details") })).toBeTruthy();
+
+  fireEvent.click(screen.getByRole("button", { name: t("update.details") }));
+  expect(useStore.getState().updateDetailsOpen).toBe(true);
+  expect(up.updateReleaseNotes).toHaveBeenCalledWith("1.0.0", "1.2.3");
 
   fireEvent.click(screen.getByRole("button", { name: t("update.install") }));
   expect(up.updateInstall).toHaveBeenCalledTimes(1);
@@ -56,6 +67,7 @@ it("REQ-PLT-50 uses the German catalog when the locale is German", () => {
   act(() => useStore.setState({ locale: "de" }));
   expect(screen.getByRole("status").textContent).toContain("Update 1.2.3 ist verfügbar.");
   expect(screen.getByRole("button", { name: translate("de", "update.install") })).toBeTruthy();
+  expect(screen.getByRole("button", { name: translate("de", "update.details") })).toBeTruthy();
 });
 
 it("REQ-PLT-50 renders nothing while idle", () => {
