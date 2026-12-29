@@ -1,4 +1,0 @@
-[advisories]
-# zbus 5.19.0 is pulled in transitively by tauri-plugin-opener 2.7.3 and
-# tauri-plugin-single-instance 2.5.5; no Tauri 2 release uses zbus 6 yet.
-ignore = ["RUSTSEC-2026-0724"]

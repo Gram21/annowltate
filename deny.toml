@@ -2,11 +2,7 @@
 allow = ["MIT", "Apache-2.0", "Apache-2.0 WITH LLVM-exception", "BSD-2-Clause", "BSD-3-Clause", "ISC", "Unicode-3.0", "Unicode-DFS-2016", "Zlib", "MPL-2.0", "CC0-1.0", "GPL-3.0-only", "GPL-3.0-or-later", "0BSD", "BSL-1.0", "OpenSSL", "CDLA-Permissive-2.0"]
 
 [advisories]
-ignore = [
-  # zbus 5.19.0 is pulled in transitively by tauri-plugin-opener 2.7.3 and
-  # tauri-plugin-single-instance 2.5.5; no Tauri 2 release uses zbus 6 yet.
-  "RUSTSEC-2026-0724",
-]
+ignore = []
 
 [bans]
 multiple-versions = "warn"
